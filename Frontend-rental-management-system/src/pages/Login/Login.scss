@@ -17,7 +17,7 @@
       text-align: center;
       padding-bottom: 15px;
       width: 100%;
-      border-bottom: 2px solid var(--color-btn);
+      border-bottom: 8px solid var(--color-btn);
       margin-bottom: 30px;
       font-weight: 400;
     }
@@ -67,6 +67,14 @@
       color: #717070;
       font-size: 12px;
       margin-top: 50px;
+    }
+    .text-info {
+      width: 100%;
+      text-align: left;
+      color: #717070;
+      &.second {
+        margin-top: 20px;
+      }
     }
   }
 }

@@ -11,6 +11,9 @@ export default function Header() {
   const handleRedirectToLoginPage = () => {
     navigate("/auth/login");
   };
+  const handleRedirectToRegisterPage = () => {
+    navigate("/auth/register");
+  };
   return (
     <>
       {openFilter && (
@@ -54,6 +57,10 @@ export default function Header() {
             <div className="login-item">
               <i className="bi bi-box-arrow-in-right"></i>
               <span onClick={handleRedirectToLoginPage}>Đăng nhập</span>
+            </div>
+            <div className="register-item">
+              <i className="bi bi-person-plus"></i>
+              <span onClick={handleRedirectToRegisterPage}>Đăng ký</span>
             </div>
             <div className="avatar-icon">
               <i className="bi bi-person-circle"></i>

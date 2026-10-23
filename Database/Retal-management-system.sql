@@ -104,7 +104,7 @@ CREATE TABLE rental_requests (
     appointmentDate DATETIME,
     status ENUM('pending', 'confirmed', 'canceled', 'success') DEFAULT 'pending',
     note TEXT,
-    quantityPeople ENUM('1', '2', '3', '4') DEFAULT '1'
+    quantityPeople ENUM('1', '2', '3', '4') DEFAULT '1',
     createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE CASCADE

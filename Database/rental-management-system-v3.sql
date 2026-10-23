@@ -1,0 +1,1104 @@
+-- =====================================================================
+-- RENTAL MANAGEMENT SYSTEM - PRODUCTION SCHEMA (v3)
+-- Yêu cầu: MySQL 8.0.16+ (cần CHECK constraint thật sự). Engine InnoDB.
+--
+-- Mô hình nghiệp vụ:
+--   * Nền tảng NHIỀU chủ trọ (landlord), mỗi chủ trọ có nhiều nhà (houses).
+--   * Dịch vụ (điện/nước/wifi...) cấu hình THEO TỪNG NHÀ.
+--   * 1 phòng chỉ có tối đa 1 hợp đồng đang mở (draft/pending_signature/active).
+--     Ở ghép = 1 hợp đồng + nhiều người ở (contract_occupants), 1 người đại diện.
+--   * Thanh toán 2 chế độ (payments.collectionMode):
+--       'direct'   : người thuê trả thẳng cho chủ trọ (tiền mặt hoặc CK vào TK chủ trọ),
+--                    chủ trọ xác nhận (confirmedBy/confirmedAt).
+--       'platform' : người thuê chuyển qua hệ thống (TK nền tảng / cổng thanh toán),
+--                    xác nhận tự động qua webhook; nền tảng đối soát và trả lại
+--                    chủ trọ qua landlord_payouts (trừ hoa hồng).
+--   * Không xóa cứng dữ liệu tài chính: FK dùng RESTRICT + soft delete (deletedAt).
+--   * Mọi thời gian lưu theo UTC.
+--
+-- SO KHÁC v2 -> v3:
+--   + A1: deposits thêm unique chống 2 người cọc cùng 1 phòng (activeKey).
+--   + A2: giữ CHECK tổng hóa đơn + runbook bắt buộc tính tiền bằng DECIMAL.
+--   + A3: bảng payment_allocations - 1 lần chuyển khoản trả được NHIỀU bill.
+--   + A4: bảng payment_refunds - hoàn tiền chi tiết qua cổng thanh toán.
+--   + A5: conversations cho phép 1 tenant chat NHIỀU phòng trong cùng nhà.
+--   + A6: index idx_rr_calendar cho truy vấn lịch hẹn theo ngày.
+--   + A7: app_settings thêm currency, timeZone, lateFeePercent, lateFeeGraceDays.
+--   + A8: ghi chú chuẩn hoá tiếng Việt cho fulltext search.
+--   + B1: runbook production ở cuối file.
+-- =====================================================================
+
+SET NAMES utf8mb4;
+
+CREATE DATABASE IF NOT EXISTS rental_management_system
+    CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE rental_management_system;
+
+-- =====================================================================
+-- PHẦN 1: NGƯỜI DÙNG & XÁC THỰC
+-- =====================================================================
+
+CREATE TABLE users (
+    id                BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    fullName          VARCHAR(255) NOT NULL,
+    phone             VARCHAR(20)  NOT NULL,
+    email             VARCHAR(100) NULL,
+    password          VARCHAR(255) NOT NULL COMMENT 'Hash bcrypt/argon2, KHÔNG lưu plaintext',
+    avatar            VARCHAR(255) NULL,
+    role              ENUM('admin','landlord','tenant') NOT NULL DEFAULT 'tenant',
+    status            ENUM('active','locked','pending_verification') NOT NULL DEFAULT 'active',
+    phoneVerifiedAt   DATETIME NULL,
+    emailVerifiedAt   DATETIME NULL,
+    lastLoginAt       DATETIME NULL,
+    failedLoginCount  TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    lockedUntil       DATETIME NULL,
+    deletedAt         DATETIME NULL COMMENT 'Soft delete. Khi xóa: ẩn danh phone/email để giải phóng UNIQUE',
+    createdAt         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_users_phone (phone),
+    UNIQUE KEY uq_users_email (email),
+    KEY idx_users_role_status (role, status)
+) ENGINE=InnoDB;
+
+-- Thông tin định danh (nhạy cảm: nên mã hoá ở tầng ứng dụng, hạn chế quyền truy cập)
+CREATE TABLE user_identities (
+    userId            BIGINT UNSIGNED PRIMARY KEY,
+    idCardNumber      VARCHAR(20) NULL,
+    idCardIssuedDate  DATE NULL,
+    idCardIssuedPlace VARCHAR(255) NULL,
+    dateOfBirth       DATE NULL,
+    gender            ENUM('male','female','other') NULL,
+    hometown          VARCHAR(255) NULL,
+    permanentAddress  VARCHAR(500) NULL,
+    idCardFrontUrl    VARCHAR(255) NULL,
+    idCardBackUrl     VARCHAR(255) NULL,
+    updatedAt         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_identity_idcard (idCardNumber),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Hồ sơ chủ trọ + duyệt KYC bởi admin
+CREATE TABLE landlord_profiles (
+    userId             BIGINT UNSIGNED PRIMARY KEY,
+    displayName        VARCHAR(255) NULL,
+    taxCode            VARCHAR(20) NULL,
+    kycStatus          ENUM('pending','approved','rejected','suspended') NOT NULL DEFAULT 'pending',
+    rejectReason       VARCHAR(500) NULL,
+    reviewedBy         BIGINT UNSIGNED NULL,
+    reviewedAt         DATETIME NULL,
+    commissionPercent  DECIMAL(5,2) NULL COMMENT 'NULL = dùng app_settings.defaultCommissionPercent',
+    createdAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_landlord_kyc (kycStatus),
+    CONSTRAINT chk_landlord_commission CHECK (commissionPercent IS NULL OR commissionPercent BETWEEN 0 AND 100),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (reviewedBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE otp_codes (
+    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    target      VARCHAR(100) NOT NULL COMMENT 'Số điện thoại hoặc email',
+    channel     ENUM('sms','email') NOT NULL,
+    purpose     ENUM('register','login','reset_password','change_phone','change_email') NOT NULL,
+    codeHash    CHAR(64) NOT NULL,
+    attempts    TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    expiresAt   DATETIME NOT NULL,
+    consumedAt  DATETIME NULL,
+    createdAt   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_otp_lookup (target, purpose, createdAt),
+    KEY idx_otp_expires (expiresAt)
+) ENGINE=InnoDB;
+
+CREATE TABLE refresh_tokens (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    userId     BIGINT UNSIGNED NOT NULL,
+    tokenHash  CHAR(64) NOT NULL,
+    userAgent  VARCHAR(255) NULL,
+    ipAddress  VARCHAR(45) NULL,
+    expiresAt  DATETIME NOT NULL,
+    revokedAt  DATETIME NULL,
+    createdAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_refresh_token (tokenHash),
+    KEY idx_refresh_user (userId, revokedAt),
+    KEY idx_refresh_expires (expiresAt),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE device_tokens (
+    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    userId      BIGINT UNSIGNED NOT NULL,
+    token       VARCHAR(255) NOT NULL,
+    platform    ENUM('ios','android','web') NOT NULL,
+    lastUsedAt  DATETIME NULL,
+    createdAt   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_device_token (token),
+    KEY idx_device_user (userId),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 2: CẤU HÌNH HỆ THỐNG & TÀI KHOẢN NGÂN HÀNG
+-- =====================================================================
+
+-- Chỉ dùng 1 dòng (id = 1)
+CREATE TABLE app_settings (
+    id                         TINYINT UNSIGNED PRIMARY KEY DEFAULT 1,
+    appName                    VARCHAR(100) NOT NULL,
+    logoUrl                    VARCHAR(255) NULL,
+    supportPhone               VARCHAR(20) NULL,
+    supportEmail               VARCHAR(100) NULL,
+    currency                   CHAR(3) NOT NULL DEFAULT 'VND' COMMENT 'ISO 4217',
+    timeZone                   VARCHAR(50) NOT NULL DEFAULT 'Asia/Ho_Chi_Minh' COMMENT 'Chỉ để hiển thị; dữ liệu vẫn lưu UTC',
+    defaultCommissionPercent   DECIMAL(5,2) NOT NULL DEFAULT 0,
+    depositHoldHours           INT UNSIGNED NOT NULL DEFAULT 24 COMMENT 'Thời gian giữ cọc cho thanh toán',
+    lateFeePercent             DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT 'Phí phạt quá hạn (% trên tổng hóa đơn)',
+    lateFeeGraceDays           TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Số ngày được miễn phạt',
+    updatedAt                  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_settings_single_row CHECK (id = 1),
+    CONSTRAINT chk_settings_commission CHECK (defaultCommissionPercent BETWEEN 0 AND 100),
+    CONSTRAINT chk_settings_latefee CHECK (lateFeePercent BETWEEN 0 AND 100),
+    CONSTRAINT chk_settings_grace CHECK (lateFeeGraceDays BETWEEN 0 AND 30)
+) ENGINE=InnoDB;
+
+-- TK ngân hàng của nền tảng (ownerType='platform') và của từng chủ trọ
+CREATE TABLE bank_accounts (
+    id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    ownerType      ENUM('platform','landlord') NOT NULL,
+    userId         BIGINT UNSIGNED NULL COMMENT 'Chủ trọ sở hữu; NULL nếu là TK nền tảng',
+    bankName       VARCHAR(100) NOT NULL,
+    bankBin        VARCHAR(10) NULL COMMENT 'Mã BIN để sinh VietQR',
+    accountNumber  VARCHAR(50) NOT NULL,
+    accountHolder  VARCHAR(100) NOT NULL,
+    qrCodeUrl      VARCHAR(255) NULL,
+    isDefault      BOOLEAN NOT NULL DEFAULT FALSE,
+    isActive       BOOLEAN NOT NULL DEFAULT TRUE,
+    ownerKey       BIGINT UNSIGNED AS (COALESCE(userId, 0)) STORED,
+    defaultKey     TINYINT AS (IF(isDefault AND isActive, 1, NULL)) STORED,
+    createdAt      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_bank_one_default (ownerKey, defaultKey),
+    UNIQUE KEY uq_bank_account (ownerType, userId, bankName, accountNumber),
+    KEY idx_bank_user (userId),
+    CONSTRAINT chk_bank_owner CHECK (
+        (ownerType = 'platform' AND userId IS NULL) OR (ownerType = 'landlord' AND userId IS NOT NULL)
+    ),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 3: NHÀ TRỌ, PHÒNG, TIỆN ÍCH, TÀI SẢN
+-- =====================================================================
+
+CREATE TABLE amenities (
+    id    BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name  VARCHAR(100) NOT NULL,
+    icon  VARCHAR(50) NULL,
+    UNIQUE KEY uq_amenity_name (name)
+) ENGINE=InnoDB;
+
+CREATE TABLE houses (
+    id                    BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    landlordId            BIGINT UNSIGNED NOT NULL,
+    name                  VARCHAR(255) NOT NULL,
+    slug                  VARCHAR(255) NOT NULL COMMENT 'URL thân thiện / SEO',
+    address               VARCHAR(255) NOT NULL COMMENT 'Số nhà, tên đường',
+    wardCode              VARCHAR(10) NULL,
+    wardName              VARCHAR(100) NULL,
+    districtCode          VARCHAR(10) NULL,
+    districtName          VARCHAR(100) NULL,
+    provinceCode          VARCHAR(10) NOT NULL,
+    provinceName          VARCHAR(100) NOT NULL,
+    latitude              DECIMAL(10,7) NULL,
+    longitude             DECIMAL(10,7) NULL,
+    description           TEXT NULL,
+    rules                 TEXT NULL COMMENT 'Nội quy',
+    parkingInfo           VARCHAR(255) NULL,
+    curfewInfo            VARCHAR(255) NULL COMMENT 'Giờ giấc ra vào',
+    listingStatus         ENUM('draft','pending_review','published','hidden','rejected') NOT NULL DEFAULT 'draft',
+    rejectReason          VARCHAR(500) NULL,
+    reviewedBy            BIGINT UNSIGNED NULL,
+    reviewedAt            DATETIME NULL,
+    viewCount             INT UNSIGNED NOT NULL DEFAULT 0,
+    allowDirectPayment    BOOLEAN NOT NULL DEFAULT TRUE  COMMENT 'Cho phép trả trực tiếp cho chủ trọ',
+    allowPlatformPayment  BOOLEAN NOT NULL DEFAULT TRUE  COMMENT 'Cho phép chuyển khoản qua hệ thống',
+    defaultBankAccountId  BIGINT UNSIGNED NULL COMMENT 'TK chủ trọ nhận tiền khi trả trực tiếp',
+    deletedAt             DATETIME NULL,
+    createdAt             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_house_slug (slug),
+    KEY idx_house_landlord (landlordId),
+    KEY idx_house_listing (listingStatus, provinceCode, districtCode),
+    KEY idx_house_geo (latitude, longitude),
+    -- A8: Fulltext tiếng Việt. Chuẩn MySQL không khớp "phong" với "phòng".
+    -- Ứng dụng PHẢI chuẩn hoá bỏ dấu (và cả khoảng trắng thừa) vào cột riêng
+    -- hoặc bỏ dấu trước khi gọi MATCH(name, address) AGAINST(...).
+    FULLTEXT KEY ft_house_search (name, address),
+    CONSTRAINT chk_house_payment_mode CHECK (allowDirectPayment OR allowPlatformPayment),
+    CONSTRAINT chk_house_lat CHECK (latitude IS NULL OR latitude BETWEEN -90 AND 90),
+    CONSTRAINT chk_house_lng CHECK (longitude IS NULL OR longitude BETWEEN -180 AND 180),
+    FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (reviewedBy) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (defaultBankAccountId) REFERENCES bank_accounts(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE house_images (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    houseId    BIGINT UNSIGNED NOT NULL,
+    imageUrl   VARCHAR(255) NOT NULL,
+    isPrimary  BOOLEAN NOT NULL DEFAULT FALSE,
+    sortOrder  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    KEY idx_house_images (houseId, sortOrder),
+    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Nhân viên quản lý nhà của chủ trọ
+CREATE TABLE house_staff (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    houseId    BIGINT UNSIGNED NOT NULL,
+    userId     BIGINT UNSIGNED NOT NULL,
+    staffRole  ENUM('manager','caretaker','accountant') NOT NULL DEFAULT 'caretaker',
+    isActive   BOOLEAN NOT NULL DEFAULT TRUE,
+    createdAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_house_staff (houseId, userId),
+    KEY idx_staff_user (userId),
+    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE CASCADE,
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE rooms (
+    id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    houseId        BIGINT UNSIGNED NOT NULL,
+    roomNumber     VARCHAR(50) NOT NULL,
+    floor          TINYINT NULL,
+    priceRoom      DECIMAL(15,2) NOT NULL COMMENT 'Giá niêm yết hiện tại; giá thật nằm ở contracts.monthlyRent',
+    depositAmount  DECIMAL(15,2) NOT NULL DEFAULT 0 COMMENT 'Tiền cọc đề nghị',
+    area           DECIMAL(6,2) NULL,
+    maxPeople      TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    currentPeople  TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Cập nhật trong transaction cùng contract_occupants',
+    status         ENUM('available','reserved','partially_rented','full','maintenance') NOT NULL DEFAULT 'available',
+    isListed       BOOLEAN NOT NULL DEFAULT TRUE,
+    description    TEXT NULL,
+    version        INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Optimistic locking',
+    deletedAt      DATETIME NULL,
+    createdAt      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_room_number (houseId, roomNumber),
+    UNIQUE KEY uq_room_house (id, houseId),
+    KEY idx_room_search (houseId, status, priceRoom),
+    KEY idx_room_listing (isListed, status, priceRoom),
+    CONSTRAINT chk_room_price CHECK (priceRoom >= 0),
+    CONSTRAINT chk_room_deposit CHECK (depositAmount >= 0),
+    CONSTRAINT chk_room_area CHECK (area IS NULL OR area > 0),
+    CONSTRAINT chk_room_people CHECK (maxPeople >= 1 AND currentPeople <= maxPeople),
+    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE room_images (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    roomId     BIGINT UNSIGNED NOT NULL,
+    imageUrl   VARCHAR(255) NOT NULL,
+    isPrimary  BOOLEAN NOT NULL DEFAULT FALSE,
+    sortOrder  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    KEY idx_room_images (roomId, sortOrder),
+    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE room_amenities (
+    roomId     BIGINT UNSIGNED NOT NULL,
+    amenityId  BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (roomId, amenityId),
+    KEY idx_ra_amenity (amenityId),
+    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE CASCADE,
+    FOREIGN KEY (amenityId) REFERENCES amenities(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Tài sản trong phòng (đối chiếu khi bàn giao / trả phòng)
+CREATE TABLE room_assets (
+    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    roomId          BIGINT UNSIGNED NOT NULL,
+    name            VARCHAR(100) NOT NULL,
+    quantity        SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+    conditionStatus ENUM('good','damaged','needs_repair','missing') NOT NULL DEFAULT 'good',
+    note            VARCHAR(255) NULL,
+    createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_asset_room (roomId),
+    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 4: DỊCH VỤ (THEO TỪNG NHÀ)
+-- =====================================================================
+
+CREATE TABLE services (
+    id        BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    houseId   BIGINT UNSIGNED NOT NULL,
+    name      VARCHAR(100) NOT NULL,
+    unit      VARCHAR(50) NOT NULL COMMENT 'kWh, m3, người, phòng, xe',
+    price     DECIMAL(15,2) NOT NULL COMMENT 'Đơn giá hiện hành',
+    calcType  ENUM('meter','per_person','per_room','per_quantity') NOT NULL DEFAULT 'per_room'
+              COMMENT 'meter=theo chỉ số; per_person=theo đầu người; per_room=cố định/phòng; per_quantity=theo số lượng (xe...)',
+    isActive  BOOLEAN NOT NULL DEFAULT TRUE,
+    createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_service_name (houseId, name),
+    UNIQUE KEY uq_service_house (id, houseId),
+    CONSTRAINT chk_service_price CHECK (price >= 0),
+    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- Lịch sử đổi giá (ứng dụng ghi 1 dòng mỗi khi sửa services.price)
+CREATE TABLE service_price_history (
+    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    serviceId     BIGINT UNSIGNED NOT NULL,
+    price         DECIMAL(15,2) NOT NULL,
+    effectiveFrom DATE NOT NULL,
+    changedBy     BIGINT UNSIGNED NULL,
+    createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_price_history (serviceId, effectiveFrom),
+    CONSTRAINT chk_price_history CHECK (price >= 0),
+    FOREIGN KEY (serviceId) REFERENCES services(id) ON DELETE RESTRICT,
+    FOREIGN KEY (changedBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Dịch vụ áp dụng cho phòng. FK kép (…, houseId) đảm bảo dịch vụ và phòng CÙNG 1 NHÀ
+CREATE TABLE room_services (
+    roomId      BIGINT UNSIGNED NOT NULL,
+    serviceId   BIGINT UNSIGNED NOT NULL,
+    houseId     BIGINT UNSIGNED NOT NULL,
+    quantity    DECIMAL(10,2) NOT NULL DEFAULT 1 COMMENT 'Vd: 2 xe máy',
+    customPrice DECIMAL(15,2) NULL COMMENT 'Giá riêng cho phòng; NULL = dùng services.price',
+    createdAt   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (roomId, serviceId),
+    KEY idx_rs_service (serviceId, houseId),
+    CONSTRAINT chk_rs_quantity CHECK (quantity > 0),
+    CONSTRAINT chk_rs_price CHECK (customPrice IS NULL OR customPrice >= 0),
+    CONSTRAINT fk_rs_room FOREIGN KEY (roomId, houseId) REFERENCES rooms(id, houseId) ON DELETE CASCADE,
+    CONSTRAINT fk_rs_service FOREIGN KEY (serviceId, houseId) REFERENCES services(id, houseId) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 5: YÊU CẦU XEM PHÒNG, HỢP ĐỒNG
+-- =====================================================================
+
+CREATE TABLE rental_requests (
+    id                  BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    userId              BIGINT UNSIGNED NOT NULL,
+    roomId              BIGINT UNSIGNED NOT NULL,
+    appointmentDate     DATETIME NOT NULL,
+    quantityPeople      TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    expectedMoveInDate  DATE NULL,
+    note                TEXT NULL,
+    status              ENUM('pending','confirmed','rejected','canceled','viewed','no_show','completed')
+                        NOT NULL DEFAULT 'pending',
+    rejectReason        VARCHAR(500) NULL,
+    handledBy           BIGINT UNSIGNED NULL,
+    handledAt           DATETIME NULL,
+    createdAt           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_rr_room (roomId, status, appointmentDate),
+    KEY idx_rr_user (userId, status),
+    -- A6: lịch hẹn theo ngày (của landlord/admin "hôm nay có ai xem phòng?")
+    KEY idx_rr_calendar (status, appointmentDate),
+    CONSTRAINT chk_rr_people CHECK (quantityPeople BETWEEN 1 AND 20),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE RESTRICT,
+    FOREIGN KEY (handledBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE contracts (
+    id                    BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    contractCode          VARCHAR(30) NOT NULL,
+    roomId                BIGINT UNSIGNED NOT NULL,
+    landlordId            BIGINT UNSIGNED NOT NULL,
+    tenantId              BIGINT UNSIGNED NOT NULL COMMENT 'Người đại diện ký hợp đồng',
+    renewedFromContractId BIGINT UNSIGNED NULL COMMENT 'Gia hạn: trỏ tới hợp đồng cũ',
+    startDate             DATE NOT NULL,
+    endDate               DATE NULL,
+    monthlyRent           DECIMAL(15,2) NOT NULL COMMENT 'SNAPSHOT giá thuê lúc ký',
+    depositAmount         DECIMAL(15,2) NOT NULL DEFAULT 0,
+    paymentCycle          TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Số tháng thanh toán 1 lần',
+    paymentDueDay         TINYINT UNSIGNED NOT NULL DEFAULT 5 COMMENT 'Ngày hạn thanh toán trong tháng (1-28)',
+    noticeDays            SMALLINT UNSIGNED NOT NULL DEFAULT 30 COMMENT 'Số ngày báo trước khi trả phòng',
+    status                ENUM('draft','pending_signature','active','finished','terminated','liquidated')
+                          NOT NULL DEFAULT 'draft',
+    signedAt              DATETIME NULL,
+    terminatedAt          DATETIME NULL,
+    terminationReason     VARCHAR(500) NULL,
+    contractPdfUrl        VARCHAR(255) NULL,
+    note                  TEXT NULL,
+    createdBy             BIGINT UNSIGNED NULL,
+    openKey               TINYINT AS (IF(status IN ('draft','pending_signature','active'), 1, NULL)) STORED,
+    createdAt             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_contract_code (contractCode),
+    UNIQUE KEY uq_contract_one_open_per_room (roomId, openKey),
+    KEY idx_contract_tenant (tenantId, status),
+    KEY idx_contract_landlord (landlordId, status),
+    KEY idx_contract_end (status, endDate),
+    CONSTRAINT chk_contract_dates CHECK (endDate IS NULL OR endDate > startDate),
+    CONSTRAINT chk_contract_rent CHECK (monthlyRent >= 0 AND depositAmount >= 0),
+    CONSTRAINT chk_contract_cycle CHECK (paymentCycle BETWEEN 1 AND 12),
+    CONSTRAINT chk_contract_dueday CHECK (paymentDueDay BETWEEN 1 AND 28),
+    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE RESTRICT,
+    FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (tenantId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (renewedFromContractId) REFERENCES contracts(id) ON DELETE RESTRICT,
+    FOREIGN KEY (createdBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Người ở trong hợp đồng (ở ghép + khai báo tạm trú)
+CREATE TABLE contract_occupants (
+    id                 BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    contractId         BIGINT UNSIGNED NOT NULL,
+    userId             BIGINT UNSIGNED NULL COMMENT 'NULL nếu người ở chưa có tài khoản',
+    fullName           VARCHAR(255) NOT NULL,
+    phone              VARCHAR(20) NULL,
+    idCardNumber       VARCHAR(20) NULL,
+    dateOfBirth        DATE NULL,
+    gender             ENUM('male','female','other') NULL,
+    hometown           VARCHAR(255) NULL,
+    permanentAddress   VARCHAR(500) NULL,
+    idCardFrontUrl     VARCHAR(255) NULL,
+    idCardBackUrl      VARCHAR(255) NULL,
+    isRepresentative   BOOLEAN NOT NULL DEFAULT FALSE,
+    moveInDate         DATE NULL,
+    moveOutDate        DATE NULL,
+    residenceStatus    ENUM('not_registered','registered','expired') NOT NULL DEFAULT 'not_registered',
+    residenceRegisteredAt DATE NULL,
+    repKey             TINYINT AS (IF(isRepresentative AND moveOutDate IS NULL, 1, NULL)) STORED,
+    createdAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_one_representative (contractId, repKey),
+    KEY idx_occupant_contract (contractId, moveOutDate),
+    KEY idx_occupant_idcard (idCardNumber),
+    CONSTRAINT chk_occupant_dates CHECK (moveOutDate IS NULL OR moveInDate IS NULL OR moveOutDate >= moveInDate),
+    FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE RESTRICT,
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Tăng giá định kỳ / điều chỉnh giá thuê trong thời gian hợp đồng
+CREATE TABLE contract_rent_changes (
+    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    contractId    BIGINT UNSIGNED NOT NULL,
+    newRent       DECIMAL(15,2) NOT NULL,
+    effectiveFrom DATE NOT NULL,
+    reason        VARCHAR(255) NULL,
+    createdBy     BIGINT UNSIGNED NULL,
+    createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_rent_change (contractId, effectiveFrom),
+    CONSTRAINT chk_rent_change CHECK (newRent >= 0),
+    FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE RESTRICT,
+    FOREIGN KEY (createdBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Biên bản bàn giao (nhận phòng / trả phòng)
+CREATE TABLE handover_records (
+    id               BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    contractId       BIGINT UNSIGNED NOT NULL,
+    type             ENUM('move_in','move_out') NOT NULL,
+    handoverAt       DATETIME NOT NULL,
+    note             TEXT NULL,
+    tenantSignedAt   DATETIME NULL,
+    landlordSignedAt DATETIME NULL,
+    recordedBy       BIGINT UNSIGNED NULL,
+    createdAt        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_handover (contractId, type),
+    FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE RESTRICT,
+    FOREIGN KEY (recordedBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE handover_items (
+    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    handoverId      BIGINT UNSIGNED NOT NULL,
+    roomAssetId     BIGINT UNSIGNED NULL,
+    itemName        VARCHAR(100) NOT NULL,
+    conditionStatus ENUM('good','damaged','needs_repair','missing') NOT NULL DEFAULT 'good',
+    note            VARCHAR(255) NULL,
+    photoUrl        VARCHAR(255) NULL,
+    KEY idx_hi_handover (handoverId),
+    FOREIGN KEY (handoverId) REFERENCES handover_records(id) ON DELETE CASCADE,
+    FOREIGN KEY (roomAssetId) REFERENCES room_assets(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Yêu cầu báo trả phòng
+CREATE TABLE move_out_requests (
+    id                  BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    contractId          BIGINT UNSIGNED NOT NULL,
+    requestedBy         BIGINT UNSIGNED NOT NULL,
+    expectedMoveOutDate DATE NOT NULL,
+    reason              VARCHAR(500) NULL,
+    status              ENUM('pending','approved','rejected','canceled','completed') NOT NULL DEFAULT 'pending',
+    rejectReason        VARCHAR(500) NULL,
+    handledBy           BIGINT UNSIGNED NULL,
+    handledAt           DATETIME NULL,
+    createdAt           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_mo_contract (contractId, status),
+    FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE RESTRICT,
+    FOREIGN KEY (requestedBy) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (handledBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 6: CỌC GIỮ PHÒNG
+-- Chống 2 người cọc cùng lúc:
+--   * Ứng dụng vẫn dùng SELECT ... FROM rooms WHERE id = ? FOR UPDATE,
+--     kiểm tra status, rồi tạo cọc và chuyển rooms.status = 'reserved'.
+--   * A1: DB chặn thêm 1 lớp bằng UNIQUE (roomId, activeKey) — cọc đang
+--     mở (pending/held) chỉ được 1 dòng cho mỗi phòng, kể cả khi code quên khóa.
+-- =====================================================================
+
+CREATE TABLE deposits (
+    id               BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    depositCode      VARCHAR(30) NOT NULL,
+    userId           BIGINT UNSIGNED NOT NULL,
+    roomId           BIGINT UNSIGNED NOT NULL,
+    rentalRequestId  BIGINT UNSIGNED NULL,
+    contractId       BIGINT UNSIGNED NULL COMMENT 'Gắn khi cọc được chuyển thành hợp đồng',
+    amount           DECIMAL(15,2) NOT NULL,
+    status           ENUM('pending','held','converted','refunded','forfeited','expired','canceled')
+                     NOT NULL DEFAULT 'pending'
+                     COMMENT 'pending=chờ thanh toán; held=đã nhận cọc; converted=đã trừ vào hợp đồng',
+    expiredAt        DATETIME NOT NULL,
+    refundAmount     DECIMAL(15,2) NOT NULL DEFAULT 0,
+    forfeitedAmount  DECIMAL(15,2) NOT NULL DEFAULT 0,
+    refundReason     VARCHAR(500) NULL,
+    refundedAt       DATETIME NULL,
+    refundedBy       BIGINT UNSIGNED NULL,
+    -- A1: chỉ 1 cọc đang mở (pending/held) cho mỗi phòng
+    activeKey        TINYINT AS (IF(status IN ('pending','held'), 1, NULL)) STORED,
+    createdAt        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_deposit_code (depositCode),
+    UNIQUE KEY uq_deposit_one_active (roomId, activeKey),
+    KEY idx_deposit_room (roomId, status),
+    KEY idx_deposit_user (userId, status),
+    KEY idx_deposit_expire (status, expiredAt),
+    CONSTRAINT chk_deposit_amount CHECK (amount > 0),
+    CONSTRAINT chk_deposit_split CHECK (refundAmount >= 0 AND forfeitedAmount >= 0
+                                        AND refundAmount + forfeitedAmount <= amount),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE RESTRICT,
+    FOREIGN KEY (rentalRequestId) REFERENCES rental_requests(id) ON DELETE SET NULL,
+    FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE RESTRICT,
+    FOREIGN KEY (refundedBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 7: HÓA ĐƠN, CHỈ SỐ ĐIỆN NƯỚC
+-- =====================================================================
+
+CREATE TABLE bills (
+    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    billCode        VARCHAR(30) NOT NULL,
+    contractId      BIGINT UNSIGNED NOT NULL,
+    landlordId      BIGINT UNSIGNED NOT NULL COMMENT 'Denormalize từ hợp đồng để truy vấn nhanh',
+    billType        ENUM('monthly','first','final','adhoc') NOT NULL DEFAULT 'monthly'
+                    COMMENT 'first=tháng đầu (tiền lẻ); final=quyết toán thanh lý',
+    month           TINYINT UNSIGNED NOT NULL,
+    year            SMALLINT UNSIGNED NOT NULL,
+    periodStart     DATE NOT NULL,
+    periodEnd       DATE NOT NULL,
+    roomAmount      DECIMAL(15,2) NOT NULL DEFAULT 0,
+    serviceAmount   DECIMAL(15,2) NOT NULL DEFAULT 0,
+    otherAmount     DECIMAL(15,2) NOT NULL DEFAULT 0,
+    discountAmount  DECIMAL(15,2) NOT NULL DEFAULT 0 COMMENT 'Giá trị dương (mặc định trừ)',
+    lateFee         DECIMAL(15,2) NOT NULL DEFAULT 0,
+    totalAmount     DECIMAL(15,2) NOT NULL DEFAULT 0,
+    paidAmount      DECIMAL(15,2) NOT NULL DEFAULT 0,
+    status          ENUM('draft','unpaid','partial','paid','overdue','canceled') NOT NULL DEFAULT 'draft',
+    dueDate         DATE NOT NULL,
+    issuedAt        DATETIME NULL,
+    paidAt          DATETIME NULL,
+    note            VARCHAR(500) NULL,
+    createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_bill_code (billCode),
+    UNIQUE KEY uq_bill_period (contractId, billType, periodStart),
+    KEY idx_bill_landlord (landlordId, status, dueDate),
+    KEY idx_bill_status_due (status, dueDate),
+    KEY idx_bill_contract (contractId, year, month),
+    CONSTRAINT chk_bill_month CHECK (month BETWEEN 1 AND 12),
+    CONSTRAINT chk_bill_period CHECK (periodEnd >= periodStart),
+    CONSTRAINT chk_bill_amounts CHECK (roomAmount >= 0 AND serviceAmount >= 0 AND otherAmount >= 0
+                                       AND discountAmount >= 0 AND lateFee >= 0),
+    -- A2: tổng phải khớp chính xác tuyệt đối (DECIMAL của MySQL là số chính xác).
+    -- Ứng dụng PHẢI tính bằng decimal nguyên thuỷ (backend decimal / SQL expression),
+    -- TUYỆT ĐỐI không cộng bằng float/JS Number rồi mới ghi — nếu không CHECK này sẽ fail.
+    CONSTRAINT chk_bill_total CHECK (totalAmount = roomAmount + serviceAmount + otherAmount - discountAmount + lateFee),
+    CONSTRAINT chk_bill_paid CHECK (paidAmount >= 0 AND paidAmount <= totalAmount),
+    FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE RESTRICT,
+    FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE bill_details (
+    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    billId      BIGINT UNSIGNED NOT NULL,
+    itemType    ENUM('room','service','other','discount','penalty','prorate') NOT NULL,
+    serviceId   BIGINT UNSIGNED NULL,
+    description VARCHAR(255) NOT NULL COMMENT 'Snapshot tên khoản mục',
+    oldValue    DECIMAL(12,2) NULL,
+    newValue    DECIMAL(12,2) NULL,
+    quantity    DECIMAL(12,2) NOT NULL DEFAULT 1 COMMENT 'Số sử dụng / số người / số lượng',
+    unit        VARCHAR(50) NULL,
+    unitPrice   DECIMAL(15,2) NOT NULL DEFAULT 0 COMMENT 'Snapshot đơn giá lúc lập hóa đơn',
+    subTotal    DECIMAL(15,2) NOT NULL COMMENT 'Âm nếu itemType = discount',
+    KEY idx_bd_bill (billId),
+    KEY idx_bd_service (serviceId),
+    CONSTRAINT chk_bd_sign CHECK (
+        (itemType = 'discount' AND subTotal <= 0) OR (itemType <> 'discount' AND subTotal >= 0)
+    ),
+    FOREIGN KEY (billId) REFERENCES bills(id) ON DELETE RESTRICT,
+    FOREIGN KEY (serviceId) REFERENCES services(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Chỉ số điện nước. FK kép (roomId, serviceId) -> room_services: chỉ ghi được cho dịch vụ đã gán vào phòng
+CREATE TABLE electric_water_usage (
+    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    roomId        BIGINT UNSIGNED NOT NULL,
+    serviceId     BIGINT UNSIGNED NOT NULL,
+    readingType   ENUM('monthly','move_in','move_out') NOT NULL DEFAULT 'monthly',
+    month         TINYINT UNSIGNED NOT NULL,
+    year          SMALLINT UNSIGNED NOT NULL,
+    oldValue      DECIMAL(12,2) NOT NULL DEFAULT 0,
+    newValue      DECIMAL(12,2) NOT NULL DEFAULT 0,
+    isMeterReset  BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'Thay/reset đồng hồ: usageValue do ứng dụng tính',
+    usageValue    DECIMAL(12,2) NOT NULL DEFAULT 0,
+    imageProof    VARCHAR(255) NULL,
+    recordedBy    BIGINT UNSIGNED NULL,
+    billId        BIGINT UNSIGNED NULL COMMENT 'Hóa đơn đã tính chỉ số này (NULL = chưa tính)',
+    createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_usage_period (roomId, serviceId, readingType, year, month),
+    KEY idx_usage_unbilled (billId, roomId),
+    KEY idx_usage_service (serviceId),
+    CONSTRAINT chk_usage_month CHECK (month BETWEEN 1 AND 12),
+    CONSTRAINT chk_usage_value CHECK (
+        (isMeterReset = 0 AND newValue >= oldValue AND usageValue = newValue - oldValue)
+        OR (isMeterReset = 1 AND usageValue >= 0)
+    ),
+    CONSTRAINT fk_usage_room_service FOREIGN KEY (roomId, serviceId)
+        REFERENCES room_services(roomId, serviceId) ON DELETE RESTRICT,
+    FOREIGN KEY (recordedBy) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (billId) REFERENCES bills(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 8: THANH TOÁN (TRỰC TIẾP + QUA HỆ THỐNG), ĐỐI SOÁT CHỦ TRỌ
+--
+-- Một payment chọn MỘT trong 3 cách định danh mục tiêu:
+--   (a) payments.billId      -> trả cho đúng 1 bill (trường hợp phổ biến);
+--   (b) payments.depositId   -> thanh toán cọc giữ phòng;
+--   (c) payment_allocations  -> 1 lần chuyển khoản trả cho NHIỀU bill
+--                               (lúc đó payments.billId = NULL, depositId = NULL).
+-- Kiểm tra "đúng 1 mục tiêu" nằm ở tầng ứng dụng vì CHECK không cho subquery.
+-- =====================================================================
+
+CREATE TABLE payments (
+    id                    BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    paymentCode           VARCHAR(30) NOT NULL COMMENT 'Mã/nội dung chuyển khoản để đối soát',
+    billId                BIGINT UNSIGNED NULL COMMENT 'NULL nếu dùng payment_allocations (trả nhiều bill)',
+    depositId             BIGINT UNSIGNED NULL,
+    payerId               BIGINT UNSIGNED NOT NULL,
+    landlordId            BIGINT UNSIGNED NOT NULL COMMENT 'Chủ trọ là bên thu hưởng cuối cùng',
+    amount                DECIMAL(15,2) NOT NULL,
+    collectionMode        ENUM('direct','platform') NOT NULL
+                          COMMENT 'direct=trả thẳng cho chủ trọ; platform=chuyển qua hệ thống',
+    method                ENUM('cash','bank_transfer','momo','zalopay','vnpay') NOT NULL DEFAULT 'bank_transfer',
+    receiverBankAccountId BIGINT UNSIGNED NULL COMMENT 'TK nhận tiền (chủ trọ hoặc nền tảng)',
+    gatewayProvider       VARCHAR(30) NULL,
+    gatewayTxnId          VARCHAR(100) NULL,
+    transferContent       VARCHAR(255) NULL,
+    proofImageUrl         VARCHAR(255) NULL,
+    status                ENUM('pending','awaiting_confirmation','success','failed','canceled','refunded')
+                          NOT NULL DEFAULT 'pending'
+                          COMMENT 'awaiting_confirmation = người thuê đã báo đã trả, chờ chủ trọ xác nhận',
+    idempotencyKey        VARCHAR(64) NULL,
+    confirmedBy           BIGINT UNSIGNED NULL,
+    confirmedAt           DATETIME NULL,
+    rejectReason          VARCHAR(500) NULL,
+    paidAt                DATETIME NULL,
+    gatewayPayload        JSON NULL,
+    createdAt             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_payment_code (paymentCode),
+    UNIQUE KEY uq_payment_gateway_txn (gatewayProvider, gatewayTxnId),
+    UNIQUE KEY uq_payment_idempotency (idempotencyKey),
+    KEY idx_payment_bill (billId, status),
+    KEY idx_payment_deposit (depositId, status),
+    KEY idx_payment_landlord (landlordId, collectionMode, status, createdAt),
+    KEY idx_payment_payer (payerId, createdAt),
+    CONSTRAINT chk_payment_amount CHECK (amount > 0),
+    -- Tối đa 1 trong 2 (billId, depositId). Case cả 2 đều NULL = trả nhiều bill
+    -- qua payment_allocations — tầng ứng dụng phải đảm bảo đúng 1 trong 3 cách.
+    CONSTRAINT chk_payment_target CHECK ((billId IS NOT NULL) + (depositId IS NOT NULL) <= 1),
+    CONSTRAINT chk_payment_cash CHECK (method <> 'cash' OR collectionMode = 'direct'),
+    FOREIGN KEY (billId) REFERENCES bills(id) ON DELETE RESTRICT,
+    FOREIGN KEY (depositId) REFERENCES deposits(id) ON DELETE RESTRICT,
+    FOREIGN KEY (payerId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (receiverBankAccountId) REFERENCES bank_accounts(id) ON DELETE SET NULL,
+    FOREIGN KEY (confirmedBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- A3: Phân bổ 1 khoản thanh toán cho nhiều hóa đơn
+-- (dùng khi payments.billId IS NULL — 1 lần chuyển khoản trả nhiều bill).
+-- Ràng buộc tổng: SUM(amount) <= payments.amount
+--             và SUM(amount) <= bills.totalAmount - bills.paidAmount
+--   -> kiểm tra ở tầng ứng dụng trong CÙNG transaction cập nhật bills.paidAmount.
+CREATE TABLE payment_allocations (
+    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    paymentId   BIGINT UNSIGNED NOT NULL,
+    billId      BIGINT UNSIGNED NOT NULL,
+    amount      DECIMAL(15,2) NOT NULL,
+    createdAt   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_alloc_payment_bill (paymentId, billId),
+    KEY idx_alloc_bill (billId, paymentId),
+    CONSTRAINT chk_alloc_amount CHECK (amount > 0),
+    FOREIGN KEY (paymentId) REFERENCES payments(id) ON DELETE RESTRICT,
+    FOREIGN KEY (billId) REFERENCES bills(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- Log webhook cổng thanh toán: UNIQUE(provider, eventId) chống xử lý trùng
+CREATE TABLE payment_webhook_events (
+    id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    provider       VARCHAR(30) NOT NULL,
+    eventId        VARCHAR(100) NOT NULL,
+    paymentId      BIGINT UNSIGNED NULL,
+    payload        JSON NOT NULL,
+    signatureValid BOOLEAN NOT NULL DEFAULT FALSE,
+    status         ENUM('received','processed','failed','ignored') NOT NULL DEFAULT 'received',
+    errorMessage   VARCHAR(500) NULL,
+    receivedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    processedAt    DATETIME NULL,
+    UNIQUE KEY uq_webhook_event (provider, eventId),
+    KEY idx_webhook_status (status, receivedAt),
+    FOREIGN KEY (paymentId) REFERENCES payments(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- A4: Hoàn tiền chi tiết qua cổng thanh toán.
+-- Tổng amount của các dòng success không được vượt payments.amount
+--   -> kiểm tra ở tầng ứng dụng (CHECK không cho subquery).
+-- Khi refund thành công: application cập nhật payments.status = 'refunded'
+-- (hoặc giữ nguyên nếu hoàn một phần và vẫn còn phần đã thu).
+CREATE TABLE payment_refunds (
+    id                 BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    refundCode         VARCHAR(30) NOT NULL,
+    paymentId          BIGINT UNSIGNED NOT NULL,
+    amount             DECIMAL(15,2) NOT NULL,
+    reason             VARCHAR(500) NULL,
+    gatewayProvider    VARCHAR(30) NULL,
+    gatewayRefundTxnId VARCHAR(100) NULL,
+    status             ENUM('pending','processing','success','failed','canceled') NOT NULL DEFAULT 'pending',
+    requestedBy        BIGINT UNSIGNED NULL,
+    approvedBy         BIGINT UNSIGNED NULL,
+    refundedAt         DATETIME NULL,
+    createdAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_refund_code (refundCode),
+    UNIQUE KEY uq_refund_gateway (gatewayProvider, gatewayRefundTxnId),
+    KEY idx_refund_payment (paymentId, status),
+    CONSTRAINT chk_refund_amount CHECK (amount > 0),
+    FOREIGN KEY (paymentId) REFERENCES payments(id) ON DELETE RESTRICT,
+    FOREIGN KEY (requestedBy) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (approvedBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Nền tảng trả lại tiền cho chủ trọ (chỉ cho các payment collectionMode='platform')
+CREATE TABLE landlord_payouts (
+    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    payoutCode    VARCHAR(30) NOT NULL,
+    landlordId    BIGINT UNSIGNED NOT NULL,
+    bankAccountId BIGINT UNSIGNED NULL,
+    grossAmount   DECIMAL(15,2) NOT NULL,
+    platformFee   DECIMAL(15,2) NOT NULL DEFAULT 0,
+    netAmount     DECIMAL(15,2) NOT NULL,
+    status        ENUM('pending','processing','paid','failed','canceled') NOT NULL DEFAULT 'pending',
+    transferRef   VARCHAR(100) NULL,
+    paidAt        DATETIME NULL,
+    paidBy        BIGINT UNSIGNED NULL,
+    note          VARCHAR(500) NULL,
+    createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_payout_code (payoutCode),
+    KEY idx_payout_landlord (landlordId, status),
+    CONSTRAINT chk_payout_amounts CHECK (grossAmount > 0 AND platformFee >= 0 AND netAmount = grossAmount - platformFee),
+    FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (bankAccountId) REFERENCES bank_accounts(id) ON DELETE SET NULL,
+    FOREIGN KEY (paidBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- UNIQUE(paymentId): 1 khoản thanh toán chỉ được đối soát 1 lần
+CREATE TABLE payout_items (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    payoutId   BIGINT UNSIGNED NOT NULL,
+    paymentId  BIGINT UNSIGNED NOT NULL,
+    amount     DECIMAL(15,2) NOT NULL,
+    fee        DECIMAL(15,2) NOT NULL DEFAULT 0,
+    UNIQUE KEY uq_payout_payment (paymentId),
+    KEY idx_payout_items (payoutId),
+    CONSTRAINT chk_payout_item CHECK (amount > 0 AND fee >= 0 AND fee <= amount),
+    FOREIGN KEY (payoutId) REFERENCES landlord_payouts(id) ON DELETE RESTRICT,
+    FOREIGN KEY (paymentId) REFERENCES payments(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- Quyết toán khi thanh lý hợp đồng (trừ cọc, hư hỏng, điện nước cuối)
+CREATE TABLE contract_settlements (
+    id               BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    contractId       BIGINT UNSIGNED NOT NULL,
+    finalBillId      BIGINT UNSIGNED NULL,
+    depositHeld      DECIMAL(15,2) NOT NULL DEFAULT 0,
+    damageDeduction  DECIMAL(15,2) NOT NULL DEFAULT 0,
+    unpaidDeduction  DECIMAL(15,2) NOT NULL DEFAULT 0,
+    otherDeduction   DECIMAL(15,2) NOT NULL DEFAULT 0,
+    refundAmount     DECIMAL(15,2) NOT NULL DEFAULT 0 COMMENT 'Hoàn lại cho người thuê',
+    amountDue        DECIMAL(15,2) NOT NULL DEFAULT 0 COMMENT 'Người thuê còn phải trả thêm',
+    status           ENUM('draft','confirmed','completed') NOT NULL DEFAULT 'draft',
+    settledBy        BIGINT UNSIGNED NULL,
+    settledAt        DATETIME NULL,
+    note             TEXT NULL,
+    createdAt        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_settlement_contract (contractId),
+    CONSTRAINT chk_settlement CHECK (
+        depositHeld >= 0 AND damageDeduction >= 0 AND unpaidDeduction >= 0 AND otherDeduction >= 0
+        AND refundAmount >= 0 AND amountDue >= 0 AND refundAmount <= depositHeld
+    ),
+    FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE RESTRICT,
+    FOREIGN KEY (finalBillId) REFERENCES bills(id) ON DELETE SET NULL,
+    FOREIGN KEY (settledBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 9: BẢO HỒNG / SỬA CHỮA
+-- =====================================================================
+
+CREATE TABLE maintenance_requests (
+    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    roomId        BIGINT UNSIGNED NOT NULL,
+    contractId    BIGINT UNSIGNED NULL,
+    tenantId      BIGINT UNSIGNED NOT NULL,
+    title         VARCHAR(255) NOT NULL,
+    description   TEXT NULL,
+    priority      ENUM('low','medium','high','urgent') NOT NULL DEFAULT 'low',
+    status        ENUM('open','assigned','processing','fixed','rejected','canceled') NOT NULL DEFAULT 'open',
+    assignedTo    BIGINT UNSIGNED NULL,
+    rejectReason  VARCHAR(500) NULL,
+    estimatedCost DECIMAL(15,2) NULL,
+    actualCost    DECIMAL(15,2) NULL,
+    costBearer    ENUM('landlord','tenant','none') NOT NULL DEFAULT 'none',
+    resolvedAt    DATETIME NULL,
+    createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_mr_room (roomId, status),
+    KEY idx_mr_tenant (tenantId, status),
+    KEY idx_mr_assigned (assignedTo, status),
+    CONSTRAINT chk_mr_cost CHECK ((estimatedCost IS NULL OR estimatedCost >= 0) AND (actualCost IS NULL OR actualCost >= 0)),
+    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE RESTRICT,
+    FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE SET NULL,
+    FOREIGN KEY (tenantId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (assignedTo) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE maintenance_images (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    requestId  BIGINT UNSIGNED NOT NULL,
+    imageUrl   VARCHAR(255) NOT NULL,
+    createdAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_mi_request (requestId),
+    FOREIGN KEY (requestId) REFERENCES maintenance_requests(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE maintenance_comments (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    requestId  BIGINT UNSIGNED NOT NULL,
+    userId     BIGINT UNSIGNED NOT NULL,
+    message    TEXT NOT NULL,
+    createdAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_mc_request (requestId, createdAt),
+    FOREIGN KEY (requestId) REFERENCES maintenance_requests(id) ON DELETE CASCADE,
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 10: TƯƠNG TÁC (YÊU THÍCH, ĐÁNH GIÁ, BÁO CÁO, CHAT)
+-- =====================================================================
+
+CREATE TABLE favorites (
+    userId     BIGINT UNSIGNED NOT NULL,
+    roomId     BIGINT UNSIGNED NOT NULL,
+    createdAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (userId, roomId),
+    KEY idx_fav_room (roomId),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Mỗi hợp đồng chỉ đánh giá 1 lần (chỉ người đã thuê thật mới được đánh giá)
+CREATE TABLE reviews (
+    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    houseId       BIGINT UNSIGNED NOT NULL,
+    userId        BIGINT UNSIGNED NOT NULL,
+    contractId    BIGINT UNSIGNED NOT NULL,
+    rating        TINYINT UNSIGNED NOT NULL,
+    comment       TEXT NULL,
+    status        ENUM('visible','hidden') NOT NULL DEFAULT 'visible',
+    landlordReply TEXT NULL,
+    repliedAt     DATETIME NULL,
+    createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_review_contract (contractId),
+    KEY idx_review_house (houseId, status, createdAt),
+    CONSTRAINT chk_review_rating CHECK (rating BETWEEN 1 AND 5),
+    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE RESTRICT,
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE reports (
+    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    reporterId  BIGINT UNSIGNED NOT NULL,
+    targetType  ENUM('house','room','review','user') NOT NULL,
+    targetId    BIGINT UNSIGNED NOT NULL,
+    reason      ENUM('fraud','wrong_info','inappropriate','spam','other') NOT NULL,
+    description TEXT NULL,
+    status      ENUM('open','reviewing','resolved','dismissed') NOT NULL DEFAULT 'open',
+    handledBy   BIGINT UNSIGNED NULL,
+    handledAt   DATETIME NULL,
+    createdAt   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_report_once (reporterId, targetType, targetId),
+    KEY idx_report_target (targetType, targetId, status),
+    KEY idx_report_status (status, createdAt),
+    FOREIGN KEY (reporterId) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (handledBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- A5: 1 tenant chat được NHIỀU phòng trong cùng nhà (roomKey = COALESCE(roomId, 0)
+-- để UNIQUE hoạt động cả khi roomId NULL — MySQL cho phép nhiều NULL trong UNIQUE).
+CREATE TABLE conversations (
+    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    houseId       BIGINT UNSIGNED NOT NULL,
+    roomId        BIGINT UNSIGNED NULL,
+    tenantId      BIGINT UNSIGNED NOT NULL,
+    landlordId    BIGINT UNSIGNED NOT NULL,
+    lastMessageAt DATETIME NULL,
+    roomKey       BIGINT AS (COALESCE(roomId, 0)) STORED,
+    createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_conversation (houseId, tenantId, roomKey),
+    KEY idx_conv_tenant (tenantId, lastMessageAt),
+    KEY idx_conv_landlord (landlordId, lastMessageAt),
+    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE CASCADE,
+    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE SET NULL,
+    FOREIGN KEY (tenantId) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE messages (
+    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    conversationId  BIGINT UNSIGNED NOT NULL,
+    senderId        BIGINT UNSIGNED NOT NULL,
+    body            TEXT NULL,
+    attachmentUrl   VARCHAR(255) NULL,
+    readAt          DATETIME NULL,
+    createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_msg_conversation (conversationId, id),
+    CONSTRAINT chk_msg_content CHECK (body IS NOT NULL OR attachmentUrl IS NOT NULL),
+    FOREIGN KEY (conversationId) REFERENCES conversations(id) ON DELETE CASCADE,
+    FOREIGN KEY (senderId) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 11: THÔNG BÁO & NHẬT KÝ HOẠT ĐỘNG
+-- =====================================================================
+
+CREATE TABLE notifications (
+    id           BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    userId       BIGINT UNSIGNED NOT NULL,
+    title        VARCHAR(255) NOT NULL,
+    message      TEXT NULL,
+    type         ENUM('bill','payment','contract','deposit','request','maintenance','system') NOT NULL DEFAULT 'system',
+    relatedType  VARCHAR(50) NULL COMMENT 'bill, contract, maintenance_request...',
+    relatedId    BIGINT UNSIGNED NULL COMMENT 'Bấm vào thông báo -> tới đối tượng liên quan',
+    channels     SET('in_app','push','email','sms') NOT NULL DEFAULT 'in_app',
+    isRead       BOOLEAN NOT NULL DEFAULT FALSE,
+    readAt       DATETIME NULL,
+    createdAt    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_notif_user (userId, isRead, createdAt),
+    KEY idx_notif_related (relatedType, relatedId),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE activity_logs (
+    id           BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    userId       BIGINT UNSIGNED NULL,
+    actionType   VARCHAR(50) NOT NULL,
+    entityType   VARCHAR(50) NULL,
+    entityId     BIGINT UNSIGNED NULL,
+    description  TEXT NULL,
+    oldData      JSON NULL,
+    newData      JSON NULL,
+    ipAddress    VARCHAR(45) NULL,
+    userAgent    VARCHAR(255) NULL,
+    createdAt    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_log_user (userId, createdAt),
+    KEY idx_log_entity (entityType, entityId, createdAt),
+    KEY idx_log_created (createdAt),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- =====================================================================
+-- DỮ LIỆU KHỞI TẠO TỐI THIỂU
+-- =====================================================================
+
+INSERT INTO app_settings (id, appName, currency, timeZone, defaultCommissionPercent, depositHoldHours,
+                          lateFeePercent, lateFeeGraceDays)
+VALUES (1, 'Rental Management System', 'VND', 'Asia/Ho_Chi_Minh', 0, 24, 0, 0);
+
+INSERT INTO amenities (name, icon) VALUES
+    ('Điều hòa', 'air-conditioner'),
+    ('Nóng lạnh', 'water-heater'),
+    ('Wifi', 'wifi'),
+    ('Gác lửng', 'loft'),
+    ('Ban công', 'balcony'),
+    ('Tủ lạnh', 'fridge'),
+    ('Máy giặt', 'washing-machine'),
+    ('Giường', 'bed'),
+    ('Tủ quần áo', 'wardrobe'),
+    ('Bếp', 'kitchen'),
+    ('Chỗ để xe', 'parking'),
+    ('Thang máy', 'elevator'),
+    ('Camera an ninh', 'camera');
+
+-- =====================================================================
+-- RUNBOOK PRODUCTION (B1) — không ràng buộc được bằng SQL thuần
+-- =====================================================================
+--  1. TIỀN: tính bằng DECIMAL nguyên thuỷ (backend decimal / SQL expression).
+--     TUYỆT ĐỐI không cộng bằng float/JS Number — vi phạm sẽ fail CHECK chk_bill_total.
+--  2. CỘNG TIỀN HÓA ĐƠN: bills.paidAmount và bills.status chỉ cập nhật TRONG CÙNG
+--     transaction với việc payments.status -> 'success'.
+--       - payments.billId khác NULL: cộng thẳng amount vào bill đó.
+--       - Dùng payment_allocations: cộng theo SUM(payment_allocations.amount) từng bill.
+--     Kiểm tra SUM(allocation) <= payments.amount và <= (totalAmount - paidAmount).
+--  3. HOÀN TIỀN: SUM(payment_refunds.amount WHERE status='success') <= payments.amount.
+--     Khi hoàn thành công mới đổi payments.status = 'refunded'.
+--  4. JOB ĐỊNH KỲ:
+--       - bills 'unpaid' quá dueDate -> 'overdue' (+ lateFee theo app_settings.
+--         lateFeePercent / lateFeeGraceDays).
+--       - deposits 'pending' quá expiredAt -> 'expired' và trả rooms.status về 'available'.
+--  5. CHẾ ĐỘ THANH TOÁN: payments.collectionMode phải khớp
+--     houses.allowDirectPayment / allowPlatformPayment của nhà chứa phòng đó.
+--  6. ĐỒNG BỘ PHÒNG: rooms.status / currentPeople đồng bộ với contracts +
+--     contract_occupants (cập nhật trong transaction).
+--  7. CỌC: vẫn dùng SELECT ... FOR UPDATE khi tạo cọc; DB chỉ chặn thêm lớp
+--     qua uq_deposit_one_active, không thay thế logic ứng dụng.
+--  8. XÓA DỮ LIỆU: tài khoản/phòng/nhà dùng deletedAt (soft delete),
+--     KHÔNG DELETE cứng. Dữ liệu tài chính để RESTRICT.
+--  9. ĐỔI GIÁ DỊCH VỤ: khi sửa services.price phải ghi thêm 1 dòng service_price_history.
+-- 10. TIMEZONE: set session time_zone = '+00:00' (UTC) cho mọi kết nối app;
+--     app_settings.timeZone chỉ dùng để HIỂN THỊ (ngày tháng cho người dùng).
+-- 11. TÌM KIẾM TIẾNG VIỆT: chuẩn hoá bỏ dấu trước khi MATCH...AGAINST (xem ghi chú A8).
+-- 12. QUẢN TRỊ DB (ngoài schema):
+--       - Dùng công cụ migration (Flyway/Liquibase) — file này chỉ là bootstrap lần đầu.
+--       - Tạo DB user riêng cho app, grant tối thiểu, kết nối qua TLS.
+--       - Backup + thử restore (PITR) định kỳ trước khi lên production thật.
+-- =====================================================================

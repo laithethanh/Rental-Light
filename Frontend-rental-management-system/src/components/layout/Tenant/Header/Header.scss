@@ -1,6 +1,6 @@
 .header-container {
   height: 70px;
-  border-bottom: 1px solid black;
+  box-shadow: 0 4px 4px -2px rgba(0, 0, 0, 0.15);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -39,8 +39,8 @@
         border: 1px solid rgb(217, 219, 220);
         background: #fff;
         cursor: pointer;
-        &:hover{
-            border: 1px solid rgb(167, 168, 169);
+        &:hover {
+          border: 1px solid rgb(167, 168, 169);
         }
         span {
           margin-left: 5px;
@@ -51,7 +51,8 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      .login-item {
+      .login-item,
+      .register-item {
         padding: 10px 15px;
         border-radius: 30px;
         cursor: pointer;
@@ -108,8 +109,8 @@
         font-size: 35px;
         cursor: pointer;
         transition: 0.5s;
-        &:hover{
-            transform: rotate(180deg);
+        &:hover {
+          transform: rotate(180deg);
         }
       }
     }
