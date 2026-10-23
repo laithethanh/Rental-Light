@@ -1,14 +1,14 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import HomePage from "./pages/HomePage/HomePage";
-import PageNotFound from "./pages/PageNotFound/PageNotFound";
-import Login from "./pages/Login/Login";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 import TenantLayout from "./components/layout/Tenant/TenantLayout";
+import ForgotPassword from "./pages/ForgotPassword/ForgotPassword";
+import HomePage from "./pages/HomePage/HomePage";
+import Login from "./pages/Login/Login";
+import PageNotFound from "./pages/PageNotFound/PageNotFound";
 import Profile from "./pages/Profile/Profile";
 import Register from "./pages/Register/Register";
-import ForgotPassword from "./pages/ForgotPassword/ForgotPassword";
 import UpdatePassword from "./pages/UpdatePassword/UpdatePassword";
 
-function App() {
+export default function App() {
   return (
     <BrowserRouter>
       <Routes>
@@ -27,5 +27,3 @@ function App() {
     </BrowserRouter>
   );
 }
-
-export default App;
