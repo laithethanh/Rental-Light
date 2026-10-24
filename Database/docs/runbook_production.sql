@@ -1,0 +1,73 @@
+-- =====================================================================
+-- RUNBOOK PRODUCTION (B1) — cập nhật thêm phần RBAC
+-- =====================================================================
+--  1. TIỀN: tính bằng DECIMAL nguyên thuỷ (backend decimal / SQL expression).
+--     TUYỆT ĐỐI không cộng bằng float/JS Number — vi phạm sẽ fail CHECK chk_bill_total.
+--  2. CỘNG TIỀN HÓA ĐƠN: bills.paidAmount và bills.status chỉ cập nhật TRONG CÙNG
+--     transaction với việc payments.status -> 'success'.
+--       - payments.billId khác NULL: cộng thẳng amount vào bill đó.
+--       - Dùng payment_allocations: cộng theo SUM(payment_allocations.amount) từng bill.
+--     Kiểm tra SUM(allocation) <= payments.amount và <= (totalAmount - paidAmount).
+--  3. HOÀN TIỀN: SUM(payment_refunds.amount WHERE status='success') <= payments.amount.
+--     Khi hoàn thành công mới đổi payments.status = 'refunded'.
+--  4. JOB ĐỊNH KỲ:
+--       - bills 'unpaid' quá dueDate -> 'overdue' (+ lateFee theo app_settings.
+--         lateFeePercent / lateFeeGraceDays).
+--       - deposits 'pending' quá expiredAt -> 'expired' và trả rooms.status về 'available'.
+--  5. CHẾ ĐỘ THANH TOÁN: payments.collectionMode phải khớp
+--     houses.allowDirectPayment / allowPlatformPayment của nhà chứa phòng đó.
+--  6. ĐỒNG BỘ PHÒNG: rooms.status / currentPeople đồng bộ với contracts +
+--     contract_occupants (cập nhật trong transaction).
+--  7. CỌC: backend phải SELECT ... FOR UPDATE dòng deposits / payout_items trước khi insert để tránh race. Mọi khoản cọc (kể cả cọc thu trực tiếp lúc ký hợp đồng không qua bước đặt cọc) đều phải có 1 dòng trong deposits (status='held', gắn contractId) để có chỗ ghi hoàn cọc. DB thêm lớp bảo vệ qua uq_deposit_one_active và trigger tổng hoàn cọc.
+--  8. XÓA DỮ LIỆU: tài khoản/phòng/nhà dùng deletedAt (soft delete),
+--     KHÔNG DELETE cứng. Dữ liệu tài chính để RESTRICT.
+--     Khi xóa mềm tài khoản: phải đặt idCardNumber và idCardHash = NULL.
+--  9. ĐỔI GIÁ DỊCH VỤ: khi sửa services.price phải ghi thêm 1 dòng service_price_history.
+-- 10. TIMEZONE: set session time_zone = '+00:00' (UTC) cho mọi kết nối app;
+--     app_settings.timeZone chỉ dùng để HIỂN THỊ (ngày tháng cho người dùng).
+-- 11. TÌM KIẾM TIẾNG VIỆT: chuẩn hoá bỏ dấu trước khi MATCH...AGAINST (xem ghi chú A8).
+-- 12. QUẢN TRỊ DB (ngoài schema):
+--       - Dùng công cụ migration (Flyway/Liquibase) — file này chỉ là bootstrap lần đầu.
+--       - Tạo DB user riêng cho app, grant tối thiểu, kết nối qua TLS.
+--       - Backup + thử restore (PITR) định kỳ trước khi lên production thật.
+-- 13. AUTH - ACCESS TOKEN (stateless):
+--       - JWT ký bằng secret, claim { sub: userId, sid: sessions.id, jti, iat, exp } (KHÔNG còn claim `role`).
+--       - TTL 15 phút. Verify CHỈ chữ ký + exp (+ iss/aud), KHÔNG tra DB mỗi request.
+--       - Quyền lấy từ cache server (Redis/token); xóa cache khi đổi role.
+-- 14. AUTH - REFRESH TOKEN (rotation + reuse detection):
+--       - Refresh TTL 7 ngày (trượt), session tuyệt đối 30 ngày (sessions.absoluteExpiresAt).
+--       - Gửi/nhận qua cookie httpOnly + Secure + SameSite=Strict, Path=/auth/refresh.
+--       - Mỗi lần refresh dùng 1 câu UPDATE nguyên tử:
+--             UPDATE refresh_tokens
+--                SET usedAt = NOW(), revokedAt = NOW(), revokeReason = 'rotated'
+--              WHERE tokenHash = ? AND usedAt IS NULL AND revokedAt IS NULL
+--                AND expiresAt > NOW();
+--         affectedRows = 1 => cấp token mới CÙNG sessionId (set parentTokenId /
+--                             replacedByTokenId), cập nhật sessions.lastUsedAt.
+--         affectedRows = 0 => tra row: nếu token tồn tại nhưng đã revoked/used
+--                             => REUSE: revoke sessions (revokeReason='reuse_detected'),
+--                                ghi security_events.type='reuse_detected', trả 401.
+--       - Chống false positive khi nhiều tab/request đồng thời: chấp nhận grace window
+--         10-30s cho token vừa 'rotated' và ip/userAgent khớp, KHÔNG revoke phiên.
+--       - Logout: revoke session + toàn bộ refresh token của phiên (revokeReason='logout').
+--       - Logout all: revoke tất cả session đang mở của userId ('logout_all').
+-- 15. AUTH - JOB & VẬN HÀNH:
+--       - Job định kỳ xoá refresh_tokens hết hạn/đã revoke cũ và sessions quá
+--         absoluteExpiresAt; job đóng phiên 'expired'.
+--       - Rate limit riêng cho /auth/login và /auth/refresh.
+--       - Cảnh báo/ thông báo cho user khi có security_events.type='reuse_detected'.
+-- 16. RBAC — C1 (CHUẨN HÓA):
+--       - Không còn users.role ENUM và users.permissions JSON cache. Quyền được cache ở tầng ứng dụng (Redis/token) và xóa cache khi đổi role.
+--       - Tất cả phân quyền qua roles + permissions + role_permissions + user_roles.
+--       - Khi gán thêm vai trò cho user: thêm dòng `user_roles`. Khi thu hồi: đặt `revokedAt`. Khi thêm permission mới: chỉ INSERT permissions + role_permissions — không cần ALTER users.
+--       - 6 vai trò seed: admin (platform), landlord_manager (self), tenant (self), house_manager (house), house_caretaker (house), house_accountant (house). Tất cả `isSystem = TRUE`.
+--       - Kiểm tra quyền trong middleware:
+--         SELECT 1 FROM user_roles ur
+--         JOIN role_permissions rp ON rp.roleId = ur.roleId
+--         JOIN permissions p ON p.id = rp.permissionId AND p.isActive = TRUE
+--         WHERE ur.userId = ? AND p.code = ?
+--           AND ur.revokedAt IS NULL AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())
+--           AND (ur.scopeType <> 'house' OR ur.houseId = ?)
+--         LIMIT 1;
+--       - Scope 'self': backend PHẢI kiểm tra quyền sở hữu tài nguyên (houses.landlordId, contracts.tenantId...). Đăng ký mới tự gán role tenant. Duyệt KYC thì gán thêm landlord_manager. Chặn gỡ role admin cuối cùng.
+-- =====================================================================

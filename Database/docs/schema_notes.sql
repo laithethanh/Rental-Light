@@ -1,0 +1,31 @@
+-- =====================================================================
+-- RENTAL MANAGEMENT SYSTEM - PRODUCTION SCHEMA (v3)
+-- Yêu cầu: MySQL 8.0.16+ (cần CHECK constraint thật sự). Engine InnoDB.
+--
+-- Mô hình nghiệp vụ:
+--   * Nền tảng NHIỀU chủ trọ (landlord), mỗi chủ trọ có nhiều nhà (houses).
+--   * Dịch vụ (điện/nước/wifi...) cấu hình THEO TỪNG NHÀ.
+--   * 1 phòng chỉ có tối đa 1 hợp đồng đang mở (draft/pending_signature/active).
+--     Ở ghép = 1 hợp đồng + nhiều người ở (contract_occupants), 1 người đại diện.
+--   * Thanh toán 2 chế độ (payments.collectionMode):
+--       'direct'   : người thuê trả thẳng cho chủ trọ (tiền mặt hoặc CK vào TK chủ trọ),
+--                    chủ trọ xác nhận (confirmedBy/confirmedAt).
+--       'platform' : người thuê chuyển qua hệ thống (TK nền tảng / cổng thanh toán),
+--                    xác nhận tự động qua webhook; nền tảng đối soát và trả lại
+--                    chủ trọ qua landlord_payouts (trừ hoa hồng).
+--   * Không xóa cứng dữ liệu tài chính: FK dùng RESTRICT + soft delete (deletedAt).
+--   * Mọi thời gian lưu theo UTC.
+--
+-- SO KHÁC v2 -> v3:
+--   + A1: deposits thêm unique chống 2 người cọc cùng 1 phòng (activeKey).
+--   + A2: giữ CHECK tổng hóa đơn + runbook bắt buộc tính tiền bằng DECIMAL.
+--   + A3: bảng payment_allocations - 1 lần chuyển khoản trả được NHIỀU bill.
+--   + A4: bảng payment_refunds - hoàn tiền chi tiết qua cổng thanh toán.
+--   + A5: conversations cho phép 1 tenant chat NHIỀU phòng trong cùng nhà.
+--   + A6: index idx_rr_calendar cho truy vấn lịch hẹn theo ngày.
+--   + A7: app_settings thêm currency, timeZone, lateFeePercent, lateFeeGraceDays.
+--   + A8: ghi chú chuẩn hoá tiếng Việt cho fulltext search.
+--   + A9: sessions + refresh token rotation/reuse detection (phát hiện lộ refresh token).
+--   + C1: RBAC chuẩn — xóa ENUM users.role, thay bằng roles + permissions (25+ code) + role_permissions + user_roles + JSON cache (roles, permissions) trên users. Phân quyền linh hoạt và mở rộng không cắt dây DB.
+--   + B1: runbook production ở cuối file.
+-- =====================================================================
