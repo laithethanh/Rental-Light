@@ -1287,19 +1287,239 @@ INSERT INTO permissions (id, code, module, action, description) VALUES
 (43, 'system:log_view',             'system', 'log_view', 'Xem nhật ký hệ thống'),
 (44, 'system:settings',             'system', 'settings', 'Cài đặt hệ thống');
 
-INSERT INTO role_permissions (roleId, permissionId) VALUES
--- admin (1): tất cả quyền hệ thống
-(1,1),(1,2),(1,3),(1,4),(1,5),(1,6),(1,7),(1,8),(1,9),(1,10),(1,11),(1,12),(1,13),(1,14),(1,15),(1,16),(1,17),(1,18),(1,19),(1,20),(1,21),(1,22),(1,23),(1,24),(1,25),(1,26),(1,27),(1,28),(1,29),(1,30),(1,31),(1,32),(1,33),(1,34),(1,35),(1,36),(1,37),(1,38),(1,39),(1,40),(1,41),(1,42),(1,43),(1,44),
--- landlord_manager (2): chủ trọ
-(2,1),(2,2),(2,3),(2,4),(2,5),(2,6),(2,7),(2,8),(2,9),(2,10),(2,11),(2,12),(2,13),(2,14),(2,15),(2,16),(2,18),(2,19),(2,21),(2,22),(2,23),(2,24),(2,25),(2,26),(2,27),(2,28),(2,29),(2,31),(2,32),(2,34),(2,35),(2,37),(2,39),(2,41),
--- tenant (3): người thuê
-(3,8),(3,12),(3,17),(3,18),(3,20),(3,21),(3,23),(3,25),(3,27),(3,28),(3,33),(3,34),(3,36),(3,39),(3,41),
--- house_manager (4): quản lý nhà
-(4,8),(4,9),(4,10),(4,11),(4,12),(4,13),(4,14),(4,15),(4,16),(4,18),(4,19),(4,21),(4,22),(4,23),(4,24),(4,25),(4,26),(4,27),(4,28),(4,29),(4,34),(4,35),(4,37),(4,41),
--- house_caretaker (5): nhân viên nhà
-(5,8),(5,12),(5,14),(5,15),(5,16),(5,18),(5,19),(5,23),(5,25),(5,34),(5,35),(5,41),
--- house_accountant (6): kế toán nhà
-(6,8),(6,23),(6,21),(6,25),(6,26),(6,27),(6,28),(6,29);
+-- Gán quyền theo TÊN role và MÃ permission (không hard-code id)
+INSERT INTO role_permissions (roleId, permissionId)
+SELECT r.id, p.id FROM (
+    SELECT 'admin' AS rn, 'accounts:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'accounts:update' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'accounts:manage_others' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'accounts:kyc_approve' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'accounts:kyc_reject' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'role:assign' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'staff:manage' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'house:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'house:review' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'room:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'service:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'request:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'deposit:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'contract:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'bill:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'payment:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'payment:refund' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'payout:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'payout:manage' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'maintenance:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'review:moderate' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'report:moderate' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'system:report_view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'system:log_view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'system:settings' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'accounts:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'accounts:update' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'staff:manage' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'house:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'house:create' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'house:update' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'room:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'room:manage' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'service:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'service:manage' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'meter:record' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'request:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'request:handle' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'deposit:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'deposit:manage' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'contract:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'contract:manage' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'bill:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'bill:manage' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'payment:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'payment:confirm' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'payout:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'maintenance:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'maintenance:manage' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'review:reply' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'report:create' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'chat:use' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'accounts:view' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'accounts:update' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'house:view' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'room:view' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'request:create' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'request:view' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'deposit:create' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'deposit:view' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'contract:view' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'bill:view' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'payment:create' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'payment:view' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'maintenance:create' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'maintenance:view' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'review:create' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'report:create' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'chat:use' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'accounts:view' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'accounts:update' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'house:view' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'house:update' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'room:view' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'room:manage' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'service:view' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'service:manage' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'meter:record' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'request:view' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'request:handle' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'deposit:view' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'deposit:manage' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'contract:view' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'contract:manage' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'bill:view' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'bill:manage' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'payment:view' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'payment:confirm' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'maintenance:view' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'maintenance:manage' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'review:reply' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'chat:use' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'accounts:view' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'accounts:update' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'house:view' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'room:view' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'service:view' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'meter:record' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'request:view' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'request:handle' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'contract:view' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'bill:view' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'maintenance:view' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'maintenance:manage' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'chat:use' AS pc
+    UNION ALL
+    SELECT 'house_accountant' AS rn, 'accounts:view' AS pc
+    UNION ALL
+    SELECT 'house_accountant' AS rn, 'accounts:update' AS pc
+    UNION ALL
+    SELECT 'house_accountant' AS rn, 'house:view' AS pc
+    UNION ALL
+    SELECT 'house_accountant' AS rn, 'contract:view' AS pc
+    UNION ALL
+    SELECT 'house_accountant' AS rn, 'deposit:view' AS pc
+    UNION ALL
+    SELECT 'house_accountant' AS rn, 'bill:view' AS pc
+    UNION ALL
+    SELECT 'house_accountant' AS rn, 'bill:manage' AS pc
+    UNION ALL
+    SELECT 'house_accountant' AS rn, 'payment:view' AS pc
+    UNION ALL
+    SELECT 'house_accountant' AS rn, 'payment:confirm' AS pc
+) m
+JOIN roles r ON r.name = m.rn
+JOIN permissions p ON p.code = m.pc;
 
 -- =====================================================================
 -- TRIGGER: deposit_refund_transfers — ràng buộc tổng hoàn cọc và đồng bộ refundAmount
@@ -1313,7 +1533,7 @@ FOR EACH ROW BEGIN
   SELECT IFNULL(SUM(CASE WHEN status IN ('pending','success') THEN amount ELSE 0 END), 0)
     INTO v_total FROM deposit_refund_transfers WHERE depositId = NEW.depositId AND id <> NEW.id;
   SELECT amount, forfeitedAmount INTO v_deposit_amount, v_forfeited FROM deposits WHERE id = NEW.depositId;
-  IF (COALESCE(v_total,0) + NEW.amount + COALESCE(v_forfeited,0) > v_deposit_amount) THEN
+  IF NEW.status IN ('pending','success') AND (COALESCE(v_total,0) + NEW.amount + COALESCE(v_forfeited,0) > v_deposit_amount) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng hoàn cọc + bị giữ vượt quá số tiền cọc';
   END IF;
 END$$
@@ -1326,7 +1546,7 @@ FOR EACH ROW BEGIN
   SELECT IFNULL(SUM(CASE WHEN status IN ('pending','success') THEN amount ELSE 0 END), 0)
     INTO v_total FROM deposit_refund_transfers WHERE depositId = NEW.depositId AND id <> NEW.id;
   SELECT amount, forfeitedAmount INTO v_deposit_amount, v_forfeited FROM deposits WHERE id = NEW.depositId;
-  IF (COALESCE(v_total,0) + NEW.amount + COALESCE(v_forfeited,0) > v_deposit_amount) THEN
+  IF NEW.status IN ('pending','success') AND (COALESCE(v_total,0) + NEW.amount + COALESCE(v_forfeited,0) > v_deposit_amount) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng hoàn cọc + bị giữ vượt quá số tiền cọc';
   END IF;
 END$$
@@ -1360,13 +1580,13 @@ FOR EACH ROW BEGIN
   SELECT IFNULL(SUM(CASE WHEN status NOT IN ('failed','canceled') THEN amount ELSE 0 END), 0)
     INTO v_total FROM payout_refund_recoveries WHERE payoutItemId = NEW.payoutItemId AND id <> NEW.id;
   SELECT amount INTO v_item_amount FROM payout_items WHERE id = NEW.payoutItemId;
-  IF (COALESCE(v_total,0) + NEW.amount > v_item_amount) THEN
+  IF NEW.status NOT IN ('failed','canceled') AND (COALESCE(v_total,0) + NEW.amount > v_item_amount) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng thu hồi vượt quá số tiền payout_item';
   END IF;
   SELECT IFNULL(SUM(CASE WHEN status NOT IN ('failed','canceled') THEN amount ELSE 0 END), 0)
     INTO v_total FROM payout_refund_recoveries WHERE refundId = NEW.refundId AND id <> NEW.id;
   SELECT amount INTO v_refund_amount FROM payment_refunds WHERE id = NEW.refundId;
-  IF (COALESCE(v_total,0) + NEW.amount > v_refund_amount) THEN
+  IF NEW.status NOT IN ('failed','canceled') AND (COALESCE(v_total,0) + NEW.amount > v_refund_amount) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng thu hồi vượt quá số tiền hoàn tiền';
   END IF;
 END$$
@@ -1379,13 +1599,13 @@ FOR EACH ROW BEGIN
   SELECT IFNULL(SUM(CASE WHEN status NOT IN ('failed','canceled') THEN amount ELSE 0 END), 0)
     INTO v_total FROM payout_refund_recoveries WHERE payoutItemId = NEW.payoutItemId AND id <> NEW.id;
   SELECT amount INTO v_item_amount FROM payout_items WHERE id = NEW.payoutItemId;
-  IF (COALESCE(v_total,0) + NEW.amount > v_item_amount) THEN
+  IF NEW.status NOT IN ('failed','canceled') AND (COALESCE(v_total,0) + NEW.amount > v_item_amount) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng thu hồi vượt quá số tiền payout_item';
   END IF;
   SELECT IFNULL(SUM(CASE WHEN status NOT IN ('failed','canceled') THEN amount ELSE 0 END), 0)
     INTO v_total FROM payout_refund_recoveries WHERE refundId = NEW.refundId AND id <> NEW.id;
   SELECT amount INTO v_refund_amount FROM payment_refunds WHERE id = NEW.refundId;
-  IF (COALESCE(v_total,0) + NEW.amount > v_refund_amount) THEN
+  IF NEW.status NOT IN ('failed','canceled') AND (COALESCE(v_total,0) + NEW.amount > v_refund_amount) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng thu hồi vượt quá số tiền hoàn tiền';
   END IF;
 END$$
