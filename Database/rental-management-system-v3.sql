@@ -1050,7 +1050,7 @@ CREATE TABLE conversations (
     KEY idx_conv_tenant (tenantId, lastMessageAt),
     KEY idx_conv_landlord (landlordId, lastMessageAt),
     FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE CASCADE,
-    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE SET NULL,
+    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE RESTRICT,
     FOREIGN KEY (tenantId) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
