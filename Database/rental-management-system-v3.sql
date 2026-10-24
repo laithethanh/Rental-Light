@@ -26,6 +26,7 @@
 --   + A7: app_settings thêm currency, timeZone, lateFeePercent, lateFeeGraceDays.
 --   + A8: ghi chú chuẩn hoá tiếng Việt cho fulltext search.
 --   + A9: sessions + refresh token rotation/reuse detection (phát hiện lộ refresh token).
+--   + C1: RBAC chuẩn — xóa ENUM users.role, thay bằng roles + permissions (25+ code) + role_permissions + user_roles + JSON cache (roles, permissions) trên users. Phân quyền linh hoạt và mở rộng không cắt dây DB.
 --   + B1: runbook production ở cuối file.
 -- =====================================================================
 
@@ -46,7 +47,6 @@ CREATE TABLE users (
     email             VARCHAR(100) NULL,
     password          VARCHAR(255) NOT NULL COMMENT 'Hash bcrypt/argon2, KHÔNG lưu plaintext',
     avatar            VARCHAR(255) NULL,
-    role              ENUM('admin','landlord','tenant') NOT NULL DEFAULT 'tenant',
     status            ENUM('active','locked','pending_verification') NOT NULL DEFAULT 'active',
     phoneVerifiedAt   DATETIME NULL,
     emailVerifiedAt   DATETIME NULL,
@@ -58,13 +58,14 @@ CREATE TABLE users (
     updatedAt         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_users_phone (phone),
     UNIQUE KEY uq_users_email (email),
-    KEY idx_users_role_status (role, status)
+    KEY idx_users_status (status)
 ) ENGINE=InnoDB;
 
 -- Thông tin định danh (nhạy cảm: nên mã hoá ở tầng ứng dụng, hạn chế quyền truy cập)
 CREATE TABLE user_identities (
     userId            BIGINT UNSIGNED PRIMARY KEY,
     idCardNumber      VARCHAR(20) NULL,
+    idCardHash        CHAR(64) NULL COMMENT 'HMAC-SHA256 cố định của số CCCD (blind index) để chống trùng khi idCardNumber được mã hóa ngẫu nhiên',
     idCardIssuedDate  DATE NULL,
     idCardIssuedPlace VARCHAR(255) NULL,
     dateOfBirth       DATE NULL,
@@ -75,8 +76,9 @@ CREATE TABLE user_identities (
     idCardBackUrl     VARCHAR(255) NULL,
     updatedAt         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_identity_idcard (idCardNumber),
+    UNIQUE KEY uq_identity_idcard_hash (idCardHash),
     FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
+) ENGINE=InnoDB COMMENT 'Khi xóa mềm tài khoản phải đặt idCardNumber và idCardHash = NULL';
 
 -- Hồ sơ chủ trọ + duyệt KYC bởi admin
 CREATE TABLE landlord_profiles (
@@ -142,7 +144,7 @@ CREATE TABLE refresh_tokens (
     id                BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     userId            BIGINT UNSIGNED NOT NULL COMMENT 'Denormalize từ sessions.userId để truy vấn nhanh',
     sessionId         BIGINT UNSIGNED NOT NULL,
-    tokenHash         CHAR(64) NOT NULL COMMENT 'SHA-256 của token gốc',
+    tokenHash         VARCHAR(255) NOT NULL COMMENT 'SHA-256 hoặc base64 hash của token gốc — đủ dài cho mọi thuật toán hash',
     parentTokenId     BIGINT UNSIGNED NULL COMMENT 'Token đã sinh ra token này',
     replacedByTokenId BIGINT UNSIGNED NULL COMMENT 'Token kế tiếp được cấp khi rotate',
     userAgent         VARCHAR(255) NULL,
@@ -197,6 +199,41 @@ CREATE TABLE device_tokens (
     KEY idx_device_user (userId),
     FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 1B: MÔ HÌNH RBAC CHUẨN (THAY THẾ users.role ENUM)
+-- =====================================================================
+CREATE TABLE roles (
+    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name          VARCHAR(50) NOT NULL UNIQUE COMMENT 'Stable identifier — không bao giờ thay (admin, landlord_manager...). Ứng dụng dùng code này để tra quyền',
+    displayName   VARCHAR(100) NOT NULL COMMENT 'Tên hiển thị người dùng',
+    description   VARCHAR(255) NULL,
+    isSystem      BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'Vai trò hệ thống: không cho xóa bằng giao diện người dùng',
+    scopeType     ENUM('platform','self','house') NOT NULL COMMENT 'platform=toàn hệ thống; self=dữ liệu của chính mình (chủ trọ/người thuê); house=gắn với 1 nhà cụ thể',
+    createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_role_scope (id, scopeType),
+    CONSTRAINT chk_role_name CHECK (LENGTH(TRIM(name)) > 0)
+) ENGINE=InnoDB COMMENT '6 vai trò hệ thống: admin, landlord_manager, tenant, house_manager, house_caretaker, house_accountant';
+
+CREATE TABLE permissions (
+    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    code          VARCHAR(100) NOT NULL UNIQUE COMMENT 'Stable permission code — không thay đổi (bill:view_unpaid, contract:terminate...). Ứng dụng dùng code để kiểm tra quyền',
+    module        VARCHAR(50) NOT NULL COMMENT 'Module phân quyền: bill, contract, house, room, payment, deposit, accounts... — giúp dễ mở rộng',
+    action        VARCHAR(50) NOT NULL COMMENT 'Hành động chi tiết: view, edit, create, delete, approve, reject, confirm...',
+    description   VARCHAR(255) NULL,
+    isActive       BOOLEAN NOT NULL DEFAULT TRUE COMMENT 'Vô hiệu hóa permission cũ mà không xóa (giữ lịch sử)',
+    createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_perm_module (module)
+) ENGINE=InnoDB COMMENT 'Permission theo quy ước module:action 2 tầng';
+
+CREATE TABLE role_permissions (
+    roleId        BIGINT UNSIGNED NOT NULL,
+    permissionId  BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (roleId, permissionId),
+    FOREIGN KEY (roleId) REFERENCES roles(id) ON DELETE CASCADE,
+    FOREIGN KEY (permissionId) REFERENCES permissions(id) ON DELETE CASCADE
+) ENGINE=InnoDB COMMENT 'Junction nhiều-nhiều: mỗi role có thể có nhiều permission, mỗi permission thuộc nhiều role';
 
 -- =====================================================================
 -- PHẦN 2: CẤU HÌNH HỆ THỐNG & TÀI KHOẢN NGÂN HÀNG
@@ -313,19 +350,30 @@ CREATE TABLE house_images (
     FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- Nhân viên quản lý nhà của chủ trọ
-CREATE TABLE house_staff (
-    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    houseId    BIGINT UNSIGNED NOT NULL,
-    userId     BIGINT UNSIGNED NOT NULL,
-    staffRole  ENUM('manager','caretaker','accountant') NOT NULL DEFAULT 'caretaker',
-    isActive   BOOLEAN NOT NULL DEFAULT TRUE,
-    createdAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_house_staff (houseId, userId),
-    KEY idx_staff_user (userId),
-    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE CASCADE,
-    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT
-) ENGINE=InnoDB;
+CREATE TABLE user_roles (
+    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    userId      BIGINT UNSIGNED NOT NULL,
+    roleId      BIGINT UNSIGNED NOT NULL,
+    scopeType   ENUM('platform','self','house') NOT NULL COMMENT 'Bản sao roles.scopeType; FK kép đảm bảo luôn khớp',
+    houseId     BIGINT UNSIGNED NULL COMMENT 'Bắt buộc khi scopeType=house, NULL với scope khác',
+    grantedBy   BIGINT UNSIGNED NULL,
+    grantedAt   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expiresAt   DATETIME NULL,
+    revokedAt   DATETIME NULL,
+    houseKey    BIGINT UNSIGNED AS (COALESCE(houseId, 0)) STORED,
+    activeKey   TINYINT AS (IF(revokedAt IS NULL, 1, NULL)) STORED,
+    UNIQUE KEY uq_user_role_active (userId, roleId, houseKey, activeKey),
+    KEY idx_ur_user (userId, activeKey),
+    KEY idx_ur_house (houseId, activeKey),
+    KEY idx_ur_role (roleId),
+    CONSTRAINT chk_ur_scope CHECK (
+        (scopeType = 'house' AND houseId IS NOT NULL) OR (scopeType <> 'house' AND houseId IS NULL)
+    ),
+    CONSTRAINT fk_ur_role FOREIGN KEY (roleId, scopeType) REFERENCES roles(id, scopeType) ON DELETE RESTRICT,
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE RESTRICT,
+    FOREIGN KEY (grantedBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB COMMENT 'RBAC: gán vai trò cho người dùng, có thể gỡ bằng revokedAt';
 
 CREATE TABLE rooms (
     id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -626,7 +674,7 @@ CREATE TABLE deposits (
     forfeitedAmount  DECIMAL(15,2) NOT NULL DEFAULT 0,
     refundReason     VARCHAR(500) NULL,
     refundedAt       DATETIME NULL,
-    refundedBy       BIGINT UNSIGNED NULL,
+    refundedBy       BIGINT UNSIGNED NULL COMMENT 'Người xác nhận hoàn cọc — phải khớp với bản ghi thực tế ở deposit_refund_transfers',
     -- A1: chỉ 1 cọc đang mở (pending/held) cho mỗi phòng
     activeKey        TINYINT AS (IF(status IN ('pending','held'), 1, NULL)) STORED,
     createdAt        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -637,6 +685,9 @@ CREATE TABLE deposits (
     KEY idx_deposit_user (userId, status),
     KEY idx_deposit_expire (status, expiredAt),
     CONSTRAINT chk_deposit_amount CHECK (amount > 0),
+    -- Lưu ý nghiệp vụ: deposits.refundAmount và contract_settlements.refundAmount phải khớp.
+    -- Nguồn sự thật duy nhất cho số tiền hoàn thực tế là bảng deposit_refund_transfers.
+    -- Ứng dụng phải tính SUM(deposit_refund_transfers.amount) cho từng deposit và đồng bộ về deposits.refundAmount + contract_settlements.refundAmount.
     CONSTRAINT chk_deposit_split CHECK (refundAmount >= 0 AND forfeitedAmount >= 0
                                         AND refundAmount + forfeitedAmount <= amount),
     FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT,
@@ -645,6 +696,28 @@ CREATE TABLE deposits (
     FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE RESTRICT,
     FOREIGN KEY (refundedBy) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
+
+-- Bản ghi chuyển tiền thực tế hoàn cọc cho người thuê. Đây là nguồn sự thật duy nhất cho số tiền đã hoàn.
+CREATE TABLE deposit_refund_transfers (
+    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    depositId       BIGINT UNSIGNED NOT NULL,
+    amount          DECIMAL(15,2) NOT NULL,
+    transferMethod  ENUM('cash','bank_transfer','momo','zalopay','vnpay') NOT NULL DEFAULT 'bank_transfer',
+    transferCode    VARCHAR(100) NULL COMMENT 'Mã giao dịch ngân hàng / nội dung chuyển khoản',
+    receiverAccount VARCHAR(100) NULL COMMENT 'TK nhận hoàn cọc (của người thuê)',
+    status          ENUM('pending','success','failed','canceled') NOT NULL DEFAULT 'pending',
+    confirmedBy     BIGINT UNSIGNED NULL,
+    confirmedAt     DATETIME NULL,
+    note            VARCHAR(255) NULL,
+    createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_refund_transfer_amount CHECK (amount > 0),
+    CONSTRAINT chk_refund_transfer_success CHECK ((status <> 'success') OR (confirmedAt IS NOT NULL)),
+    FOREIGN KEY (depositId) REFERENCES deposits(id) ON DELETE RESTRICT,
+    FOREIGN KEY (confirmedBy) REFERENCES users(id) ON DELETE SET NULL,
+    UNIQUE KEY uq_refund_transfer_method_code (transferMethod, transferCode),
+    KEY idx_refund_transfer_deposit (depositId, createdAt)
+) ENGINE=InnoDB COMMENT 'Nguồn sự thật duy nhất cho tiền hoàn cọc thực tế. deposits.refundAmount phải được tính từ SUM(amount WHERE status=\'success\') của bảng này.';
 
 -- =====================================================================
 -- PHẦN 7: HÓA ĐƠN, CHỈ SỐ ĐIỆN NƯỚC
@@ -669,6 +742,7 @@ CREATE TABLE bills (
     totalAmount     DECIMAL(15,2) NOT NULL DEFAULT 0,
     paidAmount      DECIMAL(15,2) NOT NULL DEFAULT 0,
     status          ENUM('draft','unpaid','partial','paid','overdue','canceled') NOT NULL DEFAULT 'draft',
+    sequenceNumber  TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Cho phép nhiều hóa đơn adhoc cùng ngày (vd tiền sửa chữa + tiền phạt)',
     dueDate         DATE NOT NULL,
     issuedAt        DATETIME NULL,
     paidAt          DATETIME NULL,
@@ -676,7 +750,7 @@ CREATE TABLE bills (
     createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updatedAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_bill_code (billCode),
-    UNIQUE KEY uq_bill_period (contractId, billType, periodStart),
+    UNIQUE KEY uq_bill_period (contractId, billType, periodStart, sequenceNumber),
     KEY idx_bill_landlord (landlordId, status, dueDate),
     KEY idx_bill_status_due (status, dueDate),
     KEY idx_bill_contract (contractId, year, month),
@@ -891,6 +965,8 @@ CREATE TABLE landlord_payouts (
 ) ENGINE=InnoDB;
 
 -- UNIQUE(paymentId): 1 khoản thanh toán chỉ được đối soát 1 lần
+
+
 CREATE TABLE payout_items (
     id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     payoutId   BIGINT UNSIGNED NOT NULL,
@@ -903,6 +979,27 @@ CREATE TABLE payout_items (
     FOREIGN KEY (payoutId) REFERENCES landlord_payouts(id) ON DELETE RESTRICT,
     FOREIGN KEY (paymentId) REFERENCES payments(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
+
+-- Thu hồi tiền từ chủ trọ khi hoàn tiền cho người thuê sau khi đã payout
+CREATE TABLE payout_refund_recoveries (
+    id                  BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    payoutItemId        BIGINT UNSIGNED NOT NULL COMMENT 'Khoản payout đã đối soát cần thu hồi từ chủ trọ',
+    refundId            BIGINT UNSIGNED NOT NULL COMMENT 'Khoản hoàn tiền cho người thuê qua cổng thanh toán',
+    amount              DECIMAL(15,2) NOT NULL COMMENT 'Số tiền phải thu hồi từ chủ trọ',
+    status              ENUM('pending','recovered','failed','canceled') NOT NULL DEFAULT 'pending',
+    recoveredAt         DATETIME NULL,
+    recoveredByPayoutId BIGINT UNSIGNED NULL COMMENT 'Ghi khoản thu hồi được cấn trừ vào lần payout nào',
+    note                VARCHAR(255) NULL,
+    createdAt           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_recovery_amount CHECK (amount > 0),
+    CONSTRAINT chk_recovery_recovered CHECK ((status <> 'recovered') OR (recoveredAt IS NOT NULL)),
+    FOREIGN KEY (payoutItemId) REFERENCES payout_items(id) ON DELETE RESTRICT,
+    FOREIGN KEY (refundId) REFERENCES payment_refunds(id) ON DELETE RESTRICT,
+    FOREIGN KEY (recoveredByPayoutId) REFERENCES landlord_payouts(id) ON DELETE RESTRICT,
+    UNIQUE KEY uq_recovery_item_refund (payoutItemId, refundId),
+    KEY idx_recovery_refund (refundId, status)
+) ENGINE=InnoDB COMMENT 'Thu hồi tiền từ chủ trọ khi hoàn tiền cho người thuê sau khi đã payout';
 
 -- Quyết toán khi thanh lý hợp đồng (trừ cọc, hư hỏng, điện nước cuối)
 CREATE TABLE contract_settlements (
@@ -925,6 +1022,7 @@ CREATE TABLE contract_settlements (
     CONSTRAINT chk_settlement CHECK (
         depositHeld >= 0 AND damageDeduction >= 0 AND unpaidDeduction >= 0 AND otherDeduction >= 0
         AND refundAmount >= 0 AND amountDue >= 0 AND refundAmount <= depositHeld
+        AND (refundAmount - amountDue = depositHeld - (damageDeduction + unpaidDeduction + otherDeduction))
     ),
     FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE RESTRICT,
     FOREIGN KEY (finalBillId) REFERENCES bills(id) ON DELETE SET NULL,
@@ -1132,7 +1230,169 @@ INSERT INTO amenities (name, icon) VALUES
     ('Camera an ninh', 'camera');
 
 -- =====================================================================
--- RUNBOOK PRODUCTION (B1) — không ràng buộc được bằng SQL thuần
+-- SEED RBAC: 6 ROLES + 30 PERMISSIONS + ROLE-PERMISSION MAPPINGS
+-- =====================================================================
+INSERT INTO roles (id, name, displayName, description, isSystem, scopeType) VALUES
+(1, 'admin',             'Quản trị hệ thống', 'Toàn quyền hệ thống, duyệt KYC, quản lý tài khoản, xem mọi dữ liệu tài chính', TRUE, 'platform'),
+(2, 'landlord_manager',  'Chủ trọ quản lý',  'Chủ trọ có thể thêm nhà, thêm phòng, thêm nhân viên, xem/duyệt hợp đồng, xem hóa đơn', TRUE, 'self'),
+(3, 'tenant',            'Người thuê',       'Có thể xem phòng, gửi yêu cầu xem, ký hợp đồng, xem hóa đơn, gửi bảo trì', TRUE, 'self'),
+(4, 'house_manager',     'Quản lý nhà',      'Quản lý 1 nhà cụ thể: phòng, dịch vụ, cọc, hợp đồng, hóa đơn', TRUE, 'house'),
+(5, 'house_caretaker',   'Nhân viên nhà',   'Quản lý một nhà duy nhất: phòng, dịch vụ, cọc, bàn giao, bảo trì', TRUE, 'house'),
+(6, 'house_accountant',  'Kế toán nhà',     'Xem và quản lý hóa đơn, thanh toán, cọc cho 1 nhà', TRUE, 'house');
+
+-- 30 permission codes cấp cao chia theo module:action 2 tầng
+INSERT INTO permissions (id, code, module, action, description) VALUES
+(1,  'accounts:view',             'accounts', 'view',    'Xem hồ sơ tài khoản'),
+(2,  'accounts:update',           'accounts', 'update',  'Cập nhật hồ sơ tài khoản'),
+(3,  'accounts:manage_others',    'accounts', 'manage_others', 'Quản lý tài khoản người khác'),
+(4,  'accounts:kyc_approve',      'accounts', 'kyc_approve', 'Duyệt KYC chủ trọ'),
+(5,  'accounts:kyc_reject',       'accounts', 'kyc_reject', 'Từ chối KYC chủ trọ'),
+(6,  'role:assign',                'role', 'assign',  'Gán vai trò cho người dùng'),
+(7,  'staff:manage',               'staff', 'manage',  'Quản lý nhân viên'),
+(8,  'house:view',                  'house', 'view',    'Xem thông tin nhà'),
+(9,  'house:create',                'house', 'create',  'Tạo nhà mới'),
+(10, 'house:update',                'house', 'update',  'Sửa thông tin nhà'),
+(11, 'house:review',                'house', 'review',  'Duyệt/đánh giá nhà'),
+(12, 'room:view',                   'room', 'view',    'Xem thông tin phòng'),
+(13, 'room:manage',                 'room', 'manage',  'Quản lý phòng'),
+(14, 'service:view',                'service', 'view',    'Xem cấu hình dịch vụ'),
+(15, 'service:manage',              'service', 'manage',  'Quản lý dịch vụ'),
+(16, 'meter:record',                'meter', 'record',  'Ghi chỉ số đồng hồ'),
+(17, 'request:create',              'request', 'create',  'Tạo yêu cầu xem phòng'),
+(18, 'request:view',                'request', 'view',    'Xem yêu cầu xem phòng'),
+(19, 'request:handle',              'request', 'handle',  'Xử lý yêu cầu'),
+(20, 'deposit:create',              'deposit', 'create',  'Tạo cọc'),
+(21, 'deposit:view',                'deposit', 'view',    'Xem cọc'),
+(22, 'deposit:manage',              'deposit', 'manage',  'Quản lý cọc'),
+(23, 'contract:view',               'contract', 'view',    'Xem hợp đồng'),
+(24, 'contract:manage',             'contract', 'manage',  'Quản lý hợp đồng'),
+(25, 'bill:view',                   'bill', 'view',    'Xem hóa đơn'),
+(26, 'bill:manage',                 'bill', 'manage',  'Quản lý hóa đơn'),
+(27, 'payment:create',              'payment', 'create',  'Tạo thanh toán'),
+(28, 'payment:view',                'payment', 'view',    'Xem thanh toán'),
+(29, 'payment:confirm',             'payment', 'confirm', 'Xác nhận thanh toán'),
+(30, 'payment:refund',              'payment', 'refund',  'Hoàn tiền thanh toán'),
+(31, 'payout:view',                 'payout', 'view',    'Xem payout'),
+(32, 'payout:manage',               'payout', 'manage',  'Quản lý payout'),
+(33, 'maintenance:create',          'maintenance', 'create', 'Tạo yêu cầu bảo trì'),
+(34, 'maintenance:view',            'maintenance', 'view', 'Xem bảo trì'),
+(35, 'maintenance:manage',          'maintenance', 'manage', 'Quản lý bảo trì'),
+(36, 'review:create',               'review', 'create', 'Tạo đánh giá'),
+(37, 'review:reply',                'review', 'reply',  'Phản hồi đánh giá'),
+(38, 'review:moderate',             'review', 'moderate', 'Kiểm duyệt đánh giá'),
+(39, 'report:create',               'report', 'create', 'Tạo báo cáo'),
+(40, 'report:moderate',             'report', 'moderate', 'Kiểm duyệt báo cáo'),
+(41, 'chat:use',                    'chat', 'use',    'Sử dụng chat'),
+(42, 'system:report_view',          'system', 'report_view', 'Xem báo cáo hệ thống'),
+(43, 'system:log_view',             'system', 'log_view', 'Xem nhật ký hệ thống'),
+(44, 'system:settings',             'system', 'settings', 'Cài đặt hệ thống');
+
+INSERT INTO role_permissions (roleId, permissionId) VALUES
+-- admin (1): tất cả quyền hệ thống
+(1,1),(1,2),(1,3),(1,4),(1,5),(1,6),(1,7),(1,8),(1,9),(1,10),(1,11),(1,12),(1,13),(1,14),(1,15),(1,16),(1,17),(1,18),(1,19),(1,20),(1,21),(1,22),(1,23),(1,24),(1,25),(1,26),(1,27),(1,28),(1,29),(1,30),(1,31),(1,32),(1,33),(1,34),(1,35),(1,36),(1,37),(1,38),(1,39),(1,40),(1,41),(1,42),(1,43),(1,44),
+-- landlord_manager (2): chủ trọ
+(2,1),(2,2),(2,3),(2,4),(2,5),(2,6),(2,7),(2,8),(2,9),(2,10),(2,11),(2,12),(2,13),(2,14),(2,15),(2,16),(2,18),(2,19),(2,21),(2,22),(2,23),(2,24),(2,25),(2,26),(2,27),(2,28),(2,29),(2,31),(2,32),(2,34),(2,35),(2,37),(2,39),(2,41),
+-- tenant (3): người thuê
+(3,8),(3,12),(3,17),(3,18),(3,20),(3,21),(3,23),(3,25),(3,27),(3,28),(3,33),(3,34),(3,36),(3,39),(3,41),
+-- house_manager (4): quản lý nhà
+(4,8),(4,9),(4,10),(4,11),(4,12),(4,13),(4,14),(4,15),(4,16),(4,18),(4,19),(4,21),(4,22),(4,23),(4,24),(4,25),(4,26),(4,27),(4,28),(4,29),(4,34),(4,35),(4,37),(4,41),
+-- house_caretaker (5): nhân viên nhà
+(5,8),(5,12),(5,14),(5,15),(5,16),(5,18),(5,19),(5,23),(5,25),(5,34),(5,35),(5,41),
+-- house_accountant (6): kế toán nhà
+(6,8),(6,23),(6,21),(6,25),(6,26),(6,27),(6,28),(6,29);
+
+-- =====================================================================
+-- TRIGGER: deposit_refund_transfers — ràng buộc tổng hoàn cọc và đồng bộ refundAmount
+-- =====================================================================
+DELIMITER $$
+CREATE TRIGGER trg_deposit_refund_before_insert BEFORE INSERT ON deposit_refund_transfers
+FOR EACH ROW BEGIN
+  DECLARE v_total DECIMAL(15,2);
+  DECLARE v_forfeited DECIMAL(15,2);
+  DECLARE v_deposit_amount DECIMAL(15,2);
+  SELECT IFNULL(SUM(CASE WHEN status IN ('pending','success') THEN amount ELSE 0 END), 0)
+    INTO v_total FROM deposit_refund_transfers WHERE depositId = NEW.depositId AND id <> NEW.id;
+  SELECT amount, forfeitedAmount INTO v_deposit_amount, v_forfeited FROM deposits WHERE id = NEW.depositId;
+  IF (COALESCE(v_total,0) + NEW.amount + COALESCE(v_forfeited,0) > v_deposit_amount) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng hoàn cọc + bị giữ vượt quá số tiền cọc';
+  END IF;
+END$$
+
+CREATE TRIGGER trg_deposit_refund_before_update BEFORE UPDATE ON deposit_refund_transfers
+FOR EACH ROW BEGIN
+  DECLARE v_total DECIMAL(15,2);
+  DECLARE v_forfeited DECIMAL(15,2);
+  DECLARE v_deposit_amount DECIMAL(15,2);
+  SELECT IFNULL(SUM(CASE WHEN status IN ('pending','success') THEN amount ELSE 0 END), 0)
+    INTO v_total FROM deposit_refund_transfers WHERE depositId = NEW.depositId AND id <> NEW.id;
+  SELECT amount, forfeitedAmount INTO v_deposit_amount, v_forfeited FROM deposits WHERE id = NEW.depositId;
+  IF (COALESCE(v_total,0) + NEW.amount + COALESCE(v_forfeited,0) > v_deposit_amount) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng hoàn cọc + bị giữ vượt quá số tiền cọc';
+  END IF;
+END$$
+
+CREATE TRIGGER trg_deposit_refund_after_insert AFTER INSERT ON deposit_refund_transfers
+FOR EACH ROW BEGIN
+  UPDATE deposits d
+    SET d.refundAmount = (SELECT IFNULL(SUM(amount),0) FROM deposit_refund_transfers WHERE depositId = NEW.depositId AND status = 'success'),
+        d.updatedAt = CURRENT_TIMESTAMP
+    WHERE d.id = NEW.depositId;
+END$$
+
+CREATE TRIGGER trg_deposit_refund_after_update AFTER UPDATE ON deposit_refund_transfers
+FOR EACH ROW BEGIN
+  UPDATE deposits d
+    SET d.refundAmount = (SELECT IFNULL(SUM(amount),0) FROM deposit_refund_transfers WHERE depositId = NEW.depositId AND status = 'success'),
+        d.updatedAt = CURRENT_TIMESTAMP
+    WHERE d.id = NEW.depositId;
+END$$
+DELIMITER ;
+
+-- =====================================================================
+-- TRIGGER: payout_refund_recoveries — ràng buộc tổng thu hồi
+-- =====================================================================
+DELIMITER $$
+CREATE TRIGGER trg_payout_recovery_before_insert BEFORE INSERT ON payout_refund_recoveries
+FOR EACH ROW BEGIN
+  DECLARE v_total DECIMAL(15,2);
+  DECLARE v_item_amount DECIMAL(15,2);
+  DECLARE v_refund_amount DECIMAL(15,2);
+  SELECT IFNULL(SUM(CASE WHEN status NOT IN ('failed','canceled') THEN amount ELSE 0 END), 0)
+    INTO v_total FROM payout_refund_recoveries WHERE payoutItemId = NEW.payoutItemId AND id <> NEW.id;
+  SELECT amount INTO v_item_amount FROM payout_items WHERE id = NEW.payoutItemId;
+  IF (COALESCE(v_total,0) + NEW.amount > v_item_amount) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng thu hồi vượt quá số tiền payout_item';
+  END IF;
+  SELECT IFNULL(SUM(CASE WHEN status NOT IN ('failed','canceled') THEN amount ELSE 0 END), 0)
+    INTO v_total FROM payout_refund_recoveries WHERE refundId = NEW.refundId AND id <> NEW.id;
+  SELECT amount INTO v_refund_amount FROM payment_refunds WHERE id = NEW.refundId;
+  IF (COALESCE(v_total,0) + NEW.amount > v_refund_amount) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng thu hồi vượt quá số tiền hoàn tiền';
+  END IF;
+END$$
+
+CREATE TRIGGER trg_payout_recovery_before_update BEFORE UPDATE ON payout_refund_recoveries
+FOR EACH ROW BEGIN
+  DECLARE v_total DECIMAL(15,2);
+  DECLARE v_item_amount DECIMAL(15,2);
+  DECLARE v_refund_amount DECIMAL(15,2);
+  SELECT IFNULL(SUM(CASE WHEN status NOT IN ('failed','canceled') THEN amount ELSE 0 END), 0)
+    INTO v_total FROM payout_refund_recoveries WHERE payoutItemId = NEW.payoutItemId AND id <> NEW.id;
+  SELECT amount INTO v_item_amount FROM payout_items WHERE id = NEW.payoutItemId;
+  IF (COALESCE(v_total,0) + NEW.amount > v_item_amount) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng thu hồi vượt quá số tiền payout_item';
+  END IF;
+  SELECT IFNULL(SUM(CASE WHEN status NOT IN ('failed','canceled') THEN amount ELSE 0 END), 0)
+    INTO v_total FROM payout_refund_recoveries WHERE refundId = NEW.refundId AND id <> NEW.id;
+  SELECT amount INTO v_refund_amount FROM payment_refunds WHERE id = NEW.refundId;
+  IF (COALESCE(v_total,0) + NEW.amount > v_refund_amount) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng thu hồi vượt quá số tiền hoàn tiền';
+  END IF;
+END$$
+DELIMITER ;
+
+-- =====================================================================
+-- RUNBOOK PRODUCTION (B1) — cập nhật thêm phần RBAC
 -- =====================================================================
 --  1. TIỀN: tính bằng DECIMAL nguyên thuỷ (backend decimal / SQL expression).
 --     TUYỆT ĐỐI không cộng bằng float/JS Number — vi phạm sẽ fail CHECK chk_bill_total.
@@ -1151,10 +1411,10 @@ INSERT INTO amenities (name, icon) VALUES
 --     houses.allowDirectPayment / allowPlatformPayment của nhà chứa phòng đó.
 --  6. ĐỒNG BỘ PHÒNG: rooms.status / currentPeople đồng bộ với contracts +
 --     contract_occupants (cập nhật trong transaction).
---  7. CỌC: vẫn dùng SELECT ... FOR UPDATE khi tạo cọc; DB chỉ chặn thêm lớp
---     qua uq_deposit_one_active, không thay thế logic ứng dụng.
+--  7. CỌC: backend phải SELECT ... FOR UPDATE dòng deposits / payout_items trước khi insert để tránh race. Mọi khoản cọc (kể cả cọc thu trực tiếp lúc ký hợp đồng không qua bước đặt cọc) đều phải có 1 dòng trong deposits (status='held', gắn contractId) để có chỗ ghi hoàn cọc. DB thêm lớp bảo vệ qua uq_deposit_one_active và trigger tổng hoàn cọc.
 --  8. XÓA DỮ LIỆU: tài khoản/phòng/nhà dùng deletedAt (soft delete),
 --     KHÔNG DELETE cứng. Dữ liệu tài chính để RESTRICT.
+--     Khi xóa mềm tài khoản: phải đặt idCardNumber và idCardHash = NULL.
 --  9. ĐỔI GIÁ DỊCH VỤ: khi sửa services.price phải ghi thêm 1 dòng service_price_history.
 -- 10. TIMEZONE: set session time_zone = '+00:00' (UTC) cho mọi kết nối app;
 --     app_settings.timeZone chỉ dùng để HIỂN THỊ (ngày tháng cho người dùng).
@@ -1164,9 +1424,9 @@ INSERT INTO amenities (name, icon) VALUES
 --       - Tạo DB user riêng cho app, grant tối thiểu, kết nối qua TLS.
 --       - Backup + thử restore (PITR) định kỳ trước khi lên production thật.
 -- 13. AUTH - ACCESS TOKEN (stateless):
---       - JWT ký bằng secret, claim { sub: userId, sid: sessions.id, role, jti, iat, exp }.
+--       - JWT ký bằng secret, claim { sub: userId, sid: sessions.id, jti, iat, exp } (KHÔNG còn claim `role`).
 --       - TTL 15 phút. Verify CHỈ chữ ký + exp (+ iss/aud), KHÔNG tra DB mỗi request.
---       - Hệ quả: logout/revoke chỉ chặn được refresh; access đã cấp vẫn sống tới exp.
+--       - Quyền lấy từ cache server (Redis/token); xóa cache khi đổi role.
 -- 14. AUTH - REFRESH TOKEN (rotation + reuse detection):
 --       - Refresh TTL 7 ngày (trượt), session tuyệt đối 30 ngày (sessions.absoluteExpiresAt).
 --       - Gửi/nhận qua cookie httpOnly + Secure + SameSite=Strict, Path=/auth/refresh.
@@ -1189,4 +1449,18 @@ INSERT INTO amenities (name, icon) VALUES
 --         absoluteExpiresAt; job đóng phiên 'expired'.
 --       - Rate limit riêng cho /auth/login và /auth/refresh.
 --       - Cảnh báo/ thông báo cho user khi có security_events.type='reuse_detected'.
+-- 16. RBAC — C1 (CHUẨN HÓA):
+--       - Không còn users.role ENUM và users.permissions JSON cache. Quyền được cache ở tầng ứng dụng (Redis/token) và xóa cache khi đổi role.
+--       - Tất cả phân quyền qua roles + permissions + role_permissions + user_roles.
+--       - Khi gán thêm vai trò cho user: thêm dòng `user_roles`. Khi thu hồi: đặt `revokedAt`. Khi thêm permission mới: chỉ INSERT permissions + role_permissions — không cần ALTER users.
+--       - 6 vai trò seed: admin (platform), landlord_manager (self), tenant (self), house_manager (house), house_caretaker (house), house_accountant (house). Tất cả `isSystem = TRUE`.
+--       - Kiểm tra quyền trong middleware:
+--         SELECT 1 FROM user_roles ur
+--         JOIN role_permissions rp ON rp.roleId = ur.roleId
+--         JOIN permissions p ON p.id = rp.permissionId AND p.isActive = TRUE
+--         WHERE ur.userId = ? AND p.code = ?
+--           AND ur.revokedAt IS NULL AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())
+--           AND (ur.scopeType <> 'house' OR ur.houseId = ?)
+--         LIMIT 1;
+--       - Scope 'self': backend PHẢI kiểm tra quyền sở hữu tài nguyên (houses.landlordId, contracts.tenantId...). Đăng ký mới tự gán role tenant. Duyệt KYC thì gán thêm landlord_manager. Chặn gỡ role admin cuối cùng.
 -- =====================================================================
