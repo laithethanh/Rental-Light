@@ -25,6 +25,7 @@
 --   + A6: index idx_rr_calendar cho truy vấn lịch hẹn theo ngày.
 --   + A7: app_settings thêm currency, timeZone, lateFeePercent, lateFeeGraceDays.
 --   + A8: ghi chú chuẩn hoá tiếng Việt cho fulltext search.
+--   + A9: sessions + refresh token rotation/reuse detection (phát hiện lộ refresh token).
 --   + B1: runbook production ở cuối file.
 -- =====================================================================
 
@@ -109,19 +110,80 @@ CREATE TABLE otp_codes (
     KEY idx_otp_expires (expiresAt)
 ) ENGINE=InnoDB;
 
+-- A9: Phiên đăng nhập. Là nguồn sự thật cho thu hồi phiên và quản lý thiết bị.
+-- Access token (JWT) mang claim sid = sessions.id nhưng KHÔNG tra DB khi verify
+-- (access token giữ stateless). sessions chỉ dùng ở luồng refresh/logout/quản lý phiên.
+CREATE TABLE sessions (
+    id                BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    userId            BIGINT UNSIGNED NOT NULL,
+    userAgent         VARCHAR(255) NULL,
+    ipAddress         VARCHAR(45) NULL,
+    absoluteExpiresAt DATETIME NOT NULL COMMENT 'Chặn phiên sống vô hạn (vd 30 ngày kể từ login)',
+    lastUsedAt        DATETIME NULL COMMENT 'Cập nhật mỗi lần refresh thành công',
+    revokedAt         DATETIME NULL,
+    revokeReason      ENUM('logout','logout_all','reuse_detected','admin','password_change','expired') NULL,
+    createdAt         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_session_user (userId, revokedAt),
+    KEY idx_session_expire (absoluteExpiresAt),
+    CONSTRAINT chk_session_revoke CHECK (
+        (revokedAt IS NULL AND revokeReason IS NULL)
+        OR (revokedAt IS NOT NULL AND revokeReason IS NOT NULL)
+    ),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- A9: Refresh token rotation + phát hiện tái sử dụng.
+-- Luồng: mỗi lần refresh, token cũ bị đánh dấu usedAt/revokedAt ('rotated') và
+-- sinh token mới CÙNG sessionId; parentTokenId/replacedByTokenId nối chuỗi.
+-- Nếu một token đã dùng/đã revoke lại được gửi lên lần nữa => dấu hiệu bị lộ
+-- => revoke toàn bộ phiên (sessions.revokeReason = 'reuse_detected').
+-- Chỉ lưu SHA-256 hash của token gốc, KHÔNG lưu token gốc.
 CREATE TABLE refresh_tokens (
-    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    userId     BIGINT UNSIGNED NOT NULL,
-    tokenHash  CHAR(64) NOT NULL,
-    userAgent  VARCHAR(255) NULL,
-    ipAddress  VARCHAR(45) NULL,
-    expiresAt  DATETIME NOT NULL,
-    revokedAt  DATETIME NULL,
-    createdAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id                BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    userId            BIGINT UNSIGNED NOT NULL COMMENT 'Denormalize từ sessions.userId để truy vấn nhanh',
+    sessionId         BIGINT UNSIGNED NOT NULL,
+    tokenHash         CHAR(64) NOT NULL COMMENT 'SHA-256 của token gốc',
+    parentTokenId     BIGINT UNSIGNED NULL COMMENT 'Token đã sinh ra token này',
+    replacedByTokenId BIGINT UNSIGNED NULL COMMENT 'Token kế tiếp được cấp khi rotate',
+    userAgent         VARCHAR(255) NULL,
+    ipAddress         VARCHAR(45) NULL,
+    expiresAt         DATETIME NOT NULL,
+    usedAt            DATETIME NULL COMMENT 'Đã dùng để rotate (single-use)',
+    revokedAt         DATETIME NULL,
+    revokeReason      ENUM('logout','logout_all','rotated','reuse_detected','admin','password_change','expired') NULL,
+    reuseDetectedAt   DATETIME NULL COMMENT 'Thời điểm token này bị phát hiện dùng lại sau khi đã rotate',
+    createdAt         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_refresh_token (tokenHash),
+    KEY idx_refresh_session (sessionId, revokedAt),
     KEY idx_refresh_user (userId, revokedAt),
     KEY idx_refresh_expires (expiresAt),
-    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT chk_refresh_used CHECK (usedAt IS NULL OR revokedAt IS NOT NULL),
+    CONSTRAINT chk_refresh_revoke CHECK (
+        (revokedAt IS NULL AND revokeReason IS NULL)
+        OR (revokedAt IS NOT NULL AND revokeReason IS NOT NULL)
+    ),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (sessionId) REFERENCES sessions(id) ON DELETE CASCADE,
+    FOREIGN KEY (parentTokenId) REFERENCES refresh_tokens(id) ON DELETE SET NULL,
+    FOREIGN KEY (replacedByTokenId) REFERENCES refresh_tokens(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- A9: Nhật ký sự kiện bảo mật (đăng nhập, refresh, phát hiện tái sử dụng, thu hồi phiên).
+CREATE TABLE security_events (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    userId     BIGINT UNSIGNED NULL,
+    sessionId  BIGINT UNSIGNED NULL,
+    type       ENUM('login','login_failed','refresh','refresh_rejected','reuse_detected',
+                    'logout','logout_all','session_revoked') NOT NULL,
+    ipAddress  VARCHAR(45) NULL,
+    userAgent  VARCHAR(255) NULL,
+    detail     JSON NULL COMMENT 'Vd: tokenId, sessionId, lý do',
+    createdAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_se_user (userId, createdAt),
+    KEY idx_se_session (sessionId, createdAt),
+    KEY idx_se_type (type, createdAt),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (sessionId) REFERENCES sessions(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE device_tokens (
@@ -1101,4 +1163,30 @@ INSERT INTO amenities (name, icon) VALUES
 --       - Dùng công cụ migration (Flyway/Liquibase) — file này chỉ là bootstrap lần đầu.
 --       - Tạo DB user riêng cho app, grant tối thiểu, kết nối qua TLS.
 --       - Backup + thử restore (PITR) định kỳ trước khi lên production thật.
+-- 13. AUTH - ACCESS TOKEN (stateless):
+--       - JWT ký bằng secret, claim { sub: userId, sid: sessions.id, role, jti, iat, exp }.
+--       - TTL 15 phút. Verify CHỈ chữ ký + exp (+ iss/aud), KHÔNG tra DB mỗi request.
+--       - Hệ quả: logout/revoke chỉ chặn được refresh; access đã cấp vẫn sống tới exp.
+-- 14. AUTH - REFRESH TOKEN (rotation + reuse detection):
+--       - Refresh TTL 7 ngày (trượt), session tuyệt đối 30 ngày (sessions.absoluteExpiresAt).
+--       - Gửi/nhận qua cookie httpOnly + Secure + SameSite=Strict, Path=/auth/refresh.
+--       - Mỗi lần refresh dùng 1 câu UPDATE nguyên tử:
+--             UPDATE refresh_tokens
+--                SET usedAt = NOW(), revokedAt = NOW(), revokeReason = 'rotated'
+--              WHERE tokenHash = ? AND usedAt IS NULL AND revokedAt IS NULL
+--                AND expiresAt > NOW();
+--         affectedRows = 1 => cấp token mới CÙNG sessionId (set parentTokenId /
+--                             replacedByTokenId), cập nhật sessions.lastUsedAt.
+--         affectedRows = 0 => tra row: nếu token tồn tại nhưng đã revoked/used
+--                             => REUSE: revoke sessions (revokeReason='reuse_detected'),
+--                                ghi security_events.type='reuse_detected', trả 401.
+--       - Chống false positive khi nhiều tab/request đồng thời: chấp nhận grace window
+--         10-30s cho token vừa 'rotated' và ip/userAgent khớp, KHÔNG revoke phiên.
+--       - Logout: revoke session + toàn bộ refresh token của phiên (revokeReason='logout').
+--       - Logout all: revoke tất cả session đang mở của userId ('logout_all').
+-- 15. AUTH - JOB & VẬN HÀNH:
+--       - Job định kỳ xoá refresh_tokens hết hạn/đã revoke cũ và sessions quá
+--         absoluteExpiresAt; job đóng phiên 'expired'.
+--       - Rate limit riêng cho /auth/login và /auth/refresh.
+--       - Cảnh báo/ thông báo cho user khi có security_events.type='reuse_detected'.
 -- =====================================================================
