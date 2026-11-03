@@ -64,7 +64,7 @@ CREATE TABLE users (
 -- Thông tin định danh (nhạy cảm: nên mã hoá ở tầng ứng dụng, hạn chế quyền truy cập)
 CREATE TABLE user_identities (
     userId            BIGINT UNSIGNED PRIMARY KEY,
-    idCardNumber      VARCHAR(20) NULL,
+    idCardNumber      VARCHAR(255) NULL,
     idCardHash        CHAR(64) NULL COMMENT 'HMAC-SHA256 cố định của số CCCD (blind index) để chống trùng khi idCardNumber được mã hóa ngẫu nhiên',
     idCardIssuedDate  DATE NULL,
     idCardIssuedPlace VARCHAR(255) NULL,
@@ -1176,7 +1176,7 @@ CREATE TABLE notifications (
     userId       BIGINT UNSIGNED NOT NULL,
     title        VARCHAR(255) NOT NULL,
     message      TEXT NULL,
-    type         ENUM('bill','payment','contract','deposit','request','maintenance','system') NOT NULL DEFAULT 'system',
+    type         ENUM('bill','payment','contract','deposit','request','maintenance','payout','system') NOT NULL DEFAULT 'system',
     relatedType  VARCHAR(50) NULL COMMENT 'bill, contract, maintenance_request...',
     relatedId    BIGINT UNSIGNED NULL COMMENT 'Bấm vào thông báo -> tới đối tượng liên quan',
     channels     SET('in_app','push','email','sms') NOT NULL DEFAULT 'in_app',
