@@ -29,6 +29,11 @@ export const sequelize = new Sequelize(env.db.name, env.db.user, env.db.password
   },
 });
 
+// `sequelize` là một object được tạo từ class `Sequelize` bằng `new`.
+// Gọi là "instance" để nhấn mạnh object này được tạo từ class nào; vì vậy `sequelize`
+// vừa là object, vừa là instance của `Sequelize`. Instance này giữ cấu hình DB và
+// quản lý connection pool để toàn bộ ứng dụng dùng chung khi truy vấn database.
+
 export type DatabaseStatus = 'up' | 'down';
 
 export interface DatabaseHealth {
