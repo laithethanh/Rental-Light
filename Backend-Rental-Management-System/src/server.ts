@@ -1,18 +1,54 @@
+import type { Server } from 'node:http';
 import { createApp } from './app';
 import { appConfig } from './config/appConfig';
+import { closeDatabase, connectDatabase } from './config/database';
 
-const app = createApp();
+const SHUTDOWN_TIMEOUT_MS = 10_000;
 
-const server = app.listen(appConfig.port, () => {
-  console.log(`Server running at http://localhost:${appConfig.port}`);
-});
+const startServer = async (): Promise<void> => {
+  await connectDatabase();
 
-const shutdown = (signal: string): void => {
-  console.log(`${signal} received, shutting down gracefully...`);
-  server.close(() => {
-    process.exit(0);
+  const app = createApp();
+  const server: Server = app.listen(appConfig.port, () => {
+    console.log(`[server] Running at http://localhost:${appConfig.port}`);
   });
+
+  let isShuttingDown = false;
+
+  const shutdown = (signal: NodeJS.Signals): void => {
+    if (isShuttingDown) {
+      return;
+    }
+
+    isShuttingDown = true;
+    console.log(`[server] ${signal} received, shutting down gracefully...`);
+
+    const forceExit = setTimeout(() => {
+      console.error('[server] Graceful shutdown timed out, forcing exit');
+      process.exit(1);
+    }, SHUTDOWN_TIMEOUT_MS);
+    forceExit.unref();
+
+    server.close((closeError) => {
+      if (closeError) {
+        console.error('[server] Failed to close HTTP server:', closeError);
+        process.exit(1);
+      }
+
+      closeDatabase()
+        .then(() => process.exit(0))
+        .catch((error: unknown) => {
+          console.error('[server] Failed to close database pool:', error);
+          process.exit(1);
+        });
+    });
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 };
 
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+startServer().catch((error: unknown) => {
+  console.error('[server] Failed to start:', error);
+  process.exit(1);
+});
