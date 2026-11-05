@@ -1,4 +1,5 @@
 import type { Server } from 'node:http';
+import './models';
 import { createApp } from './app';
 import { appConfig } from './config/appConfig';
 import { closeDatabase, connectDatabase } from './config/database';
