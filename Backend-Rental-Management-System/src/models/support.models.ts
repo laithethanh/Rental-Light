@@ -341,7 +341,21 @@ export const Notification = defineModel<NotificationAttributes, NotificationCrea
         return raw ? (raw.split(',') as NotificationChannel[]) : [];
       },
       set(value: NotificationChannel[]): void {
-        this.setDataValue('channels', value.join(',') as unknown as NotificationChannel[]);
+        if (!Array.isArray(value)) {
+          throw new TypeError('Notification channels must be provided as an array.');
+        }
+
+        const hasInvalidChannel = value.some(
+          (channel) => !NOTIFICATION_CHANNELS.includes(channel),
+        );
+        if (hasInvalidChannel) {
+          throw new TypeError(
+            `Invalid notification channel. Allowed values: ${NOTIFICATION_CHANNELS.join(', ')}.`,
+          );
+        }
+
+        const uniqueChannels = [...new Set(value)];
+        this.setDataValue('channels', uniqueChannels.join(',') as unknown as NotificationChannel[]);
       },
     },
     isRead: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
