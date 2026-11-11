@@ -1,0 +1,31 @@
+import { env } from '../../config/env';
+import { ConsoleSmsProvider } from './console-sms.provider';
+import { SpeedSmsProvider } from './speedsms.provider';
+import type { SmsProvider } from './sms.types';
+
+let smsProvider: SmsProvider | undefined;
+
+const createSmsProvider = (): SmsProvider => {
+  switch (env.sms.provider) {
+    case 'console':
+      return new ConsoleSmsProvider();
+    case 'speedsms':
+      return new SpeedSmsProvider({
+        apiUrl: env.sms.speedsms.apiUrl,
+        accessToken: env.sms.speedsms.accessToken,
+        sender: env.sms.speedsms.sender,
+        smsType: env.sms.speedsms.smsType,
+        appName: env.appName,
+      });
+    default:
+      throw new Error(`Unsupported SMS provider: ${String(env.sms.provider)}`);
+  }
+};
+
+const getSmsProvider = (): SmsProvider => {
+  smsProvider ??= createSmsProvider();
+  return smsProvider;
+};
+
+export const sendOtpSms = (phone: string, code: string, ttlSeconds: number): Promise<void> =>
+  getSmsProvider().sendOtp(phone, code, ttlSeconds);

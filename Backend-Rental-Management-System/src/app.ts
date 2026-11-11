@@ -8,6 +8,7 @@ import routes from './routes';
 export const createApp = (): Application => {
   const app = express();
 
+  app.set('trust proxy', appConfig.trustProxy);
   app.use(cors({ origin: appConfig.corsOrigin }));
   app.use(express.json({ limit: appConfig.jsonLimit }));
   app.use(express.urlencoded({ extended: true, limit: appConfig.jsonLimit }));

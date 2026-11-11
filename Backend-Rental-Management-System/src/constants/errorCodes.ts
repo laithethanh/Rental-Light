@@ -47,6 +47,10 @@ export const ERROR_CODES = {
   OTP_TOO_MANY_ATTEMPTS: { http: 429, message: "Nhập sai OTP quá số lần cho phép." },
   OTP_RESEND_TOO_SOON: { http: 429, message: "Vui lòng đợi trước khi gửi lại mã." },
   OTP_SEND_LIMIT_EXCEEDED: { http: 429, message: "Đã vượt giới hạn gửi mã." },
+  OTP_DELIVERY_FAILED: { http: 502, message: "Không gửi được mã OTP, vui lòng thử lại sau." },
+  OTP_PURPOSE_NOT_SUPPORTED: { http: 422, message: "Mục đích OTP không được hỗ trợ." },
+  CAPTCHA_REQUIRED: { http: 400, message: "Vui lòng xác thực captcha." },
+  CAPTCHA_FAILED: { http: 400, message: "Xác thực captcha không hợp lệ hoặc đã hết hạn." },
   REFRESH_TOKEN_INVALID: { http: 401, message: "Phiên đăng nhập không hợp lệ." },
   REFRESH_TOKEN_REUSED: { http: 401, message: "Phát hiện bất thường, vui lòng đăng nhập lại." },
   SESSION_REVOKED: { http: 401, message: "Phiên đã bị thu hồi, vui lòng đăng nhập lại." },
@@ -269,3 +273,5 @@ export const ERROR_CODES = {
   SETTINGS_SINGLETON_VIOLATION: { http: 500, message: "Đã xảy ra lỗi hệ thống." },
   INTERNAL_KEY_VIOLATION: { http: 500, message: "Đã xảy ra lỗi hệ thống." },
 } as const;
+
+export type ErrorCode = keyof typeof ERROR_CODES;

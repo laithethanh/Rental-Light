@@ -10,6 +10,11 @@ import { sequelize } from '../config/database';
 export type ModelId = number;
 export type DecimalString = string;
 
+export type ModelInstance<
+  TAttributes extends object,
+  TCreationAttributes extends object,
+> = Model<TAttributes, TCreationAttributes> & TAttributes;
+
 export interface Timestamps {
   createdAt: Date;
   updatedAt: Date;
