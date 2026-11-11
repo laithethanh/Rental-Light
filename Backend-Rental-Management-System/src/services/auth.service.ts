@@ -139,7 +139,11 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
 
   try {
     const otp = (await OtpCode.findOne({
-      where: { target, purpose: OTP_PURPOSE_REGISTER },
+      where: {
+        target,
+        channel: input.otpChannel,
+        purpose: OTP_PURPOSE_REGISTER,
+      },
       order: [['createdAt', 'DESC']],
       lock: transaction.LOCK.UPDATE,
       transaction,
