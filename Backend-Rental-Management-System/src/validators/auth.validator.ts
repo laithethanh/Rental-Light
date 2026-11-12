@@ -82,5 +82,44 @@ export const registerSchema = z
     message: 'Mật khẩu xác nhận không khớp.',
   });
 
+export const loginSchema = z
+  .object({
+    identifier: z
+      .string()
+      .trim()
+      .min(1, 'Vui lòng nhập số điện thoại hoặc email.'),
+    password: z
+      .string()
+      .min(1, 'Vui lòng nhập mật khẩu.')
+      .max(
+        env.auth.password.maxLength,
+        `Mật khẩu không được vượt quá ${env.auth.password.maxLength} ký tự.`,
+      ),
+  })
+  .transform((data, context) => {
+    const isEmail = data.identifier.includes('@');
+    const parsedIdentifier = (isEmail ? emailSchema : phoneSchema).safeParse(
+      data.identifier,
+    );
+
+    if (!parsedIdentifier.success) {
+      context.addIssue({
+        code: 'custom',
+        path: ['identifier'],
+        message:
+          parsedIdentifier.error.issues[0]?.message ??
+          'Thông tin đăng nhập không hợp lệ.',
+      });
+      return z.NEVER;
+    }
+
+    return {
+      identifier: parsedIdentifier.data,
+      identifierType: isEmail ? ('email' as const) : ('phone' as const),
+      password: data.password,
+    };
+  });
+
 export type OtpRequestInput = z.infer<typeof otpRequestSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
+export type LoginInput = z.infer<typeof loginSchema>;

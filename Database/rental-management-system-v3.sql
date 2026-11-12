@@ -47,7 +47,7 @@ CREATE TABLE users (
     email             VARCHAR(100) NULL,
     password          VARCHAR(255) NOT NULL COMMENT 'Hash bcrypt/argon2, KHÔNG lưu plaintext',
     avatar            VARCHAR(255) NULL,
-    status            ENUM('active','locked','pending_verification') NOT NULL DEFAULT 'active',
+    status            ENUM('active','locked','pending_landlord_upgrade') NOT NULL DEFAULT 'active',
     phoneVerifiedAt   DATETIME NULL,
     emailVerifiedAt   DATETIME NULL,
     lastLoginAt       DATETIME NULL,

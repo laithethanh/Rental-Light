@@ -33,3 +33,13 @@ export const registerRateLimiter = createRateLimiter(
   env.auth.rateLimit.registerWindowMinutes,
   env.auth.rateLimit.registerMaxPerIp,
 );
+
+export const loginRateLimiter = createRateLimiter(
+  env.auth.rateLimit.loginWindowMinutes,
+  env.auth.rateLimit.loginMaxPerIp,
+);
+
+export const refreshRateLimiter = createRateLimiter(
+  env.auth.rateLimit.refreshWindowMinutes,
+  env.auth.rateLimit.refreshMaxPerIp,
+);

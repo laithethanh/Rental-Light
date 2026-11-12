@@ -8,7 +8,7 @@ import {
   type UpdatedAtOnly,
 } from './types';
 
-export const USER_STATUSES = ['active', 'locked', 'pending_verification'] as const;
+export const USER_STATUSES = ['active', 'locked', 'pending_landlord_upgrade'] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 
 export const LANDLORD_KYC_STATUSES = ['pending', 'approved', 'rejected', 'suspended'] as const;

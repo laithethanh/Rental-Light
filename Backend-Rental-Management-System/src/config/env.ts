@@ -105,8 +105,14 @@ const readDialect = (key: string, fallback: DatabaseDialect): DatabaseDialect =>
 const nodeEnv = readString('NODE_ENV', 'development');
 const isProduction = nodeEnv === 'production';
 const appName = readString('APP_NAME', 'Rental Management System');
+const corsOrigin = readString('CORS_ORIGIN', '*');
+const corsCredentials = readBoolean('CORS_CREDENTIALS', true);
 const passwordMinLength = readInteger('PASSWORD_MIN_LENGTH', 8, { min: 8, max: 128 });
 const passwordMaxLength = readInteger('PASSWORD_MAX_LENGTH', 128, { min: 8, max: 128 });
+
+if (isProduction && corsCredentials && corsOrigin === '*') {
+  throw new Error('CORS_ORIGIN must not be "*" when CORS_CREDENTIALS is true in production');
+}
 
 if (passwordMaxLength < passwordMinLength) {
   throw new Error('PASSWORD_MAX_LENGTH must be greater than or equal to PASSWORD_MIN_LENGTH');
@@ -120,6 +126,16 @@ if (isProduction && otpHashPepper.length < 32) {
 
 if (!isProduction && otpHashPepper === '') {
   console.warn('[env] OTP_HASH_PEPPER is not set; using an insecure development value');
+}
+
+const jwtAccessSecret = readString('JWT_ACCESS_SECRET', '');
+
+if (isProduction && jwtAccessSecret.length < 32) {
+  throw new Error('JWT_ACCESS_SECRET must be at least 32 characters in production');
+}
+
+if (!isProduction && jwtAccessSecret === '') {
+  console.warn('[env] JWT_ACCESS_SECRET is not set; using an insecure development value');
 }
 
 const turnstileEnabled = readBoolean('TURNSTILE_ENABLED', true);
@@ -179,7 +195,8 @@ export const env = {
   isProduction,
   appName,
   port: readInteger('PORT', 8000, { min: 1, max: 65535 }),
-  corsOrigin: readString('CORS_ORIGIN', '*'),
+  corsOrigin,
+  corsCredentials,
   jsonLimit: readString('JSON_LIMIT', '10mb'),
   trustProxy: readTrustProxy('TRUST_PROXY'),
   auth: {
@@ -205,6 +222,34 @@ export const env = {
         max: 50,
       }),
     },
+    accessToken: {
+      secret: jwtAccessSecret || 'development-only-access-token-secret',
+      ttlMinutes: readInteger('JWT_ACCESS_TTL_MINUTES', 15, { min: 1, max: 1440 }),
+      issuer: readString('JWT_ISSUER', appName),
+      audience: readString('JWT_AUDIENCE', 'rental-management-system'),
+    },
+    refreshToken: {
+      ttlDays: readInteger('REFRESH_TOKEN_TTL_DAYS', 7, { min: 1, max: 90 }),
+      reuseGraceSeconds: readInteger('REFRESH_REUSE_GRACE_SECONDS', 30, {
+        min: 0,
+        max: 300,
+      }),
+      cookieName: readString('REFRESH_COOKIE_NAME', 'rms_refresh_token'),
+      cookieSecure: readBoolean('REFRESH_COOKIE_SECURE', isProduction),
+      cookieSameSite: readEnum<'strict' | 'lax' | 'none'>(
+        'REFRESH_COOKIE_SAME_SITE',
+        ['strict', 'lax', 'none'],
+        'strict',
+      ),
+      cookieDomain: readString('REFRESH_COOKIE_DOMAIN', ''),
+    },
+    session: {
+      absoluteTtlDays: readInteger('SESSION_ABSOLUTE_TTL_DAYS', 30, { min: 1, max: 365 }),
+    },
+    loginLock: {
+      maxFailedAttempts: readInteger('LOGIN_MAX_FAILED_ATTEMPTS', 5, { min: 1, max: 20 }),
+      lockMinutes: readInteger('LOGIN_LOCK_MINUTES', 15, { min: 1, max: 1440 }),
+    },
     rateLimit: {
       otpWindowMinutes: readInteger('OTP_RATE_WINDOW_MINUTES', 10, { min: 1, max: 60 }),
       otpMaxPerIp: readInteger('OTP_RATE_MAX_PER_IP', 10, { min: 1, max: 100 }),
@@ -213,6 +258,13 @@ export const env = {
         max: 60,
       }),
       registerMaxPerIp: readInteger('REGISTER_RATE_MAX_PER_IP', 20, { min: 1, max: 100 }),
+      loginWindowMinutes: readInteger('LOGIN_RATE_WINDOW_MINUTES', 10, { min: 1, max: 60 }),
+      loginMaxPerIp: readInteger('LOGIN_RATE_MAX_PER_IP', 20, { min: 1, max: 100 }),
+      refreshWindowMinutes: readInteger('REFRESH_RATE_WINDOW_MINUTES', 10, {
+        min: 1,
+        max: 60,
+      }),
+      refreshMaxPerIp: readInteger('REFRESH_RATE_MAX_PER_IP', 60, { min: 1, max: 300 }),
     },
   },
   turnstile: {

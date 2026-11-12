@@ -1,6 +1,6 @@
-import { UniqueConstraintError, type Transaction } from 'sequelize';
+import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import { env } from '../config/env';
-import { OtpCode, Role, User, UserRole, sequelize } from '../models';
+import { OtpCode, Role, SecurityEvent, User, UserRole, sequelize } from '../models';
 import type {
   OtpCodeAttributes,
   OtpCodeCreationAttributes,
@@ -10,14 +10,23 @@ import type {
   UserCreationAttributes,
 } from '../models';
 import type { ModelInstance } from '../models/types';
+import type { AuthContext } from '../types/auth';
 import { AppError, appError } from '../utils/AppError';
-import { verifyOtpCode } from '../utils/otp';
-import { hashPassword } from './password.service';
+import { maskOtpTarget, verifyOtpCode } from '../utils/otp';
+import { hashPassword, verifyPassword } from './password.service';
 import {
   sendRegistrationOtp,
   type SendRegistrationOtpInput,
   type SendRegistrationOtpResult,
 } from './otp.service';
+import {
+  createSessionWithTokens,
+  revokeAllSessions,
+  revokeSession,
+  rotateSessionTokens,
+  type IssuedTokens,
+  type RequestContext,
+} from './session.service';
 
 const OTP_PURPOSE_REGISTER = 'register';
 const TENANT_ROLE_NAME = 'tenant';
@@ -37,9 +46,11 @@ export interface PublicUser {
   fullName: string;
   phone: string;
   email: string | null;
+  avatar: string | null;
   status: UserAttributes['status'];
   phoneVerifiedAt: Date | null;
   emailVerifiedAt: Date | null;
+  lastLoginAt: Date | null;
 }
 
 export interface RegisterUserResult {
@@ -47,9 +58,29 @@ export interface RegisterUserResult {
   roles: string[];
 }
 
+export interface LoginInput {
+  identifier: string;
+  identifierType: 'phone' | 'email';
+  password: string;
+}
+
+export interface LoginResult {
+  user: PublicUser;
+  roles: string[];
+  tokens: IssuedTokens;
+}
+
 type PublicUserSource = Pick<
   UserAttributes,
-  'id' | 'fullName' | 'phone' | 'email' | 'status' | 'phoneVerifiedAt' | 'emailVerifiedAt'
+  | 'id'
+  | 'fullName'
+  | 'phone'
+  | 'email'
+  | 'avatar'
+  | 'status'
+  | 'phoneVerifiedAt'
+  | 'emailVerifiedAt'
+  | 'lastLoginAt'
 >;
 
 type OtpCodeInstance = ModelInstance<OtpCodeAttributes, OtpCodeCreationAttributes>;
@@ -61,10 +92,56 @@ const toPublicUser = (user: PublicUserSource): PublicUser => ({
   fullName: user.fullName,
   phone: user.phone,
   email: user.email,
+  avatar: user.avatar,
   status: user.status,
   phoneVerifiedAt: user.phoneVerifiedAt,
   emailVerifiedAt: user.emailVerifiedAt,
+  lastLoginAt: user.lastLoginAt,
 });
+
+const DUMMY_PASSWORD = 'dummy-password-for-timing-equalization';
+let dummyPasswordHashPromise: Promise<string> | null = null;
+
+const getDummyPasswordHash = (): Promise<string> => {
+  dummyPasswordHashPromise ??= hashPassword(DUMMY_PASSWORD);
+  return dummyPasswordHashPromise;
+};
+
+const getActiveRoleNames = async (userId: number): Promise<string[]> => {
+  const assignments = await UserRole.findAll({
+    where: {
+      userId,
+      revokedAt: null,
+      [Op.or]: [{ expiresAt: null }, { expiresAt: { [Op.gt]: new Date() } }],
+    },
+    include: [{ model: Role, as: 'role', required: true }],
+  });
+
+  const names = assignments
+    .map((assignment) => assignment.get('role') as RoleInstance | undefined)
+    .map((role) => role?.name)
+    .filter((name): name is string => typeof name === 'string');
+
+  return names;
+};
+
+const recordLoginFailure = async (
+  userId: number | null,
+  identifier: string,
+  context: RequestContext,
+  reason: string,
+): Promise<void> => {
+  const channel = identifier.includes('@') ? 'email' : 'sms';
+
+  await SecurityEvent.create({
+    userId,
+    sessionId: null,
+    type: 'login_failed',
+    ipAddress: context.ipAddress,
+    userAgent: context.userAgent,
+    detail: { identifier: maskOtpTarget(channel, identifier), reason },
+  });
+};
 
 const assertUserNotExists = async (
   phone: string,
@@ -232,10 +309,111 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
   }
 };
 
-export const login = async (_payload: unknown): Promise<void> => {};
+export const login = async (
+  input: LoginInput,
+  context: RequestContext,
+): Promise<LoginResult> => {
+  const now = new Date();
+  const user = (await User.findOne({
+    where:
+      input.identifierType === 'phone'
+        ? { phone: input.identifier }
+        : { email: input.identifier },
+  })) as UserInstance | null;
 
-export const refresh = async (_payload: unknown): Promise<void> => {};
+  if (user === null) {
+    const dummyHash = await getDummyPasswordHash();
+    await verifyPassword(dummyHash, input.password).catch(() => false);
+    await recordLoginFailure(null, input.identifier, context, 'unknown_identifier');
 
-export const logout = async (_payload: unknown): Promise<void> => {};
+    throw appError('AUTH_INVALID_CREDENTIALS');
+  }
 
-export const logoutAll = async (_payload: unknown): Promise<void> => {};
+  if (user.lockedUntil !== null && user.lockedUntil.getTime() > now.getTime()) {
+    throw appError('AUTH_TEMP_LOCKED', {
+      retryAfterSeconds: Math.max(
+        1,
+        Math.ceil((user.lockedUntil.getTime() - now.getTime()) / 1000),
+      ),
+    });
+  }
+
+  if (user.status === 'locked') {
+    await recordLoginFailure(user.id, input.identifier, context, 'account_locked');
+
+    throw appError('AUTH_ACCOUNT_LOCKED');
+  }
+
+  const passwordValid = await verifyPassword(user.password, input.password);
+
+  if (!passwordValid) {
+    await user.increment('failedLoginCount', { by: 1 });
+    await user.reload();
+
+    const reachedLimit =
+      user.failedLoginCount >= env.auth.loginLock.maxFailedAttempts;
+
+    if (reachedLimit) {
+      const lockedUntil = new Date(
+        now.getTime() + env.auth.loginLock.lockMinutes * 60 * 1000,
+      );
+      await user.update({ lockedUntil });
+      await recordLoginFailure(user.id, input.identifier, context, 'temporary_lock');
+
+      throw appError('AUTH_TEMP_LOCKED', {
+        retryAfterSeconds: env.auth.loginLock.lockMinutes * 60,
+      });
+    }
+
+    await recordLoginFailure(user.id, input.identifier, context, 'invalid_password');
+
+    throw appError('AUTH_INVALID_CREDENTIALS');
+  }
+
+  await user.update({
+    failedLoginCount: 0,
+    lockedUntil: null,
+    lastLoginAt: now,
+  });
+
+  const tokens = await createSessionWithTokens(user.id, context);
+  const roles = await getActiveRoleNames(user.id);
+
+  await SecurityEvent.create({
+    userId: user.id,
+    sessionId: tokens.sessionId,
+    type: 'login',
+    ipAddress: context.ipAddress,
+    userAgent: context.userAgent,
+    detail: { sessionId: tokens.sessionId },
+  });
+
+  return {
+    user: toPublicUser(user),
+    roles,
+    tokens,
+  };
+};
+
+export const refresh = async (
+  refreshToken: string | undefined,
+  context: RequestContext,
+): Promise<IssuedTokens> => {
+  if (refreshToken === undefined || refreshToken === '') {
+    throw appError('REFRESH_TOKEN_INVALID');
+  }
+
+  return rotateSessionTokens(refreshToken, context);
+};
+
+export const logout = async (
+  auth: AuthContext,
+  context: RequestContext,
+): Promise<void> => {
+  await revokeSession(auth.userId, auth.sessionId, context);
+};
+
+export const logoutAll = async (
+  userId: number,
+  context: RequestContext,
+): Promise<number> => revokeAllSessions(userId, context);
