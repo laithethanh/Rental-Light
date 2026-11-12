@@ -9,6 +9,7 @@ import {
   type RefreshTokenCreationAttributes,
   type SessionAttributes,
   type SessionCreationAttributes,
+  type SessionRevokeReason,
   type SecurityEventType,
 } from '../models';
 import type { ModelInstance } from '../models/types';
@@ -46,6 +47,13 @@ interface SecurityEventInput {
   type: SecurityEventType;
   context: RequestContext;
   detail?: unknown;
+}
+
+export interface RevokeUserSessionsOptions {
+  reason: SessionRevokeReason;
+  excludeSessionId?: number;
+  eventType?: SecurityEventType;
+  transaction?: Transaction;
 }
 
 const addDays = (date: Date, days: number): Date =>
@@ -430,53 +438,98 @@ export const revokeSession = async (
   }
 };
 
-export const revokeAllSessions = async (
+export const revokeUserSessions = async (
   userId: number,
   context: RequestContext,
+  options: RevokeUserSessionsOptions,
 ): Promise<number> => {
   const now = new Date();
-  const transaction = await sequelize.transaction();
+  const ownsTransaction = options.transaction === undefined;
+  const transaction = options.transaction ?? (await sequelize.transaction());
   let committed = false;
 
   try {
     const openSessions = (await Session.findAll({
-      where: { userId, revokedAt: null },
+      where: {
+        userId,
+        revokedAt: null,
+        ...(options.excludeSessionId === undefined
+          ? {}
+          : { id: { [Op.ne]: options.excludeSessionId } }),
+      },
       transaction,
       lock: transaction.LOCK.UPDATE,
     })) as SessionInstance[];
 
     if (openSessions.length > 0) {
       await Session.update(
-        { revokedAt: now, revokeReason: 'logout_all' },
-        { where: { userId, revokedAt: null }, transaction },
+        { revokedAt: now, revokeReason: options.reason },
+        {
+          where: {
+            userId,
+            revokedAt: null,
+            ...(options.excludeSessionId === undefined
+              ? {}
+              : { id: { [Op.ne]: options.excludeSessionId } }),
+          },
+          transaction,
+        },
       );
     }
 
-    await RefreshToken.update(
-      { revokedAt: now, revokeReason: 'logout_all' },
-      { where: { userId, revokedAt: null }, transaction },
-    );
+    if (options.excludeSessionId === undefined) {
+      await RefreshToken.update(
+        { revokedAt: now, revokeReason: options.reason },
+        { where: { userId, revokedAt: null }, transaction },
+      );
+    } else if (openSessions.length > 0) {
+      await RefreshToken.update(
+        { revokedAt: now, revokeReason: options.reason },
+        {
+          where: {
+            sessionId: { [Op.in]: openSessions.map((session) => session.id) },
+            revokedAt: null,
+          },
+          transaction,
+        },
+      );
+    }
 
     await recordSecurityEvent(
       {
         userId,
         sessionId: null,
-        type: 'logout_all',
+        type: options.eventType ?? 'session_revoked',
         context,
-        detail: { revokedSessions: openSessions.length },
+        detail: {
+          reason: options.reason,
+          scope: options.excludeSessionId === undefined ? 'all' : 'others',
+          revokedSessions: openSessions.length,
+        },
       },
       transaction,
     );
 
-    await transaction.commit();
-    committed = true;
+    if (ownsTransaction) {
+      await transaction.commit();
+      committed = true;
+    }
 
     return openSessions.length;
   } catch (error) {
-    if (!committed) {
+    if (ownsTransaction && !committed) {
       await transaction.rollback();
     }
 
     throw error;
   }
 };
+
+export const revokeAllSessions = (
+  userId: number,
+  context: RequestContext,
+): Promise<number> =>
+  revokeUserSessions(userId, context, {
+    reason: 'logout_all',
+    eventType: 'logout_all',
+  });

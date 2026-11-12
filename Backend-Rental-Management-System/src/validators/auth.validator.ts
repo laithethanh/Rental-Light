@@ -36,6 +36,38 @@ const passwordSchema = z
     `Mật khẩu không được vượt quá ${env.auth.password.maxLength} ký tự.`,
   );
 
+const currentPasswordSchema = z
+  .string()
+  .min(1, 'Vui lòng nhập mật khẩu hiện tại.')
+  .max(
+    env.auth.password.maxLength,
+    `Mật khẩu không được vượt quá ${env.auth.password.maxLength} ký tự.`,
+  );
+
+const identifierSchema = z
+  .string()
+  .trim()
+  .min(1, 'Vui lòng nhập số điện thoại hoặc email.')
+  .transform((value, context) => {
+    const isEmail = value.includes('@');
+    const parsedIdentifier = (isEmail ? emailSchema : phoneSchema).safeParse(value);
+
+    if (!parsedIdentifier.success) {
+      context.addIssue({
+        code: 'custom',
+        message:
+          parsedIdentifier.error.issues[0]?.message ??
+          'Thông tin đăng nhập không hợp lệ.',
+      });
+      return z.NEVER;
+    }
+
+    return parsedIdentifier.data;
+  });
+
+const detectIdentifierType = (identifier: string): 'phone' | 'email' =>
+  identifier.includes('@') ? 'email' : 'phone';
+
 const otpCodeSchema = z
   .string()
   .regex(/^\d{6}$/, 'Mã OTP phải gồm đúng 6 chữ số.');
@@ -84,10 +116,7 @@ export const registerSchema = z
 
 export const loginSchema = z
   .object({
-    identifier: z
-      .string()
-      .trim()
-      .min(1, 'Vui lòng nhập số điện thoại hoặc email.'),
+    identifier: identifierSchema,
     password: z
       .string()
       .min(1, 'Vui lòng nhập mật khẩu.')
@@ -96,30 +125,59 @@ export const loginSchema = z
         `Mật khẩu không được vượt quá ${env.auth.password.maxLength} ký tự.`,
       ),
   })
-  .transform((data, context) => {
-    const isEmail = data.identifier.includes('@');
-    const parsedIdentifier = (isEmail ? emailSchema : phoneSchema).safeParse(
-      data.identifier,
-    );
+  .transform((data) => ({
+    identifier: data.identifier,
+    identifierType: detectIdentifierType(data.identifier),
+    password: data.password,
+  }));
 
-    if (!parsedIdentifier.success) {
-      context.addIssue({
-        code: 'custom',
-        path: ['identifier'],
-        message:
-          parsedIdentifier.error.issues[0]?.message ??
-          'Thông tin đăng nhập không hợp lệ.',
-      });
-      return z.NEVER;
-    }
+export const forgotPasswordSchema = z
+  .object({
+    identifier: identifierSchema,
+    turnstileToken: turnstileTokenSchema,
+  })
+  .transform((data) => ({
+    identifier: data.identifier,
+    identifierType: detectIdentifierType(data.identifier),
+    turnstileToken: data.turnstileToken,
+  }));
 
-    return {
-      identifier: parsedIdentifier.data,
-      identifierType: isEmail ? ('email' as const) : ('phone' as const),
-      password: data.password,
-    };
-  });
+export const resetPasswordSchema = z
+  .object({
+    identifier: identifierSchema,
+    otpCode: otpCodeSchema,
+    newPassword: passwordSchema,
+    confirmNewPassword: z.string().min(1, 'Vui lòng xác nhận mật khẩu mới.'),
+  })
+  .refine((data) => data.newPassword === data.confirmNewPassword, {
+    path: ['confirmNewPassword'],
+    message: 'Mật khẩu xác nhận không khớp.',
+  })
+  .transform((data) => ({
+    identifier: data.identifier,
+    identifierType: detectIdentifierType(data.identifier),
+    otpCode: data.otpCode,
+    newPassword: data.newPassword,
+  }));
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: currentPasswordSchema,
+    newPassword: passwordSchema,
+    confirmNewPassword: z.string().min(1, 'Vui lòng xác nhận mật khẩu mới.'),
+  })
+  .refine((data) => data.newPassword === data.confirmNewPassword, {
+    path: ['confirmNewPassword'],
+    message: 'Mật khẩu xác nhận không khớp.',
+  })
+  .transform((data) => ({
+    currentPassword: data.currentPassword,
+    newPassword: data.newPassword,
+  }));
 
 export type OtpRequestInput = z.infer<typeof otpRequestSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

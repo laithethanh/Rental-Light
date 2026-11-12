@@ -1,9 +1,7 @@
 import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import { env } from '../config/env';
-import { OtpCode, Role, SecurityEvent, User, UserRole, sequelize } from '../models';
+import { Role, SecurityEvent, User, UserRole, sequelize } from '../models';
 import type {
-  OtpCodeAttributes,
-  OtpCodeCreationAttributes,
   RoleAttributes,
   RoleCreationAttributes,
   UserAttributes,
@@ -12,9 +10,16 @@ import type {
 import type { ModelInstance } from '../models/types';
 import type { AuthContext } from '../types/auth';
 import { AppError, appError } from '../utils/AppError';
-import { maskOtpTarget, verifyOtpCode } from '../utils/otp';
+import { maskOtpTarget } from '../utils/otp';
 import { hashPassword, verifyPassword } from './password.service';
 import {
+  OTP_PURPOSE_REGISTER,
+  OTP_PURPOSE_RESET_PASSWORD,
+  assertOtpUsable,
+  findLatestOtp,
+  incrementFailedOtpAttempt,
+  isOtpCodeValid,
+  sendPasswordResetOtp,
   sendRegistrationOtp,
   type SendRegistrationOtpInput,
   type SendRegistrationOtpResult,
@@ -23,12 +28,12 @@ import {
   createSessionWithTokens,
   revokeAllSessions,
   revokeSession,
+  revokeUserSessions,
   rotateSessionTokens,
   type IssuedTokens,
   type RequestContext,
 } from './session.service';
 
-const OTP_PURPOSE_REGISTER = 'register';
 const TENANT_ROLE_NAME = 'tenant';
 const TENANT_ROLE_SCOPE = 'self';
 
@@ -70,6 +75,32 @@ export interface LoginResult {
   tokens: IssuedTokens;
 }
 
+export interface ForgotPasswordInput {
+  identifier: string;
+  identifierType: 'phone' | 'email';
+}
+
+export interface ForgotPasswordResult {
+  expiresIn: number;
+  resendAfter: number;
+}
+
+export interface ResetPasswordInput {
+  identifier: string;
+  identifierType: 'phone' | 'email';
+  otpCode: string;
+  newPassword: string;
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface ChangePasswordResult {
+  revokedSessions: number;
+}
+
 type PublicUserSource = Pick<
   UserAttributes,
   | 'id'
@@ -83,7 +114,6 @@ type PublicUserSource = Pick<
   | 'lastLoginAt'
 >;
 
-type OtpCodeInstance = ModelInstance<OtpCodeAttributes, OtpCodeCreationAttributes>;
 type UserInstance = ModelInstance<UserAttributes, UserCreationAttributes>;
 type RoleInstance = ModelInstance<RoleAttributes, RoleCreationAttributes>;
 
@@ -178,30 +208,6 @@ const mapUniqueConstraintError = (error: UniqueConstraintError): AppError => {
   return appError('DUPLICATE_RESOURCE');
 };
 
-const assertOtpUsable = (otp: OtpCodeInstance): void => {
-  if (otp.consumedAt !== null) {
-    throw appError('OTP_INVALID');
-  }
-
-  if (otp.expiresAt.getTime() <= Date.now()) {
-    throw appError('OTP_EXPIRED');
-  }
-
-  if (otp.attempts >= env.auth.otp.maxAttempts) {
-    throw appError('OTP_TOO_MANY_ATTEMPTS');
-  }
-};
-
-const incrementFailedOtpAttempt = async (
-  otp: OtpCodeInstance,
-  transaction: Transaction,
-): Promise<number> => {
-  const nextAttempts = otp.attempts + 1;
-
-  await otp.increment('attempts', { by: 1, transaction });
-  return nextAttempts;
-};
-
 export const requestOtp = (
   payload: SendRegistrationOtpInput,
 ): Promise<SendRegistrationOtpResult> => sendRegistrationOtp(payload);
@@ -215,16 +221,13 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
   let transactionCommitted = false;
 
   try {
-    const otp = (await OtpCode.findOne({
-      where: {
-        target,
-        channel: input.otpChannel,
-        purpose: OTP_PURPOSE_REGISTER,
-      },
-      order: [['createdAt', 'DESC']],
-      lock: transaction.LOCK.UPDATE,
+    const otp = await findLatestOtp({
+      target,
+      channel: input.otpChannel,
+      purpose: OTP_PURPOSE_REGISTER,
       transaction,
-    })) as OtpCodeInstance | null;
+      lockForUpdate: true,
+    });
 
     if (otp === null) {
       throw appError('OTP_INVALID');
@@ -232,7 +235,7 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
 
     assertOtpUsable(otp);
 
-    if (!verifyOtpCode(input.otpCode, otp.codeHash, env.auth.otp.hashPepper)) {
+    if (!isOtpCodeValid(input.otpCode, otp)) {
       const nextAttempts = await incrementFailedOtpAttempt(otp, transaction);
 
       await transaction.commit();
@@ -417,3 +420,165 @@ export const logoutAll = async (
   userId: number,
   context: RequestContext,
 ): Promise<number> => revokeAllSessions(userId, context);
+
+const findUserByIdentifier = async (
+  identifier: string,
+  identifierType: 'phone' | 'email',
+): Promise<UserInstance | null> =>
+  (await User.findOne({
+    where: identifierType === 'phone' ? { phone: identifier } : { email: identifier },
+  })) as UserInstance | null;
+
+export const forgotPassword = async (
+  input: ForgotPasswordInput,
+): Promise<ForgotPasswordResult> => {
+  const user = await findUserByIdentifier(input.identifier, input.identifierType);
+
+  if (user !== null) {
+    const channel = input.identifierType === 'phone' ? 'sms' : 'email';
+
+    try {
+      await sendPasswordResetOtp({ channel, target: input.identifier });
+    } catch (error) {
+      console.error('[password] Failed to send reset OTP', error);
+    }
+  }
+
+  return {
+    expiresIn: env.auth.otp.ttlSeconds,
+    resendAfter: env.auth.otp.resendCooldownSeconds,
+  };
+};
+
+export const resetPassword = async (
+  input: ResetPasswordInput,
+  context: RequestContext,
+): Promise<void> => {
+  const user = await findUserByIdentifier(input.identifier, input.identifierType);
+
+  if (user === null) {
+    const dummyHash = await getDummyPasswordHash();
+    await verifyPassword(dummyHash, input.newPassword).catch(() => false);
+
+    throw appError('OTP_INVALID');
+  }
+
+  const isSamePassword = await verifyPassword(user.password, input.newPassword);
+
+  if (isSamePassword) {
+    throw appError('PASSWORD_UNCHANGED');
+  }
+
+  const passwordHash = await hashPassword(input.newPassword);
+  const channel = input.identifierType === 'phone' ? 'sms' : 'email';
+  const transaction = await sequelize.transaction();
+  let transactionCommitted = false;
+
+  try {
+    const otp = await findLatestOtp({
+      target: input.identifier,
+      channel,
+      purpose: OTP_PURPOSE_RESET_PASSWORD,
+      transaction,
+      lockForUpdate: true,
+    });
+
+    if (otp === null) {
+      throw appError('OTP_INVALID');
+    }
+
+    assertOtpUsable(otp);
+
+    if (!isOtpCodeValid(input.otpCode, otp)) {
+      const nextAttempts = await incrementFailedOtpAttempt(otp, transaction);
+
+      await transaction.commit();
+      transactionCommitted = true;
+
+      throw appError(
+        nextAttempts >= env.auth.otp.maxAttempts
+          ? 'OTP_TOO_MANY_ATTEMPTS'
+          : 'OTP_INVALID',
+      );
+    }
+
+    const now = new Date();
+    otp.consumedAt = now;
+    await otp.save({ transaction });
+
+    await user.update(
+      {
+        password: passwordHash,
+        failedLoginCount: 0,
+        lockedUntil: null,
+      },
+      { transaction },
+    );
+
+    await revokeUserSessions(user.id, context, {
+      reason: 'password_change',
+      transaction,
+    });
+
+    await transaction.commit();
+    transactionCommitted = true;
+  } catch (error) {
+    if (!transactionCommitted) {
+      await transaction.rollback();
+    }
+
+    throw error;
+  }
+};
+
+export const changePassword = async (
+  auth: AuthContext,
+  input: ChangePasswordInput,
+  context: RequestContext,
+): Promise<ChangePasswordResult> => {
+  const user = (await User.findByPk(auth.userId)) as UserInstance | null;
+
+  if (user === null) {
+    throw appError('UNAUTHENTICATED');
+  }
+
+  const currentPasswordValid = await verifyPassword(
+    user.password,
+    input.currentPassword,
+  );
+
+  if (!currentPasswordValid) {
+    throw appError('PASSWORD_INCORRECT');
+  }
+
+  const isSamePassword = await verifyPassword(user.password, input.newPassword);
+
+  if (isSamePassword) {
+    throw appError('PASSWORD_UNCHANGED');
+  }
+
+  const passwordHash = await hashPassword(input.newPassword);
+  const transaction = await sequelize.transaction();
+  let transactionCommitted = false;
+
+  try {
+    await user.update({ password: passwordHash }, { transaction });
+
+    const revokedSessions = await revokeUserSessions(auth.userId, context, {
+      reason: 'password_change',
+      excludeSessionId: auth.sessionId,
+      transaction,
+    });
+
+    await transaction.commit();
+    transactionCommitted = true;
+
+    return { revokedSessions };
+  } catch (error) {
+    if (!transactionCommitted) {
+      await transaction.rollback();
+    }
+
+    throw error;
+  }
+};

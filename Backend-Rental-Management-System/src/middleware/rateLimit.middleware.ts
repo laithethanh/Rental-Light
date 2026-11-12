@@ -43,3 +43,18 @@ export const refreshRateLimiter = createRateLimiter(
   env.auth.rateLimit.refreshWindowMinutes,
   env.auth.rateLimit.refreshMaxPerIp,
 );
+
+export const forgotPasswordRateLimiter = createRateLimiter(
+  env.auth.rateLimit.forgotPasswordWindowMinutes,
+  env.auth.rateLimit.forgotPasswordMaxPerIp,
+);
+
+export const resetPasswordRateLimiter = createRateLimiter(
+  env.auth.rateLimit.resetPasswordWindowMinutes,
+  env.auth.rateLimit.resetPasswordMaxPerIp,
+);
+
+export const changePasswordRateLimiter = createRateLimiter(
+  env.auth.rateLimit.changePasswordWindowMinutes,
+  env.auth.rateLimit.changePasswordMaxPerIp,
+);

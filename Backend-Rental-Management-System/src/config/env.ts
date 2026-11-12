@@ -265,6 +265,33 @@ export const env = {
         max: 60,
       }),
       refreshMaxPerIp: readInteger('REFRESH_RATE_MAX_PER_IP', 60, { min: 1, max: 300 }),
+      forgotPasswordWindowMinutes: readInteger(
+        'PASSWORD_FORGOT_RATE_WINDOW_MINUTES',
+        10,
+        { min: 1, max: 60 },
+      ),
+      forgotPasswordMaxPerIp: readInteger('PASSWORD_FORGOT_RATE_MAX_PER_IP', 10, {
+        min: 1,
+        max: 100,
+      }),
+      resetPasswordWindowMinutes: readInteger(
+        'PASSWORD_RESET_RATE_WINDOW_MINUTES',
+        10,
+        { min: 1, max: 60 },
+      ),
+      resetPasswordMaxPerIp: readInteger('PASSWORD_RESET_RATE_MAX_PER_IP', 20, {
+        min: 1,
+        max: 100,
+      }),
+      changePasswordWindowMinutes: readInteger(
+        'PASSWORD_CHANGE_RATE_WINDOW_MINUTES',
+        10,
+        { min: 1, max: 60 },
+      ),
+      changePasswordMaxPerIp: readInteger('PASSWORD_CHANGE_RATE_MAX_PER_IP', 20, {
+        min: 1,
+        max: 100,
+      }),
     },
   },
   turnstile: {

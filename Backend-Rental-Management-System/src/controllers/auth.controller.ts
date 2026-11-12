@@ -1,19 +1,29 @@
 import type { Request, Response } from 'express';
 import { env } from '../config/env';
 import {
+  changePassword as changePasswordUser,
+  forgotPassword as forgotPasswordUser,
   login as loginUser,
   logout as logoutUser,
   logoutAll as logoutAllUser,
   refresh as refreshSession,
   register as registerUser,
   requestOtp as requestOtpService,
+  resetPassword as resetPasswordUser,
 } from '../services/auth.service';
 import type { IssuedTokens, RequestContext } from '../services/session.service';
 import { verifyTurnstileToken } from '../services/turnstile.service';
 import { appError } from '../utils/AppError';
 import { ApiResponse } from '../utils/ApiResponse';
 import { clearRefreshCookie, setRefreshCookie } from '../utils/cookie';
-import type { LoginInput, OtpRequestInput, RegisterInput } from '../validators/auth.validator';
+import type {
+  ChangePasswordInput,
+  ForgotPasswordInput,
+  LoginInput,
+  OtpRequestInput,
+  RegisterInput,
+  ResetPasswordInput,
+} from '../validators/auth.validator';
 
 const getRequestContext = (req: Request): RequestContext => ({
   userAgent: req.get('user-agent')?.slice(0, 255) ?? null,
@@ -110,6 +120,57 @@ export const logoutAll = async (req: Request, res: Response): Promise<void> => {
     res,
     { revokedSessions },
     'Đã đăng xuất khỏi tất cả thiết bị.',
+    200,
+  );
+};
+
+export const forgotPassword = async (req: Request, res: Response): Promise<void> => {
+  const payload = req.body as ForgotPasswordInput;
+
+  await verifyTurnstileToken(payload.turnstileToken, req.ip);
+
+  const result = await forgotPasswordUser(payload);
+
+  ApiResponse.success(
+    res,
+    result,
+    'Nếu tài khoản tồn tại, mã OTP đã được gửi.',
+    200,
+  );
+};
+
+export const resetPassword = async (req: Request, res: Response): Promise<void> => {
+  const payload = req.body as ResetPasswordInput;
+
+  await resetPasswordUser(payload, getRequestContext(req));
+
+  clearRefreshCookie(res);
+
+  ApiResponse.success(
+    res,
+    null,
+    'Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.',
+    200,
+  );
+};
+
+export const changePassword = async (req: Request, res: Response): Promise<void> => {
+  if (req.auth === undefined) {
+    throw appError('UNAUTHENTICATED');
+  }
+
+  const payload = req.body as ChangePasswordInput;
+
+  const result = await changePasswordUser(
+    req.auth,
+    payload,
+    getRequestContext(req),
+  );
+
+  ApiResponse.success(
+    res,
+    result,
+    'Đổi mật khẩu thành công.',
     200,
   );
 };
