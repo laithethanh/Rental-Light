@@ -1,5 +1,6 @@
-import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
+import { UniqueConstraintError, type Transaction } from 'sequelize';
 import { env } from '../config/env';
+import { toPublicUser } from '../mappers/user.mapper';
 import { Role, SecurityEvent, User, UserRole, sequelize } from '../models';
 import type {
   RoleAttributes,
@@ -9,9 +10,12 @@ import type {
 } from '../models';
 import type { ModelInstance } from '../models/types';
 import type { AuthContext } from '../types/auth';
-import { AppError, appError } from '../utils/AppError';
+import type { PublicUser } from '../types/user';
+import { appError } from '../utils/AppError';
 import { maskOtpTarget } from '../utils/otp';
+import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { hashPassword, verifyPassword } from './password.service';
+import { getActiveRoleNames } from './rbac.service';
 import {
   OTP_PURPOSE_REGISTER,
   OTP_PURPOSE_RESET_PASSWORD,
@@ -44,18 +48,6 @@ export interface RegisterUserInput {
   password: string;
   otpCode: string;
   otpChannel: 'sms' | 'email';
-}
-
-export interface PublicUser {
-  id: number;
-  fullName: string;
-  phone: string;
-  email: string | null;
-  avatar: string | null;
-  status: UserAttributes['status'];
-  phoneVerifiedAt: Date | null;
-  emailVerifiedAt: Date | null;
-  lastLoginAt: Date | null;
 }
 
 export interface RegisterUserResult {
@@ -101,33 +93,8 @@ export interface ChangePasswordResult {
   revokedSessions: number;
 }
 
-type PublicUserSource = Pick<
-  UserAttributes,
-  | 'id'
-  | 'fullName'
-  | 'phone'
-  | 'email'
-  | 'avatar'
-  | 'status'
-  | 'phoneVerifiedAt'
-  | 'emailVerifiedAt'
-  | 'lastLoginAt'
->;
-
 type UserInstance = ModelInstance<UserAttributes, UserCreationAttributes>;
 type RoleInstance = ModelInstance<RoleAttributes, RoleCreationAttributes>;
-
-const toPublicUser = (user: PublicUserSource): PublicUser => ({
-  id: user.id,
-  fullName: user.fullName,
-  phone: user.phone,
-  email: user.email,
-  avatar: user.avatar,
-  status: user.status,
-  phoneVerifiedAt: user.phoneVerifiedAt,
-  emailVerifiedAt: user.emailVerifiedAt,
-  lastLoginAt: user.lastLoginAt,
-});
 
 const DUMMY_PASSWORD = 'dummy-password-for-timing-equalization';
 let dummyPasswordHashPromise: Promise<string> | null = null;
@@ -135,24 +102,6 @@ let dummyPasswordHashPromise: Promise<string> | null = null;
 const getDummyPasswordHash = (): Promise<string> => {
   dummyPasswordHashPromise ??= hashPassword(DUMMY_PASSWORD);
   return dummyPasswordHashPromise;
-};
-
-const getActiveRoleNames = async (userId: number): Promise<string[]> => {
-  const assignments = await UserRole.findAll({
-    where: {
-      userId,
-      revokedAt: null,
-      [Op.or]: [{ expiresAt: null }, { expiresAt: { [Op.gt]: new Date() } }],
-    },
-    include: [{ model: Role, as: 'role', required: true }],
-  });
-
-  const names = assignments
-    .map((assignment) => assignment.get('role') as RoleInstance | undefined)
-    .map((role) => role?.name)
-    .filter((name): name is string => typeof name === 'string');
-
-  return names;
 };
 
 const recordLoginFailure = async (
@@ -189,23 +138,6 @@ const assertUserNotExists = async (
   if (existingEmail !== null) {
     throw appError('EMAIL_ALREADY_REGISTERED');
   }
-};
-
-const mapUniqueConstraintError = (error: UniqueConstraintError): AppError => {
-  const fields = Object.keys(error.fields ?? {});
-  const sqlMessage =
-    (error.parent as { sqlMessage?: string } | undefined)?.sqlMessage ?? '';
-  const fingerprint = `${fields.join(' ')} ${sqlMessage}`.toLowerCase();
-
-  if (fingerprint.includes('phone')) {
-    return appError('PHONE_ALREADY_REGISTERED');
-  }
-
-  if (fingerprint.includes('email')) {
-    return appError('EMAIL_ALREADY_REGISTERED');
-  }
-
-  return appError('DUPLICATE_RESOURCE');
 };
 
 export const requestOtp = (

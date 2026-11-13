@@ -55,9 +55,11 @@ export const ERROR_CODES = {
   REFRESH_TOKEN_REUSED: { http: 401, message: "Phát hiện bất thường, vui lòng đăng nhập lại." },
   SESSION_REVOKED: { http: 401, message: "Phiên đã bị thu hồi, vui lòng đăng nhập lại." },
   SESSION_EXPIRED: { http: 401, message: "Phiên đã hết hạn, vui lòng đăng nhập lại." },
+  SESSION_NOT_FOUND: { http: 404, message: "Không tìm thấy phiên đăng nhập." },
   PASSWORD_TOO_WEAK: { http: 422, message: "Mật khẩu chưa đủ mạnh." },
   PASSWORD_INCORRECT: { http: 422, message: "Mật khẩu hiện tại không đúng." },
   PASSWORD_UNCHANGED: { http: 422, message: "Mật khẩu mới phải khác mật khẩu cũ." },
+  CONTACT_UNCHANGED: { http: 422, message: "Thông tin liên hệ mới phải khác thông tin hiện tại." },
   ACCOUNT_DELETE_BLOCKED: { http: 409, message: "Chưa thể xóa tài khoản vì còn nghĩa vụ chưa hoàn tất." },
   AUTH_TOKEN_STATE_INCONSISTENT: { http: 500, message: "Đã xảy ra lỗi hệ thống." },
     // Nhóm C. Phân quyền và quản trị tài khoản: 13 mã

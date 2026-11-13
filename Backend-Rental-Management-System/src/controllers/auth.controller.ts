@@ -11,11 +11,12 @@ import {
   requestOtp as requestOtpService,
   resetPassword as resetPasswordUser,
 } from '../services/auth.service';
-import type { IssuedTokens, RequestContext } from '../services/session.service';
+import type { IssuedTokens } from '../services/session.service';
 import { verifyTurnstileToken } from '../services/turnstile.service';
 import { appError } from '../utils/AppError';
 import { ApiResponse } from '../utils/ApiResponse';
 import { clearRefreshCookie, setRefreshCookie } from '../utils/cookie';
+import { getRequestContext } from '../utils/requestContext';
 import type {
   ChangePasswordInput,
   ForgotPasswordInput,
@@ -24,11 +25,6 @@ import type {
   RegisterInput,
   ResetPasswordInput,
 } from '../validators/auth.validator';
-
-const getRequestContext = (req: Request): RequestContext => ({
-  userAgent: req.get('user-agent')?.slice(0, 255) ?? null,
-  ipAddress: req.ip?.slice(0, 45) ?? null,
-});
 
 const toTokenResponse = (tokens: IssuedTokens) => ({
   accessToken: tokens.accessToken,

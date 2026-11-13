@@ -1,0 +1,163 @@
+import { Op, UniqueConstraintError } from 'sequelize';
+import { env } from '../config/env';
+import { ActivityLog, sequelize, User } from '../models';
+import type { UserAttributes } from '../models';
+import { toPublicUser } from '../mappers/user.mapper';
+import type { ContactChangeChannel, PublicUser } from '../types/user';
+import { appError } from '../utils/AppError';
+import { maskOtpTarget } from '../utils/otp';
+import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
+import {
+  assertOtpUsable,
+  contactChangePurposeFor,
+  findLatestOtp,
+  incrementFailedOtpAttempt,
+  isOtpCodeValid,
+  sendContactChangeOtp,
+} from './otp.service';
+import type { SendOtpResult } from './otp.service';
+import { verifyPassword } from './password.service';
+import type { RequestContext } from './session.service';
+import { getAuthenticatedUser } from './user.service';
+
+export interface ContactChangeRequestInput {
+  channel: ContactChangeChannel;
+  target: string;
+  currentPassword: string;
+}
+
+export interface ContactChangeConfirmInput {
+  channel: ContactChangeChannel;
+  target: string;
+  otpCode: string;
+}
+
+export interface ConfirmContactChangeResult {
+  user: PublicUser;
+}
+
+const targetFieldFor = (channel: ContactChangeChannel): 'phone' | 'email' =>
+  channel === 'sms' ? 'phone' : 'email';
+
+const maskedTarget = (channel: ContactChangeChannel, target: string | null): string | null =>
+  target === null ? null : maskOtpTarget(channel, target);
+
+export const requestContactChangeOtp = async (
+  userId: number,
+  input: ContactChangeRequestInput,
+): Promise<SendOtpResult> => {
+  const user = await getAuthenticatedUser(userId);
+  const passwordMatches = await verifyPassword(user.password, input.currentPassword);
+
+  if (!passwordMatches) {
+    throw appError('PASSWORD_INCORRECT');
+  }
+
+  const currentTarget = targetFieldFor(input.channel) === 'phone' ? user.phone : user.email;
+
+  if (currentTarget === input.target) {
+    throw appError('CONTACT_UNCHANGED');
+  }
+
+  return sendContactChangeOtp({
+    channel: input.channel,
+    target: input.target,
+    userId,
+  });
+};
+
+export const confirmContactChange = async (
+  userId: number,
+  input: ContactChangeConfirmInput,
+  context: RequestContext,
+): Promise<ConfirmContactChangeResult> => {
+  const transaction = await sequelize.transaction();
+  let committed = false;
+
+  try {
+    const user = await getAuthenticatedUser(userId, { transaction, lockForUpdate: true });
+    const field = targetFieldFor(input.channel);
+    const purpose = contactChangePurposeFor(input.channel);
+
+    const otp = await findLatestOtp({
+      target: input.target,
+      channel: input.channel,
+      purpose,
+      transaction,
+      lockForUpdate: true,
+    });
+
+    if (otp === null) {
+      throw appError('OTP_INVALID');
+    }
+
+    assertOtpUsable(otp);
+
+    if (!isOtpCodeValid(input.otpCode, otp)) {
+      const nextAttempts = await incrementFailedOtpAttempt(otp, transaction);
+      await transaction.commit();
+      committed = true;
+
+      throw appError(
+        nextAttempts >= env.auth.otp.maxAttempts ? 'OTP_TOO_MANY_ATTEMPTS' : 'OTP_INVALID',
+      );
+    }
+
+    const currentTarget = field === 'phone' ? user.phone : user.email;
+
+    if (currentTarget === input.target) {
+      throw appError('CONTACT_UNCHANGED');
+    }
+
+    const conflictingUser = await User.findOne({
+      where:
+        field === 'phone'
+          ? { phone: input.target, id: { [Op.ne]: userId } }
+          : { email: input.target, id: { [Op.ne]: userId } },
+      transaction,
+    });
+
+    if (conflictingUser !== null) {
+      throw appError(field === 'phone' ? 'PHONE_ALREADY_REGISTERED' : 'EMAIL_ALREADY_REGISTERED');
+    }
+
+    const now = new Date();
+    const updates: Partial<UserAttributes> =
+      field === 'phone'
+        ? { phone: input.target, phoneVerifiedAt: now }
+        : { email: input.target, emailVerifiedAt: now };
+
+    await otp.update({ consumedAt: now }, { transaction });
+    await user.update(updates, { transaction });
+    await ActivityLog.create(
+      {
+        userId,
+        actionType: 'contact_changed',
+        entityType: 'user',
+        entityId: userId,
+        description:
+          field === 'phone' ? 'Đã đổi số điện thoại.' : 'Đã đổi địa chỉ email.',
+        oldData: { [field]: maskedTarget(input.channel, currentTarget) },
+        newData: { [field]: maskedTarget(input.channel, input.target) },
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+      },
+      { transaction },
+    );
+
+    await transaction.commit();
+    committed = true;
+
+    return { user: toPublicUser(user) };
+  } catch (error) {
+    if (!committed) {
+      await transaction.rollback();
+    }
+
+    if (error instanceof UniqueConstraintError) {
+      throw mapUniqueConstraintError(error);
+    }
+
+    throw error;
+  }
+};

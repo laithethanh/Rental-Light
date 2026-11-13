@@ -13,6 +13,7 @@ import {
   type SecurityEventType,
 } from '../models';
 import type { ModelInstance } from '../models/types';
+import type { SessionSummary } from '../types/user';
 import { AppError, appError } from '../utils/AppError';
 import { generateRefreshToken, hashRefreshToken } from '../utils/token';
 import {
@@ -54,6 +55,13 @@ export interface RevokeUserSessionsOptions {
   excludeSessionId?: number;
   eventType?: SecurityEventType;
   transaction?: Transaction;
+}
+
+export interface RevokeOwnSessionResult {
+  sessionId: number;
+  revoked: boolean;
+  alreadyRevoked: boolean;
+  wasCurrent: boolean;
 }
 
 const addDays = (date: Date, days: number): Date =>
@@ -429,6 +437,94 @@ export const revokeSession = async (
 
     await transaction.commit();
     committed = true;
+  } catch (error) {
+    if (!committed) {
+      await transaction.rollback();
+    }
+
+    throw error;
+  }
+};
+
+export const listActiveSessions = async (
+  userId: number,
+  currentSessionId: number,
+): Promise<SessionSummary[]> => {
+  const now = new Date();
+  const sessions = (await Session.findAll({
+    where: {
+      userId,
+      revokedAt: null,
+      absoluteExpiresAt: { [Op.gt]: now },
+    },
+    order: [
+      ['lastUsedAt', 'DESC'],
+      ['createdAt', 'DESC'],
+    ],
+  })) as SessionInstance[];
+
+  return sessions.map((session) => ({
+    id: session.id,
+    userAgent: session.userAgent,
+    ipAddress: session.ipAddress,
+    absoluteExpiresAt: session.absoluteExpiresAt,
+    lastUsedAt: session.lastUsedAt,
+    createdAt: session.createdAt,
+    isCurrent: session.id === currentSessionId,
+  }));
+};
+
+export const revokeOwnSession = async (
+  userId: number,
+  sessionId: number,
+  currentSessionId: number,
+  context: RequestContext,
+): Promise<RevokeOwnSessionResult> => {
+  const now = new Date();
+  const transaction = await sequelize.transaction();
+  let committed = false;
+
+  try {
+    const session = (await Session.findOne({
+      where: { id: sessionId, userId },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as SessionInstance | null;
+
+    if (session === null) {
+      await transaction.commit();
+      committed = true;
+      throw appError('SESSION_NOT_FOUND');
+    }
+
+    const wasCurrent = session.id === currentSessionId;
+
+    if (session.revokedAt !== null) {
+      await transaction.commit();
+      committed = true;
+      return { sessionId, revoked: false, alreadyRevoked: true, wasCurrent };
+    }
+
+    await session.update({ revokedAt: now, revokeReason: 'logout' }, { transaction });
+    await RefreshToken.update(
+      { revokedAt: now, revokeReason: 'logout' },
+      { where: { sessionId, revokedAt: null }, transaction },
+    );
+    await recordSecurityEvent(
+      {
+        userId,
+        sessionId,
+        type: 'session_revoked',
+        context,
+        detail: { sessionId, source: 'self_service' },
+      },
+      transaction,
+    );
+
+    await transaction.commit();
+    committed = true;
+
+    return { sessionId, revoked: true, alreadyRevoked: false, wasCurrent };
   } catch (error) {
     if (!committed) {
       await transaction.rollback();

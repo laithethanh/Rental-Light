@@ -10,6 +10,8 @@ import { sendOtpSms } from './sms/sms.service';
 
 export const OTP_PURPOSE_REGISTER = 'register';
 export const OTP_PURPOSE_RESET_PASSWORD = 'reset_password';
+export const OTP_PURPOSE_CHANGE_PHONE = 'change_phone';
+export const OTP_PURPOSE_CHANGE_EMAIL = 'change_email';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type OtpCodeInstance = ModelInstance<
@@ -42,6 +44,12 @@ export interface SendPasswordResetOtpInput {
   target: string;
 }
 
+export interface SendContactChangeOtpInput {
+  channel: 'sms' | 'email';
+  target: string;
+  userId: number;
+}
+
 export interface FindLatestOtpInput {
   target: string;
   channel?: 'sms' | 'email';
@@ -53,9 +61,14 @@ export interface FindLatestOtpInput {
 const assertTargetAvailable = async (
   channel: 'sms' | 'email',
   target: string,
+  excludeUserId?: number,
 ): Promise<void> => {
   if (channel === 'sms') {
-    const existingPhone = await User.findOne({ where: { phone: target } });
+    const where =
+      excludeUserId === undefined
+        ? { phone: target }
+        : { phone: target, id: { [Op.ne]: excludeUserId } };
+    const existingPhone = await User.findOne({ where });
 
     if (existingPhone !== null) {
       throw appError('PHONE_ALREADY_REGISTERED');
@@ -64,7 +77,11 @@ const assertTargetAvailable = async (
     return;
   }
 
-  const existingEmail = await User.findOne({ where: { email: target } });
+  const where =
+    excludeUserId === undefined
+      ? { email: target }
+      : { email: target, id: { [Op.ne]: excludeUserId } };
+  const existingEmail = await User.findOne({ where });
 
   if (existingEmail !== null) {
     throw appError('EMAIL_ALREADY_REGISTERED');
@@ -208,6 +225,21 @@ export const sendPasswordResetOtp = (
     channel: input.channel,
     target: input.target,
   });
+
+export const contactChangePurposeFor = (channel: 'sms' | 'email'): OtpPurpose =>
+  channel === 'sms' ? OTP_PURPOSE_CHANGE_PHONE : OTP_PURPOSE_CHANGE_EMAIL;
+
+export const sendContactChangeOtp = async (
+  input: SendContactChangeOtpInput,
+): Promise<SendOtpResult> => {
+  await assertTargetAvailable(input.channel, input.target, input.userId);
+
+  return sendOtp({
+    purpose: contactChangePurposeFor(input.channel),
+    channel: input.channel,
+    target: input.target,
+  });
+};
 
 export const findLatestOtp = async (
   input: FindLatestOtpInput,

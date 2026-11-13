@@ -1,0 +1,127 @@
+import { Op } from 'sequelize';
+import { Permission, Role, UserRole } from '../models';
+import type { RoleScopeType } from '../models';
+import type { EffectivePermission, RoleSummary } from '../types/user';
+
+interface RolePlain {
+  name: string;
+  displayName: string;
+  scopeType: RoleScopeType;
+}
+
+interface PermissionPlain {
+  code: string;
+  module: string;
+  action: string;
+}
+
+interface RoleAssignmentPlain {
+  scopeType: RoleScopeType;
+  houseId: number | null;
+  role?: RolePlain;
+}
+
+interface RoleAssignmentWithPermissionsPlain {
+  scopeType: RoleScopeType;
+  houseId: number | null;
+  role?: RolePlain & { permissions?: PermissionPlain[] };
+}
+
+const activeAssignmentWhere = (userId: number) => ({
+  userId,
+  revokedAt: null,
+  [Op.or]: [{ expiresAt: null }, { expiresAt: { [Op.gt]: new Date() } }],
+});
+
+export const getActiveRoleAssignments = async (userId: number): Promise<RoleSummary[]> => {
+  const assignments = await UserRole.findAll({
+    where: activeAssignmentWhere(userId),
+    include: [{ model: Role, as: 'role', required: true }],
+    order: [['grantedAt', 'ASC']],
+  });
+
+  const roles = new Map<string, RoleSummary>();
+
+  for (const assignment of assignments) {
+    const plain = assignment.get({ plain: true }) as unknown as RoleAssignmentPlain;
+    if (plain.role === undefined) {
+      continue;
+    }
+
+    const key = `${plain.role.name}:${plain.scopeType}:${plain.houseId ?? 0}`;
+    if (!roles.has(key)) {
+      roles.set(key, {
+        name: plain.role.name,
+        displayName: plain.role.displayName,
+        scopeType: plain.scopeType,
+        houseId: plain.houseId,
+      });
+    }
+  }
+
+  return [...roles.values()].sort(
+    (left, right) =>
+      left.name.localeCompare(right.name) ||
+      left.scopeType.localeCompare(right.scopeType) ||
+      (left.houseId ?? 0) - (right.houseId ?? 0),
+  );
+};
+
+export const getActiveRoleNames = async (userId: number): Promise<string[]> => {
+  const roles = await getActiveRoleAssignments(userId);
+  return [...new Set(roles.map((role) => role.name))];
+};
+
+export const getEffectivePermissions = async (userId: number): Promise<EffectivePermission[]> => {
+  const assignments = await UserRole.findAll({
+    where: activeAssignmentWhere(userId),
+    include: [
+      {
+        model: Role,
+        as: 'role',
+        required: true,
+        include: [
+          {
+            model: Permission,
+            as: 'permissions',
+            required: true,
+            where: { isActive: true },
+            through: { attributes: [] },
+          },
+        ],
+      },
+    ],
+    order: [['grantedAt', 'ASC']],
+  });
+
+  const permissions = new Map<string, EffectivePermission>();
+
+  for (const assignment of assignments) {
+    const plain = assignment.get({ plain: true }) as unknown as RoleAssignmentWithPermissionsPlain;
+    if (plain.role?.permissions === undefined) {
+      continue;
+    }
+
+    for (const permission of plain.role.permissions) {
+      const key = `${permission.code}:${plain.scopeType}:${plain.houseId ?? 0}`;
+      if (!permissions.has(key)) {
+        permissions.set(key, {
+          code: permission.code,
+          module: permission.module,
+          action: permission.action,
+          scopeType: plain.scopeType,
+          houseId: plain.houseId,
+        });
+      }
+    }
+  }
+
+  return [...permissions.values()].sort(
+    (left, right) =>
+      left.module.localeCompare(right.module) ||
+      left.action.localeCompare(right.action) ||
+      left.code.localeCompare(right.code) ||
+      left.scopeType.localeCompare(right.scopeType) ||
+      (left.houseId ?? 0) - (right.houseId ?? 0),
+  );
+};

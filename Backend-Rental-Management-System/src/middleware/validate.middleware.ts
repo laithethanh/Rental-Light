@@ -22,3 +22,24 @@ export const validateBody = <T>(schema: ZodType<T>): RequestHandler => {
     next();
   };
 };
+
+export const validateParams = <T>(schema: ZodType<T>): RequestHandler => {
+  return (req, _res, next) => {
+    const result = schema.safeParse(req.params);
+
+    if (!result.success) {
+      next(
+        appError('VALIDATION_ERROR', {
+          details: result.error.issues.map((issue) => ({
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        }),
+      );
+      return;
+    }
+
+    req.params = result.data as unknown as typeof req.params;
+    next();
+  };
+};
