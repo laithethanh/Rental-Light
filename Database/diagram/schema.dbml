@@ -1,0 +1,1265 @@
+// ERD derived from Database/schema/schema.sql. Keep this file in sync with that source schema.
+Project rental_management_system {
+  database_type: 'MySQL'
+  Note: 'Generated from Database/schema/schema.sql. CHECK constraints use DBML checks; MySQL generated columns, ON UPDATE behavior and FULLTEXT indexes are retained as notes.'
+}
+
+Table users {
+  id "bigint unsigned" [increment, pk]
+  fullName varchar(255) [not null]
+  phone varchar(20) [not null]
+  email varchar(100)
+  password varchar(255) [not null, note: 'Hash bcrypt/argon2, KHÔNG lưu plaintext']
+  avatar varchar(255)
+  status enum('active','locked','pending_landlord_upgrade') [not null, default: 'active']
+  phoneVerifiedAt datetime
+  emailVerifiedAt datetime
+  lastLoginAt datetime
+  failedLoginCount "tinyint unsigned" [not null, default: 0]
+  lockedUntil datetime
+  deletedAt datetime [note: 'Soft delete. Khi xóa: ẩn danh phone/email để giải phóng UNIQUE']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (phone) [unique, name: 'uq_users_phone']
+    (email) [unique, name: 'uq_users_email']
+    (status) [name: 'idx_users_status']
+  }
+}
+
+Table user_identities {
+  userId "bigint unsigned" [pk]
+  idCardNumber varchar(255)
+  idCardHash char(64) [note: 'HMAC-SHA256 cố định của số CCCD (blind index) để chống trùng khi idCardNumber được mã hóa ngẫu nhiên']
+  idCardIssuedDate date
+  idCardIssuedPlace varchar(255)
+  dateOfBirth date
+  gender enum('male','female','other')
+  hometown varchar(255)
+  permanentAddress varchar(500)
+  idCardFrontUrl varchar(255)
+  idCardBackUrl varchar(255)
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (idCardNumber) [name: 'idx_identity_idcard']
+    (idCardHash) [unique, name: 'uq_identity_idcard_hash']
+  }
+  Note: 'Khi xóa mềm tài khoản phải đặt idCardNumber và idCardHash = NULL'
+}
+
+Table landlord_profiles {
+  userId "bigint unsigned" [pk]
+  displayName varchar(255)
+  taxCode varchar(20)
+  kycStatus enum('pending','approved','rejected','suspended') [not null, default: 'pending']
+  rejectReason varchar(500)
+  reviewedBy "bigint unsigned"
+  reviewedAt datetime
+  commissionPercent decimal(5,2) [note: 'NULL = dùng app_settings.defaultCommissionPercent']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (kycStatus) [name: 'idx_landlord_kyc']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `commissionPercent IS NULL OR commissionPercent BETWEEN 0 AND 100` [name: 'chk_landlord_commission']
+}
+
+Table otp_codes {
+  id "bigint unsigned" [increment, pk]
+  target varchar(100) [not null, note: 'Số điện thoại hoặc email']
+  channel enum('sms','email') [not null]
+  purpose enum('register','login','reset_password','change_phone','change_email') [not null]
+  codeHash char(64) [not null]
+  attempts "tinyint unsigned" [not null, default: 0]
+  expiresAt datetime [not null]
+  consumedAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (target, purpose, createdAt) [name: 'idx_otp_lookup']
+    (expiresAt) [name: 'idx_otp_expires']
+  }
+}
+
+Table sessions {
+  id "bigint unsigned" [increment, pk]
+  userId "bigint unsigned" [not null]
+  userAgent varchar(255)
+  ipAddress varchar(45)
+  absoluteExpiresAt datetime [not null, note: 'Chặn phiên sống vô hạn (vd 30 ngày kể từ login)']
+  lastUsedAt datetime [note: 'Cập nhật mỗi lần refresh thành công']
+  revokedAt datetime
+  revokeReason enum('logout','logout_all','reuse_detected','admin','password_change','expired')
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (userId, revokedAt) [name: 'idx_session_user']
+    (absoluteExpiresAt) [name: 'idx_session_expire']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `(revokedAt IS NULL AND revokeReason IS NULL)
+  // CHECK: OR (revokedAt IS NOT NULL AND revokeReason IS NOT NULL)` [name: 'chk_session_revoke']
+}
+
+Table refresh_tokens {
+  id "bigint unsigned" [increment, pk]
+  userId "bigint unsigned" [not null, note: 'Denormalize từ sessions.userId để truy vấn nhanh']
+  sessionId "bigint unsigned" [not null]
+  tokenHash varchar(255) [not null, note: 'SHA-256 hoặc base64 hash của token gốc — đủ dài cho mọi thuật toán hash']
+  parentTokenId "bigint unsigned" [note: 'Token đã sinh ra token này']
+  replacedByTokenId "bigint unsigned" [note: 'Token kế tiếp được cấp khi rotate']
+  userAgent varchar(255)
+  ipAddress varchar(45)
+  expiresAt datetime [not null]
+  usedAt datetime [note: 'Đã dùng để rotate (single-use)']
+  revokedAt datetime
+  revokeReason enum('logout','logout_all','rotated','reuse_detected','admin','password_change','expired')
+  reuseDetectedAt datetime [note: 'Thời điểm token này bị phát hiện dùng lại sau khi đã rotate']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (tokenHash) [unique, name: 'uq_refresh_token']
+    (sessionId, revokedAt) [name: 'idx_refresh_session']
+    (userId, revokedAt) [name: 'idx_refresh_user']
+    (expiresAt) [name: 'idx_refresh_expires']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `usedAt IS NULL OR revokedAt IS NOT NULL` [name: 'chk_refresh_used']
+  // CHECK: `(revokedAt IS NULL AND revokeReason IS NULL)
+  // CHECK: OR (revokedAt IS NOT NULL AND revokeReason IS NOT NULL)` [name: 'chk_refresh_revoke']
+}
+
+Table security_events {
+  id "bigint unsigned" [increment, pk]
+  userId "bigint unsigned"
+  sessionId "bigint unsigned"
+  type "enum('login','login_failed','refresh','refresh_rejected','reuse_detected', 'logout','logout_all','session_revoked')" [not null]
+  ipAddress varchar(45)
+  userAgent varchar(255)
+  detail json [note: 'Vd: tokenId, sessionId, lý do']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (userId, createdAt) [name: 'idx_se_user']
+    (sessionId, createdAt) [name: 'idx_se_session']
+    (type, createdAt) [name: 'idx_se_type']
+  }
+}
+
+Table device_tokens {
+  id "bigint unsigned" [increment, pk]
+  userId "bigint unsigned" [not null]
+  token varchar(255) [not null]
+  platform enum('ios','android','web') [not null]
+  lastUsedAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (token) [unique, name: 'uq_device_token']
+    (userId) [name: 'idx_device_user']
+  }
+}
+
+Table roles {
+  id "bigint unsigned" [increment, pk]
+  name varchar(50) [not null, unique, note: 'Stable identifier — không bao giờ thay (admin, landlord_manager...). Ứng dụng dùng code này để tra quyền']
+  displayName varchar(100) [not null, note: 'Tên hiển thị người dùng']
+  description varchar(255)
+  isSystem boolean [not null, default: false, note: 'Vai trò hệ thống: không cho xóa bằng giao diện người dùng']
+  scopeType enum('platform','self','house') [not null, note: 'platform=toàn hệ thống; self=dữ liệu của chính mình (chủ trọ/người thuê); house=gắn với 1 nhà cụ thể']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (id, scopeType) [unique, name: 'uq_role_scope']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `LENGTH(TRIM(name)) > 0` [name: 'chk_role_name']
+  Note: '6 vai trò hệ thống: admin, landlord_manager, tenant, house_manager, house_caretaker, house_accountant'
+}
+
+Table permissions {
+  id "bigint unsigned" [increment, pk]
+  code varchar(100) [not null, unique, note: 'Stable permission code — không thay đổi (bill:view_unpaid, contract:terminate...). Ứng dụng dùng code để kiểm tra quyền']
+  module varchar(50) [not null, note: 'Module phân quyền: bill, contract, house, room, payment, deposit, accounts... — giúp dễ mở rộng']
+  action varchar(50) [not null, note: 'Hành động chi tiết: view, edit, create, delete, approve, reject, confirm...']
+  description varchar(255)
+  isActive boolean [not null, default: true, note: 'Vô hiệu hóa permission cũ mà không xóa (giữ lịch sử)']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (module) [name: 'idx_perm_module']
+  }
+  Note: 'Permission theo quy ước module:action 2 tầng'
+}
+
+Table role_permissions {
+  roleId "bigint unsigned" [not null]
+  permissionId "bigint unsigned" [not null]
+
+  indexes {
+    (roleId, permissionId) [pk]
+  }
+  Note: 'Junction nhiều-nhiều: mỗi role có thể có nhiều permission, mỗi permission thuộc nhiều role'
+}
+
+Table app_settings {
+  id "tinyint unsigned" [pk, default: 1]
+  appName varchar(100) [not null]
+  logoUrl varchar(255)
+  supportPhone varchar(20)
+  supportEmail varchar(100)
+  currency char(3) [not null, default: 'VND', note: 'ISO 4217']
+  timeZone varchar(50) [not null, default: 'Asia/Ho_Chi_Minh', note: 'Chỉ để hiển thị; dữ liệu vẫn lưu UTC']
+  defaultCommissionPercent decimal(5,2) [not null, default: 0]
+  depositHoldHours "int unsigned" [not null, default: 24, note: 'Thời gian giữ cọc cho thanh toán']
+  lateFeePercent decimal(5,2) [not null, default: 0, note: 'Phí phạt quá hạn (% trên tổng hóa đơn)']
+  lateFeeGraceDays "tinyint unsigned" [not null, default: 0, note: 'Số ngày được miễn phạt']
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `id = 1` [name: 'chk_settings_single_row']
+  // CHECK: `defaultCommissionPercent BETWEEN 0 AND 100` [name: 'chk_settings_commission']
+  // CHECK: `lateFeePercent BETWEEN 0 AND 100` [name: 'chk_settings_latefee']
+  // CHECK: `lateFeeGraceDays BETWEEN 0 AND 30` [name: 'chk_settings_grace']
+}
+
+Table bank_accounts {
+  id "bigint unsigned" [increment, pk]
+  ownerType enum('platform','landlord') [not null]
+  userId "bigint unsigned" [note: 'Chủ trọ sở hữu; NULL nếu là TK nền tảng']
+  bankName varchar(100) [not null]
+  bankBin varchar(10) [note: 'Mã BIN để sinh VietQR']
+  accountNumber varchar(50) [not null]
+  accountHolder varchar(100) [not null]
+  qrCodeUrl varchar(255)
+  isDefault boolean [not null, default: false]
+  isActive boolean [not null, default: true]
+  ownerKey "bigint unsigned" [note: 'Generated column: AS (COALESCE(userId, 0)) STORED | Additional SQL attributes: ) STORED']
+  defaultKey tinyint [note: 'Generated column: AS (IF(isDefault AND isActive, 1, NULL)) STORED | Additional SQL attributes: ) STORED']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (ownerKey, defaultKey) [unique, name: 'uq_bank_one_default']
+    (ownerType, userId, bankName, accountNumber) [unique, name: 'uq_bank_account']
+    (userId) [name: 'idx_bank_user']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `(ownerType = 'platform' AND userId IS NULL) OR (ownerType = 'landlord' AND userId IS NOT NULL)` [name: 'chk_bank_owner']
+}
+
+Table amenities {
+  id "bigint unsigned" [increment, pk]
+  name varchar(100) [not null]
+  icon varchar(50)
+
+  indexes {
+    (name) [unique, name: 'uq_amenity_name']
+  }
+}
+
+Table houses {
+  id "bigint unsigned" [increment, pk]
+  landlordId "bigint unsigned" [not null]
+  name varchar(255) [not null]
+  slug varchar(255) [not null, note: 'URL thân thiện / SEO']
+  address varchar(255) [not null, note: 'Số nhà, tên đường']
+  wardCode varchar(10)
+  wardName varchar(100)
+  districtCode varchar(10)
+  districtName varchar(100)
+  provinceCode varchar(10) [not null]
+  provinceName varchar(100) [not null]
+  latitude decimal(10,7)
+  longitude decimal(10,7)
+  description text
+  rules text [note: 'Ná»™i quy']
+  parkingInfo varchar(255)
+  curfewInfo varchar(255) [note: 'Giờ giấc ra vào']
+  listingStatus enum('draft','pending_review','published','hidden','rejected') [not null, default: 'draft']
+  rejectReason varchar(500)
+  reviewedBy "bigint unsigned"
+  reviewedAt datetime
+  viewCount "int unsigned" [not null, default: 0]
+  allowDirectPayment boolean [not null, default: true, note: 'Cho phép trả trực tiếp cho chủ trọ']
+  allowPlatformPayment boolean [not null, default: true, note: 'Cho phép chuyển khoản qua hệ thống']
+  defaultBankAccountId "bigint unsigned" [note: 'TK chủ trọ nhận tiền khi trả trực tiếp']
+  deletedAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (slug) [unique, name: 'uq_house_slug']
+    (landlordId) [name: 'idx_house_landlord']
+    (listingStatus, provinceCode, districtCode) [name: 'idx_house_listing']
+    (latitude, longitude) [name: 'idx_house_geo']
+    (name, address) [name: 'ft_house_search', note: 'MySQL FULLTEXT index']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `allowDirectPayment OR allowPlatformPayment` [name: 'chk_house_payment_mode']
+  // CHECK: `latitude IS NULL OR latitude BETWEEN -90 AND 90` [name: 'chk_house_lat']
+  // CHECK: `longitude IS NULL OR longitude BETWEEN -180 AND 180` [name: 'chk_house_lng']
+}
+
+Table house_images {
+  id "bigint unsigned" [increment, pk]
+  houseId "bigint unsigned" [not null]
+  imageUrl varchar(255) [not null]
+  isPrimary boolean [not null, default: false]
+  sortOrder "smallint unsigned" [not null, default: 0]
+
+  indexes {
+    (houseId, sortOrder) [name: 'idx_house_images']
+  }
+}
+
+Table user_roles {
+  id "bigint unsigned" [increment, pk]
+  userId "bigint unsigned" [not null]
+  roleId "bigint unsigned" [not null]
+  scopeType enum('platform','self','house') [not null, note: 'Bản sao roles.scopeType; FK kép đảm bảo luôn khớp']
+  houseId "bigint unsigned" [note: 'Bắt buộc khi scopeType=house, NULL với scope khác']
+  grantedBy "bigint unsigned"
+  grantedAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  expiresAt datetime
+  revokedAt datetime
+  houseKey "bigint unsigned" [note: 'Generated column: AS (COALESCE(houseId, 0)) STORED | Additional SQL attributes: ) STORED']
+  activeKey tinyint [note: 'Generated column: AS (IF(revokedAt IS NULL, 1, NULL)) STORED | Additional SQL attributes: ) STORED']
+
+  indexes {
+    (userId, roleId, houseKey, activeKey) [unique, name: 'uq_user_role_active']
+    (userId, activeKey) [name: 'idx_ur_user']
+    (houseId, activeKey) [name: 'idx_ur_house']
+    (roleId) [name: 'idx_ur_role']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `(scopeType = 'house' AND houseId IS NOT NULL) OR (scopeType <> 'house' AND houseId IS NULL)` [name: 'chk_ur_scope']
+  Note: 'RBAC: gán vai trò cho người dùng, có thể gỡ bằng revokedAt'
+}
+
+Table rooms {
+  id "bigint unsigned" [increment, pk]
+  houseId "bigint unsigned" [not null]
+  roomNumber varchar(50) [not null]
+  floor tinyint
+  priceRoom decimal(15,2) [not null, note: 'Giá niêm yết hiện tại; giá thật nằm ở contracts.monthlyRent']
+  depositAmount decimal(15,2) [not null, default: 0, note: 'Tiền cọc đề nghị']
+  area decimal(6,2)
+  maxPeople "tinyint unsigned" [not null, default: 1]
+  currentPeople "tinyint unsigned" [not null, default: 0, note: 'Cập nhật trong transaction cùng contract_occupants']
+  status enum('available','reserved','partially_rented','full','maintenance') [not null, default: 'available']
+  isListed boolean [not null, default: true]
+  description text
+  version "int unsigned" [not null, default: 0, note: 'Optimistic locking']
+  deletedAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (houseId, roomNumber) [unique, name: 'uq_room_number']
+    (id, houseId) [unique, name: 'uq_room_house']
+    (houseId, status, priceRoom) [name: 'idx_room_search']
+    (isListed, status, priceRoom) [name: 'idx_room_listing']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `priceRoom >= 0` [name: 'chk_room_price']
+  // CHECK: `depositAmount >= 0` [name: 'chk_room_deposit']
+  // CHECK: `area IS NULL OR area > 0` [name: 'chk_room_area']
+  // CHECK: `maxPeople >= 1 AND currentPeople <= maxPeople` [name: 'chk_room_people']
+}
+
+Table room_images {
+  id "bigint unsigned" [increment, pk]
+  roomId "bigint unsigned" [not null]
+  imageUrl varchar(255) [not null]
+  isPrimary boolean [not null, default: false]
+  sortOrder "smallint unsigned" [not null, default: 0]
+
+  indexes {
+    (roomId, sortOrder) [name: 'idx_room_images']
+  }
+}
+
+Table room_amenities {
+  roomId "bigint unsigned" [not null]
+  amenityId "bigint unsigned" [not null]
+
+  indexes {
+    (roomId, amenityId) [pk]
+    (amenityId) [name: 'idx_ra_amenity']
+  }
+}
+
+Table room_assets {
+  id "bigint unsigned" [increment, pk]
+  roomId "bigint unsigned" [not null]
+  name varchar(100) [not null]
+  quantity "smallint unsigned" [not null, default: 1]
+  conditionStatus enum('good','damaged','needs_repair','missing') [not null, default: 'good']
+  note varchar(255)
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (roomId) [name: 'idx_asset_room']
+  }
+}
+
+Table services {
+  id "bigint unsigned" [increment, pk]
+  houseId "bigint unsigned" [not null]
+  name varchar(100) [not null]
+  unit varchar(50) [not null, note: 'kWh, m3, người, phòng, xe']
+  price decimal(15,2) [not null, note: 'Đơn giá hiện hành']
+  calcType enum('meter','per_person','per_room','per_quantity') [not null, default: 'per_room', note: 'meter=theo chỉ số; per_person=theo đầu người; per_room=cố định/phòng; per_quantity=theo số lượng (xe...)']
+  isActive boolean [not null, default: true]
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (houseId, name) [unique, name: 'uq_service_name']
+    (id, houseId) [unique, name: 'uq_service_house']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `price >= 0` [name: 'chk_service_price']
+}
+
+Table service_price_history {
+  id "bigint unsigned" [increment, pk]
+  serviceId "bigint unsigned" [not null]
+  price decimal(15,2) [not null]
+  effectiveFrom date [not null]
+  changedBy "bigint unsigned"
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (serviceId, effectiveFrom) [unique, name: 'uq_price_history']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `price >= 0` [name: 'chk_price_history']
+}
+
+Table room_services {
+  roomId "bigint unsigned" [not null]
+  serviceId "bigint unsigned" [not null]
+  houseId "bigint unsigned" [not null]
+  quantity decimal(10,2) [not null, default: 1, note: 'Vd: 2 xe máy']
+  customPrice decimal(15,2) [note: 'Giá riêng cho phòng; NULL = dùng services.price']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (roomId, serviceId) [pk]
+    (serviceId, houseId) [name: 'idx_rs_service']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `quantity > 0` [name: 'chk_rs_quantity']
+  // CHECK: `customPrice IS NULL OR customPrice >= 0` [name: 'chk_rs_price']
+}
+
+Table rental_requests {
+  id "bigint unsigned" [increment, pk]
+  userId "bigint unsigned" [not null]
+  roomId "bigint unsigned" [not null]
+  appointmentDate datetime [not null]
+  quantityPeople "tinyint unsigned" [not null, default: 1]
+  expectedMoveInDate date
+  note text
+  status enum('pending','confirmed','rejected','canceled','viewed','no_show','completed') [not null, default: 'pending']
+  rejectReason varchar(500)
+  handledBy "bigint unsigned"
+  handledAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (roomId, status, appointmentDate) [name: 'idx_rr_room']
+    (userId, status) [name: 'idx_rr_user']
+    (status, appointmentDate) [name: 'idx_rr_calendar']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `quantityPeople BETWEEN 1 AND 20` [name: 'chk_rr_people']
+}
+
+Table contracts {
+  id "bigint unsigned" [increment, pk]
+  contractCode varchar(30) [not null]
+  roomId "bigint unsigned" [not null]
+  landlordId "bigint unsigned" [not null]
+  tenantId "bigint unsigned" [not null, note: 'Người đại diện ký hợp đồng']
+  renewedFromContractId "bigint unsigned" [note: 'Gia hạn: trỏ tới hợp đồng cũ']
+  startDate date [not null]
+  endDate date
+  monthlyRent decimal(15,2) [not null, note: 'SNAPSHOT giá thuê lúc ký']
+  depositAmount decimal(15,2) [not null, default: 0]
+  paymentCycle "tinyint unsigned" [not null, default: 1, note: 'Số tháng thanh toán 1 lần']
+  paymentDueDay "tinyint unsigned" [not null, default: 5, note: 'Ngày hạn thanh toán trong tháng (1-28)']
+  noticeDays "smallint unsigned" [not null, default: 30, note: 'Số ngày báo trước khi trả phòng']
+  status enum('draft','pending_signature','active','finished','terminated','liquidated') [not null, default: 'draft']
+  signedAt datetime
+  terminatedAt datetime
+  terminationReason varchar(500)
+  contractPdfUrl varchar(255)
+  note text
+  createdBy "bigint unsigned"
+  openKey tinyint [note: 'Generated column: AS (IF(status IN (\'draft\',\'pending_signature\',\'active\'), 1, NULL)) STORED | Additional SQL attributes: , 1, )) STORED']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (contractCode) [unique, name: 'uq_contract_code']
+    (roomId, openKey) [unique, name: 'uq_contract_one_open_per_room']
+    (tenantId, status) [name: 'idx_contract_tenant']
+    (landlordId, status) [name: 'idx_contract_landlord']
+    (status, endDate) [name: 'idx_contract_end']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `endDate IS NULL OR endDate > startDate` [name: 'chk_contract_dates']
+  // CHECK: `monthlyRent >= 0 AND depositAmount >= 0` [name: 'chk_contract_rent']
+  // CHECK: `paymentCycle BETWEEN 1 AND 12` [name: 'chk_contract_cycle']
+  // CHECK: `paymentDueDay BETWEEN 1 AND 28` [name: 'chk_contract_dueday']
+}
+
+Table contract_occupants {
+  id "bigint unsigned" [increment, pk]
+  contractId "bigint unsigned" [not null]
+  userId "bigint unsigned" [note: 'NULL nếu người ở chưa có tài khoản']
+  fullName varchar(255) [not null]
+  phone varchar(20)
+  idCardNumber varchar(20)
+  dateOfBirth date
+  gender enum('male','female','other')
+  hometown varchar(255)
+  permanentAddress varchar(500)
+  idCardFrontUrl varchar(255)
+  idCardBackUrl varchar(255)
+  isRepresentative boolean [not null, default: false]
+  moveInDate date
+  moveOutDate date
+  residenceStatus enum('not_registered','registered','expired') [not null, default: 'not_registered']
+  residenceRegisteredAt date
+  repKey tinyint [note: 'Generated column: AS (IF(isRepresentative AND moveOutDate IS NULL, 1, NULL)) STORED | Additional SQL attributes: ) STORED']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (contractId, repKey) [unique, name: 'uq_one_representative']
+    (contractId, moveOutDate) [name: 'idx_occupant_contract']
+    (idCardNumber) [name: 'idx_occupant_idcard']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `moveOutDate IS NULL OR moveInDate IS NULL OR moveOutDate >= moveInDate` [name: 'chk_occupant_dates']
+}
+
+Table contract_rent_changes {
+  id "bigint unsigned" [increment, pk]
+  contractId "bigint unsigned" [not null]
+  newRent decimal(15,2) [not null]
+  effectiveFrom date [not null]
+  reason varchar(255)
+  createdBy "bigint unsigned"
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (contractId, effectiveFrom) [unique, name: 'uq_rent_change']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `newRent >= 0` [name: 'chk_rent_change']
+}
+
+Table handover_records {
+  id "bigint unsigned" [increment, pk]
+  contractId "bigint unsigned" [not null]
+  type enum('move_in','move_out') [not null]
+  handoverAt datetime [not null]
+  note text
+  tenantSignedAt datetime
+  landlordSignedAt datetime
+  recordedBy "bigint unsigned"
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (contractId, type) [unique, name: 'uq_handover']
+  }
+}
+
+Table handover_items {
+  id "bigint unsigned" [increment, pk]
+  handoverId "bigint unsigned" [not null]
+  roomAssetId "bigint unsigned"
+  itemName varchar(100) [not null]
+  conditionStatus enum('good','damaged','needs_repair','missing') [not null, default: 'good']
+  note varchar(255)
+  photoUrl varchar(255)
+
+  indexes {
+    (handoverId) [name: 'idx_hi_handover']
+  }
+}
+
+Table move_out_requests {
+  id "bigint unsigned" [increment, pk]
+  contractId "bigint unsigned" [not null]
+  requestedBy "bigint unsigned" [not null]
+  expectedMoveOutDate date [not null]
+  reason varchar(500)
+  status enum('pending','approved','rejected','canceled','completed') [not null, default: 'pending']
+  rejectReason varchar(500)
+  handledBy "bigint unsigned"
+  handledAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (contractId, status) [name: 'idx_mo_contract']
+  }
+}
+
+Table deposits {
+  id "bigint unsigned" [increment, pk]
+  depositCode varchar(30) [not null]
+  userId "bigint unsigned" [not null]
+  roomId "bigint unsigned" [not null]
+  rentalRequestId "bigint unsigned"
+  contractId "bigint unsigned" [note: 'Gắn khi cọc được chuyển thành hợp đồng']
+  amount decimal(15,2) [not null]
+  status enum('pending','held','converted','refunded','forfeited','expired','canceled') [not null, default: 'pending', note: 'pending=chờ thanh toán; held=đã nhận cọc; converted=đã trừ vào hợp đồng']
+  expiredAt datetime [not null]
+  refundAmount decimal(15,2) [not null, default: 0]
+  forfeitedAmount decimal(15,2) [not null, default: 0]
+  refundReason varchar(500)
+  refundedAt datetime
+  refundedBy "bigint unsigned" [note: 'Người xác nhận hoàn cọc — phải khớp với bản ghi thực tế ở deposit_refund_transfers']
+  activeKey tinyint [note: 'Generated column: AS (IF(status IN (\'pending\',\'held\'), 1, NULL)) STORED | Additional SQL attributes: , 1, )) STORED']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (depositCode) [unique, name: 'uq_deposit_code']
+    (roomId, activeKey) [unique, name: 'uq_deposit_one_active']
+    (roomId, status) [name: 'idx_deposit_room']
+    (userId, status) [name: 'idx_deposit_user']
+    (status, expiredAt) [name: 'idx_deposit_expire']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `amount > 0` [name: 'chk_deposit_amount']
+  // CHECK: `refundAmount >= 0 AND forfeitedAmount >= 0
+  // CHECK: AND refundAmount + forfeitedAmount <= amount` [name: 'chk_deposit_split']
+}
+
+Table deposit_refund_transfers {
+  id "bigint unsigned" [increment, pk]
+  depositId "bigint unsigned" [not null]
+  amount decimal(15,2) [not null]
+  transferMethod enum('cash','bank_transfer','momo','zalopay','vnpay') [not null, default: 'bank_transfer']
+  transferCode varchar(100) [note: 'Mã giao dịch ngân hàng / nội dung chuyển khoản']
+  receiverAccount varchar(100) [note: 'TK nhận hoàn cọc (của người thuê)']
+  status enum('pending','success','failed','canceled') [not null, default: 'pending']
+  confirmedBy "bigint unsigned"
+  confirmedAt datetime
+  note varchar(255)
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (transferMethod, transferCode) [unique, name: 'uq_refund_transfer_method_code']
+    (depositId, createdAt) [name: 'idx_refund_transfer_deposit']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `amount > 0` [name: 'chk_refund_transfer_amount']
+  // CHECK: `(status <> 'success') OR (confirmedAt IS NOT NULL)` [name: 'chk_refund_transfer_success']
+  Note: 'Nguồn sự thật duy nhất cho tiền hoàn cọc thực tế. deposits.refundAmount phải được tính từ SUM(amount WHERE status=\'success\') của bảng này.'
+}
+
+Table bills {
+  id "bigint unsigned" [increment, pk]
+  billCode varchar(30) [not null]
+  contractId "bigint unsigned" [not null]
+  landlordId "bigint unsigned" [not null, note: 'Denormalize từ hợp đồng để truy vấn nhanh']
+  billType enum('monthly','first','final','adhoc') [not null, default: 'monthly', note: 'first=tháng đầu (tiền lẻ); final=quyết toán thanh lý']
+  month "tinyint unsigned" [not null]
+  year "smallint unsigned" [not null]
+  periodStart date [not null]
+  periodEnd date [not null]
+  roomAmount decimal(15,2) [not null, default: 0]
+  serviceAmount decimal(15,2) [not null, default: 0]
+  otherAmount decimal(15,2) [not null, default: 0]
+  discountAmount decimal(15,2) [not null, default: 0, note: 'Giá trị dương (mặc định trừ)']
+  lateFee decimal(15,2) [not null, default: 0]
+  totalAmount decimal(15,2) [not null, default: 0]
+  paidAmount decimal(15,2) [not null, default: 0]
+  status enum('draft','unpaid','partial','paid','overdue','canceled') [not null, default: 'draft']
+  sequenceNumber "tinyint unsigned" [not null, default: 1, note: 'Cho phép nhiều hóa đơn adhoc cùng ngày (vd tiền sửa chữa + tiền phạt)']
+  dueDate date [not null]
+  issuedAt datetime
+  paidAt datetime
+  note varchar(500)
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (billCode) [unique, name: 'uq_bill_code']
+    (contractId, billType, periodStart, sequenceNumber) [unique, name: 'uq_bill_period']
+    (landlordId, status, dueDate) [name: 'idx_bill_landlord']
+    (status, dueDate) [name: 'idx_bill_status_due']
+    (contractId, year, month) [name: 'idx_bill_contract']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `month BETWEEN 1 AND 12` [name: 'chk_bill_month']
+  // CHECK: `periodEnd >= periodStart` [name: 'chk_bill_period']
+  // CHECK: `roomAmount >= 0 AND serviceAmount >= 0 AND otherAmount >= 0
+  // CHECK: AND discountAmount >= 0 AND lateFee >= 0` [name: 'chk_bill_amounts']
+  // CHECK: `totalAmount = roomAmount + serviceAmount + otherAmount - discountAmount + lateFee` [name: 'chk_bill_total']
+  // CHECK: `paidAmount >= 0 AND paidAmount <= totalAmount` [name: 'chk_bill_paid']
+}
+
+Table bill_details {
+  id "bigint unsigned" [increment, pk]
+  billId "bigint unsigned" [not null]
+  itemType enum('room','service','other','discount','penalty','prorate') [not null]
+  serviceId "bigint unsigned"
+  description varchar(255) [not null, note: 'Snapshot tên khoản mục']
+  oldValue decimal(12,2)
+  newValue decimal(12,2)
+  quantity decimal(12,2) [not null, default: 1, note: 'Số sử dụng / số người / số lượng']
+  unit varchar(50)
+  unitPrice decimal(15,2) [not null, default: 0, note: 'Snapshot đơn giá lúc lập hóa đơn']
+  subTotal decimal(15,2) [not null, note: 'Âm nếu itemType = discount']
+
+  indexes {
+    (billId) [name: 'idx_bd_bill']
+    (serviceId) [name: 'idx_bd_service']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `(itemType = 'discount' AND subTotal <= 0) OR (itemType <> 'discount' AND subTotal >= 0)` [name: 'chk_bd_sign']
+}
+
+Table electric_water_usage {
+  id "bigint unsigned" [increment, pk]
+  roomId "bigint unsigned" [not null]
+  serviceId "bigint unsigned" [not null]
+  readingType enum('monthly','move_in','move_out') [not null, default: 'monthly']
+  month "tinyint unsigned" [not null]
+  year "smallint unsigned" [not null]
+  oldValue decimal(12,2) [not null, default: 0]
+  newValue decimal(12,2) [not null, default: 0]
+  isMeterReset boolean [not null, default: false, note: 'Thay/reset đồng hồ: usageValue do ứng dụng tính']
+  usageValue decimal(12,2) [not null, default: 0]
+  imageProof varchar(255)
+  recordedBy "bigint unsigned"
+  billId "bigint unsigned" [note: 'Hóa đơn đã tính chỉ số này (NULL = chưa tính)']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (roomId, serviceId, readingType, year, month) [unique, name: 'uq_usage_period']
+    (billId, roomId) [name: 'idx_usage_unbilled']
+    (serviceId) [name: 'idx_usage_service']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `month BETWEEN 1 AND 12` [name: 'chk_usage_month']
+  // CHECK: `(isMeterReset = 0 AND newValue >= oldValue AND usageValue = newValue - oldValue)
+  // CHECK: OR (isMeterReset = 1 AND usageValue >= 0)` [name: 'chk_usage_value']
+}
+
+Table payments {
+  id "bigint unsigned" [increment, pk]
+  paymentCode varchar(30) [not null, note: 'Mã/nội dung chuyển khoản để đối soát']
+  billId "bigint unsigned" [note: 'NULL nếu dùng payment_allocations (trả nhiều bill)']
+  depositId "bigint unsigned"
+  payerId "bigint unsigned" [not null]
+  landlordId "bigint unsigned" [not null, note: 'Chủ trọ là bên thu hưởng cuối cùng']
+  amount decimal(15,2) [not null]
+  collectionMode enum('direct','platform') [not null, note: 'direct=trả thẳng cho chủ trọ; platform=chuyển qua hệ thống']
+  method enum('cash','bank_transfer','momo','zalopay','vnpay') [not null, default: 'bank_transfer']
+  receiverBankAccountId "bigint unsigned" [note: 'TK nhận tiền (chủ trọ hoặc nền tảng)']
+  gatewayProvider varchar(30)
+  gatewayTxnId varchar(100)
+  transferContent varchar(255)
+  proofImageUrl varchar(255)
+  status enum('pending','awaiting_confirmation','success','failed','canceled','refunded') [not null, default: 'pending', note: 'awaiting_confirmation = người thuê đã báo đã trả, chờ chủ trọ xác nhận']
+  idempotencyKey varchar(64)
+  confirmedBy "bigint unsigned"
+  confirmedAt datetime
+  rejectReason varchar(500)
+  paidAt datetime
+  gatewayPayload json
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (paymentCode) [unique, name: 'uq_payment_code']
+    (gatewayProvider, gatewayTxnId) [unique, name: 'uq_payment_gateway_txn']
+    (idempotencyKey) [unique, name: 'uq_payment_idempotency']
+    (billId, status) [name: 'idx_payment_bill']
+    (depositId, status) [name: 'idx_payment_deposit']
+    (landlordId, collectionMode, status, createdAt) [name: 'idx_payment_landlord']
+    (payerId, createdAt) [name: 'idx_payment_payer']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `amount > 0` [name: 'chk_payment_amount']
+  // CHECK: `(billId IS NOT NULL) + (depositId IS NOT NULL) <= 1` [name: 'chk_payment_target']
+  // CHECK: `method <> 'cash' OR collectionMode = 'direct'` [name: 'chk_payment_cash']
+}
+
+Table payment_allocations {
+  id "bigint unsigned" [increment, pk]
+  paymentId "bigint unsigned" [not null]
+  billId "bigint unsigned" [not null]
+  amount decimal(15,2) [not null]
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (paymentId, billId) [unique, name: 'uq_alloc_payment_bill']
+    (billId, paymentId) [name: 'idx_alloc_bill']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `amount > 0` [name: 'chk_alloc_amount']
+}
+
+Table payment_webhook_events {
+  id "bigint unsigned" [increment, pk]
+  provider varchar(30) [not null]
+  eventId varchar(100) [not null]
+  paymentId "bigint unsigned"
+  payload json [not null]
+  signatureValid boolean [not null, default: false]
+  status enum('received','processed','failed','ignored') [not null, default: 'received']
+  errorMessage varchar(500)
+  receivedAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  processedAt datetime
+
+  indexes {
+    (provider, eventId) [unique, name: 'uq_webhook_event']
+    (status, receivedAt) [name: 'idx_webhook_status']
+  }
+}
+
+Table payment_refunds {
+  id "bigint unsigned" [increment, pk]
+  refundCode varchar(30) [not null]
+  paymentId "bigint unsigned" [not null]
+  amount decimal(15,2) [not null]
+  reason varchar(500)
+  gatewayProvider varchar(30)
+  gatewayRefundTxnId varchar(100)
+  status enum('pending','processing','success','failed','canceled') [not null, default: 'pending']
+  requestedBy "bigint unsigned"
+  approvedBy "bigint unsigned"
+  refundedAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (refundCode) [unique, name: 'uq_refund_code']
+    (gatewayProvider, gatewayRefundTxnId) [unique, name: 'uq_refund_gateway']
+    (paymentId, status) [name: 'idx_refund_payment']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `amount > 0` [name: 'chk_refund_amount']
+}
+
+Table landlord_payouts {
+  id "bigint unsigned" [increment, pk]
+  payoutCode varchar(30) [not null]
+  landlordId "bigint unsigned" [not null]
+  bankAccountId "bigint unsigned"
+  grossAmount decimal(15,2) [not null]
+  platformFee decimal(15,2) [not null, default: 0]
+  netAmount decimal(15,2) [not null]
+  status enum('pending','processing','paid','failed','canceled') [not null, default: 'pending']
+  transferRef varchar(100)
+  paidAt datetime
+  paidBy "bigint unsigned"
+  note varchar(500)
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (payoutCode) [unique, name: 'uq_payout_code']
+    (landlordId, status) [name: 'idx_payout_landlord']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `grossAmount > 0 AND platformFee >= 0 AND netAmount = grossAmount - platformFee` [name: 'chk_payout_amounts']
+}
+
+Table payout_items {
+  id "bigint unsigned" [increment, pk]
+  payoutId "bigint unsigned" [not null]
+  paymentId "bigint unsigned" [not null]
+  amount decimal(15,2) [not null]
+  fee decimal(15,2) [not null, default: 0]
+
+  indexes {
+    (paymentId) [unique, name: 'uq_payout_payment']
+    (payoutId) [name: 'idx_payout_items']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `amount > 0 AND fee >= 0 AND fee <= amount` [name: 'chk_payout_item']
+}
+
+Table payout_refund_recoveries {
+  id "bigint unsigned" [increment, pk]
+  payoutItemId "bigint unsigned" [not null, note: 'Khoản payout đã đối soát cần thu hồi từ chủ trọ']
+  refundId "bigint unsigned" [not null, note: 'Khoản hoàn tiền cho người thuê qua cổng thanh toán']
+  amount decimal(15,2) [not null, note: 'Số tiền phải thu hồi từ chủ trọ']
+  status enum('pending','recovered','failed','canceled') [not null, default: 'pending']
+  recoveredAt datetime
+  recoveredByPayoutId "bigint unsigned" [note: 'Ghi khoản thu hồi được cấn trừ vào lần payout nào']
+  note varchar(255)
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (payoutItemId, refundId) [unique, name: 'uq_recovery_item_refund']
+    (refundId, status) [name: 'idx_recovery_refund']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `amount > 0` [name: 'chk_recovery_amount']
+  // CHECK: `(status <> 'recovered') OR (recoveredAt IS NOT NULL)` [name: 'chk_recovery_recovered']
+  Note: 'Thu hồi tiền từ chủ trọ khi hoàn tiền cho người thuê sau khi đã payout'
+}
+
+Table contract_settlements {
+  id "bigint unsigned" [increment, pk]
+  contractId "bigint unsigned" [not null]
+  finalBillId "bigint unsigned"
+  depositHeld decimal(15,2) [not null, default: 0]
+  damageDeduction decimal(15,2) [not null, default: 0]
+  unpaidDeduction decimal(15,2) [not null, default: 0]
+  otherDeduction decimal(15,2) [not null, default: 0]
+  refundAmount decimal(15,2) [not null, default: 0, note: 'Hoàn lại cho người thuê']
+  amountDue decimal(15,2) [not null, default: 0, note: 'Người thuê còn phải trả thêm']
+  status enum('draft','confirmed','completed') [not null, default: 'draft']
+  settledBy "bigint unsigned"
+  settledAt datetime
+  note text
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (contractId) [unique, name: 'uq_settlement_contract']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `depositHeld >= 0 AND damageDeduction >= 0 AND unpaidDeduction >= 0 AND otherDeduction >= 0
+  // CHECK: AND refundAmount >= 0 AND amountDue >= 0 AND refundAmount <= depositHeld
+  // CHECK: AND (refundAmount - amountDue = depositHeld - (damageDeduction + unpaidDeduction + otherDeduction))` [name: 'chk_settlement']
+}
+
+Table maintenance_requests {
+  id "bigint unsigned" [increment, pk]
+  roomId "bigint unsigned" [not null]
+  contractId "bigint unsigned"
+  tenantId "bigint unsigned" [not null]
+  title varchar(255) [not null]
+  description text
+  priority enum('low','medium','high','urgent') [not null, default: 'low']
+  status enum('open','assigned','processing','fixed','rejected','canceled') [not null, default: 'open']
+  assignedTo "bigint unsigned"
+  rejectReason varchar(500)
+  estimatedCost decimal(15,2)
+  actualCost decimal(15,2)
+  costBearer enum('landlord','tenant','none') [not null, default: 'none']
+  resolvedAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (roomId, status) [name: 'idx_mr_room']
+    (tenantId, status) [name: 'idx_mr_tenant']
+    (assignedTo, status) [name: 'idx_mr_assigned']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `(estimatedCost IS NULL OR estimatedCost >= 0) AND (actualCost IS NULL OR actualCost >= 0)` [name: 'chk_mr_cost']
+}
+
+Table maintenance_images {
+  id "bigint unsigned" [increment, pk]
+  requestId "bigint unsigned" [not null]
+  imageUrl varchar(255) [not null]
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (requestId) [name: 'idx_mi_request']
+  }
+}
+
+Table maintenance_comments {
+  id "bigint unsigned" [increment, pk]
+  requestId "bigint unsigned" [not null]
+  userId "bigint unsigned" [not null]
+  message text [not null]
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (requestId, createdAt) [name: 'idx_mc_request']
+  }
+}
+
+Table favorites {
+  userId "bigint unsigned" [not null]
+  roomId "bigint unsigned" [not null]
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (userId, roomId) [pk]
+    (roomId) [name: 'idx_fav_room']
+  }
+}
+
+Table reviews {
+  id "bigint unsigned" [increment, pk]
+  houseId "bigint unsigned" [not null]
+  userId "bigint unsigned" [not null]
+  contractId "bigint unsigned" [not null]
+  rating "tinyint unsigned" [not null]
+  comment text
+  status enum('visible','hidden') [not null, default: 'visible']
+  landlordReply text
+  repliedAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (contractId) [unique, name: 'uq_review_contract']
+    (houseId, status, createdAt) [name: 'idx_review_house']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `rating BETWEEN 1 AND 5` [name: 'chk_review_rating']
+}
+
+Table reports {
+  id "bigint unsigned" [increment, pk]
+  reporterId "bigint unsigned" [not null]
+  targetType enum('house','room','review','user') [not null]
+  targetId "bigint unsigned" [not null]
+  reason enum('fraud','wrong_info','inappropriate','spam','other') [not null]
+  description text
+  status enum('open','reviewing','resolved','dismissed') [not null, default: 'open']
+  handledBy "bigint unsigned"
+  handledAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (reporterId, targetType, targetId) [unique, name: 'uq_report_once']
+    (targetType, targetId, status) [name: 'idx_report_target']
+    (status, createdAt) [name: 'idx_report_status']
+  }
+}
+
+Table conversations {
+  id "bigint unsigned" [increment, pk]
+  houseId "bigint unsigned" [not null]
+  roomId "bigint unsigned"
+  tenantId "bigint unsigned" [not null]
+  landlordId "bigint unsigned" [not null]
+  lastMessageAt datetime
+  roomKey bigint [note: 'Generated column: AS (COALESCE(roomId, 0)) STORED | Additional SQL attributes: ) STORED']
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (houseId, tenantId, roomKey) [unique, name: 'uq_conversation']
+    (tenantId, lastMessageAt) [name: 'idx_conv_tenant']
+    (landlordId, lastMessageAt) [name: 'idx_conv_landlord']
+  }
+}
+
+Table messages {
+  id "bigint unsigned" [increment, pk]
+  conversationId "bigint unsigned" [not null]
+  senderId "bigint unsigned" [not null]
+  body text
+  attachmentUrl varchar(255)
+  readAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (conversationId, id) [name: 'idx_msg_conversation']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `body IS NOT NULL OR attachmentUrl IS NOT NULL` [name: 'chk_msg_content']
+}
+
+Table notifications {
+  id "bigint unsigned" [increment, pk]
+  userId "bigint unsigned" [not null]
+  title varchar(255) [not null]
+  message text
+  type enum('bill','payment','contract','deposit','request','maintenance','payout','system') [not null, default: 'system']
+  relatedType varchar(50) [note: 'bill, contract, maintenance_request...']
+  relatedId "bigint unsigned" [note: 'Bấm vào thông báo -> tới đối tượng liên quan']
+  channels set('in_app','push','email','sms') [not null, default: 'in_app']
+  isRead boolean [not null, default: false]
+  readAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (userId, isRead, createdAt) [name: 'idx_notif_user']
+    (relatedType, relatedId) [name: 'idx_notif_related']
+  }
+}
+
+Table activity_logs {
+  id "bigint unsigned" [increment, pk]
+  userId "bigint unsigned"
+  actionType varchar(50) [not null]
+  entityType varchar(50)
+  entityId "bigint unsigned"
+  description text
+  oldData json
+  newData json
+  ipAddress varchar(45)
+  userAgent varchar(255)
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (userId, createdAt) [name: 'idx_log_user']
+    (entityType, entityId, createdAt) [name: 'idx_log_entity']
+    (createdAt) [name: 'idx_log_created']
+  }
+}
+
+// Foreign-key relationships
+Ref: user_identities.userId - users.id [delete: cascade]
+Ref: landlord_profiles.userId - users.id [delete: restrict]
+Ref: landlord_profiles.reviewedBy > users.id [delete: set null]
+Ref: sessions.userId > users.id [delete: cascade]
+Ref: refresh_tokens.userId > users.id [delete: cascade]
+Ref: refresh_tokens.sessionId > sessions.id [delete: cascade]
+Ref: refresh_tokens.parentTokenId > refresh_tokens.id [delete: set null]
+Ref: refresh_tokens.replacedByTokenId > refresh_tokens.id [delete: set null]
+Ref: security_events.userId > users.id [delete: set null]
+Ref: security_events.sessionId > sessions.id [delete: set null]
+Ref: device_tokens.userId > users.id [delete: cascade]
+Ref: role_permissions.roleId > roles.id [delete: cascade]
+Ref: role_permissions.permissionId > permissions.id [delete: cascade]
+Ref: bank_accounts.userId > users.id [delete: restrict]
+Ref: houses.landlordId > users.id [delete: restrict]
+Ref: houses.reviewedBy > users.id [delete: set null]
+Ref: houses.defaultBankAccountId > bank_accounts.id [delete: set null]
+Ref: house_images.houseId > houses.id [delete: cascade]
+Ref: user_roles.(roleId, scopeType) > roles.(id, scopeType) [delete: restrict]
+Ref: user_roles.userId > users.id [delete: restrict]
+Ref: user_roles.houseId > houses.id [delete: restrict]
+Ref: user_roles.grantedBy > users.id [delete: set null]
+Ref: rooms.houseId > houses.id [delete: restrict]
+Ref: room_images.roomId > rooms.id [delete: cascade]
+Ref: room_amenities.roomId > rooms.id [delete: cascade]
+Ref: room_amenities.amenityId > amenities.id [delete: cascade]
+Ref: room_assets.roomId > rooms.id [delete: cascade]
+Ref: services.houseId > houses.id [delete: restrict]
+Ref: service_price_history.serviceId > services.id [delete: restrict]
+Ref: service_price_history.changedBy > users.id [delete: set null]
+Ref: room_services.(roomId, houseId) > rooms.(id, houseId) [delete: cascade]
+Ref: room_services.(serviceId, houseId) > services.(id, houseId) [delete: cascade]
+Ref: rental_requests.userId > users.id [delete: restrict]
+Ref: rental_requests.roomId > rooms.id [delete: restrict]
+Ref: rental_requests.handledBy > users.id [delete: set null]
+Ref: contracts.roomId > rooms.id [delete: restrict]
+Ref: contracts.landlordId > users.id [delete: restrict]
+Ref: contracts.tenantId > users.id [delete: restrict]
+Ref: contracts.renewedFromContractId > contracts.id [delete: restrict]
+Ref: contracts.createdBy > users.id [delete: set null]
+Ref: contract_occupants.contractId > contracts.id [delete: restrict]
+Ref: contract_occupants.userId > users.id [delete: set null]
+Ref: contract_rent_changes.contractId > contracts.id [delete: restrict]
+Ref: contract_rent_changes.createdBy > users.id [delete: set null]
+Ref: handover_records.contractId > contracts.id [delete: restrict]
+Ref: handover_records.recordedBy > users.id [delete: set null]
+Ref: handover_items.handoverId > handover_records.id [delete: cascade]
+Ref: handover_items.roomAssetId > room_assets.id [delete: set null]
+Ref: move_out_requests.contractId > contracts.id [delete: restrict]
+Ref: move_out_requests.requestedBy > users.id [delete: restrict]
+Ref: move_out_requests.handledBy > users.id [delete: set null]
+Ref: deposits.userId > users.id [delete: restrict]
+Ref: deposits.roomId > rooms.id [delete: restrict]
+Ref: deposits.rentalRequestId > rental_requests.id [delete: set null]
+Ref: deposits.contractId > contracts.id [delete: restrict]
+Ref: deposits.refundedBy > users.id [delete: set null]
+Ref: deposit_refund_transfers.depositId > deposits.id [delete: restrict]
+Ref: deposit_refund_transfers.confirmedBy > users.id [delete: set null]
+Ref: bills.contractId > contracts.id [delete: restrict]
+Ref: bills.landlordId > users.id [delete: restrict]
+Ref: bill_details.billId > bills.id [delete: restrict]
+Ref: bill_details.serviceId > services.id [delete: set null]
+Ref: electric_water_usage.(roomId, serviceId) > room_services.(roomId, serviceId) [delete: restrict]
+Ref: electric_water_usage.recordedBy > users.id [delete: set null]
+Ref: electric_water_usage.billId > bills.id [delete: restrict]
+Ref: payments.billId > bills.id [delete: restrict]
+Ref: payments.depositId > deposits.id [delete: restrict]
+Ref: payments.payerId > users.id [delete: restrict]
+Ref: payments.landlordId > users.id [delete: restrict]
+Ref: payments.receiverBankAccountId > bank_accounts.id [delete: set null]
+Ref: payments.confirmedBy > users.id [delete: set null]
+Ref: payment_allocations.paymentId > payments.id [delete: restrict]
+Ref: payment_allocations.billId > bills.id [delete: restrict]
+Ref: payment_webhook_events.paymentId > payments.id [delete: set null]
+Ref: payment_refunds.paymentId > payments.id [delete: restrict]
+Ref: payment_refunds.requestedBy > users.id [delete: set null]
+Ref: payment_refunds.approvedBy > users.id [delete: set null]
+Ref: landlord_payouts.landlordId > users.id [delete: restrict]
+Ref: landlord_payouts.bankAccountId > bank_accounts.id [delete: set null]
+Ref: landlord_payouts.paidBy > users.id [delete: set null]
+Ref: payout_items.payoutId > landlord_payouts.id [delete: restrict]
+Ref: payout_items.paymentId - payments.id [delete: restrict]
+Ref: payout_refund_recoveries.payoutItemId > payout_items.id [delete: restrict]
+Ref: payout_refund_recoveries.refundId > payment_refunds.id [delete: restrict]
+Ref: payout_refund_recoveries.recoveredByPayoutId > landlord_payouts.id [delete: restrict]
+Ref: contract_settlements.contractId - contracts.id [delete: restrict]
+Ref: contract_settlements.finalBillId > bills.id [delete: set null]
+Ref: contract_settlements.settledBy > users.id [delete: set null]
+Ref: maintenance_requests.roomId > rooms.id [delete: restrict]
+Ref: maintenance_requests.contractId > contracts.id [delete: set null]
+Ref: maintenance_requests.tenantId > users.id [delete: restrict]
+Ref: maintenance_requests.assignedTo > users.id [delete: set null]
+Ref: maintenance_images.requestId > maintenance_requests.id [delete: cascade]
+Ref: maintenance_comments.requestId > maintenance_requests.id [delete: cascade]
+Ref: maintenance_comments.userId > users.id [delete: restrict]
+Ref: favorites.userId > users.id [delete: cascade]
+Ref: favorites.roomId > rooms.id [delete: cascade]
+Ref: reviews.houseId > houses.id [delete: restrict]
+Ref: reviews.userId > users.id [delete: restrict]
+Ref: reviews.contractId - contracts.id [delete: restrict]
+Ref: reports.reporterId > users.id [delete: cascade]
+Ref: reports.handledBy > users.id [delete: set null]
+Ref: conversations.houseId > houses.id [delete: cascade]
+Ref: conversations.roomId > rooms.id [delete: restrict]
+Ref: conversations.tenantId > users.id [delete: cascade]
+Ref: conversations.landlordId > users.id [delete: cascade]
+Ref: messages.conversationId > conversations.id [delete: cascade]
+Ref: messages.senderId > users.id [delete: cascade]
+Ref: notifications.userId > users.id [delete: cascade]
+Ref: activity_logs.userId > users.id [delete: set null]
