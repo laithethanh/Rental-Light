@@ -30,6 +30,7 @@ import { maskOtpTarget } from '../utils/otp';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import type { DeleteMeInput } from '../validators/me.validator';
 import { hashPassword, verifyPassword } from './password.service';
+import { invalidateUserAccessCache } from './rbac.service';
 import { revokeUserSessions } from './session.service';
 import type { RequestContext } from './session.service';
 import { getAuthenticatedUser } from './user.service';
@@ -382,6 +383,7 @@ export const deleteMyAccount = async (
 
     await transaction.commit();
     committed = true;
+    invalidateUserAccessCache(userId);
   } catch (error) {
     if (!committed) {
       await transaction.rollback();

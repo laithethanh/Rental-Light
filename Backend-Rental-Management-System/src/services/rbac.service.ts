@@ -1,7 +1,11 @@
 import { Op } from 'sequelize';
-import { Permission, Role, UserRole } from '../models';
-import type { RoleScopeType } from '../models';
+import { env } from '../config/env';
+import { Permission, Role, User, UserRole } from '../models';
+import type { RoleScopeType, UserStatus } from '../models';
 import type { EffectivePermission, RoleSummary } from '../types/user';
+import type { UserAccessSnapshot } from '../types/rbac';
+import { appError } from '../utils/AppError';
+import { createAccessSnapshotCache } from './rbac.cache';
 
 interface RolePlain {
   name: string;
@@ -72,7 +76,7 @@ export const getActiveRoleNames = async (userId: number): Promise<string[]> => {
   return [...new Set(roles.map((role) => role.name))];
 };
 
-export const getEffectivePermissions = async (userId: number): Promise<EffectivePermission[]> => {
+const loadEffectivePermissions = async (userId: number): Promise<EffectivePermission[]> => {
   const assignments = await UserRole.findAll({
     where: activeAssignmentWhere(userId),
     include: [
@@ -124,4 +128,44 @@ export const getEffectivePermissions = async (userId: number): Promise<Effective
       left.scopeType.localeCompare(right.scopeType) ||
       (left.houseId ?? 0) - (right.houseId ?? 0),
   );
+};
+
+const loadUserAccessSnapshot = async (userId: number): Promise<UserAccessSnapshot> => {
+  const user = (await User.findByPk(userId)) as
+    | { id: number; status: UserStatus }
+    | null;
+
+  if (user === null) {
+    throw appError('UNAUTHENTICATED');
+  }
+
+  return {
+    userId: user.id,
+    status: user.status,
+    permissions: await loadEffectivePermissions(userId),
+  };
+};
+
+const accessSnapshotCache = createAccessSnapshotCache(loadUserAccessSnapshot, {
+  ttlMs: env.auth.rbac.permissionCacheTtlSeconds * 1000,
+});
+
+export const getAccessSnapshot = (userId: number): Promise<UserAccessSnapshot> =>
+  accessSnapshotCache.get(userId);
+
+export const getEffectivePermissions = async (userId: number): Promise<EffectivePermission[]> => {
+  const snapshot = await getAccessSnapshot(userId);
+  return snapshot.permissions;
+};
+
+export const invalidateUserAccessCache = (userId: number): void => {
+  accessSnapshotCache.invalidate(userId);
+};
+
+/**
+ * Dùng khi thay đổi dữ liệu ảnh hưởng quyền của nhiều người
+ * (ví dụ sửa role_permissions). Không dùng cho thay đổi user_roles đơn lẻ.
+ */
+export const clearAccessCache = (): void => {
+  accessSnapshotCache.clear();
 };

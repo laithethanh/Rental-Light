@@ -15,6 +15,7 @@ import { appError } from '../utils/AppError';
 import { maskOtpTarget } from '../utils/otp';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { hashPassword, verifyPassword } from './password.service';
+import { recordActivity } from './activityLog.service';
 import { getActiveRoleNames } from './rbac.service';
 import {
   OTP_PURPOSE_REGISTER,
@@ -211,7 +212,7 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
       throw new Error('Tenant role is not seeded');
     }
 
-    await UserRole.create(
+    const assignment = (await UserRole.create(
       {
         userId: user.id,
         roleId: tenantRole.id,
@@ -220,6 +221,24 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
         grantedBy: null,
         expiresAt: null,
         revokedAt: null,
+      },
+      { transaction },
+    )) as unknown as { id: number };
+
+    await recordActivity(
+      {
+        userId: user.id,
+        actionType: 'role.assign',
+        entityType: 'user_role',
+        entityId: assignment.id,
+        description: 'Gán vai trò tenant mặc định khi đăng ký tài khoản.',
+        newData: {
+          userId: user.id,
+          roleId: tenantRole.id,
+          roleName: TENANT_ROLE_NAME,
+          scopeType: TENANT_ROLE_SCOPE,
+          houseId: null,
+        },
       },
       { transaction },
     );

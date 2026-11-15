@@ -246,6 +246,9 @@ export const env = {
     session: {
       absoluteTtlDays: readInteger('SESSION_ABSOLUTE_TTL_DAYS', 30, { min: 1, max: 365 }),
     },
+    rbac: {
+      permissionCacheTtlSeconds: readInteger('RBAC_CACHE_TTL_SECONDS', 30, { min: 1, max: 300 }),
+    },
     loginLock: {
       maxFailedAttempts: readInteger('LOGIN_MAX_FAILED_ATTEMPTS', 5, { min: 1, max: 20 }),
       lockMinutes: readInteger('LOGIN_LOCK_MINUTES', 15, { min: 1, max: 1440 }),
