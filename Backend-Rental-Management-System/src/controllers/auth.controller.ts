@@ -11,12 +11,14 @@ import {
   requestOtp as requestOtpService,
   resetPassword as resetPasswordUser,
 } from '../services/auth.service';
+import type { ErrorCode } from '../constants/errorCodes';
 import type { IssuedTokens } from '../services/session.service';
 import { verifyTurnstileToken } from '../services/turnstile.service';
-import { appError } from '../utils/AppError';
+import { AppError, appError } from '../utils/AppError';
 import { ApiResponse } from '../utils/ApiResponse';
 import { clearRefreshCookie, setRefreshCookie } from '../utils/cookie';
 import { getRequestContext } from '../utils/requestContext';
+import { isValidAttemptKey } from '../utils/token';
 import type {
   ChangePasswordInput,
   ForgotPasswordInput,
@@ -25,6 +27,15 @@ import type {
   RegisterInput,
   ResetPasswordInput,
 } from '../validators/auth.validator';
+
+const REFRESH_ATTEMPT_HEADER = 'x-refresh-attempt-id';
+
+const FATAL_REFRESH_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
+  'REFRESH_TOKEN_INVALID',
+  'REFRESH_TOKEN_REUSED',
+  'SESSION_REVOKED',
+  'SESSION_EXPIRED',
+]);
 
 const toTokenResponse = (tokens: IssuedTokens) => ({
   accessToken: tokens.accessToken,
@@ -75,20 +86,39 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
 export const refresh = async (req: Request, res: Response): Promise<void> => {
   const cookieValue: unknown = req.cookies?.[env.auth.refreshToken.cookieName];
+  const rawAttemptKey = req.get(REFRESH_ATTEMPT_HEADER);
+  const attemptKey = typeof rawAttemptKey === 'string' ? rawAttemptKey.trim() : null;
 
-  const tokens = await refreshSession(
-    typeof cookieValue === 'string' ? cookieValue : undefined,
-    getRequestContext(req),
-  );
+  if (env.auth.refreshToken.requireAttemptId && !isValidAttemptKey(attemptKey)) {
+    throw appError('REFRESH_ATTEMPT_ID_REQUIRED');
+  }
 
-  setRefreshCookie(res, tokens.refreshToken, tokens.refreshTokenExpiresIn);
+  try {
+    const tokens = await refreshSession(
+      typeof cookieValue === 'string' ? cookieValue : undefined,
+      getRequestContext(req),
+      isValidAttemptKey(attemptKey) ? attemptKey : null,
+    );
 
-  ApiResponse.success(
-    res,
-    { tokens: toTokenResponse(tokens) },
-    'Làm mới phiên đăng nhập thành công.',
-    200,
-  );
+    setRefreshCookie(res, tokens.refreshToken, tokens.refreshTokenExpiresIn);
+
+    ApiResponse.success(
+      res,
+      { tokens: toTokenResponse(tokens) },
+      'Làm mới phiên đăng nhập thành công.',
+      200,
+    );
+  } catch (error) {
+    if (
+      error instanceof AppError &&
+      error.code !== undefined &&
+      FATAL_REFRESH_CODES.has(error.code)
+    ) {
+      clearRefreshCookie(res);
+    }
+
+    throw error;
+  }
 };
 
 export const logout = async (req: Request, res: Response): Promise<void> => {

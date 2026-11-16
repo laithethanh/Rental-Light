@@ -274,6 +274,7 @@ export interface RefreshTokenAttributes extends CreatedAtOnly {
   revokedAt: Date | null;
   revokeReason: RefreshTokenRevokeReason | null;
   reuseDetectedAt: Date | null;
+  graceAttemptHash: string | null;
 }
 
 export type RefreshTokenCreationAttributes = CreationOf<
@@ -301,6 +302,7 @@ export const RefreshToken = defineModel<RefreshTokenAttributes, RefreshTokenCrea
       allowNull: true,
     },
     reuseDetectedAt: { type: DataTypes.DATE, allowNull: true },
+    graceAttemptHash: { type: DataTypes.CHAR(64), allowNull: true },
     createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },
   { updatedAt: false },

@@ -122,6 +122,7 @@ CREATE TABLE refresh_tokens (
     revokedAt         DATETIME NULL,
     revokeReason      ENUM('logout','logout_all','rotated','reuse_detected','admin','password_change','expired') NULL,
     reuseDetectedAt   DATETIME NULL COMMENT 'Thời điểm token này bị phát hiện dùng lại sau khi đã rotate',
+    graceAttemptHash  CHAR(64) NULL COMMENT 'SHA-256 của X-Refresh-Attempt-Id để phục hồi trong grace window',
     createdAt         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_refresh_token (tokenHash),
     KEY idx_refresh_session (sessionId, revokedAt),

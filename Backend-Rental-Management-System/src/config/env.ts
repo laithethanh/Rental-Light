@@ -234,6 +234,7 @@ export const env = {
         min: 0,
         max: 300,
       }),
+      requireAttemptId: readBoolean('REFRESH_REQUIRE_ATTEMPT_ID', true),
       cookieName: readString('REFRESH_COOKIE_NAME', 'rms_refresh_token'),
       cookieSecure: readBoolean('REFRESH_COOKIE_SECURE', isProduction),
       cookieSameSite: readEnum<'strict' | 'lax' | 'none'>(

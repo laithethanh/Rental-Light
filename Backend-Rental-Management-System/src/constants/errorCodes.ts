@@ -53,6 +53,8 @@ export const ERROR_CODES = {
   CAPTCHA_FAILED: { http: 400, message: "Xác thực captcha không hợp lệ hoặc đã hết hạn." },
   REFRESH_TOKEN_INVALID: { http: 401, message: "Phiên đăng nhập không hợp lệ." },
   REFRESH_TOKEN_REUSED: { http: 401, message: "Phát hiện bất thường, vui lòng đăng nhập lại." },
+  REFRESH_IN_GRACE: { http: 409, message: "Phiên đang được làm mới, vui lòng thử lại." },
+  REFRESH_ATTEMPT_ID_REQUIRED: { http: 400, message: "Thiếu hoặc sai mã lần làm mới (X-Refresh-Attempt-Id)." },
   SESSION_REVOKED: { http: 401, message: "Phiên đã bị thu hồi, vui lòng đăng nhập lại." },
   SESSION_EXPIRED: { http: 401, message: "Phiên đã hết hạn, vui lòng đăng nhập lại." },
   SESSION_NOT_FOUND: { http: 404, message: "Không tìm thấy phiên đăng nhập." },

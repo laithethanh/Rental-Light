@@ -36,19 +36,30 @@
 --       - Quyền lấy từ cache server (Redis/token); xóa cache khi đổi role.
 -- 14. AUTH - REFRESH TOKEN (rotation + reuse detection):
 --       - Refresh TTL 7 ngày (trượt), session tuyệt đối 30 ngày (sessions.absoluteExpiresAt).
---       - Gửi/nhận qua cookie httpOnly + Secure + SameSite=Strict, Path=/auth/refresh.
+--       - Gửi/nhận qua cookie httpOnly + Secure + SameSite=Strict, Path=/api/auth.
+--       - Mọi request refresh bắt buộc header X-Refresh-Attempt-Id (16-128 ký tự
+--         [A-Za-z0-9_-]); server chỉ lưu SHA-256 của mã này (refresh_tokens.graceAttemptHash),
+--         không lưu mã gốc.
+--       - Lock theo thứ tự cố định sessions -> refresh_tokens; retry deadlock tối đa 3 lần.
 --       - Mỗi lần refresh dùng 1 câu UPDATE nguyên tử:
 --             UPDATE refresh_tokens
 --                SET usedAt = NOW(), revokedAt = NOW(), revokeReason = 'rotated'
---              WHERE tokenHash = ? AND usedAt IS NULL AND revokedAt IS NULL
+--              WHERE id = ? AND usedAt IS NULL AND revokedAt IS NULL
 --                AND expiresAt > NOW();
 --         affectedRows = 1 => cấp token mới CÙNG sessionId (set parentTokenId /
---                             replacedByTokenId), cập nhật sessions.lastUsedAt.
---         affectedRows = 0 => tra row: nếu token tồn tại nhưng đã revoked/used
---                             => REUSE: revoke sessions (revokeReason='reuse_detected'),
---                                ghi security_events.type='reuse_detected', trả 401.
---       - Chống false positive khi nhiều tab/request đồng thời: chấp nhận grace window
---         10-30s cho token vừa 'rotated' và ip/userAgent khớp, KHÔNG revoke phiên.
+--                             replacedByTokenId + graceAttemptHash), cập nhật sessions.lastUsedAt.
+--         affectedRows = 0 => phân loại:
+--             + token hết hạn            => revoke session + toàn bộ token ('expired'), trả 401.
+--             + revokeReason <> 'rotated'=> 401 SESSION_REVOKED.
+--             + ngoài grace window       => REUSE: revoke session ('reuse_detected'),
+--                                           ghi security_events + notification, trả 401.
+--             + trong grace window:
+--                 * attemptId khớp       => phục hồi: revoke token con cũ, cấp token con mới
+--                                           (giữ nguyên mốc grace), trả 200.
+--                 * thiếu/khác attemptId => 409 REFRESH_IN_GRACE (Retry-After: 1),
+--                                           KHÔNG revoke, KHÔNG cấp token.
+--       - IP/userAgent chỉ dùng để audit, KHÔNG dùng để miễn reuse detection.
+--         Frontend dùng single-flight + BroadcastChannel và giữ nguyên attemptId khi retry.
 --       - Logout: revoke session + toàn bộ refresh token của phiên (revokeReason='logout').
 --       - Logout all: revoke tất cả session đang mở của userId ('logout_all').
 -- 15. AUTH - JOB & VẬN HÀNH:

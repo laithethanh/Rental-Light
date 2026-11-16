@@ -352,12 +352,13 @@ export const login = async (
 export const refresh = async (
   refreshToken: string | undefined,
   context: RequestContext,
+  attemptKey: string | null,
 ): Promise<IssuedTokens> => {
   if (refreshToken === undefined || refreshToken === '') {
     throw appError('REFRESH_TOKEN_INVALID');
   }
 
-  return rotateSessionTokens(refreshToken, context);
+  return rotateSessionTokens(refreshToken, context, attemptKey);
 };
 
 export const logout = async (

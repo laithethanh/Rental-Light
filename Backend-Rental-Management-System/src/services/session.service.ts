@@ -1,6 +1,7 @@
 import { Op, type Transaction } from 'sequelize';
 import { env } from '../config/env';
 import {
+  Notification,
   RefreshToken,
   SecurityEvent,
   Session,
@@ -15,7 +16,9 @@ import {
 import type { ModelInstance } from '../models/types';
 import type { SessionSummary } from '../types/user';
 import { AppError, appError } from '../utils/AppError';
-import { generateRefreshToken, hashRefreshToken } from '../utils/token';
+import { generateRefreshToken, hashAttemptKey, hashRefreshToken } from '../utils/token';
+import { withTransactionRetry } from '../utils/transaction';
+import { classifyTokenReplay } from './session.replay';
 import {
   getAccessTokenTtlSeconds,
   signAccessToken,
@@ -145,6 +148,7 @@ export const createSessionWithTokens = async (
         revokedAt: null,
         revokeReason: null,
         reuseDetectedAt: null,
+        graceAttemptHash: null,
       },
       { transaction },
     );
@@ -162,234 +166,362 @@ export const createSessionWithTokens = async (
   }
 };
 
+interface CreateRefreshTokenInput {
+  userId: number;
+  sessionId: number;
+  parentTokenId: number | null;
+  expiresAt: Date;
+  context: RequestContext;
+  graceAttemptHash: string | null;
+}
+
+type RotationResult =
+  | { ok: true; tokens: IssuedTokens }
+  | { ok: false; error: AppError };
+
+const createRefreshTokenRow = async (
+  input: CreateRefreshTokenInput,
+  transaction: Transaction,
+): Promise<{ token: string; row: RefreshTokenInstance }> => {
+  const token = generateRefreshToken();
+  const row = (await RefreshToken.create(
+    {
+      userId: input.userId,
+      sessionId: input.sessionId,
+      tokenHash: hashRefreshToken(token),
+      parentTokenId: input.parentTokenId,
+      replacedByTokenId: null,
+      userAgent: input.context.userAgent,
+      ipAddress: input.context.ipAddress,
+      expiresAt: input.expiresAt,
+      usedAt: null,
+      revokedAt: null,
+      revokeReason: null,
+      reuseDetectedAt: null,
+      graceAttemptHash: input.graceAttemptHash,
+    },
+    { transaction },
+  )) as RefreshTokenInstance;
+
+  return { token, row };
+};
+
+const revokeSessionAndTokens = async (
+  session: SessionInstance,
+  now: Date,
+  reason: SessionRevokeReason,
+  context: RequestContext,
+  transaction: Transaction,
+  eventType: SecurityEventType,
+  detail: unknown,
+): Promise<void> => {
+  await session.update({ revokedAt: now, revokeReason: reason }, { transaction });
+  await RefreshToken.update(
+    { revokedAt: now, revokeReason: reason, graceAttemptHash: null },
+    { where: { sessionId: session.id, revokedAt: null }, transaction },
+  );
+  await recordSecurityEvent(
+    {
+      userId: session.userId,
+      sessionId: session.id,
+      type: eventType,
+      context,
+      detail,
+    },
+    transaction,
+  );
+};
+
+const recordRefreshRejected = async (
+  token: RefreshTokenInstance,
+  context: RequestContext,
+  reason: string,
+  transaction: Transaction,
+): Promise<void> => {
+  await recordSecurityEvent(
+    {
+      userId: token.userId,
+      sessionId: token.sessionId,
+      type: 'refresh_rejected',
+      context,
+      detail: { tokenId: token.id, reason },
+    },
+    transaction,
+  );
+};
+
+const isRefreshTokenUsable = (token: RefreshTokenInstance, now: Date): boolean =>
+  token.usedAt === null &&
+  token.revokedAt === null &&
+  token.expiresAt.getTime() > now.getTime();
+
 /**
- * Xoay vòng refresh token theo đúng runbook:
- * - UPDATE nguyên tử để đảm bảo mỗi token chỉ được dùng 1 lần.
- * - Nếu token đã được xoay vòng và bị gửi lại => coi là bị lộ, thu hồi toàn bộ session.
- * - Có grace window ngắn cho nhiều tab/request đồng thời trên cùng thiết bị.
+ * Xoay vòng refresh token an toàn cho production:
+ * - Lock theo thứ tự cố định: sessions -> refresh_tokens (tránh deadlock với logout).
+ * - Token chỉ dùng 1 lần; replay ngoài grace => coi là bị lộ, thu hồi cả phiên.
+ * - Trong grace: chỉ phục hồi khi X-Refresh-Attempt-Id khớp (chống mất response),
+ *   ngược lại trả 409 để client retry bằng cookie mới, không revoke oan.
  */
 export const rotateSessionTokens = async (
   currentRefreshToken: string,
   context: RequestContext,
+  attemptKey: string | null,
 ): Promise<IssuedTokens> => {
   const tokenHash = hashRefreshToken(currentRefreshToken);
-  const now = new Date();
-  const transaction = await sequelize.transaction();
-  let committed = false;
+  const attemptHash = attemptKey === null ? null : hashAttemptKey(attemptKey);
+  const graceSeconds = env.auth.refreshToken.reuseGraceSeconds;
 
-  try {
-    const [rotatedCount] = await RefreshToken.update(
-      { usedAt: now, revokedAt: now, revokeReason: 'rotated' },
-      {
-        where: {
-          tokenHash,
-          usedAt: null,
-          revokedAt: null,
-          expiresAt: { [Op.gt]: now },
-        },
-        transaction,
-      },
-    );
-
-    if (rotatedCount === 0) {
-      const rejection = await resolveUnrotatableToken(tokenHash, context, now, transaction);
-      committed = true;
-      throw rejection;
-    }
-
-    const currentToken = (await RefreshToken.findOne({
+  const result = await withTransactionRetry<RotationResult>(async (transaction) => {
+    const locator = (await RefreshToken.findOne({
       where: { tokenHash },
       transaction,
-      lock: transaction.LOCK.UPDATE,
     })) as RefreshTokenInstance | null;
 
-    if (currentToken === null) {
-      throw appError('REFRESH_TOKEN_INVALID');
+    if (locator === null) {
+      return { ok: false, error: appError('REFRESH_TOKEN_INVALID') };
     }
 
-    const session = (await Session.findByPk(currentToken.sessionId, {
+    const session = (await Session.findByPk(locator.sessionId, {
       transaction,
       lock: transaction.LOCK.UPDATE,
     })) as SessionInstance | null;
 
     if (session === null) {
-      throw appError('REFRESH_TOKEN_INVALID');
+      return { ok: false, error: appError('REFRESH_TOKEN_INVALID') };
     }
 
+    const currentToken = (await RefreshToken.findByPk(locator.id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as RefreshTokenInstance | null;
+
+    if (currentToken === null) {
+      return { ok: false, error: appError('REFRESH_TOKEN_INVALID') };
+    }
+
+    const now = new Date();
+
     if (session.revokedAt !== null) {
-      throw appError('SESSION_REVOKED');
+      return { ok: false, error: appError('SESSION_REVOKED') };
     }
 
     if (session.absoluteExpiresAt.getTime() <= now.getTime()) {
-      await session.update({ revokedAt: now, revokeReason: 'expired' }, { transaction });
-      await RefreshToken.update(
-        { revokedAt: now, revokeReason: 'expired' },
-        { where: { sessionId: session.id, revokedAt: null }, transaction },
+      await revokeSessionAndTokens(
+        session,
+        now,
+        'expired',
+        context,
+        transaction,
+        'session_revoked',
+        { reason: 'expired' },
       );
-      await recordSecurityEvent(
+
+      return { ok: false, error: appError('SESSION_EXPIRED') };
+    }
+
+    if (isRefreshTokenUsable(currentToken, now)) {
+      const nextExpiresAt = refreshExpiryFor(now, session.absoluteExpiresAt);
+
+      await currentToken.update(
         {
-          userId: session.userId,
-          sessionId: session.id,
-          type: 'session_revoked',
+          usedAt: now,
+          revokedAt: now,
+          revokeReason: 'rotated',
+          graceAttemptHash: attemptHash,
+        },
+        { transaction },
+      );
+
+      const { token: nextRefreshToken, row: nextToken } = await createRefreshTokenRow(
+        {
+          userId: currentToken.userId,
+          sessionId: currentToken.sessionId,
+          parentTokenId: currentToken.id,
+          expiresAt: nextExpiresAt,
           context,
-          detail: { reason: 'expired' },
+          graceAttemptHash: null,
         },
         transaction,
       );
 
-      await transaction.commit();
-      committed = true;
+      await currentToken.update({ replacedByTokenId: nextToken.id }, { transaction });
+      await session.update({ lastUsedAt: now }, { transaction });
+      await recordSecurityEvent(
+        {
+          userId: session.userId,
+          sessionId: session.id,
+          type: 'refresh',
+          context,
+          detail: { tokenId: nextToken.id },
+        },
+        transaction,
+      );
 
-      throw appError('SESSION_EXPIRED');
+      return {
+        ok: true,
+        tokens: issueTokens(
+          session.userId,
+          session.id,
+          nextRefreshToken,
+          nextExpiresAt,
+          now,
+        ),
+      };
     }
 
-    const nextRefreshToken = generateRefreshToken();
-    const nextExpiresAt = refreshExpiryFor(now, session.absoluteExpiresAt);
+    const decision = classifyTokenReplay(currentToken, now, graceSeconds, attemptHash);
 
-    const nextToken = (await RefreshToken.create(
-      {
-        userId: currentToken.userId,
-        sessionId: currentToken.sessionId,
-        tokenHash: hashRefreshToken(nextRefreshToken),
-        parentTokenId: currentToken.id,
-        replacedByTokenId: null,
-        userAgent: context.userAgent,
-        ipAddress: context.ipAddress,
-        expiresAt: nextExpiresAt,
-        usedAt: null,
-        revokedAt: null,
-        revokeReason: null,
-        reuseDetectedAt: null,
-      },
-      { transaction },
-    )) as RefreshTokenInstance;
+    switch (decision.kind) {
+      case 'expired': {
+        await revokeSessionAndTokens(
+          session,
+          now,
+          'expired',
+          context,
+          transaction,
+          'session_revoked',
+          { reason: 'expired', tokenId: currentToken.id },
+        );
 
-    await currentToken.update({ replacedByTokenId: nextToken.id }, { transaction });
-    await session.update({ lastUsedAt: now }, { transaction });
-    await recordSecurityEvent(
-      {
-        userId: session.userId,
-        sessionId: session.id,
-        type: 'refresh',
-        context,
-        detail: { tokenId: nextToken.id },
-      },
-      transaction,
-    );
+        return { ok: false, error: appError('SESSION_EXPIRED') };
+      }
 
-    await transaction.commit();
-    committed = true;
+      case 'inconsistent': {
+        await recordRefreshRejected(currentToken, context, 'inconsistent', transaction);
 
-    return issueTokens(session.userId, session.id, nextRefreshToken, nextExpiresAt, now);
-  } catch (error) {
-    if (!committed) {
-      await transaction.rollback();
+        return { ok: false, error: appError('AUTH_TOKEN_STATE_INCONSISTENT') };
+      }
+
+      case 'invalid': {
+        return { ok: false, error: appError('REFRESH_TOKEN_INVALID') };
+      }
+
+      case 'revoked': {
+        await recordRefreshRejected(
+          currentToken,
+          context,
+          currentToken.revokeReason ?? 'revoked',
+          transaction,
+        );
+
+        return { ok: false, error: appError('SESSION_REVOKED') };
+      }
+
+      case 'reuse': {
+        await currentToken.update(
+          { reuseDetectedAt: now, graceAttemptHash: null },
+          { transaction },
+        );
+        await revokeSessionAndTokens(
+          session,
+          now,
+          'reuse_detected',
+          context,
+          transaction,
+          'reuse_detected',
+          { tokenId: currentToken.id },
+        );
+        await Notification.create(
+          {
+            userId: session.userId,
+            title: 'Cảnh báo bảo mật',
+            message:
+              'Phát hiện phiên đăng nhập bất thường nên hệ thống đã đăng xuất khỏi thiết bị này. Vui lòng đăng nhập lại.',
+            type: 'system',
+            relatedType: 'session',
+            relatedId: session.id,
+            channels: ['in_app'],
+            isRead: false,
+            readAt: null,
+          },
+          { transaction },
+        );
+
+        return { ok: false, error: appError('REFRESH_TOKEN_REUSED') };
+      }
+
+      case 'grace_retry': {
+        await recordRefreshRejected(currentToken, context, 'in_grace', transaction);
+
+        return {
+          ok: false,
+          error: appError('REFRESH_IN_GRACE', { retryAfterSeconds: 1 }),
+        };
+      }
+
+      case 'grace_recover': {
+        const child =
+          currentToken.replacedByTokenId === null
+            ? null
+            : ((await RefreshToken.findByPk(currentToken.replacedByTokenId, {
+                transaction,
+                lock: transaction.LOCK.UPDATE,
+              })) as RefreshTokenInstance | null);
+
+        if (child === null || !isRefreshTokenUsable(child, now)) {
+          await recordRefreshRejected(currentToken, context, 'in_grace_stale', transaction);
+
+          return {
+            ok: false,
+            error: appError('REFRESH_IN_GRACE', { retryAfterSeconds: 1 }),
+          };
+        }
+
+        const nextExpiresAt = refreshExpiryFor(now, session.absoluteExpiresAt);
+
+        await child.update(
+          { usedAt: now, revokedAt: now, revokeReason: 'rotated' },
+          { transaction },
+        );
+
+        const { token: nextRefreshToken, row: nextToken } = await createRefreshTokenRow(
+          {
+            userId: currentToken.userId,
+            sessionId: currentToken.sessionId,
+            parentTokenId: currentToken.id,
+            expiresAt: nextExpiresAt,
+            context,
+            graceAttemptHash: null,
+          },
+          transaction,
+        );
+
+        await currentToken.update({ replacedByTokenId: nextToken.id }, { transaction });
+        await session.update({ lastUsedAt: now }, { transaction });
+        await recordSecurityEvent(
+          {
+            userId: session.userId,
+            sessionId: session.id,
+            type: 'refresh',
+            context,
+            detail: { tokenId: nextToken.id, graceRecovered: true },
+          },
+          transaction,
+        );
+
+        return {
+          ok: true,
+          tokens: issueTokens(
+            session.userId,
+            session.id,
+            nextRefreshToken,
+            nextExpiresAt,
+            now,
+          ),
+        };
+      }
+
+      default: {
+        return { ok: false, error: appError('AUTH_TOKEN_STATE_INCONSISTENT') };
+      }
     }
+  });
 
-    throw error;
-  }
-};
-
-const resolveUnrotatableToken = async (
-  tokenHash: string,
-  context: RequestContext,
-  now: Date,
-  transaction: Transaction,
-): Promise<AppError> => {
-  const existing = (await RefreshToken.findOne({
-    where: { tokenHash },
-    transaction,
-    lock: transaction.LOCK.UPDATE,
-  })) as RefreshTokenInstance | null;
-
-  if (existing === null) {
-    await transaction.commit();
-    return appError('REFRESH_TOKEN_INVALID');
+  if (!result.ok) {
+    throw result.error;
   }
 
-  if (existing.revokedAt === null) {
-    await existing.update(
-      { revokedAt: now, revokeReason: 'expired' },
-      { transaction },
-    );
-    await recordSecurityEvent(
-      {
-        userId: existing.userId,
-        sessionId: existing.sessionId,
-        type: 'refresh_rejected',
-        context,
-        detail: { tokenId: existing.id, reason: 'expired' },
-      },
-      transaction,
-    );
-    await transaction.commit();
-
-    return appError('REFRESH_TOKEN_INVALID');
-  }
-
-  const isRecentlyRotated =
-    existing.revokeReason === 'rotated' &&
-    now.getTime() - existing.revokedAt.getTime() <=
-      env.auth.refreshToken.reuseGraceSeconds * 1000;
-  const isSameClient =
-    (existing.ipAddress ?? '') === (context.ipAddress ?? '') &&
-    (existing.userAgent ?? '') === (context.userAgent ?? '');
-
-  if (isRecentlyRotated && isSameClient) {
-    await recordSecurityEvent(
-      {
-        userId: existing.userId,
-        sessionId: existing.sessionId,
-        type: 'refresh_rejected',
-        context,
-        detail: { tokenId: existing.id, reason: 'rotated_grace' },
-      },
-      transaction,
-    );
-    await transaction.commit();
-
-    return appError('REFRESH_TOKEN_INVALID');
-  }
-
-  if (existing.revokeReason !== 'rotated') {
-    await recordSecurityEvent(
-      {
-        userId: existing.userId,
-        sessionId: existing.sessionId,
-        type: 'refresh_rejected',
-        context,
-        detail: { tokenId: existing.id, reason: existing.revokeReason },
-      },
-      transaction,
-    );
-    await transaction.commit();
-
-    return appError('SESSION_REVOKED');
-  }
-
-  await existing.update({ reuseDetectedAt: now }, { transaction });
-  await Session.update(
-    { revokedAt: now, revokeReason: 'reuse_detected' },
-    { where: { id: existing.sessionId, revokedAt: null }, transaction },
-  );
-  await RefreshToken.update(
-    { revokedAt: now, revokeReason: 'reuse_detected' },
-    { where: { sessionId: existing.sessionId, revokedAt: null }, transaction },
-  );
-  await recordSecurityEvent(
-    {
-      userId: existing.userId,
-      sessionId: existing.sessionId,
-      type: 'reuse_detected',
-      context,
-      detail: { tokenId: existing.id },
-    },
-    transaction,
-  );
-
-  await transaction.commit();
-
-  return appError('REFRESH_TOKEN_REUSED');
+  return result.tokens;
 };
 
 export const revokeSession = async (
@@ -419,7 +551,7 @@ export const revokeSession = async (
     if (!alreadyRevoked) {
       await session.update({ revokedAt: now, revokeReason: 'logout' }, { transaction });
       await RefreshToken.update(
-        { revokedAt: now, revokeReason: 'logout' },
+        { revokedAt: now, revokeReason: 'logout', graceAttemptHash: null },
         { where: { sessionId, revokedAt: null }, transaction },
       );
     }
@@ -507,7 +639,7 @@ export const revokeOwnSession = async (
 
     await session.update({ revokedAt: now, revokeReason: 'logout' }, { transaction });
     await RefreshToken.update(
-      { revokedAt: now, revokeReason: 'logout' },
+      { revokedAt: now, revokeReason: 'logout', graceAttemptHash: null },
       { where: { sessionId, revokedAt: null }, transaction },
     );
     await recordSecurityEvent(
@@ -555,6 +687,7 @@ export const revokeUserSessions = async (
       },
       transaction,
       lock: transaction.LOCK.UPDATE,
+      order: [['id', 'ASC']],
     })) as SessionInstance[];
 
     if (openSessions.length > 0) {
@@ -575,12 +708,12 @@ export const revokeUserSessions = async (
 
     if (options.excludeSessionId === undefined) {
       await RefreshToken.update(
-        { revokedAt: now, revokeReason: options.reason },
+        { revokedAt: now, revokeReason: options.reason, graceAttemptHash: null },
         { where: { userId, revokedAt: null }, transaction },
       );
     } else if (openSessions.length > 0) {
       await RefreshToken.update(
-        { revokedAt: now, revokeReason: options.reason },
+        { revokedAt: now, revokeReason: options.reason, graceAttemptHash: null },
         {
           where: {
             sessionId: { [Op.in]: openSessions.map((session) => session.id) },
