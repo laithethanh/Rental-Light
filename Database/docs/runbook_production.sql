@@ -40,7 +40,11 @@
 --       - Mọi request refresh bắt buộc header X-Refresh-Attempt-Id (16-128 ký tự
 --         [A-Za-z0-9_-]); server chỉ lưu SHA-256 của mã này (refresh_tokens.graceAttemptHash),
 --         không lưu mã gốc.
---       - Lock theo thứ tự cố định sessions -> refresh_tokens; retry deadlock tối đa 3 lần.
+--       - Lock theo thứ tự cố định users -> sessions -> refresh_tokens; retry deadlock tối đa 3 lần.
+--       - Cookie là kênh xác thực duy nhất dùng bằng cookie: endpoint refresh chặn
+--         Sec-Fetch-Site: cross-site và Origin khác CORS_ORIGIN (403 FORBIDDEN).
+--       - Production bắt buộc REFRESH_COOKIE_SECURE=true, SameSite khác 'none' và
+--         REFRESH_REQUIRE_ATTEMPT_ID=true; sai cấu hình thì dừng khởi động.
 --       - Mỗi lần refresh dùng 1 câu UPDATE nguyên tử:
 --             UPDATE refresh_tokens
 --                SET usedAt = NOW(), revokedAt = NOW(), revokeReason = 'rotated'
@@ -65,7 +69,37 @@
 -- 15. AUTH - JOB & VẬN HÀNH:
 --       - Job định kỳ xoá refresh_tokens hết hạn/đã revoke cũ và sessions quá
 --         absoluteExpiresAt; job đóng phiên 'expired'.
---       - Rate limit riêng cho /auth/login và /auth/refresh.
+--       - Rate limit lưu ở bảng rate_limit_counters để mọi instance dùng chung bộ đếm
+--         và không mất khi restart; áp cho otp/register/login/refresh/forgot/reset/
+--         change-password/logout. Store tự dọn dòng hết hạn (~1% request) hoặc dọn bằng job.
+--       - Gửi OTP: kiểm tra cooldown + hạn mức/ngày và tạo bản ghi trong CÙNG transaction,
+--         khoá dải index (target, purpose) để chống race; gửi SMS/email SAU khi commit.
+--       - Đặt lại/đổi mật khẩu: chỉ so sánh mật khẩu hiện tại và băm mật khẩu mới SAU khi
+--         OTP hợp lệ; không để lộ thông tin mật khẩu hiện tại qua phản hồi chưa xác thực OTP.
+--       - Khoá users (SELECT ... FOR UPDATE) trước khi đổi trạng thái khoá, đổi/đặt lại mật
+--         khẩu hoặc thu hồi toàn bộ session: login, reset, change-password và admin lock
+--         dùng chung thứ tự khoá này; session mới được tạo trong CÙNG transaction với login.
+--       - Khoá tạm chỉ chặn các lần THỬ SAI: mật khẩu đúng luôn đăng nhập được (kể cả khi
+--         lockedUntil còn hiệu lực) để kẻ tấn công không thể khoá tài khoản người khác;
+--         khi đang tạm khoá không cộng dồn/không gia hạn lockedUntil; đạt ngưỡng thì đặt
+--         lockedUntil và đưa failedLoginCount về 0.
+--       - Login đặt cookie refresh nên bắt buộc JSON + Origin/Fetch-Metadata tin cậy
+--         (login CSRF); server KHÔNG parse application/x-www-form-urlencoded.
+--       - Quên mật khẩu chỉ gửi OTP khi identifier thuộc tài khoản và kênh đó đã xác minh
+--         (phoneVerifiedAt/emailVerifiedAt); phản hồi luôn giống nhau để chống dò tài khoản.
+--       - Rate limit login theo IP và theo cặp (identifier + IP); key identifier là
+--         HMAC-SHA256 của identifier ĐÃ chuẩn hoá (E.164/email lowercase) nên không
+--         bypass được bằng định dạng số điện thoại khác nhau. Khoá tạm theo tài khoản
+--         (5 lần sai/15 phút) là lớp chặn dò diện rộng cuối cùng.
+--       - Body JSON giới hạn JSON_LIMIT (mặc định 100kb) -> 413 PAYLOAD_TOO_LARGE;
+--         JSON hỏng -> 400 MALFORMED_JSON. Upload dùng multipart, không qua JSON body.
+--       - NODE_ENV chỉ nhận development|test|production. Production BẮT BUỘC đặt TRUST_PROXY
+--         tường minh: "0" nếu nhận traffic trực tiếp, hoặc số hop/IP/subnet khi đứng sau
+--         Cloudflare/Nginx/LB; cấm TRUST_PROXY=true. Sai cấu hình => req.ip là IP proxy,
+--         rate limit/IP log/Turnstile remoteip đều sai (server chỉ cảnh báo khi =0).
+--       - Mỗi request có X-Request-Id và log JSON {requestId, method, path, status, durationMs};
+--         KHÔNG log body, query string, Authorization, cookie hay token.
+--       - Production bắt buộc TURNSTILE_EXPECTED_HOSTNAME và phải khớp hostname Cloudflare.
 --       - Cảnh báo/ thông báo cho user khi có security_events.type='reuse_detected'.
 -- 16. RBAC — C1 (CHUẨN HÓA):
 --       - Không còn users.role ENUM và users.permissions JSON cache. Quyền được cache ở tầng ứng dụng (Redis/token) và xóa cache khi đổi role.

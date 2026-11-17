@@ -12,9 +12,16 @@ import {
 } from '../controllers/auth.controller';
 import { authenticate } from '../middleware/auth.middleware';
 import {
+  requireJsonContentType,
+  requireTrustedOrigin,
+} from '../middleware/originGuard.middleware';
+import {
+  changePasswordIpRateLimiter,
   changePasswordRateLimiter,
   forgotPasswordRateLimiter,
+  loginIdentifierRateLimiter,
   loginRateLimiter,
+  logoutRateLimiter,
   otpRequestRateLimiter,
   refreshRateLimiter,
   registerRateLimiter,
@@ -39,10 +46,18 @@ router.post(
   requestOtp,
 );
 router.post('/auth/register', registerRateLimiter, validateBody(registerSchema), register);
-router.post('/auth/login', loginRateLimiter, validateBody(loginSchema), login);
-router.post('/auth/refresh', refreshRateLimiter, refresh);
-router.post('/auth/logout', authenticate, logout);
-router.post('/auth/logout-all', authenticate, logoutAll);
+router.post(
+  '/auth/login',
+  loginRateLimiter,
+  requireJsonContentType,
+  requireTrustedOrigin,
+  validateBody(loginSchema),
+  loginIdentifierRateLimiter,
+  login,
+);
+router.post('/auth/refresh', refreshRateLimiter, requireTrustedOrigin, refresh);
+router.post('/auth/logout', authenticate, logoutRateLimiter, logout);
+router.post('/auth/logout-all', authenticate, logoutRateLimiter, logoutAll);
 router.post(
   '/auth/password/forgot',
   forgotPasswordRateLimiter,
@@ -57,6 +72,7 @@ router.post(
 );
 router.post(
   '/auth/password/change',
+  changePasswordIpRateLimiter,
   authenticate,
   changePasswordRateLimiter,
   validateBody(changePasswordSchema),

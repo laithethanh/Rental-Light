@@ -211,6 +211,8 @@ export const updateUserStatus = async (
   }
 
   await sequelize.transaction(async (transaction) => {
+    await User.findByPk(userId, { transaction, lock: transaction.LOCK.UPDATE });
+
     await User.update(
       {
         status: input.status,

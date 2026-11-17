@@ -11,12 +11,14 @@ import type {
 import type { ModelInstance } from '../models/types';
 import type { AuthContext } from '../types/auth';
 import type { PublicUser } from '../types/user';
-import { appError } from '../utils/AppError';
+import { AppError, appError } from '../utils/AppError';
 import { maskOtpTarget } from '../utils/otp';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
+import { withTransactionRetry } from '../utils/transaction';
 import { hashPassword, verifyPassword } from './password.service';
 import { recordActivity } from './activityLog.service';
 import { getActiveRoleNames } from './rbac.service';
+import { getAuthenticatedUser } from './user.service';
 import {
   OTP_PURPOSE_REGISTER,
   OTP_PURPOSE_RESET_PASSWORD,
@@ -110,17 +112,21 @@ const recordLoginFailure = async (
   identifier: string,
   context: RequestContext,
   reason: string,
+  transaction: Transaction,
 ): Promise<void> => {
   const channel = identifier.includes('@') ? 'email' : 'sms';
 
-  await SecurityEvent.create({
-    userId,
-    sessionId: null,
-    type: 'login_failed',
-    ipAddress: context.ipAddress,
-    userAgent: context.userAgent,
-    detail: { identifier: maskOtpTarget(channel, identifier), reason },
-  });
+  await SecurityEvent.create(
+    {
+      userId,
+      sessionId: null,
+      type: 'login_failed',
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+      detail: { identifier: maskOtpTarget(channel, identifier), reason },
+    },
+    { transaction },
+  );
 };
 
 const assertUserNotExists = async (
@@ -149,7 +155,6 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
   await assertUserNotExists(input.phone, input.email);
 
   const target = input.otpChannel === 'sms' ? input.phone : input.email;
-  const passwordHash = await hashPassword(input.password);
   const transaction = await sequelize.transaction();
   let transactionCommitted = false;
 
@@ -184,6 +189,8 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
     await otp.save({ transaction });
 
     await assertUserNotExists(input.phone, input.email, transaction);
+
+    const passwordHash = await hashPassword(input.password);
 
     const user = (await User.create(
       {
@@ -263,89 +270,133 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
   }
 };
 
+type LoginAttemptResult =
+  | { ok: true; user: UserInstance; roles: string[]; tokens: IssuedTokens }
+  | { ok: false; error: AppError };
+
 export const login = async (
   input: LoginInput,
   context: RequestContext,
 ): Promise<LoginResult> => {
-  const now = new Date();
-  const user = (await User.findOne({
-    where:
-      input.identifierType === 'phone'
-        ? { phone: input.identifier }
-        : { email: input.identifier },
-  })) as UserInstance | null;
+  const attempt = await withTransactionRetry<LoginAttemptResult>(async (transaction) => {
+    const user = (await User.findOne({
+      where:
+        input.identifierType === 'phone'
+          ? { phone: input.identifier }
+          : { email: input.identifier },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as UserInstance | null;
 
-  if (user === null) {
-    const dummyHash = await getDummyPasswordHash();
-    await verifyPassword(dummyHash, input.password).catch(() => false);
-    await recordLoginFailure(null, input.identifier, context, 'unknown_identifier');
+    const now = new Date();
 
-    throw appError('AUTH_INVALID_CREDENTIALS');
-  }
-
-  if (user.lockedUntil !== null && user.lockedUntil.getTime() > now.getTime()) {
-    throw appError('AUTH_TEMP_LOCKED', {
-      retryAfterSeconds: Math.max(
-        1,
-        Math.ceil((user.lockedUntil.getTime() - now.getTime()) / 1000),
-      ),
-    });
-  }
-
-  if (user.status === 'locked') {
-    await recordLoginFailure(user.id, input.identifier, context, 'account_locked');
-
-    throw appError('AUTH_ACCOUNT_LOCKED');
-  }
-
-  const passwordValid = await verifyPassword(user.password, input.password);
-
-  if (!passwordValid) {
-    await user.increment('failedLoginCount', { by: 1 });
-    await user.reload();
-
-    const reachedLimit =
-      user.failedLoginCount >= env.auth.loginLock.maxFailedAttempts;
-
-    if (reachedLimit) {
-      const lockedUntil = new Date(
-        now.getTime() + env.auth.loginLock.lockMinutes * 60 * 1000,
+    if (user === null) {
+      const dummyHash = await getDummyPasswordHash();
+      await verifyPassword(dummyHash, input.password).catch(() => false);
+      await recordLoginFailure(
+        null,
+        input.identifier,
+        context,
+        'unknown_identifier',
+        transaction,
       );
-      await user.update({ lockedUntil });
-      await recordLoginFailure(user.id, input.identifier, context, 'temporary_lock');
 
-      throw appError('AUTH_TEMP_LOCKED', {
-        retryAfterSeconds: env.auth.loginLock.lockMinutes * 60,
-      });
+      return { ok: false, error: appError('AUTH_INVALID_CREDENTIALS') };
     }
 
-    await recordLoginFailure(user.id, input.identifier, context, 'invalid_password');
+    const passwordValid = await verifyPassword(user.password, input.password);
 
-    throw appError('AUTH_INVALID_CREDENTIALS');
+    if (!passwordValid) {
+      const isCurrentlyLocked =
+        user.lockedUntil !== null && user.lockedUntil.getTime() > now.getTime();
+
+      if (isCurrentlyLocked) {
+        await recordLoginFailure(
+          user.id,
+          input.identifier,
+          context,
+          'invalid_password_locked',
+          transaction,
+        );
+
+        return { ok: false, error: appError('AUTH_INVALID_CREDENTIALS') };
+      }
+
+      const nextFailedCount = user.failedLoginCount + 1;
+      const shouldLock = nextFailedCount >= env.auth.loginLock.maxFailedAttempts;
+
+      await user.update(
+        shouldLock
+          ? {
+              failedLoginCount: 0,
+              lockedUntil: new Date(
+                now.getTime() + env.auth.loginLock.lockMinutes * 60 * 1000,
+              ),
+            }
+          : { failedLoginCount: nextFailedCount },
+        { transaction },
+      );
+
+      await recordLoginFailure(
+        user.id,
+        input.identifier,
+        context,
+        shouldLock ? 'temporary_lock' : 'invalid_password',
+        transaction,
+      );
+
+      return { ok: false, error: appError('AUTH_INVALID_CREDENTIALS') };
+    }
+
+    if (user.status === 'locked') {
+      await recordLoginFailure(
+        user.id,
+        input.identifier,
+        context,
+        'account_locked',
+        transaction,
+      );
+
+      return { ok: false, error: appError('AUTH_ACCOUNT_LOCKED') };
+    }
+
+    // Mật khẩu đúng luôn được đăng nhập: khóa tạm chỉ chặn các lần thử sai,
+    // tránh việc kẻ tấn công cố tình nhập sai để khóa tài khoản của người khác.
+    await user.update(
+      {
+        failedLoginCount: 0,
+        lockedUntil: null,
+        lastLoginAt: now,
+      },
+      { transaction },
+    );
+
+    const tokens = await createSessionWithTokens(user.id, context, transaction);
+    const roles = await getActiveRoleNames(user.id);
+
+    await SecurityEvent.create(
+      {
+        userId: user.id,
+        sessionId: tokens.sessionId,
+        type: 'login',
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+        detail: { sessionId: tokens.sessionId },
+      },
+      { transaction },
+    );
+
+    return { ok: true, user, roles, tokens };
+  });
+
+  if (!attempt.ok) {
+    throw attempt.error;
   }
 
-  await user.update({
-    failedLoginCount: 0,
-    lockedUntil: null,
-    lastLoginAt: now,
-  });
-
-  const tokens = await createSessionWithTokens(user.id, context);
-  const roles = await getActiveRoleNames(user.id);
-
-  await SecurityEvent.create({
-    userId: user.id,
-    sessionId: tokens.sessionId,
-    type: 'login',
-    ipAddress: context.ipAddress,
-    userAgent: context.userAgent,
-    detail: { sessionId: tokens.sessionId },
-  });
-
   return {
-    user: toPublicUser(user),
-    roles,
-    tokens,
+    user: toPublicUser(attempt.user),
+    roles: attempt.roles,
+    tokens: attempt.tokens,
   };
 };
 
@@ -381,12 +432,24 @@ const findUserByIdentifier = async (
     where: identifierType === 'phone' ? { phone: identifier } : { email: identifier },
   })) as UserInstance | null;
 
+const isIdentifierVerified = (
+  user: UserInstance,
+  identifier: string,
+  identifierType: 'phone' | 'email',
+): boolean =>
+  identifierType === 'phone'
+    ? user.phone === identifier && user.phoneVerifiedAt !== null
+    : user.email === identifier && user.emailVerifiedAt !== null;
+
 export const forgotPassword = async (
   input: ForgotPasswordInput,
 ): Promise<ForgotPasswordResult> => {
   const user = await findUserByIdentifier(input.identifier, input.identifierType);
 
-  if (user !== null) {
+  if (
+    user !== null &&
+    isIdentifierVerified(user, input.identifier, input.identifierType)
+  ) {
     const channel = input.identifierType === 'phone' ? 'sms' : 'email';
 
     try {
@@ -402,31 +465,36 @@ export const forgotPassword = async (
   };
 };
 
+type ResetPasswordOutcome = { ok: true } | { ok: false; error: AppError };
+
 export const resetPassword = async (
   input: ResetPasswordInput,
   context: RequestContext,
 ): Promise<void> => {
-  const user = await findUserByIdentifier(input.identifier, input.identifierType);
-
-  if (user === null) {
-    const dummyHash = await getDummyPasswordHash();
-    await verifyPassword(dummyHash, input.newPassword).catch(() => false);
-
-    throw appError('OTP_INVALID');
-  }
-
-  const isSamePassword = await verifyPassword(user.password, input.newPassword);
-
-  if (isSamePassword) {
-    throw appError('PASSWORD_UNCHANGED');
-  }
-
-  const passwordHash = await hashPassword(input.newPassword);
   const channel = input.identifierType === 'phone' ? 'sms' : 'email';
-  const transaction = await sequelize.transaction();
-  let transactionCommitted = false;
 
-  try {
+  const outcome = await withTransactionRetry<ResetPasswordOutcome>(async (transaction) => {
+    const user = (await User.findOne({
+      where:
+        input.identifierType === 'phone'
+          ? { phone: input.identifier }
+          : { email: input.identifier },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as UserInstance | null;
+
+    if (user === null) {
+      const dummyHash = await getDummyPasswordHash();
+      await verifyPassword(dummyHash, input.newPassword).catch(() => false);
+
+      return { ok: false, error: appError('OTP_INVALID') };
+    }
+
+    // Chỉ cho đặt lại mật khẩu qua kênh đã xác minh và vẫn thuộc đúng tài khoản.
+    if (!isIdentifierVerified(user, input.identifier, input.identifierType)) {
+      return { ok: false, error: appError('OTP_INVALID') };
+    }
+
     const otp = await findLatestOtp({
       target: input.identifier,
       channel,
@@ -436,7 +504,7 @@ export const resetPassword = async (
     });
 
     if (otp === null) {
-      throw appError('OTP_INVALID');
+      return { ok: false, error: appError('OTP_INVALID') };
     }
 
     assertOtpUsable(otp);
@@ -444,15 +512,23 @@ export const resetPassword = async (
     if (!isOtpCodeValid(input.otpCode, otp)) {
       const nextAttempts = await incrementFailedOtpAttempt(otp, transaction);
 
-      await transaction.commit();
-      transactionCommitted = true;
-
-      throw appError(
-        nextAttempts >= env.auth.otp.maxAttempts
-          ? 'OTP_TOO_MANY_ATTEMPTS'
-          : 'OTP_INVALID',
-      );
+      return {
+        ok: false,
+        error: appError(
+          nextAttempts >= env.auth.otp.maxAttempts
+            ? 'OTP_TOO_MANY_ATTEMPTS'
+            : 'OTP_INVALID',
+        ),
+      };
     }
+
+    const isSamePassword = await verifyPassword(user.password, input.newPassword);
+
+    if (isSamePassword) {
+      return { ok: false, error: appError('PASSWORD_UNCHANGED') };
+    }
+
+    const passwordHash = await hashPassword(input.newPassword);
 
     const now = new Date();
     otp.consumedAt = now;
@@ -472,48 +548,46 @@ export const resetPassword = async (
       transaction,
     });
 
-    await transaction.commit();
-    transactionCommitted = true;
-  } catch (error) {
-    if (!transactionCommitted) {
-      await transaction.rollback();
-    }
+    return { ok: true };
+  });
 
-    throw error;
+  if (!outcome.ok) {
+    throw outcome.error;
   }
 };
+
+type ChangePasswordOutcome =
+  | { ok: true; revokedSessions: number }
+  | { ok: false; error: AppError };
 
 export const changePassword = async (
   auth: AuthContext,
   input: ChangePasswordInput,
   context: RequestContext,
 ): Promise<ChangePasswordResult> => {
-  const user = (await User.findByPk(auth.userId)) as UserInstance | null;
+  const outcome = await withTransactionRetry<ChangePasswordOutcome>(async (transaction) => {
+    const user = await getAuthenticatedUser(auth.userId, {
+      transaction,
+      lockForUpdate: true,
+    });
 
-  if (user === null) {
-    throw appError('UNAUTHENTICATED');
-  }
+    const currentPasswordValid = await verifyPassword(
+      user.password,
+      input.currentPassword,
+    );
 
-  const currentPasswordValid = await verifyPassword(
-    user.password,
-    input.currentPassword,
-  );
+    if (!currentPasswordValid) {
+      return { ok: false, error: appError('PASSWORD_INCORRECT') };
+    }
 
-  if (!currentPasswordValid) {
-    throw appError('PASSWORD_INCORRECT');
-  }
+    const isSamePassword = await verifyPassword(user.password, input.newPassword);
 
-  const isSamePassword = await verifyPassword(user.password, input.newPassword);
+    if (isSamePassword) {
+      return { ok: false, error: appError('PASSWORD_UNCHANGED') };
+    }
 
-  if (isSamePassword) {
-    throw appError('PASSWORD_UNCHANGED');
-  }
+    const passwordHash = await hashPassword(input.newPassword);
 
-  const passwordHash = await hashPassword(input.newPassword);
-  const transaction = await sequelize.transaction();
-  let transactionCommitted = false;
-
-  try {
     await user.update({ password: passwordHash }, { transaction });
 
     const revokedSessions = await revokeUserSessions(auth.userId, context, {
@@ -522,15 +596,12 @@ export const changePassword = async (
       transaction,
     });
 
-    await transaction.commit();
-    transactionCommitted = true;
+    return { ok: true, revokedSessions };
+  });
 
-    return { revokedSessions };
-  } catch (error) {
-    if (!transactionCommitted) {
-      await transaction.rollback();
-    }
-
-    throw error;
+  if (!outcome.ok) {
+    throw outcome.error;
   }
+
+  return { revokedSessions: outcome.revokedSessions };
 };

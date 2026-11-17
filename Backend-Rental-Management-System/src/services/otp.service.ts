@@ -5,6 +5,7 @@ import type { OtpCodeAttributes, OtpCodeCreationAttributes, OtpPurpose } from '.
 import type { ModelInstance } from '../models/types';
 import { appError } from '../utils/AppError';
 import { generateOtpCode, hashOtpCode, maskOtpTarget, verifyOtpCode } from '../utils/otp';
+import { withTransactionRetry } from '../utils/transaction';
 import { sendOtpEmail } from './email/email.service';
 import { sendOtpSms } from './sms/sms.service';
 
@@ -107,6 +108,7 @@ const assertDailySendLimit = async (
   target: string,
   purpose: OtpPurpose,
   now: Date,
+  transaction: Transaction,
 ): Promise<void> => {
   const windowStart = new Date(now.getTime() - DAY_MS);
 
@@ -116,6 +118,7 @@ const assertDailySendLimit = async (
       purpose,
       createdAt: { [Op.gte]: windowStart },
     },
+    transaction,
   });
 
   if (sentCount < env.auth.otp.maxSendsPerTargetPerDay) {
@@ -129,6 +132,7 @@ const assertDailySendLimit = async (
       createdAt: { [Op.gte]: windowStart },
     },
     order: [['createdAt', 'ASC']],
+    transaction,
   })) as OtpCodeInstance | null;
 
   const retryAfterSeconds =
@@ -153,29 +157,61 @@ const deliverOtp = async (
 };
 
 export const sendOtp = async (input: SendOtpInput): Promise<SendOtpResult> => {
-  const now = new Date();
+  const { otpRecord, code } = await withTransactionRetry(async (transaction) => {
+    const now = new Date();
 
-  const latestOtp = (await OtpCode.findOne({
-    where: { target: input.target, purpose: input.purpose },
-    order: [['createdAt', 'DESC']],
-  })) as OtpCodeInstance | null;
+    // Khoá toàn bộ dải index (target, purpose) để kiểm tra cooldown + hạn mức
+    // và tạo OTP mới một cách nguyên tử giữa các request đồng thời.
+    const lockedRows = (await OtpCode.findAll({
+      where: { target: input.target, purpose: input.purpose },
+      attributes: ['id', 'createdAt'],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as OtpCodeInstance[];
 
-  assertResendCooldown(latestOtp?.createdAt, now);
-  await assertDailySendLimit(input.target, input.purpose, now);
+    const latestCreatedAt = lockedRows.reduce<Date | undefined>(
+      (latest, row) =>
+        latest === undefined || row.createdAt.getTime() > latest.getTime()
+          ? row.createdAt
+          : latest,
+      undefined,
+    );
 
-  const code = generateOtpCode();
-  const codeHash = hashOtpCode(code, env.auth.otp.hashPepper);
-  const expiresAt = new Date(now.getTime() + env.auth.otp.ttlSeconds * 1000);
+    assertResendCooldown(latestCreatedAt, now);
+    await assertDailySendLimit(input.target, input.purpose, now, transaction);
 
-  const otpRecord = (await OtpCode.create({
-    target: input.target,
-    channel: input.channel,
-    purpose: input.purpose,
-    codeHash,
-    attempts: 0,
-    expiresAt,
-    consumedAt: null,
-  })) as OtpCodeInstance;
+    const nextCode = generateOtpCode();
+    const codeHash = hashOtpCode(nextCode, env.auth.otp.hashPepper);
+    const expiresAt = new Date(now.getTime() + env.auth.otp.ttlSeconds * 1000);
+
+    const record = (await OtpCode.create(
+      {
+        target: input.target,
+        channel: input.channel,
+        purpose: input.purpose,
+        codeHash,
+        attempts: 0,
+        expiresAt,
+        consumedAt: null,
+      },
+      { transaction },
+    )) as OtpCodeInstance;
+
+    await OtpCode.update(
+      { consumedAt: now },
+      {
+        where: {
+          target: input.target,
+          purpose: input.purpose,
+          consumedAt: null,
+          id: { [Op.ne]: record.id },
+        },
+        transaction,
+      },
+    );
+
+    return { otpRecord: record, code: nextCode };
+  });
 
   try {
     await deliverOtp(input.channel, input.target, code);
@@ -184,18 +220,6 @@ export const sendOtp = async (input: SendOtpInput): Promise<SendOtpResult> => {
     console.error('[otp] Failed to deliver OTP', error);
     throw appError('OTP_DELIVERY_FAILED');
   }
-
-  await OtpCode.update(
-    { consumedAt: now },
-    {
-      where: {
-        target: input.target,
-        purpose: input.purpose,
-        consumedAt: null,
-        id: { [Op.ne]: otpRecord.id },
-      },
-    },
-  );
 
   return {
     channel: input.channel,

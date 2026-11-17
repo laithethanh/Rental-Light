@@ -139,6 +139,15 @@ CREATE TABLE refresh_tokens (
     FOREIGN KEY (replacedByTokenId) REFERENCES refresh_tokens(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
+-- Bộ đếm rate limit dùng chung giữa các instance backend (thay cho MemoryStore).
+CREATE TABLE rate_limit_counters (
+    rateKey    VARCHAR(255) NOT NULL PRIMARY KEY COMMENT 'Tiền tố endpoint + IP hoặc userId',
+    hits       INT UNSIGNED NOT NULL DEFAULT 0,
+    resetAt    DATETIME NOT NULL,
+    updatedAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_rate_limit_reset (resetAt)
+) ENGINE=InnoDB;
+
 -- A9: Nhật ký sự kiện bảo mật (đăng nhập, refresh, phát hiện tái sử dụng, thu hồi phiên).
 CREATE TABLE security_events (
     id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

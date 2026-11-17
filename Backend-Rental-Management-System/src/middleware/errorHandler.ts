@@ -9,12 +9,53 @@ const formatZodIssues = (error: ZodError): Array<{ path: string; message: string
     message: issue.message,
   }));
 
+const requestIdOf = (res: Response): string | undefined =>
+  typeof res.locals.requestId === 'string' ? res.locals.requestId : undefined;
+
+interface BodyParserErrorLike {
+  type?: string;
+  status?: number;
+}
+
+const parserErrorTypeOf = (error: unknown): string | undefined => {
+  if (typeof error !== 'object' || error === null) {
+    return undefined;
+  }
+
+  const type = (error as BodyParserErrorLike).type;
+
+  return typeof type === 'string' ? type : undefined;
+};
+
 export const errorHandler = (
   error: unknown,
   _req: Request,
   res: Response,
   _next: NextFunction,
 ): void => {
+  const requestId = requestIdOf(res);
+  const parserErrorType = parserErrorTypeOf(error);
+
+  if (parserErrorType === 'entity.too.large') {
+    res.status(ERROR_CODES.PAYLOAD_TOO_LARGE.http).json({
+      success: false,
+      code: 'PAYLOAD_TOO_LARGE',
+      message: ERROR_CODES.PAYLOAD_TOO_LARGE.message,
+      requestId,
+    });
+    return;
+  }
+
+  if (parserErrorType === 'entity.parse.failed') {
+    res.status(ERROR_CODES.MALFORMED_JSON.http).json({
+      success: false,
+      code: 'MALFORMED_JSON',
+      message: ERROR_CODES.MALFORMED_JSON.message,
+      requestId,
+    });
+    return;
+  }
+
   if (error instanceof AppError) {
     if (error.retryAfterSeconds !== undefined) {
       res.setHeader('Retry-After', String(error.retryAfterSeconds));
@@ -25,6 +66,7 @@ export const errorHandler = (
       code: error.code,
       message: error.message,
       details: error.details,
+      requestId,
     });
     return;
   }
@@ -35,14 +77,25 @@ export const errorHandler = (
       code: 'VALIDATION_ERROR',
       message: ERROR_CODES.VALIDATION_ERROR.message,
       details: formatZodIssues(error),
+      requestId,
     });
     return;
   }
 
-  console.error(error);
+  console.error(
+    JSON.stringify({
+      level: 'error',
+      type: 'unhandled_error',
+      requestId,
+      message: error instanceof Error ? error.message : 'unknown',
+      stack: error instanceof Error ? error.stack : undefined,
+    }),
+  );
+
   res.status(ERROR_CODES.INTERNAL.http).json({
     success: false,
     code: 'INTERNAL',
     message: ERROR_CODES.INTERNAL.message,
+    requestId,
   });
 };

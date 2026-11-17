@@ -112,12 +112,14 @@ const issueTokens = (
 export const createSessionWithTokens = async (
   userId: number,
   context: RequestContext,
+  externalTransaction?: Transaction,
 ): Promise<IssuedTokens> => {
   const now = new Date();
   const absoluteExpiresAt = addDays(now, env.auth.session.absoluteTtlDays);
   const refreshExpiresAt = refreshExpiryFor(now, absoluteExpiresAt);
   const refreshToken = generateRefreshToken();
-  const transaction = await sequelize.transaction();
+  const transaction = externalTransaction ?? (await sequelize.transaction());
+  const ownsTransaction = externalTransaction === undefined;
   let committed = false;
 
   try {
@@ -153,12 +155,14 @@ export const createSessionWithTokens = async (
       { transaction },
     );
 
-    await transaction.commit();
-    committed = true;
+    if (ownsTransaction) {
+      await transaction.commit();
+      committed = true;
+    }
 
     return issueTokens(userId, session.id, refreshToken, refreshExpiresAt, now);
   } catch (error) {
-    if (!committed) {
+    if (ownsTransaction && !committed) {
       await transaction.rollback();
     }
 

@@ -102,13 +102,56 @@ const readDialect = (key: string, fallback: DatabaseDialect): DatabaseDialect =>
   return raw === 'mysql' ? raw : fallback;
 };
 
-const nodeEnv = readString('NODE_ENV', 'development');
+const nodeEnv = readEnum<'development' | 'test' | 'production'>(
+  'NODE_ENV',
+  ['development', 'test', 'production'],
+  'development',
+);
 const isProduction = nodeEnv === 'production';
 const appName = readString('APP_NAME', 'Rental Management System');
 const corsOrigin = readString('CORS_ORIGIN', '*');
 const corsCredentials = readBoolean('CORS_CREDENTIALS', true);
 const passwordMinLength = readInteger('PASSWORD_MIN_LENGTH', 8, { min: 8, max: 128 });
 const passwordMaxLength = readInteger('PASSWORD_MAX_LENGTH', 128, { min: 8, max: 128 });
+const trustProxyRaw = process.env.TRUST_PROXY?.trim() ?? '';
+const trustProxy = readTrustProxy('TRUST_PROXY');
+const refreshRequireAttemptId = readBoolean('REFRESH_REQUIRE_ATTEMPT_ID', true);
+const refreshCookieSecure = readBoolean('REFRESH_COOKIE_SECURE', isProduction);
+const refreshCookieSameSite = readEnum<'strict' | 'lax' | 'none'>(
+  'REFRESH_COOKIE_SAME_SITE',
+  ['strict', 'lax', 'none'],
+  'strict',
+);
+
+if (isProduction && trustProxyRaw === '') {
+  throw new Error(
+    'TRUST_PROXY must be set explicitly in production: "0" for direct traffic, or the proxy hop count / IP list when behind a proxy',
+  );
+}
+
+if (isProduction && trustProxy === true) {
+  throw new Error(
+    'TRUST_PROXY must be a proxy hop count or IP/subnet list in production, not "true"',
+  );
+}
+
+if (isProduction && trustProxy === false) {
+  console.warn(
+    '[env] TRUST_PROXY=0 in production: X-Forwarded-For is ignored, so rate limits and logged IPs use the direct peer address. Set the proxy hop count / IP list when running behind Cloudflare, Nginx or a load balancer.',
+  );
+}
+
+if (isProduction && !refreshRequireAttemptId) {
+  throw new Error('REFRESH_REQUIRE_ATTEMPT_ID must be true in production');
+}
+
+if (isProduction && !refreshCookieSecure) {
+  throw new Error('REFRESH_COOKIE_SECURE must be true in production');
+}
+
+if (isProduction && refreshCookieSameSite === 'none') {
+  throw new Error('REFRESH_COOKIE_SAME_SITE must be "strict" or "lax" in production');
+}
 
 if (isProduction && corsCredentials && corsOrigin === '*') {
   throw new Error('CORS_ORIGIN must not be "*" when CORS_CREDENTIALS is true in production');
@@ -138,8 +181,9 @@ if (!isProduction && jwtAccessSecret === '') {
   console.warn('[env] JWT_ACCESS_SECRET is not set; using an insecure development value');
 }
 
-const turnstileEnabled = readBoolean('TURNSTILE_ENABLED', true);
+const turnstileEnabled = readBoolean('TURNSTILE_ENABLED', isProduction);
 const turnstileSecretKey = readString('TURNSTILE_SECRET_KEY', '');
+const turnstileExpectedHostname = readString('TURNSTILE_EXPECTED_HOSTNAME', '');
 
 if (turnstileEnabled && turnstileSecretKey === '') {
   throw new Error('Missing required environment variable: TURNSTILE_SECRET_KEY');
@@ -147,6 +191,10 @@ if (turnstileEnabled && turnstileSecretKey === '') {
 
 if (isProduction && !turnstileEnabled) {
   throw new Error('TURNSTILE_ENABLED must be true in production');
+}
+
+if (isProduction && turnstileExpectedHostname === '') {
+  throw new Error('TURNSTILE_EXPECTED_HOSTNAME is required in production');
 }
 
 const smsProvider = readEnum<SmsProviderName>(
@@ -197,8 +245,8 @@ export const env = {
   port: readInteger('PORT', 8000, { min: 1, max: 65535 }),
   corsOrigin,
   corsCredentials,
-  jsonLimit: readString('JSON_LIMIT', '10mb'),
-  trustProxy: readTrustProxy('TRUST_PROXY'),
+  jsonLimit: readString('JSON_LIMIT', '100kb'),
+  trustProxy,
   auth: {
     password: {
       minLength: passwordMinLength,
@@ -234,14 +282,10 @@ export const env = {
         min: 0,
         max: 300,
       }),
-      requireAttemptId: readBoolean('REFRESH_REQUIRE_ATTEMPT_ID', true),
+      requireAttemptId: refreshRequireAttemptId,
       cookieName: readString('REFRESH_COOKIE_NAME', 'rms_refresh_token'),
-      cookieSecure: readBoolean('REFRESH_COOKIE_SECURE', isProduction),
-      cookieSameSite: readEnum<'strict' | 'lax' | 'none'>(
-        'REFRESH_COOKIE_SAME_SITE',
-        ['strict', 'lax', 'none'],
-        'strict',
-      ),
+      cookieSecure: refreshCookieSecure,
+      cookieSameSite: refreshCookieSameSite,
       cookieDomain: readString('REFRESH_COOKIE_DOMAIN', ''),
     },
     session: {
@@ -264,6 +308,14 @@ export const env = {
       registerMaxPerIp: readInteger('REGISTER_RATE_MAX_PER_IP', 20, { min: 1, max: 100 }),
       loginWindowMinutes: readInteger('LOGIN_RATE_WINDOW_MINUTES', 10, { min: 1, max: 60 }),
       loginMaxPerIp: readInteger('LOGIN_RATE_MAX_PER_IP', 20, { min: 1, max: 100 }),
+      loginIdentifierWindowMinutes: readInteger('LOGIN_IDENTIFIER_RATE_WINDOW_MINUTES', 10, {
+        min: 1,
+        max: 60,
+      }),
+      loginIdentifierMax: readInteger('LOGIN_IDENTIFIER_RATE_MAX', 30, {
+        min: 1,
+        max: 300,
+      }),
       refreshWindowMinutes: readInteger('REFRESH_RATE_WINDOW_MINUTES', 10, {
         min: 1,
         max: 60,
@@ -296,13 +348,27 @@ export const env = {
         min: 1,
         max: 100,
       }),
+      changePasswordIpWindowMinutes: readInteger(
+        'PASSWORD_CHANGE_IP_RATE_WINDOW_MINUTES',
+        10,
+        { min: 1, max: 60 },
+      ),
+      changePasswordIpMaxPerIp: readInteger('PASSWORD_CHANGE_IP_RATE_MAX_PER_IP', 30, {
+        min: 1,
+        max: 300,
+      }),
+      logoutWindowMinutes: readInteger('LOGOUT_RATE_WINDOW_MINUTES', 10, {
+        min: 1,
+        max: 60,
+      }),
+      logoutMaxPerUser: readInteger('LOGOUT_RATE_MAX_PER_USER', 60, { min: 1, max: 300 }),
     },
   },
   turnstile: {
     enabled: turnstileEnabled,
     siteKey: readString('TURNSTILE_SITE_KEY', ''),
     secretKey: turnstileSecretKey,
-    expectedHostname: readString('TURNSTILE_EXPECTED_HOSTNAME', ''),
+    expectedHostname: turnstileExpectedHostname,
   },
   sms: {
     provider: smsProvider,
