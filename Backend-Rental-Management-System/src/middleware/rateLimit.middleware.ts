@@ -5,7 +5,7 @@ import { env } from '../config/env';
 import { SequelizeRateLimitStore } from '../services/rateLimit.store';
 import { appError } from '../utils/AppError';
 
-type KeyScope = 'ip' | 'user' | 'login-identifier';
+type KeyScope = 'ip' | 'user' | 'user-ip' | 'login-identifier';
 
 const hashLoginIdentifier = (req: Request): string | null => {
   const body: unknown = req.body;
@@ -45,8 +45,16 @@ const createRateLimiter = ({
     legacyHeaders: false,
     store: new SequelizeRateLimitStore(),
     keyGenerator: (req) => {
+      const ipKey = ipKeyGenerator(req.ip ?? 'unknown');
+
       if (keyScope === 'user' && req.auth !== undefined) {
         return `${prefix}:user:${req.auth.userId}`;
+      }
+
+      if (keyScope === 'user-ip' && req.auth !== undefined) {
+        // Khoá theo cả tài khoản và IP: một tài khoản không đốt hạn mức của
+        // tài khoản khác, đồng thời nhiều tài khoản trên cùng IP vẫn bị giới hạn.
+        return `${prefix}:user:${req.auth.userId}:ip:${ipKey}`;
       }
 
       if (keyScope === 'login-identifier') {
@@ -55,13 +63,11 @@ const createRateLimiter = ({
         if (identifierHash !== null) {
           // Ghép thêm IP để kẻ tấn công từ IP khác không đốt hạn mức của nạn nhân;
           // chống dò diện rộng do khoá tạm theo tài khoản đảm nhiệm.
-          return `${prefix}:identifier:${identifierHash}:ip:${ipKeyGenerator(
-            req.ip ?? 'unknown',
-          )}`;
+          return `${prefix}:identifier:${identifierHash}:ip:${ipKey}`;
         }
       }
 
-      return `${prefix}:ip:${ipKeyGenerator(req.ip ?? 'unknown')}`;
+      return `${prefix}:ip:${ipKey}`;
     },
     handler: (_req, _res, next) => {
       next(
@@ -134,4 +140,39 @@ export const logoutRateLimiter = createRateLimiter({
   windowMinutes: env.auth.rateLimit.logoutWindowMinutes,
   maxRequests: env.auth.rateLimit.logoutMaxPerUser,
   keyScope: 'user',
+});
+
+export const contactChangeOtpRequestRateLimiter = createRateLimiter({
+  prefix: 'me:contact-otp-request',
+  windowMinutes: env.auth.rateLimit.contactChangeOtpRequestWindowMinutes,
+  maxRequests: env.auth.rateLimit.contactChangeOtpRequestMax,
+  keyScope: 'user-ip',
+});
+
+export const contactChangeOtpConfirmRateLimiter = createRateLimiter({
+  prefix: 'me:contact-otp-confirm',
+  windowMinutes: env.auth.rateLimit.contactChangeOtpConfirmWindowMinutes,
+  maxRequests: env.auth.rateLimit.contactChangeOtpConfirmMax,
+  keyScope: 'user-ip',
+});
+
+export const deleteAccountRateLimiter = createRateLimiter({
+  prefix: 'me:delete-account',
+  windowMinutes: env.auth.rateLimit.deleteAccountWindowMinutes,
+  maxRequests: env.auth.rateLimit.deleteAccountMax,
+  keyScope: 'user-ip',
+});
+
+export const sessionListRateLimiter = createRateLimiter({
+  prefix: 'me:session-list',
+  windowMinutes: env.auth.rateLimit.sessionListWindowMinutes,
+  maxRequests: env.auth.rateLimit.sessionListMax,
+  keyScope: 'user-ip',
+});
+
+export const sessionRevokeRateLimiter = createRateLimiter({
+  prefix: 'me:session-revoke',
+  windowMinutes: env.auth.rateLimit.sessionRevokeWindowMinutes,
+  maxRequests: env.auth.rateLimit.sessionRevokeMax,
+  keyScope: 'user-ip',
 });

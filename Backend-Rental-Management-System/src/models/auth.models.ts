@@ -196,6 +196,7 @@ export const LandlordProfile = defineModel<
 
 export interface OtpCodeAttributes extends CreatedAtOnly {
   id: number;
+  userId: number | null;
   target: string;
   channel: OtpChannel;
   purpose: OtpPurpose;
@@ -215,6 +216,7 @@ export const OtpCode = defineModel<OtpCodeAttributes, OtpCodeCreationAttributes>
   'otp_codes',
   {
     id: { type: DataTypes.BIGINT.UNSIGNED, primaryKey: true, autoIncrement: true },
+    userId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     target: { type: DataTypes.STRING(100), allowNull: false },
     channel: { type: DataTypes.ENUM(...OTP_CHANNELS), allowNull: false },
     purpose: { type: DataTypes.ENUM(...OTP_PURPOSES), allowNull: false },

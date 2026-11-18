@@ -15,6 +15,7 @@ import { AppError, appError } from '../utils/AppError';
 import { maskOtpTarget } from '../utils/otp';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { withTransactionRetry } from '../utils/transaction';
+import { isUserActive } from '../utils/userStatus';
 import { hashPassword, verifyPassword } from './password.service';
 import { recordActivity } from './activityLog.service';
 import { getActiveRoleNames } from './rbac.service';
@@ -160,6 +161,7 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
 
   try {
     const otp = await findLatestOtp({
+      userId: null,
       target,
       channel: input.otpChannel,
       purpose: OTP_PURPOSE_REGISTER,
@@ -448,12 +450,13 @@ export const forgotPassword = async (
 
   if (
     user !== null &&
+    isUserActive(user) &&
     isIdentifierVerified(user, input.identifier, input.identifierType)
   ) {
     const channel = input.identifierType === 'phone' ? 'sms' : 'email';
 
     try {
-      await sendPasswordResetOtp({ channel, target: input.identifier });
+      await sendPasswordResetOtp({ channel, target: input.identifier, userId: user.id });
     } catch (error) {
       console.error('[password] Failed to send reset OTP', error);
     }
@@ -496,6 +499,7 @@ export const resetPassword = async (
     }
 
     const otp = await findLatestOtp({
+      userId: user.id,
       target: input.identifier,
       channel,
       purpose: OTP_PURPOSE_RESET_PASSWORD,
@@ -520,6 +524,10 @@ export const resetPassword = async (
             : 'OTP_INVALID',
         ),
       };
+    }
+
+    if (!isUserActive(user)) {
+      return { ok: false, error: appError('ACCOUNT_NOT_ACTIVE') };
     }
 
     const isSamePassword = await verifyPassword(user.password, input.newPassword);
@@ -578,6 +586,10 @@ export const changePassword = async (
 
     if (!currentPasswordValid) {
       return { ok: false, error: appError('PASSWORD_INCORRECT') };
+    }
+
+    if (!isUserActive(user)) {
+      return { ok: false, error: appError('ACCOUNT_NOT_ACTIVE') };
     }
 
     const isSamePassword = await verifyPassword(user.password, input.newPassword);

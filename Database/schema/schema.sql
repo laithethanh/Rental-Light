@@ -68,6 +68,7 @@ CREATE TABLE landlord_profiles (
 
 CREATE TABLE otp_codes (
     id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    userId      BIGINT UNSIGNED NULL COMMENT 'NULL = OTP đăng ký (tài khoản chưa tồn tại); có giá trị = OTP thuộc tài khoản',
     target      VARCHAR(100) NOT NULL COMMENT 'Số điện thoại hoặc email',
     channel     ENUM('sms','email') NOT NULL,
     purpose     ENUM('register','login','reset_password','change_phone','change_email') NOT NULL,
@@ -77,7 +78,9 @@ CREATE TABLE otp_codes (
     consumedAt  DATETIME NULL,
     createdAt   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_otp_lookup (target, purpose, createdAt),
-    KEY idx_otp_expires (expiresAt)
+    KEY idx_otp_user_lookup (userId, target, purpose, createdAt),
+    KEY idx_otp_expires (expiresAt),
+    CONSTRAINT fk_otp_user FOREIGN KEY (userId) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- A9: Phiên đăng nhập. Là nguồn sự thật cho thu hồi phiên và quản lý thiết bị.

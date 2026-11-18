@@ -354,6 +354,8 @@ export const deleteMyAccount = async (
 
     const oldTargets = [oldPhone, oldEmail].filter((value): value is string => value !== null);
 
+    await OtpCode.destroy({ where: { userId }, transaction });
+
     if (oldTargets.length > 0) {
       await OtpCode.destroy({
         where: { target: { [Op.in]: oldTargets } },

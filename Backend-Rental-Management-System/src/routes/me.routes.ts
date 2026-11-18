@@ -11,9 +11,11 @@ import {
 } from '../controllers/me.controller';
 import { authenticate } from '../middleware/auth.middleware';
 import {
-  changePasswordRateLimiter,
-  otpRequestRateLimiter,
-  resetPasswordRateLimiter,
+  contactChangeOtpConfirmRateLimiter,
+  contactChangeOtpRequestRateLimiter,
+  deleteAccountRateLimiter,
+  sessionListRateLimiter,
+  sessionRevokeRateLimiter,
 } from '../middleware/rateLimit.middleware';
 import { validateBody, validateParams } from '../middleware/validate.middleware';
 import {
@@ -29,31 +31,32 @@ const router = Router();
 router.get('/me', authenticate, getMe);
 router.patch('/me', authenticate, validateBody(updateMeSchema), updateMe);
 router.get('/me/permissions', authenticate, getMyPermissions);
-router.get('/me/sessions', authenticate, getMySessions);
+router.get('/me/sessions', authenticate, sessionListRateLimiter, getMySessions);
 router.delete(
   '/me/sessions/:sessionId',
   authenticate,
+  sessionRevokeRateLimiter,
   validateParams(sessionIdParamSchema),
   revokeMySession,
 );
 router.post(
   '/me/contact/change/request-otp',
   authenticate,
-  otpRequestRateLimiter,
+  contactChangeOtpRequestRateLimiter,
   validateBody(contactChangeRequestSchema),
   requestContactChangeOtp,
 );
 router.post(
   '/me/contact/change/confirm',
   authenticate,
-  resetPasswordRateLimiter,
+  contactChangeOtpConfirmRateLimiter,
   validateBody(contactChangeConfirmSchema),
   confirmContactChange,
 );
 router.delete(
   '/me',
   authenticate,
-  changePasswordRateLimiter,
+  deleteAccountRateLimiter,
   validateBody(deleteMeSchema),
   deleteMe,
 );

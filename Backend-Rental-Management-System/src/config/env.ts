@@ -362,6 +362,42 @@ export const env = {
         max: 60,
       }),
       logoutMaxPerUser: readInteger('LOGOUT_RATE_MAX_PER_USER', 60, { min: 1, max: 300 }),
+      contactChangeOtpRequestWindowMinutes: readInteger(
+        'CONTACT_CHANGE_OTP_REQUEST_RATE_WINDOW_MINUTES',
+        10,
+        { min: 1, max: 60 },
+      ),
+      contactChangeOtpRequestMax: readInteger('CONTACT_CHANGE_OTP_REQUEST_RATE_MAX', 5, {
+        min: 1,
+        max: 100,
+      }),
+      contactChangeOtpConfirmWindowMinutes: readInteger(
+        'CONTACT_CHANGE_OTP_CONFIRM_RATE_WINDOW_MINUTES',
+        10,
+        { min: 1, max: 60 },
+      ),
+      contactChangeOtpConfirmMax: readInteger('CONTACT_CHANGE_OTP_CONFIRM_RATE_MAX', 10, {
+        min: 1,
+        max: 100,
+      }),
+      deleteAccountWindowMinutes: readInteger(
+        'DELETE_ACCOUNT_RATE_WINDOW_MINUTES',
+        10,
+        { min: 1, max: 60 },
+      ),
+      deleteAccountMax: readInteger('DELETE_ACCOUNT_RATE_MAX', 3, { min: 1, max: 100 }),
+      sessionListWindowMinutes: readInteger(
+        'SESSION_LIST_RATE_WINDOW_MINUTES',
+        10,
+        { min: 1, max: 60 },
+      ),
+      sessionListMax: readInteger('SESSION_LIST_RATE_MAX', 60, { min: 1, max: 300 }),
+      sessionRevokeWindowMinutes: readInteger(
+        'SESSION_REVOKE_RATE_WINDOW_MINUTES',
+        10,
+        { min: 1, max: 60 },
+      ),
+      sessionRevokeMax: readInteger('SESSION_REVOKE_RATE_MAX', 30, { min: 1, max: 300 }),
     },
   },
   turnstile: {

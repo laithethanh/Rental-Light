@@ -1,10 +1,14 @@
-import { Op, type Transaction } from 'sequelize';
+import { Op, type Transaction, type WhereOptions } from 'sequelize';
 import { env } from '../config/env';
 import { OtpCode, User } from '../models';
 import type { OtpCodeAttributes, OtpCodeCreationAttributes, OtpPurpose } from '../models';
 import type { ModelInstance } from '../models/types';
 import { appError } from '../utils/AppError';
 import { generateOtpCode, hashOtpCode, maskOtpTarget, verifyOtpCode } from '../utils/otp';
+import {
+  buildOtpLookupWhere,
+  latestCreatedAtForOwner,
+} from '../utils/otpScope';
 import { withTransactionRetry } from '../utils/transaction';
 import { sendOtpEmail } from './email/email.service';
 import { sendOtpSms } from './sms/sms.service';
@@ -24,6 +28,11 @@ export interface SendOtpInput {
   purpose: OtpPurpose;
   channel: 'sms' | 'email';
   target: string;
+  /**
+   * Chủ sở hữu OTP. `null` chỉ dành cho OTP đăng ký (tài khoản chưa tồn tại).
+   * Các luồng gắn với tài khoản phải truyền userId đã xác thực từ server.
+   */
+  userId: number | null;
 }
 
 export interface SendOtpResult {
@@ -43,6 +52,7 @@ export type SendRegistrationOtpResult = SendOtpResult;
 export interface SendPasswordResetOtpInput {
   channel: 'sms' | 'email';
   target: string;
+  userId: number;
 }
 
 export interface SendContactChangeOtpInput {
@@ -52,6 +62,7 @@ export interface SendContactChangeOtpInput {
 }
 
 export interface FindLatestOtpInput {
+  userId: number | null;
   target: string;
   channel?: 'sms' | 'email';
   purpose: OtpPurpose;
@@ -162,20 +173,16 @@ export const sendOtp = async (input: SendOtpInput): Promise<SendOtpResult> => {
 
     // Khoá toàn bộ dải index (target, purpose) để kiểm tra cooldown + hạn mức
     // và tạo OTP mới một cách nguyên tử giữa các request đồng thời.
+    // Cooldown và việc vô hiệu hoá OTP cũ được lọc thêm theo userId để OTP của
+    // tài khoản này không ảnh hưởng tới tài khoản khác dùng cùng target.
     const lockedRows = (await OtpCode.findAll({
       where: { target: input.target, purpose: input.purpose },
-      attributes: ['id', 'createdAt'],
+      attributes: ['id', 'userId', 'createdAt'],
       transaction,
       lock: transaction.LOCK.UPDATE,
     })) as OtpCodeInstance[];
 
-    const latestCreatedAt = lockedRows.reduce<Date | undefined>(
-      (latest, row) =>
-        latest === undefined || row.createdAt.getTime() > latest.getTime()
-          ? row.createdAt
-          : latest,
-      undefined,
-    );
+    const latestCreatedAt = latestCreatedAtForOwner(lockedRows, input.userId);
 
     assertResendCooldown(latestCreatedAt, now);
     await assertDailySendLimit(input.target, input.purpose, now, transaction);
@@ -186,6 +193,7 @@ export const sendOtp = async (input: SendOtpInput): Promise<SendOtpResult> => {
 
     const record = (await OtpCode.create(
       {
+        userId: input.userId,
         target: input.target,
         channel: input.channel,
         purpose: input.purpose,
@@ -201,6 +209,7 @@ export const sendOtp = async (input: SendOtpInput): Promise<SendOtpResult> => {
       { consumedAt: now },
       {
         where: {
+          userId: input.userId,
           target: input.target,
           purpose: input.purpose,
           consumedAt: null,
@@ -238,6 +247,7 @@ export const sendRegistrationOtp = async (
     purpose: OTP_PURPOSE_REGISTER,
     channel: input.channel,
     target: input.target,
+    userId: null,
   });
 };
 
@@ -248,6 +258,7 @@ export const sendPasswordResetOtp = (
     purpose: OTP_PURPOSE_RESET_PASSWORD,
     channel: input.channel,
     target: input.target,
+    userId: input.userId,
   });
 
 export const contactChangePurposeFor = (channel: 'sms' | 'email'): OtpPurpose =>
@@ -262,16 +273,19 @@ export const sendContactChangeOtp = async (
     purpose: contactChangePurposeFor(input.channel),
     channel: input.channel,
     target: input.target,
+    userId: input.userId,
   });
 };
 
 export const findLatestOtp = async (
   input: FindLatestOtpInput,
 ): Promise<OtpCodeInstance | null> => {
-  const where =
-    input.channel === undefined
-      ? { target: input.target, purpose: input.purpose }
-      : { target: input.target, channel: input.channel, purpose: input.purpose };
+  const where = buildOtpLookupWhere({
+    userId: input.userId,
+    target: input.target,
+    channel: input.channel,
+    purpose: input.purpose,
+  }) as WhereOptions<OtpCodeAttributes>;
 
   const otp = await OtpCode.findOne({
     where,

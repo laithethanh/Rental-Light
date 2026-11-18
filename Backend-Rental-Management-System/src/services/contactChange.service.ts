@@ -7,6 +7,7 @@ import type { ContactChangeChannel, PublicUser } from '../types/user';
 import { appError } from '../utils/AppError';
 import { maskOtpTarget } from '../utils/otp';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
+import { assertUserActive } from '../utils/userStatus';
 import {
   assertOtpUsable,
   contactChangePurposeFor,
@@ -47,6 +48,8 @@ export const requestContactChangeOtp = async (
   input: ContactChangeRequestInput,
 ): Promise<SendOtpResult> => {
   const user = await getAuthenticatedUser(userId);
+  assertUserActive(user);
+
   const passwordMatches = await verifyPassword(user.password, input.currentPassword);
 
   if (!passwordMatches) {
@@ -76,10 +79,13 @@ export const confirmContactChange = async (
 
   try {
     const user = await getAuthenticatedUser(userId, { transaction, lockForUpdate: true });
+    assertUserActive(user);
+
     const field = targetFieldFor(input.channel);
     const purpose = contactChangePurposeFor(input.channel);
 
     const otp = await findLatestOtp({
+      userId,
       target: input.target,
       channel: input.channel,
       purpose,
