@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import type { Request, Response } from 'express';
-import { PERMISSION_CODES } from '../constants/rbac';
-import { createRequirePermission } from '../middleware/requirePermission.factory';
-import type { ResourceScope, UserAccessSnapshot } from '../types/rbac';
-import type { EffectivePermission } from '../types/user';
-import type { AppError } from '../utils/AppError';
+import { PERMISSION_CODES } from '../../constants/rbac';
+import { createRequirePermission } from '../../middleware/requirePermission.factory';
+import type { ResourceScope, UserAccessSnapshot } from '../../types/rbac';
+import type { EffectivePermission } from '../../types/user';
+import type { AppError } from '../../utils/AppError';
 
 const permission = (
   code: string,

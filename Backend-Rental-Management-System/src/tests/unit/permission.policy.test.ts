@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import { PERMISSION_CODES } from '../constants/rbac';
-import { canAssignRole } from '../services/role.policy';
-import type { EffectivePermission } from '../types/user';
-import { isPermissionGranted, matchingPermissionGrants } from '../middleware/permissionPolicy';
+import { test } from 'vitest';
+import { PERMISSION_CODES } from '../../constants/rbac';
+import { canAssignRole } from '../../services/role.policy';
+import type { EffectivePermission } from '../../types/user';
+import { isPermissionGranted, matchingPermissionGrants } from '../../middleware/permissionPolicy';
 
 const permission = (
   code: string,

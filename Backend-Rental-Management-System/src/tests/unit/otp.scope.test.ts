@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import { buildOtpLookupWhere, latestCreatedAtForOwner } from '../utils/otpScope';
+import { test } from 'vitest';
+import { buildOtpLookupWhere, latestCreatedAtForOwner } from '../../utils/otpScope';
 
 const at = (value: string): Date => new Date(value);
 

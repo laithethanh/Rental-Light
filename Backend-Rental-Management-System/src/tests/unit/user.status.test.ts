@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import type { AppError } from '../utils/AppError';
-import { assertUserActive, isUserActive } from '../utils/userStatus';
+import { test } from 'vitest';
+import type { AppError } from '../../utils/AppError';
+import { assertUserActive, isUserActive } from '../../utils/userStatus';
 
 test('từ chối thao tác ghi từ tài khoản bị khóa', () => {
   assert.throws(

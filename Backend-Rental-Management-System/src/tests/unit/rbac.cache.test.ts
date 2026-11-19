@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import { createAccessSnapshotCache } from '../services/rbac.cache';
+import { test } from 'vitest';
+import { createAccessSnapshotCache } from '../../services/rbac.cache';
 
 test('cache loads once within ttl and reloads after expiry', async () => {
   let now = 1_000;

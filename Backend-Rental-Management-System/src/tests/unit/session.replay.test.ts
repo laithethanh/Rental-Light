@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import { classifyTokenReplay, type ReplayTokenState } from '../services/session.replay';
+import { test } from 'vitest';
+import { classifyTokenReplay, type ReplayTokenState } from '../../services/session.replay';
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');
 const GRACE_SECONDS = 30;
