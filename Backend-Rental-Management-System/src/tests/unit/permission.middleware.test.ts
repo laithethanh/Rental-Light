@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Request, Response } from 'express';
 import { PERMISSION_CODES } from '../../constants/rbac';
 import { createRequirePermission } from '../../middleware/requirePermission.factory';
@@ -51,112 +50,114 @@ const makeRequest = (): Request =>
     },
   }) as unknown as Request;
 
-test('allows platform permission and attaches access snapshot', async () => {
-  const access = snapshot('active', [
-    permission(PERMISSION_CODES.ACCOUNTS_VIEW, 'platform'),
-  ]);
-  const requirePermission = createRequirePermission({ loadAccess: async () => access });
+describe('Permission middleware', () => {
+  it('allows platform permission and attaches access snapshot', async () => {
+    const access = snapshot('active', [
+      permission(PERMISSION_CODES.ACCOUNTS_VIEW, 'platform'),
+    ]);
+    const requirePermission = createRequirePermission({ loadAccess: async () => access });
 
-  const result = await runHandler(
-    requirePermission(PERMISSION_CODES.ACCOUNTS_VIEW),
-    makeRequest(),
-  );
+    const result = await runHandler(
+      requirePermission(PERMISSION_CODES.ACCOUNTS_VIEW),
+      makeRequest(),
+    );
 
-  assert.equal(result.error, null);
-  assert.equal(result.req.rbac, access);
-});
-
-test('rejects missing permission with FORBIDDEN', async () => {
-  const requirePermission = createRequirePermission({
-    loadAccess: async () => snapshot('active', []),
+    expect(result.error).toBeNull();
+    expect(result.req.rbac).toBe(access);
   });
 
-  const result = await runHandler(
-    requirePermission(PERMISSION_CODES.ACCOUNTS_VIEW),
-    makeRequest(),
-  );
+  it('rejects missing permission with FORBIDDEN', async () => {
+    const requirePermission = createRequirePermission({
+      loadAccess: async () => snapshot('active', []),
+    });
 
-  assert.equal(result.error?.code, 'FORBIDDEN');
-});
+    const result = await runHandler(
+      requirePermission(PERMISSION_CODES.ACCOUNTS_VIEW),
+      makeRequest(),
+    );
 
-test('rejects locked account with ACCOUNT_NOT_ACTIVE before permission', async () => {
-  const requirePermission = createRequirePermission({
-    loadAccess: async () =>
-      snapshot('locked', [permission(PERMISSION_CODES.ACCOUNTS_VIEW, 'platform')]),
+    expect(result.error?.code).toBe('FORBIDDEN');
   });
 
-  const result = await runHandler(
-    requirePermission(PERMISSION_CODES.ACCOUNTS_VIEW),
-    makeRequest(),
-  );
+  it('rejects locked account with ACCOUNT_NOT_ACTIVE before permission', async () => {
+    const requirePermission = createRequirePermission({
+      loadAccess: async () =>
+        snapshot('locked', [permission(PERMISSION_CODES.ACCOUNTS_VIEW, 'platform')]),
+    });
 
-  assert.equal(result.error?.code, 'ACCOUNT_NOT_ACTIVE');
-});
+    const result = await runHandler(
+      requirePermission(PERMISSION_CODES.ACCOUNTS_VIEW),
+      makeRequest(),
+    );
 
-test('self grant requires resolver and checks ownership', async () => {
-  const requirePermission = createRequirePermission({
-    loadAccess: async () =>
-      snapshot('active', [permission(PERMISSION_CODES.CONTRACT_VIEW, 'self')]),
+    expect(result.error?.code).toBe('ACCOUNT_NOT_ACTIVE');
   });
 
-  const denied = await runHandler(
-    requirePermission(PERMISSION_CODES.CONTRACT_VIEW),
-    makeRequest(),
-  );
-  assert.equal(denied.error?.code, 'FORBIDDEN');
+  it('self grant requires resolver and checks ownership', async () => {
+    const requirePermission = createRequirePermission({
+      loadAccess: async () =>
+        snapshot('active', [permission(PERMISSION_CODES.CONTRACT_VIEW, 'self')]),
+    });
 
-  const allowed = await runHandler(
-    requirePermission(PERMISSION_CODES.CONTRACT_VIEW, {
-      resolveScope: async (): Promise<ResourceScope> => ({
-        houseId: 1,
-        ownerUserIds: [1],
-        subjectUserIds: [],
+    const denied = await runHandler(
+      requirePermission(PERMISSION_CODES.CONTRACT_VIEW),
+      makeRequest(),
+    );
+    expect(denied.error?.code).toBe('FORBIDDEN');
+
+    const allowed = await runHandler(
+      requirePermission(PERMISSION_CODES.CONTRACT_VIEW, {
+        resolveScope: async (): Promise<ResourceScope> => ({
+          houseId: 1,
+          ownerUserIds: [1],
+          subjectUserIds: [],
+        }),
       }),
-    }),
-    makeRequest(),
-  );
-  assert.equal(allowed.error, null);
+      makeRequest(),
+    );
+    expect(allowed.error).toBeNull();
 
-  const wrongOwner = await runHandler(
-    requirePermission(PERMISSION_CODES.CONTRACT_VIEW, {
-      resolveScope: async (): Promise<ResourceScope> => ({
-        houseId: 1,
-        ownerUserIds: [2],
-        subjectUserIds: [3],
+    const wrongOwner = await runHandler(
+      requirePermission(PERMISSION_CODES.CONTRACT_VIEW, {
+        resolveScope: async (): Promise<ResourceScope> => ({
+          houseId: 1,
+          ownerUserIds: [2],
+          subjectUserIds: [3],
+        }),
       }),
-    }),
-    makeRequest(),
-  );
-  assert.equal(wrongOwner.error?.code, 'FORBIDDEN');
-});
-
-test('house grant requires matching houseId from resolver', async () => {
-  const requirePermission = createRequirePermission({
-    loadAccess: async () =>
-      snapshot('active', [permission(PERMISSION_CODES.ROOM_MANAGE, 'house', 7)]),
+      makeRequest(),
+    );
+    expect(wrongOwner.error?.code).toBe('FORBIDDEN');
   });
 
-  const allowed = await runHandler(
-    requirePermission(PERMISSION_CODES.ROOM_MANAGE, {
-      resolveScope: async (): Promise<ResourceScope> => ({
-        houseId: 7,
-        ownerUserIds: [],
-        subjectUserIds: [],
-      }),
-    }),
-    makeRequest(),
-  );
-  assert.equal(allowed.error, null);
+  it('house grant requires matching houseId from resolver', async () => {
+    const requirePermission = createRequirePermission({
+      loadAccess: async () =>
+        snapshot('active', [permission(PERMISSION_CODES.ROOM_MANAGE, 'house', 7)]),
+    });
 
-  const denied = await runHandler(
-    requirePermission(PERMISSION_CODES.ROOM_MANAGE, {
-      resolveScope: async (): Promise<ResourceScope> => ({
-        houseId: 8,
-        ownerUserIds: [],
-        subjectUserIds: [],
+    const allowed = await runHandler(
+      requirePermission(PERMISSION_CODES.ROOM_MANAGE, {
+        resolveScope: async (): Promise<ResourceScope> => ({
+          houseId: 7,
+          ownerUserIds: [],
+          subjectUserIds: [],
+        }),
       }),
-    }),
-    makeRequest(),
-  );
-  assert.equal(denied.error?.code, 'FORBIDDEN');
+      makeRequest(),
+    );
+    expect(allowed.error).toBeNull();
+
+    const denied = await runHandler(
+      requirePermission(PERMISSION_CODES.ROOM_MANAGE, {
+        resolveScope: async (): Promise<ResourceScope> => ({
+          houseId: 8,
+          ownerUserIds: [],
+          subjectUserIds: [],
+        }),
+      }),
+      makeRequest(),
+    );
+    expect(denied.error?.code).toBe('FORBIDDEN');
+  });
 });
