@@ -398,6 +398,16 @@ export const env = {
         { min: 1, max: 60 },
       ),
       sessionRevokeMax: readInteger('SESSION_REVOKE_RATE_MAX', 30, { min: 1, max: 300 }),
+      adminReadWindowMinutes: readInteger('ADMIN_READ_RATE_WINDOW_MINUTES', 10, {
+        min: 1,
+        max: 60,
+      }),
+      adminReadMax: readInteger('ADMIN_READ_RATE_MAX', 120, { min: 1, max: 1000 }),
+      adminWriteWindowMinutes: readInteger('ADMIN_WRITE_RATE_WINDOW_MINUTES', 10, {
+        min: 1,
+        max: 60,
+      }),
+      adminWriteMax: readInteger('ADMIN_WRITE_RATE_MAX', 30, { min: 1, max: 1000 }),
     },
   },
   turnstile: {

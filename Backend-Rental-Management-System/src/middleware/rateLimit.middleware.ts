@@ -176,3 +176,17 @@ export const sessionRevokeRateLimiter = createRateLimiter({
   maxRequests: env.auth.rateLimit.sessionRevokeMax,
   keyScope: 'user-ip',
 });
+
+export const adminReadRateLimiter = createRateLimiter({
+  prefix: 'admin:read',
+  windowMinutes: env.auth.rateLimit.adminReadWindowMinutes,
+  maxRequests: env.auth.rateLimit.adminReadMax,
+  keyScope: 'user-ip',
+});
+
+export const adminWriteRateLimiter = createRateLimiter({
+  prefix: 'admin:write',
+  windowMinutes: env.auth.rateLimit.adminWriteWindowMinutes,
+  maxRequests: env.auth.rateLimit.adminWriteMax,
+  keyScope: 'user-ip',
+});

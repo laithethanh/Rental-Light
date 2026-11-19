@@ -11,6 +11,9 @@ import {
 export const USER_STATUSES = ['active', 'locked', 'pending_landlord_upgrade'] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 
+export const USER_PRE_LOCK_STATUSES = ['active', 'pending_landlord_upgrade'] as const;
+export type UserPreLockStatus = (typeof USER_PRE_LOCK_STATUSES)[number];
+
 export const LANDLORD_KYC_STATUSES = ['pending', 'approved', 'rejected', 'suspended'] as const;
 export type LandlordKycStatus = (typeof LANDLORD_KYC_STATUSES)[number];
 
@@ -71,6 +74,7 @@ export interface UserAttributes extends Timestamps, SoftDeletable {
   password: string;
   avatar: string | null;
   status: UserStatus;
+  statusBeforeLock: UserPreLockStatus | null;
   phoneVerifiedAt: Date | null;
   emailVerifiedAt: Date | null;
   lastLoginAt: Date | null;
@@ -80,7 +84,7 @@ export interface UserAttributes extends Timestamps, SoftDeletable {
 
 export type UserCreationAttributes = CreationOf<
   UserAttributes,
-  'id' | 'status' | 'failedLoginCount' | 'createdAt' | 'updatedAt'
+  'id' | 'status' | 'statusBeforeLock' | 'failedLoginCount' | 'createdAt' | 'updatedAt'
 >;
 
 export const User = defineModel<UserAttributes, UserCreationAttributes>(
@@ -97,6 +101,10 @@ export const User = defineModel<UserAttributes, UserCreationAttributes>(
       type: DataTypes.ENUM(...USER_STATUSES),
       allowNull: false,
       defaultValue: 'active',
+    },
+    statusBeforeLock: {
+      type: DataTypes.ENUM(...USER_PRE_LOCK_STATUSES),
+      allowNull: true,
     },
     phoneVerifiedAt: { type: DataTypes.DATE, allowNull: true },
     emailVerifiedAt: { type: DataTypes.DATE, allowNull: true },

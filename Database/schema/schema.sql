@@ -16,6 +16,7 @@ CREATE TABLE users (
     password          VARCHAR(255) NOT NULL COMMENT 'Hash bcrypt/argon2, KHÔNG lưu plaintext',
     avatar            VARCHAR(255) NULL,
     status            ENUM('active','locked','pending_landlord_upgrade') NOT NULL DEFAULT 'active',
+    statusBeforeLock  ENUM('active','pending_landlord_upgrade') NULL COMMENT 'Trạng thái trước khi bị quản trị viên khóa; dùng để khôi phục chính xác khi mở khóa',
     phoneVerifiedAt   DATETIME NULL,
     emailVerifiedAt   DATETIME NULL,
     lastLoginAt       DATETIME NULL,

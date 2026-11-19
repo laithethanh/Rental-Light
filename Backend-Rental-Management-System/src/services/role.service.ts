@@ -1,5 +1,4 @@
-import { Op, UniqueConstraintError } from 'sequelize';
-import { sequelize } from '../models';
+import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import { ADMIN_ROLE_NAME } from '../constants/rbac';
 import {
   House,
@@ -8,6 +7,7 @@ import {
   User,
   UserRole,
   type RoleScopeType,
+  type UserStatus,
 } from '../models';
 import type {
   RoleAssignmentSummary,
@@ -15,6 +15,8 @@ import type {
   UserAccessSnapshot,
 } from '../types/rbac';
 import { appError } from '../utils/AppError';
+import { withTransactionRetry } from '../utils/transaction';
+import { isUserActive } from '../utils/userStatus';
 import { recordActivity } from './activityLog.service';
 import { invalidateUserAccessCache } from './rbac.service';
 import { canAssignRole } from './role.policy';
@@ -116,10 +118,49 @@ export const listRolesWithPermissions = async (): Promise<RoleWithPermissions[]>
     .sort((left, right) => left.name.localeCompare(right.name));
 };
 
-export const countActiveAdmins = async (excludeUserId?: number): Promise<number> => {
+/**
+ * Khóa dòng role admin để tuần tự hóa mọi thao tác có thể làm giảm số admin.
+ * Bắt buộc là câu lệnh đọc đầu tiên trong transaction: read-view REPEATABLE READ
+ * được tạo ở lần đọc thường đầu tiên, nên nếu đọc trước khi khóa thì phép đếm
+ * phía sau có thể thấy dữ liệu cũ và bỏ lọt race.
+ */
+export const lockAdminRoleRow = async (transaction: Transaction): Promise<number | null> => {
+  const role = (await Role.findOne({
+    where: { name: ADMIN_ROLE_NAME },
+    attributes: ['id'],
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  })) as { id: number } | null;
+
+  return role === null ? null : role.id;
+};
+
+export const hasActiveAdminAssignment = async (
+  userId: number,
+  adminRoleId: number,
+  transaction: Transaction,
+): Promise<boolean> => {
+  const count = await UserRole.count({
+    where: {
+      userId,
+      roleId: adminRoleId,
+      revokedAt: null,
+      ...activeWindow(),
+    },
+    transaction,
+  });
+
+  return count > 0;
+};
+
+export const countActiveAdmins = async (
+  excludeUserId?: number,
+  transaction?: Transaction,
+): Promise<number> => {
   const adminRole = (await Role.findOne({
     where: { name: ADMIN_ROLE_NAME },
     attributes: ['id'],
+    transaction,
   })) as { id: number } | null;
 
   if (adminRole === null) {
@@ -139,22 +180,12 @@ export const countActiveAdmins = async (excludeUserId?: number): Promise<number>
         as: 'user',
         required: true,
         attributes: [],
-        where: { status: 'active' },
+        // Đồng bộ với isUserActive: pending_landlord_upgrade vẫn là tài khoản hoạt động.
+        where: { status: { [Op.ne]: 'locked' } },
       },
     ],
+    transaction,
   });
-};
-
-const getTargetUser = async (userId: number) => {
-  const user = (await User.findByPk(userId, {
-    attributes: ['id', 'status'],
-  })) as { id: number; status: string } | null;
-
-  if (user === null) {
-    throw appError('USER_NOT_FOUND');
-  }
-
-  return user;
 };
 
 const getRole = async (roleId: number): Promise<RoleRow> => {
@@ -179,12 +210,6 @@ export const assignRole = async (
   input: AssignRoleInput,
   context: RequestContext,
 ): Promise<RoleAssignmentSummary> => {
-  const targetUser = await getTargetUser(input.userId);
-
-  if (targetUser.status === 'locked') {
-    throw appError('ACCOUNT_NOT_ACTIVE');
-  }
-
   const role = await getRole(input.roleId);
   const requestedHouseId = input.houseId ?? null;
   let houseOwnerId: number | null = null;
@@ -231,7 +256,23 @@ export const assignRole = async (
   let created: UserRoleWithRoleRow | null = null;
 
   try {
-    await sequelize.transaction(async (transaction) => {
+    await withTransactionRetry(async (transaction) => {
+      created = null;
+
+      const targetUser = (await User.findByPk(input.userId, {
+        attributes: ['id', 'status'],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      })) as { id: number; status: UserStatus } | null;
+
+      if (targetUser === null) {
+        throw appError('USER_NOT_FOUND');
+      }
+
+      if (!isUserActive(targetUser)) {
+        throw appError('ACCOUNT_NOT_ACTIVE');
+      }
+
       const existing = (await UserRole.findOne({
         where: {
           userId: input.userId,
@@ -312,13 +353,30 @@ export const assignRole = async (
 
 export const revokeRoleAssignment = async (
   actorId: number,
+  userId: number,
   assignmentId: number,
   context: RequestContext,
 ): Promise<RoleAssignmentSummary> => {
   let revoked: UserRoleWithRoleRow | null = null;
 
-  await sequelize.transaction(async (transaction) => {
-    const assignment = (await UserRole.findByPk(assignmentId, {
+  await withTransactionRetry(async (transaction) => {
+    revoked = null;
+
+    // Thứ tự khóa: roles(admin) → users → user_roles.
+    const adminRoleId = await lockAdminRoleRow(transaction);
+
+    const targetUser = (await User.findByPk(userId, {
+      attributes: ['id', 'status'],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as { id: number; status: UserStatus } | null;
+
+    if (targetUser === null) {
+      throw appError('USER_NOT_FOUND');
+    }
+
+    const assignment = (await UserRole.findOne({
+      where: { id: assignmentId, userId },
       include: [{ model: Role, as: 'role', required: true }],
       transaction,
       lock: transaction.LOCK.UPDATE,
@@ -332,20 +390,27 @@ export const revokeRoleAssignment = async (
       throw appError('CANNOT_MODIFY_SELF');
     }
 
-    if (assignment.role?.name === ADMIN_ROLE_NAME) {
-      const targetUser = await getTargetUser(assignment.userId);
+    if (
+      assignment.role?.name === ADMIN_ROLE_NAME &&
+      adminRoleId !== null &&
+      isUserActive(targetUser)
+    ) {
+      const remainingAdmins = await countActiveAdmins(userId, transaction);
 
-      if (targetUser.status === 'active') {
-        const remainingAdmins = await countActiveAdmins(assignment.userId);
-
-        if (remainingAdmins === 0) {
-          throw appError('LAST_ADMIN_PROTECTED');
-        }
+      if (remainingAdmins === 0) {
+        throw appError('LAST_ADMIN_PROTECTED');
       }
     }
 
     const revokedAt = new Date();
-    await UserRole.update({ revokedAt }, { where: { id: assignment.id }, transaction });
+    const [affected] = await UserRole.update(
+      { revokedAt },
+      { where: { id: assignment.id, userId, revokedAt: null }, transaction },
+    );
+
+    if (affected !== 1) {
+      throw appError('STATE_CONFLICT');
+    }
 
     revoked = {
       ...assignment,

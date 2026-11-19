@@ -1,6 +1,11 @@
 # Project Rules & Context
 
-## 0. Không được đọc và chỉnh sửa bất kỳ thứ gì có trong thư mục `API Documentation`
+## 0. Lưu ý chung
+
+- Không được đọc và chỉnh sửa bất kỳ thứ gì có trong thư mục `API Documentation`.
+- Nếu muốn thay đổi hoặc chỉnh sửa database thì chỉnh sửa trực tiếp vào file luôn, không cần
+tạo file migrate/seed vì hiện tại database đang ở chế độ dev và chưa có dữ liệu người dùng thật nên việc
+chỉnh sửa trực tiếp sẽ không ảnh hưởng gì.
 
 ## 1. Quy ước API
 

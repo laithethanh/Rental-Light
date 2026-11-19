@@ -31,7 +31,7 @@ INSERT INTO roles (id, name, displayName, description, isSystem, scopeType) VALU
 (5, 'house_caretaker',   'Nhân viên nhà',   'Quản lý một nhà duy nhất: phòng, dịch vụ, cọc, bàn giao, bảo trì', TRUE, 'house'),
 (6, 'house_accountant',  'Kế toán nhà',     'Xem và quản lý hóa đơn, thanh toán, cọc cho 1 nhà', TRUE, 'house');
 
--- 30 permission codes cấp cao chia theo module:action 2 tầng
+-- Permission codes cấp cao chia theo module:action 2 tầng
 INSERT INTO permissions (id, code, module, action, description) VALUES
 (1,  'accounts:view',             'accounts', 'view',    'Xem hồ sơ tài khoản'),
 (2,  'accounts:update',           'accounts', 'update',  'Cập nhật hồ sơ tài khoản'),
@@ -76,7 +76,8 @@ INSERT INTO permissions (id, code, module, action, description) VALUES
 (41, 'chat:use',                    'chat', 'use',    'Sử dụng chat'),
 (42, 'system:report_view',          'system', 'report_view', 'Xem báo cáo hệ thống'),
 (43, 'system:log_view',             'system', 'log_view', 'Xem nhật ký hệ thống'),
-(44, 'system:settings',             'system', 'settings', 'Cài đặt hệ thống');
+(44, 'system:settings',             'system', 'settings', 'Cài đặt hệ thống'),
+(45, 'role:view',                    'role', 'view',    'Xem vai trò và quyền');
 
 -- Gán quyền theo TÊN role và MÃ permission (không hard-code id)
 INSERT INTO role_permissions (roleId, permissionId)
@@ -90,6 +91,8 @@ SELECT r.id, p.id FROM (
     SELECT 'admin' AS rn, 'accounts:kyc_approve' AS pc
     UNION ALL
     SELECT 'admin' AS rn, 'accounts:kyc_reject' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'role:view' AS pc
     UNION ALL
     SELECT 'admin' AS rn, 'role:assign' AS pc
     UNION ALL

@@ -95,9 +95,13 @@ export const assignRoleToUser = async (req: Request, res: Response): Promise<voi
 
 export const revokeRoleFromUser = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
-  const { assignmentId } = req.params as unknown as { assignmentId: number };
+  const { userId, assignmentId } = req.params as unknown as {
+    userId: number;
+    assignmentId: number;
+  };
   const assignment = await revokeRoleAssignment(
     auth.userId,
+    userId,
     assignmentId,
     getRequestContext(req),
   );

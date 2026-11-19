@@ -4,6 +4,7 @@ export const PERMISSION_CODES = {
   ACCOUNTS_MANAGE_OTHERS: 'accounts:manage_others',
   ACCOUNTS_KYC_APPROVE: 'accounts:kyc_approve',
   ACCOUNTS_KYC_REJECT: 'accounts:kyc_reject',
+  ROLE_VIEW: 'role:view',
   ROLE_ASSIGN: 'role:assign',
   STAFF_MANAGE: 'staff:manage',
   HOUSE_VIEW: 'house:view',

@@ -1,14 +1,27 @@
 import { Op } from 'sequelize';
-import { sequelize, Role, User, UserRole, type RoleScopeType, type UserStatus } from '../models';
+import {
+  Role,
+  User,
+  UserRole,
+  type RoleScopeType,
+  type UserPreLockStatus,
+  type UserStatus,
+} from '../models';
 import type {
   AdminUserDetail,
   AdminUserListItem,
   RoleAssignmentSummary,
 } from '../types/rbac';
 import { appError } from '../utils/AppError';
+import { withTransactionRetry } from '../utils/transaction';
+import { isUserActive } from '../utils/userStatus';
 import { recordActivity } from './activityLog.service';
 import { invalidateUserAccessCache } from './rbac.service';
-import { countActiveAdmins } from './role.service';
+import {
+  countActiveAdmins,
+  hasActiveAdminAssignment,
+  lockAdminRoleRow,
+} from './role.service';
 import { listActiveSessions, revokeUserSessions, type RequestContext } from './session.service';
 
 interface RoleRow {
@@ -81,13 +94,38 @@ const toListItem = (row: AdminUserRow): AdminUserListItem => ({
     .sort((left, right) => left.roleName.localeCompare(right.roleName)),
 });
 
+// Allowlist tường minh: không bao giờ tải password, failedLoginCount... lên app server.
+const adminUserAttributes = [
+  'id',
+  'fullName',
+  'phone',
+  'email',
+  'avatar',
+  'status',
+  'phoneVerifiedAt',
+  'emailVerifiedAt',
+  'lastLoginAt',
+  'createdAt',
+  'updatedAt',
+];
+
 const userInclude = [
   {
     model: UserRole,
     as: 'roleAssignments',
     required: false,
+    attributes: [
+      'id',
+      'userId',
+      'roleId',
+      'scopeType',
+      'houseId',
+      'grantedBy',
+      'grantedAt',
+      'expiresAt',
+    ],
     where: { revokedAt: null, ...activeWindow() },
-    include: [{ model: Role, as: 'role', required: true }],
+    include: [{ model: Role, as: 'role', required: true, attributes: ['name', 'displayName'] }],
   },
 ];
 
@@ -122,6 +160,7 @@ export const listAdminUsers = async (
 
   const result = await User.findAndCountAll({
     where,
+    attributes: adminUserAttributes,
     include: userInclude,
     distinct: true,
     order: [['createdAt', 'DESC']],
@@ -137,6 +176,7 @@ export const listAdminUsers = async (
 
 export const getAdminUserDetail = async (userId: number): Promise<AdminUserDetail> => {
   const user = (await User.findByPk(userId, {
+    attributes: adminUserAttributes,
     include: userInclude,
   })) as unknown as AdminUserRow | null;
 
@@ -150,28 +190,6 @@ export const getAdminUserDetail = async (userId: number): Promise<AdminUserDetai
   };
 };
 
-const hasActiveAdminRole = async (userId: number): Promise<boolean> => {
-  const adminRole = (await Role.findOne({
-    where: { name: 'admin' },
-    attributes: ['id'],
-  })) as { id: number } | null;
-
-  if (adminRole === null) {
-    return false;
-  }
-
-  const count = await UserRole.count({
-    where: {
-      userId,
-      roleId: adminRole.id,
-      revokedAt: null,
-      ...activeWindow(),
-    },
-  });
-
-  return count > 0;
-};
-
 export interface UpdateUserStatusInput {
   status: 'active' | 'locked';
 }
@@ -182,46 +200,71 @@ export const updateUserStatus = async (
   input: UpdateUserStatusInput,
   context: RequestContext,
 ): Promise<AdminUserDetail> => {
-  const user = (await User.findByPk(userId, {
-    attributes: ['id', 'status'],
-  })) as { id: number; status: UserStatus } | null;
-
-  if (user === null) {
-    throw appError('USER_NOT_FOUND');
+  if (input.status === 'locked' && actorId === userId) {
+    throw appError('CANNOT_MODIFY_SELF');
   }
 
-  if (input.status === 'locked') {
-    if (user.id === actorId) {
-      throw appError('CANNOT_MODIFY_SELF');
+  await withTransactionRetry(async (transaction) => {
+    // Thứ tự khóa: roles(admin) → users.
+    const adminRoleId =
+      input.status === 'locked' ? await lockAdminRoleRow(transaction) : null;
+
+    const current = (await User.findByPk(userId, {
+      attributes: ['id', 'status', 'statusBeforeLock'],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as {
+      id: number;
+      status: UserStatus;
+      statusBeforeLock: UserPreLockStatus | null;
+    } | null;
+
+    if (current === null) {
+      throw appError('USER_NOT_FOUND');
     }
 
-    const isAdmin = await hasActiveAdminRole(user.id);
-
-    if (user.status === 'active' && isAdmin) {
-      const remainingAdmins = await countActiveAdmins(user.id);
-
-      if (remainingAdmins === 0) {
-        throw appError('LAST_ADMIN_PROTECTED');
+    if (input.status === 'locked') {
+      if (!isUserActive(current)) {
+        return;
       }
+
+      if (
+        adminRoleId !== null &&
+        (await hasActiveAdminAssignment(userId, adminRoleId, transaction))
+      ) {
+        if ((await countActiveAdmins(userId, transaction)) === 0) {
+          throw appError('LAST_ADMIN_PROTECTED');
+        }
+      }
+    } else if (current.status !== 'locked') {
+      // Chỉ mở khóa tài khoản đang bị khóa; không ghi đè pending_landlord_upgrade.
+      return;
     }
-  }
 
-  if (user.status === input.status) {
-    return getAdminUserDetail(userId);
-  }
+    const previousStatus: UserPreLockStatus =
+      current.status === 'locked'
+        ? (current.statusBeforeLock ?? 'active')
+        : current.status;
+    const nextStatus: UserStatus =
+      input.status === 'locked' ? 'locked' : previousStatus;
+    const nextStatusBeforeLock: UserPreLockStatus | null =
+      input.status === 'locked' ? previousStatus : null;
 
-  await sequelize.transaction(async (transaction) => {
-    await User.findByPk(userId, { transaction, lock: transaction.LOCK.UPDATE });
-
-    await User.update(
+    // Compare-and-set trên trạng thái đọc được sau khi đã khóa row.
+    const [affected] = await User.update(
       {
-        status: input.status,
+        status: nextStatus,
+        statusBeforeLock: nextStatusBeforeLock,
         ...(input.status === 'active'
           ? { lockedUntil: null, failedLoginCount: 0 }
           : {}),
       },
-      { where: { id: userId }, transaction },
+      { where: { id: userId, status: current.status }, transaction },
     );
+
+    if (affected !== 1) {
+      throw appError('STATE_CONFLICT');
+    }
 
     if (input.status === 'locked') {
       await revokeUserSessions(
@@ -245,8 +288,14 @@ export const updateUserStatus = async (
           input.status === 'locked'
             ? `Khóa tài khoản người dùng ${userId}.`
             : `Mở khóa tài khoản người dùng ${userId}.`,
-        oldData: { status: user.status },
-        newData: { status: input.status },
+        oldData: {
+          status: current.status,
+          statusBeforeLock: current.statusBeforeLock,
+        },
+        newData: {
+          status: nextStatus,
+          statusBeforeLock: nextStatusBeforeLock,
+        },
         context,
       },
       { transaction },
