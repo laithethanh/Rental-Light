@@ -1,5 +1,5 @@
 import type { ClientRateLimitInfo, Options, Store } from 'express-rate-limit';
-import { QueryTypes, type Transaction } from 'sequelize';
+import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database';
 import { withTransactionRetry } from '../utils/transaction';
 
@@ -33,46 +33,32 @@ export class SequelizeRateLimitStore implements Store {
     const windowSeconds = Math.max(1, Math.ceil(this.windowMs / 1000));
 
     const result = await withTransactionRetry<ClientRateLimitInfo>(async (transaction) => {
+      // Single atomic upsert: a select-then-insert would let two instances both
+      // see "no row" on a cold key and race into a duplicate-key error.
+      await sequelize.query(
+        `INSERT INTO rate_limit_counters (rateKey, hits, resetAt)
+         VALUES (?, 1, DATE_ADD(NOW(), INTERVAL ? SECOND))
+         ON DUPLICATE KEY UPDATE
+           hits = IF(resetAt <= NOW(), 1, hits + 1),
+           resetAt = IF(resetAt <= NOW(), DATE_ADD(NOW(), INTERVAL ? SECOND), resetAt)`,
+        { replacements: [key, windowSeconds, windowSeconds], transaction },
+      );
+
       const rows = await sequelize.query<CounterRow>(
-        `SELECT ${COUNTER_COLUMNS} FROM rate_limit_counters WHERE rateKey = ? FOR UPDATE`,
+        `SELECT ${COUNTER_COLUMNS} FROM rate_limit_counters WHERE rateKey = ?`,
         {
           replacements: [key],
           transaction,
           type: QueryTypes.SELECT,
         },
       );
-      const current = rows[0];
+      const row = rows[0];
 
-      if (current === undefined) {
-        await sequelize.query(
-          `INSERT INTO rate_limit_counters (rateKey, hits, resetAt)
-           VALUES (?, 1, DATE_ADD(NOW(), INTERVAL ? SECOND))`,
-          { replacements: [key, windowSeconds], transaction },
-        );
-
-        return { totalHits: 1, resetTime: await this.readResetTime(key, transaction) };
+      if (row === undefined) {
+        throw new Error(`Rate limit counter for "${key}" was not persisted`);
       }
 
-      const currentResetEpoch = Number(current.resetEpoch);
-      const isExpired = currentResetEpoch * 1000 <= Date.now();
-
-      if (isExpired) {
-        await sequelize.query(
-          `UPDATE rate_limit_counters
-              SET hits = 1, resetAt = DATE_ADD(NOW(), INTERVAL ? SECOND)
-            WHERE rateKey = ?`,
-          { replacements: [windowSeconds, key], transaction },
-        );
-
-        return { totalHits: 1, resetTime: await this.readResetTime(key, transaction) };
-      }
-
-      await sequelize.query('UPDATE rate_limit_counters SET hits = hits + 1 WHERE rateKey = ?', {
-        replacements: [key],
-        transaction,
-      });
-
-      return { totalHits: Number(current.hits) + 1, resetTime: toResetTime(current.resetEpoch) };
+      return { totalHits: Number(row.hits), resetTime: toResetTime(row.resetEpoch) };
     });
 
     this.maybeCleanup();
@@ -109,15 +95,6 @@ export class SequelizeRateLimitStore implements Store {
     }
 
     return { totalHits: Number(row.hits), resetTime: toResetTime(row.resetEpoch) };
-  }
-
-  private async readResetTime(key: string, transaction: Transaction): Promise<Date> {
-    const rows = await sequelize.query<CounterRow>(
-      `SELECT ${COUNTER_COLUMNS} FROM rate_limit_counters WHERE rateKey = ?`,
-      { replacements: [key], transaction, type: QueryTypes.SELECT },
-    );
-
-    return toResetTime(rows[0]?.resetEpoch ?? 0);
   }
 
   private maybeCleanup(): void {

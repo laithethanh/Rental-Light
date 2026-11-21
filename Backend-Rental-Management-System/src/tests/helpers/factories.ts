@@ -91,6 +91,7 @@ export interface UserOverrides {
   password?: string;
   status?: 'active' | 'locked' | 'pending_landlord_upgrade';
   phoneVerifiedAt?: Date | null;
+  emailVerifiedAt?: Date | null;
 }
 
 export const createUser = async (
@@ -106,6 +107,7 @@ export const createUser = async (
     password: overrides.password ?? 'test-password-hash',
     status: overrides.status ?? 'active',
     phoneVerifiedAt: overrides.phoneVerifiedAt ?? new Date(),
+    emailVerifiedAt: overrides.emailVerifiedAt ?? null,
   });
 };
 

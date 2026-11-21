@@ -94,6 +94,25 @@ describe('SequelizeRateLimitStore', () => {
     expect(Number(row?.hits)).toBe(10);
   });
 
+  it('serializes concurrent first increments on a cold key', async () => {
+    const firstInstance = createStore();
+    const secondInstance = createStore();
+
+    const results = await Promise.all(
+      Array.from({ length: 9 }, (_, index) =>
+        index % 2 === 0
+          ? firstInstance.increment('ip:cold-start')
+          : secondInstance.increment('ip:cold-start'),
+      ),
+    );
+
+    const totals = results.map((result) => result.totalHits).sort((a, b) => a - b);
+    expect(totals).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
+    const row = await readCounter('ip:cold-start');
+    expect(Number(row?.hits)).toBe(9);
+  });
+
   it('keeps counters for different keys independent', async () => {
     const store = createStore();
     await store.increment('ip:a');

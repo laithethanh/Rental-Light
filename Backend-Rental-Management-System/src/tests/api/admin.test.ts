@@ -151,6 +151,21 @@ describe('PATCH /api/admin/users/:userId/status', () => {
     expect(response.body.data.user).toMatchObject({ id: target, status: 'locked' });
   });
 
+  it('unlocks a locked account', async () => {
+    const phone = '0914000014';
+    await createAdminAccount(phone);
+    const target = await createUser(sequelize, { status: 'locked' });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    const response = await agent
+      .patch(`/api/admin/users/${target}/status`)
+      .set('Authorization', bearer(accessToken))
+      .send({ status: 'active' })
+      .expect(200);
+
+    expect(response.body.data.user).toMatchObject({ id: target, status: 'active' });
+  });
+
   it('refuses to lock the calling admin', async () => {
     const phone = '0914000007';
     const adminId = await createAdminAccount(phone);

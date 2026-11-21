@@ -229,6 +229,77 @@ describe('/api/me/sessions', () => {
 });
 
 describe('contact change endpoints', () => {
+  it('sends an OTP and stores the normalized target', async () => {
+    const phone = '0913000015';
+    const newPhone = '0913555555';
+    const userId = await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    const response = await agent
+      .post('/api/me/contact/change/request-otp')
+      .set('Authorization', bearer(accessToken))
+      .send({ channel: 'sms', target: newPhone, currentPassword: PASSWORD })
+      .expect(200);
+
+    expect(response.body.data).toMatchObject({
+      channel: 'sms',
+      expiresIn: env.auth.otp.ttlSeconds,
+      resendAfter: env.auth.otp.resendCooldownSeconds,
+    });
+    expect(response.body.data.targetMasked).toContain('*');
+
+    const rows = (await sequelize.query(
+      'SELECT userId, target, channel, purpose, consumedAt FROM otp_codes WHERE target = ?',
+      { replacements: ['+84913555555'] },
+    )) as unknown as [
+      Array<{
+        userId: number;
+        target: string;
+        channel: string;
+        purpose: string;
+        consumedAt: Date | null;
+      }>,
+      unknown,
+    ];
+
+    expect(rows[0]).toHaveLength(1);
+    expect(rows[0][0]).toMatchObject({
+      userId,
+      target: '+84913555555',
+      channel: 'sms',
+      purpose: 'change_phone',
+      consumedAt: null,
+    });
+  });
+
+  it('confirms a new email with a valid OTP', async () => {
+    const phone = '0913000016';
+    const newEmail = 'new-contact@example.com';
+    const userId = await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
+    await createOtp({
+      target: newEmail,
+      channel: 'email',
+      purpose: 'change_email',
+      userId,
+    });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    const response = await agent
+      .post('/api/me/contact/change/confirm')
+      .set('Authorization', bearer(accessToken))
+      .send({ channel: 'email', target: newEmail.toUpperCase(), otpCode: '123456' })
+      .expect(200);
+
+    expect(response.body.data.user).toMatchObject({ email: newEmail });
+
+    const rows = (await sequelize.query(
+      'SELECT email, emailVerifiedAt FROM users WHERE id = ?',
+      { replacements: [userId] },
+    )) as unknown as [Array<{ email: string; emailVerifiedAt: Date | null }>, unknown];
+    expect(rows[0][0]?.email).toBe(newEmail);
+    expect(rows[0][0]?.emailVerifiedAt).toBeInstanceOf(Date);
+  });
+
   it('rejects the OTP request with a wrong password', async () => {
     const phone = '0913000009';
     await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });

@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { sequelize } from '../../config/database';
 import { createApiClient } from '../helpers/http';
@@ -22,6 +22,21 @@ describe('GET /api/health', () => {
     expect(typeof response.body.timestamp).toBe('string');
     expect(typeof response.body.uptime).toBe('number');
     expect(typeof response.body.checks.database.latencyMs).toBe('number');
+  });
+
+  it('reports a degraded service when the database probe fails', async () => {
+    const spy = vi
+      .spyOn(sequelize, 'query')
+      .mockRejectedValueOnce(new Error('connection lost') as never);
+
+    const response = await client.get('/api/health').expect(503);
+
+    expect(response.body).toMatchObject({
+      status: 'degraded',
+      checks: { database: { status: 'down' } },
+    });
+    expect(typeof response.body.checks.database.latencyMs).toBe('number');
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 
   it('echoes a valid X-Request-Id and replaces an invalid one', async () => {

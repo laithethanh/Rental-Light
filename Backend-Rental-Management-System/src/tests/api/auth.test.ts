@@ -6,7 +6,7 @@ import { hashPassword } from '../../services/password.service';
 import { hashOtpCode } from '../../utils/otp';
 import { resetDatabase } from '../helpers/database';
 import { createUser, insertRow, toE164Phone, updateRow } from '../helpers/factories';
-import { bearer, createApiAgent, createApiClient } from '../helpers/http';
+import { bearer, createApiAgent, createApiClient, loginAs } from '../helpers/http';
 
 const PASSWORD = 'correct-horse-battery';
 const NEW_PASSWORD = 'a-brand-new-password';
@@ -99,6 +99,18 @@ describe('POST /api/auth/login', () => {
     expect(setCookie).toContain('Path=/api/auth');
   });
 
+  it('logs in with an email identifier', async () => {
+    const email = 'email-login@example.com';
+    await createUser(sequelize, { email, password: passwordHash });
+
+    const response = await createApiClient()
+      .post('/api/auth/login')
+      .send(loginBody(email.toUpperCase(), PASSWORD))
+      .expect(200);
+
+    expect(response.body.data.user).toMatchObject({ email });
+  });
+
   it('hides whether the account exists and masks wrong passwords', async () => {
     const phone = '0912000002';
     await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
@@ -141,6 +153,16 @@ describe('POST /api/auth/login', () => {
 });
 
 describe('POST /api/auth/refresh', () => {
+  it('rejects a missing refresh cookie', async () => {
+    const response = await createApiClient()
+      .post('/api/auth/refresh')
+      .set('X-Refresh-Attempt-Id', 'attempt-key-0000')
+      .expect(401);
+
+    expect(response.body.code).toBe('REFRESH_TOKEN_INVALID');
+    expect(String(response.headers['set-cookie'])).toMatch(/Expires=Thu, 01 Jan 1970/);
+  });
+
   it('requires the refresh attempt header', async () => {
     const response = await createApiClient()
       .post('/api/auth/refresh')
@@ -241,6 +263,77 @@ describe('POST /api/auth/logout', () => {
 });
 
 describe('registration and OTP endpoints', () => {
+  it('sends a registration OTP and stores the normalized phone', async () => {
+    const phone = '0912000020';
+    const response = await createApiClient()
+      .post('/api/auth/otp/request')
+      .send({ purpose: 'register', channel: 'sms', target: phone })
+      .expect(200);
+
+    expect(response.body.data).toMatchObject({
+      channel: 'sms',
+      expiresIn: env.auth.otp.ttlSeconds,
+      resendAfter: env.auth.otp.resendCooldownSeconds,
+    });
+    expect(response.body.data.targetMasked).toContain('*');
+    expect(response.body.data.targetMasked).not.toBe(phone);
+
+    const rows = (await sequelize.query(
+      `SELECT target, channel, purpose, consumedAt FROM otp_codes WHERE target = ?`,
+      { replacements: ['+84912000020'] },
+    )) as unknown as [
+      Array<{ target: string; channel: string; purpose: string; consumedAt: Date | null }>,
+      unknown,
+    ];
+
+    expect(rows[0]).toHaveLength(1);
+    expect(rows[0][0]).toMatchObject({
+      target: '+84912000020',
+      channel: 'sms',
+      purpose: 'register',
+      consumedAt: null,
+    });
+  });
+
+  it('sends an email OTP for a free address', async () => {
+    const email = 'otp-email@example.com';
+    const response = await createApiClient()
+      .post('/api/auth/otp/request')
+      .send({ purpose: 'register', channel: 'email', target: `  ${email.toUpperCase()} ` })
+      .expect(200);
+
+    expect(response.body.data).toMatchObject({
+      channel: 'email',
+      targetMasked: 'o***@example.com',
+    });
+
+    const rows = (await sequelize.query(
+      'SELECT userId, target, channel FROM otp_codes WHERE target = ?',
+      { replacements: [email] },
+    )) as unknown as [
+      Array<{ userId: number | null; target: string; channel: string }>,
+      unknown,
+    ];
+
+    expect(rows[0]).toHaveLength(1);
+    expect(rows[0][0]).toMatchObject({ userId: null, target: email, channel: 'email' });
+  });
+
+  it('enforces the resend cooldown', async () => {
+    const body = {
+      purpose: 'register',
+      channel: 'sms',
+      target: '0912000021',
+    };
+    const client = createApiClient();
+
+    await client.post('/api/auth/otp/request').send(body).expect(200);
+
+    const response = await client.post('/api/auth/otp/request').send(body).expect(429);
+
+    expect(response.body.code).toBe('OTP_RESEND_TOO_SOON');
+  });
+
   it('validates mismatched passwords', async () => {
     const response = await createApiClient()
       .post('/api/auth/register')
@@ -321,6 +414,65 @@ describe('password endpoints', () => {
     expect(response.body.message).toBe('Nếu tài khoản tồn tại, mã OTP đã được gửi.');
   });
 
+  it('issues a reset OTP to a verified email and accepts it on reset', async () => {
+    const email = 'verified-reset@example.com';
+    const userId = await createUser(sequelize, {
+      email,
+      password: passwordHash,
+      emailVerifiedAt: new Date(),
+    });
+    const client = createApiClient();
+
+    const forgot = await client
+      .post('/api/auth/password/forgot')
+      .send({ identifier: `  ${email.toUpperCase()} ` })
+      .expect(200);
+
+    expect(forgot.body.data).toMatchObject({
+      expiresIn: env.auth.otp.ttlSeconds,
+      resendAfter: env.auth.otp.resendCooldownSeconds,
+    });
+
+    const rows = (await sequelize.query(
+      'SELECT userId, channel, purpose FROM otp_codes WHERE target = ?',
+      { replacements: [email] },
+    )) as unknown as [
+      Array<{ userId: number; channel: string; purpose: string }>,
+      unknown,
+    ];
+
+    expect(rows[0]).toHaveLength(1);
+    expect(rows[0][0]).toMatchObject({
+      userId,
+      channel: 'email',
+      purpose: 'reset_password',
+    });
+
+    await insertRow(sequelize, 'otp_codes', {
+      userId,
+      target: email,
+      channel: 'email',
+      purpose: 'reset_password',
+      codeHash: hashOtpCode('123456', env.auth.otp.hashPepper),
+      attempts: 0,
+      expiresAt: new Date(Date.now() + env.auth.otp.ttlSeconds * 1000),
+      consumedAt: null,
+      createdAt: new Date(Date.now() + 5000),
+    });
+
+    await client
+      .post('/api/auth/password/reset')
+      .send({
+        identifier: email,
+        otpCode: '123456',
+        newPassword: NEW_PASSWORD,
+        confirmNewPassword: NEW_PASSWORD,
+      })
+      .expect(200);
+
+    await client.post('/api/auth/login').send(loginBody(email, NEW_PASSWORD)).expect(200);
+  });
+
   it('resets the password with a valid OTP and invalidates old sessions', async () => {
     const phone = '0912000010';
     const userId = await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
@@ -332,7 +484,11 @@ describe('password endpoints', () => {
     });
     const agent = jsonAgent();
 
-    await agent.post('/api/auth/login').send(loginBody(phone, PASSWORD)).expect(200);
+    const login = await agent
+      .post('/api/auth/login')
+      .send(loginBody(phone, PASSWORD))
+      .expect(200);
+    const originalCookie = cookiePairOf(login);
 
     await agent
       .post('/api/auth/password/reset')
@@ -349,6 +505,13 @@ describe('password endpoints', () => {
       .post('/api/auth/login')
       .send(loginBody(phone, PASSWORD))
       .expect(401);
+
+    const revoked = await createApiClient()
+      .post('/api/auth/refresh')
+      .set('Cookie', originalCookie)
+      .set('X-Refresh-Attempt-Id', 'attempt-key-0006')
+      .expect(401);
+    expect(revoked.body.code).toBe('SESSION_REVOKED');
   });
 
   it('changes the password for an authenticated user', async () => {
@@ -358,6 +521,8 @@ describe('password endpoints', () => {
 
     const login = await agent.post('/api/auth/login').send(loginBody(phone, PASSWORD)).expect(200);
     const token = login.body.data.tokens.accessToken as string;
+    const currentCookie = cookiePairOf(login);
+    const otherDevice = await loginAs(phone, PASSWORD);
 
     await agent
       .post('/api/auth/password/change')
@@ -372,6 +537,19 @@ describe('password endpoints', () => {
     await createApiClient()
       .post('/api/auth/login')
       .send(loginBody(phone, NEW_PASSWORD))
+      .expect(200);
+
+    const revoked = await createApiClient()
+      .post('/api/auth/refresh')
+      .set('Cookie', otherDevice.cookie)
+      .set('X-Refresh-Attempt-Id', 'attempt-key-0007')
+      .expect(401);
+    expect(revoked.body.code).toBe('SESSION_REVOKED');
+
+    await createApiClient()
+      .post('/api/auth/refresh')
+      .set('Cookie', currentCookie)
+      .set('X-Refresh-Attempt-Id', 'attempt-key-0008')
       .expect(200);
   });
 
