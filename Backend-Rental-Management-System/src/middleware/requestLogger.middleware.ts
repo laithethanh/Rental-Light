@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { logger } from '../utils/logger';
+import { runWithRequestLogContext } from '../utils/logContext';
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{8,128}$/;
 
@@ -21,18 +23,20 @@ export const requestLogger = (req: Request, res: Response, next: NextFunction): 
   res.on('finish', () => {
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
 
-    console.log(
-      JSON.stringify({
-        level: 'info',
-        type: 'http_request',
-        requestId,
-        method: req.method,
-        path: req.path,
-        status: res.statusCode,
-        durationMs: Math.round(durationMs),
-      }),
-    );
+    const routePath = typeof req.route?.path === 'string' ? req.route.path : undefined;
+    const route = routePath === undefined ? 'unmatched' : `${req.baseUrl}${routePath}`;
+    const method = /^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)$/.test(req.method)
+      ? req.method
+      : 'OTHER';
+
+    logger.info('http_request', {
+      requestId,
+      method,
+      route,
+      status: res.statusCode,
+      durationMs: Math.round(durationMs),
+    });
   });
 
-  next();
+  runWithRequestLogContext(requestId, next);
 };

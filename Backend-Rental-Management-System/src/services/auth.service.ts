@@ -12,6 +12,7 @@ import type { ModelInstance } from '../models/types';
 import type { AuthContext } from '../types/auth';
 import type { PublicUser } from '../types/user';
 import { AppError, appError } from '../utils/AppError';
+import { logger } from '../utils/logger';
 import { maskOtpTarget } from '../utils/otp';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { withTransactionRetry } from '../utils/transaction';
@@ -272,9 +273,16 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
   }
 };
 
+type LoginFailureReason =
+  | 'unknown_identifier'
+  | 'invalid_password_locked'
+  | 'invalid_password'
+  | 'temporary_lock'
+  | 'account_locked';
+
 type LoginAttemptResult =
   | { ok: true; user: UserInstance; roles: string[]; tokens: IssuedTokens }
-  | { ok: false; error: AppError };
+  | { ok: false; error: AppError; reason: LoginFailureReason };
 
 export const login = async (
   input: LoginInput,
@@ -303,7 +311,11 @@ export const login = async (
         transaction,
       );
 
-      return { ok: false, error: appError('AUTH_INVALID_CREDENTIALS') };
+      return {
+        ok: false,
+        error: appError('AUTH_INVALID_CREDENTIALS'),
+        reason: 'unknown_identifier',
+      };
     }
 
     const passwordValid = await verifyPassword(user.password, input.password);
@@ -321,7 +333,11 @@ export const login = async (
           transaction,
         );
 
-        return { ok: false, error: appError('AUTH_INVALID_CREDENTIALS') };
+        return {
+          ok: false,
+          error: appError('AUTH_INVALID_CREDENTIALS'),
+          reason: 'invalid_password_locked',
+        };
       }
 
       const nextFailedCount = user.failedLoginCount + 1;
@@ -347,7 +363,11 @@ export const login = async (
         transaction,
       );
 
-      return { ok: false, error: appError('AUTH_INVALID_CREDENTIALS') };
+      return {
+        ok: false,
+        error: appError('AUTH_INVALID_CREDENTIALS'),
+        reason: shouldLock ? 'temporary_lock' : 'invalid_password',
+      };
     }
 
     if (user.status === 'locked') {
@@ -359,7 +379,11 @@ export const login = async (
         transaction,
       );
 
-      return { ok: false, error: appError('AUTH_ACCOUNT_LOCKED') };
+      return {
+        ok: false,
+        error: appError('AUTH_ACCOUNT_LOCKED'),
+        reason: 'account_locked',
+      };
     }
 
     // Mật khẩu đúng luôn được đăng nhập: khóa tạm chỉ chặn các lần thử sai,
@@ -392,8 +416,14 @@ export const login = async (
   });
 
   if (!attempt.ok) {
+    logger.warn('auth_login_failed', {
+      identifierType: input.identifierType,
+      reason: attempt.reason,
+    });
     throw attempt.error;
   }
+
+  logger.info('auth_login_succeeded', { identifierType: input.identifierType });
 
   return {
     user: toPublicUser(attempt.user),
@@ -458,7 +488,7 @@ export const forgotPassword = async (
     try {
       await sendPasswordResetOtp({ channel, target: input.identifier, userId: user.id });
     } catch {
-      console.error('[password] Failed to send reset OTP');
+      logger.error('password_reset_otp_delivery_failed', { channel });
     }
   }
 

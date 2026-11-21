@@ -71,6 +71,7 @@ describe('Email providers', () => {
   });
 
   it('không đưa nội dung lỗi từ Resend vào exception', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     sendMock.mockResolvedValue({
       data: null,
       error: {
@@ -92,6 +93,13 @@ describe('Email providers', () => {
     expect(message).not.toContain('invalid from address');
     expect(message).not.toContain('resend-key');
     expect(message).not.toContain('123456');
+    const logged = errorSpy.mock.calls.flat().join(' ');
+    expect(logged).toContain('provider_rejected');
+    expect(logged).not.toContain('validation_error');
+    expect(logged).not.toContain('invalid from address');
+    expect(logged).not.toContain('resend-key');
+    expect(logged).not.toContain('123456');
+    errorSpy.mockRestore();
   });
 
   it('không lộ khóa API hoặc OTP khi Resend ném ngoại lệ', async () => {

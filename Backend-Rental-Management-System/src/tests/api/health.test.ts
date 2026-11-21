@@ -61,8 +61,9 @@ describe('GET /api/health', () => {
 
     expect(response.body).toMatchObject({
       success: false,
-      message: 'Route GET /api/nope not found',
+      code: 'ROUTE_NOT_FOUND',
     });
+    expect(response.body.message).not.toContain('/api/nope');
     expect(typeof response.body.requestId).toBe('string');
   });
 });

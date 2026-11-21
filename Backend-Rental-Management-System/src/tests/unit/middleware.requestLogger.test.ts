@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
 import { requestLogger } from '../../middleware/requestLogger.middleware';
+import { logger } from '../../utils/logger';
 
 interface FakeResponse extends EventEmitter {
   locals: Record<string, unknown>;
@@ -66,7 +67,7 @@ describe('Request logger', () => {
   });
 
   it('ghi log JSON khi request kết thúc, không lộ dữ liệu nhạy cảm', () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const logSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     const res = createResponse();
     res.statusCode = 201;
 
@@ -89,15 +90,37 @@ describe('Request logger', () => {
     expect(logSpy).toHaveBeenCalledOnce();
     const payload = JSON.parse(String(logSpy.mock.calls[0][0]));
 
-    expect(payload).toEqual({
+    expect(payload).toMatchObject({
       level: 'info',
       type: 'http_request',
       requestId: 'request-abcdefgh',
       method: 'POST',
-      path: '/api/auth/login',
+      route: 'unmatched',
       status: 201,
       durationMs: expect.any(Number),
+      timestamp: expect.any(String),
     });
+    expect(payload).not.toHaveProperty('path');
     expect(JSON.stringify(payload)).not.toContain('secret');
+    logSpy.mockRestore();
+  });
+
+  it('propagates the request ID to logs emitted inside the request', () => {
+    const logSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const res = createResponse();
+
+    requestLogger(
+      createRequest({ 'x-request-id': 'request-context-1' }),
+      res as unknown as Response,
+      (() => logger.info('downstream_event')) as NextFunction,
+    );
+
+    expect(logSpy).toHaveBeenCalledOnce();
+    const payload = JSON.parse(String(logSpy.mock.calls[0][0]));
+    expect(payload).toMatchObject({
+      type: 'downstream_event',
+      requestId: 'request-context-1',
+    });
+    logSpy.mockRestore();
   });
 });

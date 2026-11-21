@@ -102,7 +102,7 @@ describe('Error handler', () => {
     const response = createResponse();
     response.locals.requestId = 'req-abcdefgh';
 
-    const res = run(new Error('boom'), response);
+    const res = run(new Error('token=secret-token otp=123456'), response);
 
     expect(res.statusCode).toBe(500);
     expect(res.body).toMatchObject({
@@ -116,9 +116,14 @@ describe('Error handler', () => {
     expect(logged).toMatchObject({
       level: 'error',
       type: 'unhandled_error',
-      message: 'boom',
+      errorType: 'Error',
       requestId: 'req-abcdefgh',
     });
+    expect(logged).not.toHaveProperty('message');
+    expect(logged).not.toHaveProperty('stack');
+    expect(JSON.stringify(logged)).not.toContain('secret-token');
+    expect(JSON.stringify(logged)).not.toContain('123456');
+    consoleSpy.mockRestore();
   });
 
   it('ghi log an toàn khi lỗi không phải Error', () => {
@@ -127,7 +132,9 @@ describe('Error handler', () => {
 
     expect(res.statusCode).toBe(500);
     const logged = JSON.parse(String(consoleSpy.mock.calls[0][0]));
-    expect(logged.message).toBe('unknown');
+    expect(logged.errorType).toBe('NonErrorString');
+    expect(logged).not.toHaveProperty('message');
+    consoleSpy.mockRestore();
   });
 
   it('phân biệt AppError với Error thường', () => {

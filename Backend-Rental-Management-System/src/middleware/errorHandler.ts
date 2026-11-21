@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import { ERROR_CODES } from '../constants/errorCodes';
 import { AppError } from '../utils/AppError';
+import { logger } from '../utils/logger';
 
 const formatZodIssues = (error: ZodError): Array<{ path: string; message: string }> =>
   error.issues.map((issue) => ({
@@ -82,15 +83,15 @@ export const errorHandler = (
     return;
   }
 
-  console.error(
-    JSON.stringify({
-      level: 'error',
-      type: 'unhandled_error',
-      requestId,
-      message: error instanceof Error ? error.message : 'unknown',
-      stack: error instanceof Error ? error.stack : undefined,
-    }),
-  );
+  logger.error('unhandled_error', {
+    requestId,
+    errorType:
+      error instanceof Error
+        ? 'Error'
+        : typeof error === 'string'
+          ? 'NonErrorString'
+          : 'NonErrorThrown',
+  });
 
   res.status(ERROR_CODES.INTERNAL.http).json({
     success: false,

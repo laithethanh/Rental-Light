@@ -89,6 +89,7 @@ describe('Turnstile service', () => {
 
     await expect(verifyTurnstileToken('captcha-token')).rejects.toMatchObject({
       code: 'CAPTCHA_FAILED',
+      details: undefined,
     });
   });
 
@@ -103,6 +104,7 @@ describe('Turnstile service', () => {
   });
 
   it('báo lỗi kèm error-codes khi xác thực thất bại', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({ success: false, 'error-codes': ['invalid-input-response'] }),
     );
@@ -111,8 +113,13 @@ describe('Turnstile service', () => {
 
     await expect(verifyTurnstileToken('captcha-token')).rejects.toMatchObject({
       code: 'CAPTCHA_FAILED',
-      details: ['invalid-input-response'],
     });
+
+    expect(warnSpy).toHaveBeenCalledOnce();
+    const logged = warnSpy.mock.calls.flat().join(' ');
+    expect(logged).toContain('turnstile_verification_failed');
+    expect(logged).not.toContain('invalid-input-response');
+    warnSpy.mockRestore();
   });
 
   it('báo lỗi khi hostname không khớp', async () => {

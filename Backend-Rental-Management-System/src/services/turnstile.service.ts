@@ -1,13 +1,33 @@
 import { env } from '../config/env';
 import { appError } from '../utils/AppError';
+import { logger } from '../utils/logger';
 
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
 interface TurnstileVerifyResponse {
   success: boolean;
   hostname?: string;
-  'error-codes'?: string[];
 }
+
+type TurnstileFailureReason =
+  | 'network_error'
+  | 'http_error'
+  | 'invalid_response'
+  | 'rejected'
+  | 'hostname_mismatch';
+
+const logTurnstileFailure = (
+  reason: TurnstileFailureReason,
+  httpStatus?: number,
+  level: 'warn' | 'error' = 'error',
+): void => {
+  logger[level]('turnstile_verification_failed', {
+    provider: 'cloudflare_turnstile',
+    operation: 'verify',
+    reason,
+    ...(httpStatus !== undefined ? { httpStatus } : {}),
+  });
+};
 
 export const verifyTurnstileToken = async (
   token: string,
@@ -39,10 +59,12 @@ export const verifyTurnstileToken = async (
       signal: AbortSignal.timeout(5_000),
     });
   } catch {
+    logTurnstileFailure('network_error');
     throw appError('CAPTCHA_FAILED');
   }
 
   if (!response.ok) {
+    logTurnstileFailure('http_error', response.status);
     throw appError('CAPTCHA_FAILED');
   }
 
@@ -51,31 +73,32 @@ export const verifyTurnstileToken = async (
   try {
     result = await response.json();
   } catch {
+    logTurnstileFailure('invalid_response');
     throw appError('CAPTCHA_FAILED');
   }
 
   if (typeof result !== 'object' || result === null) {
+    logTurnstileFailure('invalid_response');
     throw appError('CAPTCHA_FAILED');
   }
 
   const payload = result as Partial<TurnstileVerifyResponse>;
 
   if (typeof payload.success !== 'boolean') {
+    logTurnstileFailure('invalid_response');
     throw appError('CAPTCHA_FAILED');
   }
 
   if (!payload.success) {
-    const details = Array.isArray(payload['error-codes'])
-      ? payload['error-codes'].filter((code): code is string => typeof code === 'string')
-      : [];
-
-    throw appError('CAPTCHA_FAILED', { details });
+    logTurnstileFailure('rejected', undefined, 'warn');
+    throw appError('CAPTCHA_FAILED');
   }
 
   if (
     env.turnstile.expectedHostname !== '' &&
     payload.hostname !== env.turnstile.expectedHostname
   ) {
+    logTurnstileFailure('hostname_mismatch', undefined, 'warn');
     throw appError('CAPTCHA_FAILED');
   }
 };

@@ -1,4 +1,5 @@
 import { toVietnameseLocalPhone } from '../../utils/phone';
+import { logger } from '../../utils/logger';
 import type { SmsProvider } from './sms.types';
 
 interface SpeedSmsProviderOptions {
@@ -37,10 +38,21 @@ export class SpeedSmsProvider implements SmsProvider {
         signal: AbortSignal.timeout(10_000),
       });
     } catch {
+      logger.error('external_provider_failure', {
+        provider: 'speedsms',
+        operation: 'send_otp',
+        reason: 'network_error',
+      });
       throw new Error('SpeedSMS request failed');
     }
 
     if (!response.ok) {
+      logger.error('external_provider_failure', {
+        provider: 'speedsms',
+        operation: 'send_otp',
+        reason: 'http_error',
+        httpStatus: response.status,
+      });
       throw new Error(`SpeedSMS returned HTTP ${response.status}`);
     }
 
@@ -49,24 +61,41 @@ export class SpeedSmsProvider implements SmsProvider {
     try {
       result = await response.json();
     } catch {
+      logger.error('external_provider_failure', {
+        provider: 'speedsms',
+        operation: 'send_otp',
+        reason: 'invalid_json',
+      });
       throw new Error('SpeedSMS returned invalid JSON');
     }
 
     if (typeof result !== 'object' || result === null) {
+      logger.error('external_provider_failure', {
+        provider: 'speedsms',
+        operation: 'send_otp',
+        reason: 'invalid_response',
+      });
       throw new Error('SpeedSMS returned an invalid response');
     }
 
-    const resultPayload = result as { status?: unknown; code?: unknown; message?: unknown };
+    const resultPayload = result as { status?: unknown };
 
     if (typeof resultPayload.status !== 'string') {
+      logger.error('external_provider_failure', {
+        provider: 'speedsms',
+        operation: 'send_otp',
+        reason: 'invalid_response',
+      });
       throw new Error('SpeedSMS returned an invalid response');
     }
 
     if (resultPayload.status !== 'success') {
-      const code = typeof resultPayload.code === 'string' ? resultPayload.code : 'unknown';
-      const message =
-        typeof resultPayload.message === 'string' ? resultPayload.message : 'unknown';
-      throw new Error(`SpeedSMS error ${code}: ${message}`);
+      logger.error('external_provider_failure', {
+        provider: 'speedsms',
+        operation: 'send_otp',
+        reason: 'provider_rejected',
+      });
+      throw new Error('SpeedSMS rejected the request');
     }
   }
 }

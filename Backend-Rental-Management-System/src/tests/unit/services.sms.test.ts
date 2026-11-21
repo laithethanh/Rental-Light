@@ -89,14 +89,26 @@ describe('SMS providers', () => {
   });
 
   it('báo lỗi khi trạng thái không phải success', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     fetchMock.mockResolvedValue(
-      jsonResponse({ status: 'error', code: 'E1', message: 'bad request' }),
+      jsonResponse({
+        status: 'error',
+        code: 'E1',
+        message: 'otp 123456 leaked with access-token',
+      }),
     );
     const provider = new SpeedSmsProvider(providerOptions);
 
     await expect(provider.sendOtp('+84901234567', '123456', 300)).rejects.toThrow(
-      'SpeedSMS error E1: bad request',
+      'SpeedSMS rejected the request',
     );
+
+    const logged = errorSpy.mock.calls.flat().join(' ');
+    expect(logged).toContain('provider_rejected');
+    expect(logged).not.toContain('E1');
+    expect(logged).not.toContain('123456');
+    expect(logged).not.toContain('access-token');
+    errorSpy.mockRestore();
   });
 
   it('dùng giá trị mặc định khi thiếu code/message', async () => {
@@ -104,7 +116,7 @@ describe('SMS providers', () => {
     const provider = new SpeedSmsProvider(providerOptions);
 
     await expect(provider.sendOtp('+84901234567', '123456', 300)).rejects.toThrow(
-      'SpeedSMS error unknown: unknown',
+      'SpeedSMS rejected the request',
     );
   });
 

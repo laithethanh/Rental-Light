@@ -4,6 +4,7 @@ import { OtpCode, User } from '../models';
 import type { OtpCodeAttributes, OtpCodeCreationAttributes, OtpPurpose } from '../models';
 import type { ModelInstance } from '../models/types';
 import { appError } from '../utils/AppError';
+import { logger } from '../utils/logger';
 import { generateOtpCode, hashOtpCode, maskOtpTarget, verifyOtpCode } from '../utils/otp';
 import {
   buildOtpLookupWhere,
@@ -226,7 +227,10 @@ export const sendOtp = async (input: SendOtpInput): Promise<SendOtpResult> => {
     await deliverOtp(input.channel, input.target, code);
   } catch {
     await otpRecord.update({ consumedAt: new Date() });
-    console.error('[otp] Failed to deliver OTP');
+    logger.error('otp_delivery_failed', {
+      channel: input.channel,
+      purpose: input.purpose,
+    });
     throw appError('OTP_DELIVERY_FAILED');
   }
 

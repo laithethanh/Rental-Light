@@ -1,4 +1,5 @@
 import { Resend } from 'resend';
+import { logger } from '../../utils/logger';
 import type { EmailProvider } from './email.types';
 
 interface ResendEmailProviderOptions {
@@ -50,10 +51,20 @@ export class ResendEmailProvider implements EmailProvider {
         html,
       });
     } catch {
+      logger.error('external_provider_failure', {
+        provider: 'resend',
+        operation: 'send_otp',
+        reason: 'request_error',
+      });
       throw new Error('Resend email delivery failed');
     }
 
     if (typeof response !== 'object' || response === null) {
+      logger.error('external_provider_failure', {
+        provider: 'resend',
+        operation: 'send_otp',
+        reason: 'invalid_response',
+      });
       throw new Error('Resend returned an invalid response');
     }
 
@@ -63,16 +74,31 @@ export class ResendEmailProvider implements EmailProvider {
     };
 
     if (payload.error !== null && payload.error !== undefined) {
+      logger.error('external_provider_failure', {
+        provider: 'resend',
+        operation: 'send_otp',
+        reason: 'provider_rejected',
+      });
       throw new Error('Resend email delivery failed');
     }
 
     if (typeof payload.data !== 'object' || payload.data === null) {
+      logger.error('external_provider_failure', {
+        provider: 'resend',
+        operation: 'send_otp',
+        reason: 'invalid_response',
+      });
       throw new Error('Resend returned an invalid response');
     }
 
     const data = payload.data as { id?: unknown };
 
     if (typeof data.id !== 'string' || data.id === '') {
+      logger.error('external_provider_failure', {
+        provider: 'resend',
+        operation: 'send_otp',
+        reason: 'invalid_response',
+      });
       throw new Error('Resend returned an invalid response');
     }
   }
