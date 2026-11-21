@@ -161,15 +161,52 @@ export const listAdminUsers = async (
   const result = await User.findAndCountAll({
     where,
     attributes: adminUserAttributes,
-    include: userInclude,
-    distinct: true,
-    order: [['createdAt', 'DESC']],
+    order: [['createdAt', 'DESC'], ['id', 'DESC']],
     limit: query.limit,
     offset: (query.page - 1) * query.limit,
   });
 
+  const rows = result.rows as unknown as AdminUserRow[];
+  const userIds = rows.map((row) => row.id);
+  const assignments =
+    userIds.length === 0
+      ? []
+      : ((await UserRole.findAll({
+          where: {
+            userId: { [Op.in]: userIds },
+            revokedAt: null,
+            ...activeWindow(),
+          },
+          attributes: [
+            'id',
+            'userId',
+            'roleId',
+            'scopeType',
+            'houseId',
+            'grantedBy',
+            'grantedAt',
+            'expiresAt',
+          ],
+          include: [
+            { model: Role, as: 'role', required: true, attributes: ['name', 'displayName'] },
+          ],
+        })) as unknown as (UserRoleRow & { userId: number })[]);
+
+  const assignmentsByUser = new Map<number, UserRoleRow[]>();
+
+  for (const assignment of assignments) {
+    const list = assignmentsByUser.get(assignment.userId) ?? [];
+    list.push(assignment);
+    assignmentsByUser.set(assignment.userId, list);
+  }
+
   return {
-    users: (result.rows as unknown as AdminUserRow[]).map(toListItem),
+    users: rows.map((row) => ({
+      ...toListItem(row),
+      roles: (assignmentsByUser.get(row.id) ?? [])
+        .map(toAssignmentSummary)
+        .sort((left, right) => left.roleName.localeCompare(right.roleName)),
+    })),
     total: result.count,
   };
 };

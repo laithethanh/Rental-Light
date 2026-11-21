@@ -20,6 +20,7 @@ const TEST_ENV: Record<string, string> = {
   DB_LOGGING: 'false',
   DB_POOL_MAX: '5',
   DB_POOL_MIN: '0',
+  JSON_LIMIT: '100kb',
 };
 
 for (const [key, value] of Object.entries(TEST_ENV)) {

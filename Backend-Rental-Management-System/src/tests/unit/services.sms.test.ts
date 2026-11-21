@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConsoleSmsProvider } from '../../services/sms/console-sms.provider';
+import { SpeedSmsProvider } from '../../services/sms/speedsms.provider';
+
+const providerOptions = {
+  apiUrl: 'https://api.speedsms.test/index.php/',
+  accessToken: 'access-token',
+  sender: '',
+  smsType: 4,
+  appName: 'RMS',
+};
+
+const jsonResponse = (body: unknown, ok = true, status = 200): Response =>
+  ({
+    ok,
+    status,
+    json: async () => body,
+  }) as unknown as Response;
+
+describe('SMS providers', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn().mockResolvedValue(jsonResponse({ status: 'success' }));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  it('provider console ghi log OTP', async () => {
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    await new ConsoleSmsProvider().sendOtp('+84901234567', '123456', 300);
+
+    expect(infoSpy).toHaveBeenCalledWith(
+      '[sms:console] OTP for +84901234567 (300s): 123456',
+    );
+  });
+
+  it('provider SpeedSMS gửi đúng payload và header', async () => {
+    const provider = new SpeedSmsProvider(providerOptions);
+
+    await provider.sendOtp('+84901234567', '123456', 300);
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0];
+
+    expect(url).toBe('https://api.speedsms.test/index.php/sms/send');
+    expect(init).toMatchObject({
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${Buffer.from('access-token:').toString('base64')}`,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    const payload = JSON.parse(init.body as string);
+    expect(payload).toEqual({
+      to: ['0901234567'],
+      content: 'Ma OTP dang ky RMS la 123456. Ma co hieu luc 5 phut. Khong chia se ma nay voi bat ky ai.',
+      sms_type: 4,
+    });
+  });
+
+  it('gửi kèm sender khi được cấu hình', async () => {
+    const provider = new SpeedSmsProvider({ ...providerOptions, sender: 'RMS' });
+
+    await provider.sendOtp('+84901234567', '123456', 300);
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
+      sender: 'RMS',
+    });
+  });
+
+  it('báo lỗi khi không gọi được dịch vụ', async () => {
+    fetchMock.mockRejectedValue(new Error('network down'));
+    const provider = new SpeedSmsProvider(providerOptions);
+
+    await expect(provider.sendOtp('+84901234567', '123456', 300)).rejects.toThrow(
+      'SpeedSMS request failed',
+    );
+  });
+
+  it('báo lỗi khi HTTP không thành công', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}, false, 500));
+    const provider = new SpeedSmsProvider(providerOptions);
+
+    await expect(provider.sendOtp('+84901234567', '123456', 300)).rejects.toThrow(
+      'SpeedSMS returned HTTP 500',
+    );
+  });
+
+  it('báo lỗi khi trạng thái không phải success', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ status: 'error', code: 'E1', message: 'bad request' }),
+    );
+    const provider = new SpeedSmsProvider(providerOptions);
+
+    await expect(provider.sendOtp('+84901234567', '123456', 300)).rejects.toThrow(
+      'SpeedSMS error E1: bad request',
+    );
+  });
+
+  it('dùng giá trị mặc định khi thiếu code/message', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ status: 'error' }));
+    const provider = new SpeedSmsProvider(providerOptions);
+
+    await expect(provider.sendOtp('+84901234567', '123456', 300)).rejects.toThrow(
+      'SpeedSMS error unknown: unknown',
+    );
+  });
+
+  it('sms service chọn provider console theo cấu hình', async () => {
+    vi.resetModules();
+    vi.unstubAllEnvs();
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const { sendOtpSms } = await import('../../services/sms/sms.service.js');
+
+    await sendOtpSms('+84901234567', '000000', 60);
+
+    expect(infoSpy).toHaveBeenCalledWith(
+      '[sms:console] OTP for +84901234567 (60s): 000000',
+    );
+  });
+});

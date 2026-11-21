@@ -314,7 +314,15 @@ export const assignRole = async (
       )) as unknown as UserRoleWithRoleRow;
 
       created = {
-        ...assignment,
+        id: assignment.id,
+        userId: assignment.userId,
+        roleId: assignment.roleId,
+        scopeType: assignment.scopeType,
+        houseId: assignment.houseId,
+        grantedBy: assignment.grantedBy,
+        grantedAt: assignment.grantedAt,
+        expiresAt: assignment.expiresAt,
+        revokedAt: assignment.revokedAt,
         role,
       };
 
@@ -413,8 +421,16 @@ export const revokeRoleAssignment = async (
     }
 
     revoked = {
-      ...assignment,
+      id: assignment.id,
+      userId: assignment.userId,
+      roleId: assignment.roleId,
+      scopeType: assignment.scopeType,
+      houseId: assignment.houseId,
+      grantedBy: assignment.grantedBy,
+      grantedAt: assignment.grantedAt,
+      expiresAt: assignment.expiresAt,
       revokedAt,
+      role: assignment.role,
     };
 
     await recordActivity(

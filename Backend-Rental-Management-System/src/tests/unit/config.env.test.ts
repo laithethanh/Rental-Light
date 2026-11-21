@@ -1,0 +1,238 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const PRODUCTION_ENV: Record<string, string> = {
+  NODE_ENV: 'production',
+  TRUST_PROXY: '1',
+  CORS_ORIGIN: 'https://app.example.com',
+  CORS_CREDENTIALS: 'true',
+  REFRESH_REQUIRE_ATTEMPT_ID: 'true',
+  REFRESH_COOKIE_SECURE: 'true',
+  REFRESH_COOKIE_SAME_SITE: 'strict',
+  OTP_HASH_PEPPER: 'p'.repeat(32),
+  JWT_ACCESS_SECRET: 's'.repeat(32),
+  TURNSTILE_ENABLED: 'true',
+  TURNSTILE_SECRET_KEY: 'turnstile-secret',
+  TURNSTILE_EXPECTED_HOSTNAME: 'app.example.com',
+  SMS_PROVIDER: 'speedsms',
+  SPEEDSMS_ACCESS_TOKEN: 'speedsms-token',
+  EMAIL_PROVIDER: 'resend',
+  RESEND_API_KEY: 'resend-key',
+  MAIL_FROM_EMAIL: 'no-reply@example.com',
+  DB_HOST: '127.0.0.1',
+  DB_PORT: '3306',
+  DB_USER: 'rms',
+  DB_PASSWORD: '',
+  DB_NAME: 'rms',
+  PASSWORD_MIN_LENGTH: '8',
+  PASSWORD_MAX_LENGTH: '128',
+};
+
+const loadEnv = async (overrides: Record<string, string | undefined> = {}) => {
+  vi.resetModules();
+  vi.unstubAllEnvs();
+
+  for (const [key, value] of Object.entries({ ...PRODUCTION_ENV, ...overrides })) {
+    vi.stubEnv(key, value);
+  }
+
+  return import('../../config/env.js');
+};
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('Env config - production guards', () => {
+  it('nạp cấu hình production hợp lệ', async () => {
+    const { env } = await loadEnv();
+
+    expect(env.nodeEnv).toBe('production');
+    expect(env.isProduction).toBe(true);
+    expect(env.trustProxy).toBe(1);
+    expect(env.corsOrigin).toBe('https://app.example.com');
+    expect(env.auth.refreshToken.cookieSecure).toBe(true);
+    expect(env.auth.refreshToken.requireAttemptId).toBe(true);
+    expect(env.turnstile.enabled).toBe(true);
+    expect(env.sms.provider).toBe('speedsms');
+    expect(env.email.provider).toBe('resend');
+  });
+
+  it('bắt buộc khai báo TRUST_PROXY', async () => {
+    await expect(loadEnv({ TRUST_PROXY: undefined })).rejects.toThrow(/TRUST_PROXY must be set/);
+  });
+
+  it('từ chối TRUST_PROXY=true', async () => {
+    await expect(loadEnv({ TRUST_PROXY: 'true' })).rejects.toThrow(/not "true"/);
+  });
+
+  it('bắt buộc bật attempt id', async () => {
+    await expect(loadEnv({ REFRESH_REQUIRE_ATTEMPT_ID: 'false' })).rejects.toThrow(
+      /REFRESH_REQUIRE_ATTEMPT_ID must be true/,
+    );
+  });
+
+  it('bắt buộc cookie secure', async () => {
+    await expect(loadEnv({ REFRESH_COOKIE_SECURE: 'false' })).rejects.toThrow(
+      /REFRESH_COOKIE_SECURE must be true/,
+    );
+  });
+
+  it('từ chối SameSite=none', async () => {
+    await expect(loadEnv({ REFRESH_COOKIE_SAME_SITE: 'none' })).rejects.toThrow(
+      /must be "strict" or "lax"/,
+    );
+  });
+
+  it('từ chối CORS wildcard khi gửi credentials', async () => {
+    await expect(
+      loadEnv({ CORS_ORIGIN: '*', CORS_CREDENTIALS: 'true' }),
+    ).rejects.toThrow(/CORS_ORIGIN must not be "\*"/);
+  });
+
+  it('bắt buộc pepper và secret đủ dài', async () => {
+    await expect(loadEnv({ OTP_HASH_PEPPER: 'short' })).rejects.toThrow(
+      /OTP_HASH_PEPPER must be at least 32/,
+    );
+    await expect(loadEnv({ JWT_ACCESS_SECRET: 'short' })).rejects.toThrow(
+      /JWT_ACCESS_SECRET must be at least 32/,
+    );
+  });
+
+  it('bắt buộc bật turnstile và cấu hình đầy đủ', async () => {
+    await expect(loadEnv({ TURNSTILE_ENABLED: 'false' })).rejects.toThrow(
+      /TURNSTILE_ENABLED must be true/,
+    );
+    await expect(loadEnv({ TURNSTILE_SECRET_KEY: '' })).rejects.toThrow(
+      /TURNSTILE_SECRET_KEY/,
+    );
+    await expect(loadEnv({ TURNSTILE_EXPECTED_HOSTNAME: '' })).rejects.toThrow(
+      /TURNSTILE_EXPECTED_HOSTNAME/,
+    );
+  });
+
+  it('bắt buộc nhà cung cấp SMS/email thật', async () => {
+    await expect(loadEnv({ SMS_PROVIDER: 'console' })).rejects.toThrow(
+      /SMS_PROVIDER must not be "console"/,
+    );
+    await expect(loadEnv({ EMAIL_PROVIDER: 'console' })).rejects.toThrow(
+      /EMAIL_PROVIDER must not be "console"/,
+    );
+  });
+
+  it('bắt buộc token/khóa của nhà cung cấp', async () => {
+    await expect(loadEnv({ SPEEDSMS_ACCESS_TOKEN: '' })).rejects.toThrow(
+      /SPEEDSMS_ACCESS_TOKEN/,
+    );
+    await expect(
+      loadEnv({ SPEEDSMS_SMS_TYPE: '3', SPEEDSMS_SENDER: '' }),
+    ).rejects.toThrow(/SPEEDSMS_SENDER/);
+    await expect(loadEnv({ RESEND_API_KEY: '' })).rejects.toThrow(/RESEND_API_KEY/);
+    await expect(loadEnv({ MAIL_FROM_EMAIL: '' })).rejects.toThrow(/MAIL_FROM_EMAIL/);
+  });
+
+  it('từ chối PASSWORD_MAX_LENGTH nhỏ hơn PASSWORD_MIN_LENGTH', async () => {
+    await expect(
+      loadEnv({ PASSWORD_MIN_LENGTH: '20', PASSWORD_MAX_LENGTH: '10' }),
+    ).rejects.toThrow(/PASSWORD_MAX_LENGTH must be greater/);
+  });
+
+  it('từ chối NODE_ENV không hợp lệ', async () => {
+    await expect(loadEnv({ NODE_ENV: 'staging' })).rejects.toThrow(/Invalid NODE_ENV/);
+  });
+
+  it('bắt buộc biến DB không được rỗng', async () => {
+    await expect(loadEnv({ DB_HOST: '   ' })).rejects.toThrow(/DB_HOST must not be empty/);
+    await expect(loadEnv({ DB_USER: '   ' })).rejects.toThrow(/DB_USER must not be empty/);
+  });
+});
+
+describe('Env config - development defaults', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  const loadDevelopment = async (overrides: Record<string, string | undefined> = {}) => {
+    vi.resetModules();
+    vi.unstubAllEnvs();
+    const base: Record<string, string | undefined> = {
+      NODE_ENV: 'development',
+      TRUST_PROXY: '0',
+      DB_HOST: '127.0.0.1',
+      DB_USER: 'root',
+      DB_PASSWORD: '',
+      DB_NAME: 'rms',
+      OTP_HASH_PEPPER: '',
+      JWT_ACCESS_SECRET: '',
+      ...overrides,
+    };
+
+    for (const [key, value] of Object.entries(base)) {
+      vi.stubEnv(key, value);
+    }
+
+    return import('../../config/env.js');
+  };
+
+  it('dùng giá trị mặc định an toàn cho môi trường dev', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { env } = await loadDevelopment();
+
+    expect(env.isProduction).toBe(false);
+    expect(env.trustProxy).toBe(false);
+    expect(env.auth.refreshToken.cookieSecure).toBe(false);
+    expect(env.auth.refreshToken.requireAttemptId).toBe(true);
+    expect(env.sms.provider).toBe('console');
+    expect(env.email.provider).toBe('console');
+    expect(env.turnstile.enabled).toBe(false);
+    expect(env.auth.otp.hashPepper).toBe('development-only-otp-pepper');
+    expect(env.auth.accessToken.secret).toBe('development-only-access-token-secret');
+    expect(warnSpy).toHaveBeenCalled();
+  });
+
+  it('đọc số nguyên hợp lệ và bỏ qua giá trị sai', async () => {
+    const { env } = await loadDevelopment({ PORT: 'abc', DB_POOL_MAX: '4' });
+
+    expect(env.port).toBe(8000);
+    expect(env.db.pool.max).toBe(4);
+  });
+
+  it('bỏ qua số nguyên ngoài khoảng', async () => {
+    const { env } = await loadDevelopment({ PORT: '70000' });
+
+    expect(env.port).toBe(8000);
+  });
+
+  it('đọc boolean theo nhiều cách viết', async () => {
+    const truthy = await loadDevelopment({ REFRESH_REQUIRE_ATTEMPT_ID: 'yes' });
+    expect(truthy.env.auth.refreshToken.requireAttemptId).toBe(true);
+
+    const falsy = await loadDevelopment({ REFRESH_REQUIRE_ATTEMPT_ID: 'off' });
+    expect(falsy.env.auth.refreshToken.requireAttemptId).toBe(false);
+
+    const fallback = await loadDevelopment({ REFRESH_REQUIRE_ATTEMPT_ID: 'garbage' });
+    expect(fallback.env.auth.refreshToken.requireAttemptId).toBe(true);
+  });
+
+  it('đọc TRUST_PROXY dạng số, false và danh sách IP', async () => {
+    const hops = await loadDevelopment({ TRUST_PROXY: '2' });
+    expect(hops.env.trustProxy).toBe(2);
+
+    const disabled = await loadDevelopment({ TRUST_PROXY: 'false' });
+    expect(disabled.env.trustProxy).toBe(false);
+
+    const subnet = await loadDevelopment({ TRUST_PROXY: '10.0.0.0/8' });
+    expect(subnet.env.trustProxy).toBe('10.0.0.0/8');
+  });
+
+  it('đọc các giới hạn mật khẩu và argon2', async () => {
+    const { env } = await loadDevelopment({
+      PASSWORD_MIN_LENGTH: '10',
+      PASSWORD_MAX_LENGTH: '64',
+      ARGON2_TIME_COST: '3',
+    });
+
+    expect(env.auth.password.minLength).toBe(10);
+    expect(env.auth.password.maxLength).toBe(64);
+    expect(env.auth.argon2.timeCost).toBe(3);
+  });
+});

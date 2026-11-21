@@ -36,7 +36,10 @@ export const listTables = async (sequelize: Sequelize): Promise<string[]> => {
  * Empties all application tables while optionally preserving seed/reference data.
  *
  * `FOREIGN_KEY_CHECKS` is disabled so table order and cyclic references do not
- * matter. `TRUNCATE` also resets AUTO_INCREMENT counters.
+ * matter. `DELETE` is used instead of `TRUNCATE` because `TRUNCATE` recreates
+ * each tablespace (roughly 75 ms per table on Windows/Docker), which dominates
+ * suite runtime. `DELETE` keeps AUTO_INCREMENT counters monotonic, which the
+ * factories rely on for unique business keys.
  */
 export const resetDatabase = async (
   sequelize: Sequelize,
@@ -56,7 +59,7 @@ export const resetDatabase = async (
           continue;
         }
 
-        await sequelize.query(`TRUNCATE TABLE ${quoteIdentifier(table)}`, {
+        await sequelize.query(`DELETE FROM ${quoteIdentifier(table)}`, {
           transaction,
         });
       }
