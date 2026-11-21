@@ -11,6 +11,7 @@ import {
   findRoleId,
   insertRow,
   toE164Phone,
+  updateRow,
 } from '../helpers/factories';
 import { bearer, createApiClient, loginAs } from '../helpers/http';
 
@@ -112,6 +113,32 @@ describe('PATCH /api/me', () => {
       fullName: 'New Name',
       avatar: null,
     });
+  });
+
+  it('rejects updates from a locked account without touching the row', async () => {
+    const phone = '0913000017';
+    const userId = await createUser(sequelize, {
+      phone: toE164Phone(phone),
+      password: passwordHash,
+      fullName: 'Locked Person',
+    });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+    await updateRow(sequelize, 'users', userId, { status: 'locked' });
+
+    const response = await agent
+      .patch('/api/me')
+      .set('Authorization', bearer(accessToken))
+      .send({ fullName: 'Hacked Name' })
+      .expect(403);
+
+    expect(response.body.code).toBe('ACCOUNT_NOT_ACTIVE');
+
+    const rows = (await sequelize.query(
+      'SELECT fullName, status FROM users WHERE id = ?',
+      { replacements: [userId] },
+    )) as unknown as [Array<{ fullName: string; status: string }>, unknown];
+
+    expect(rows[0][0]).toMatchObject({ fullName: 'Locked Person', status: 'locked' });
   });
 
   it('requires at least one mutable field', async () => {
