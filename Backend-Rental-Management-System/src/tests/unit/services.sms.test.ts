@@ -108,6 +108,63 @@ describe('SMS providers', () => {
     );
   });
 
+  it('dùng timeout 10 giây khi gọi SpeedSMS', async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+    const provider = new SpeedSmsProvider(providerOptions);
+
+    await provider.sendOtp('+84901234567', '123456', 300);
+
+    expect(timeoutSpy).toHaveBeenCalledWith(10_000);
+  });
+
+  it('xử lý timeout/ngắt kết nối mà không lộ OTP hay access token', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    fetchMock.mockRejectedValueOnce(
+      new DOMException('failed with otp 123456 access-token', 'TimeoutError'),
+    );
+    const provider = new SpeedSmsProvider(providerOptions);
+
+    let message = '';
+    let caught: unknown;
+    try {
+      await provider.sendOtp('+84901234567', '123456', 300);
+    } catch (error) {
+      caught = error;
+      message = error instanceof Error ? error.message : String(error);
+    }
+
+    expect(message).toBe('SpeedSMS request failed');
+    expect((caught as Error & { cause?: unknown }).cause).toBeUndefined();
+    expect(message).not.toContain('123456');
+    expect(message).not.toContain('access-token');
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toContain('123456');
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toContain('access-token');
+  });
+
+  it('báo lỗi an toàn khi SpeedSMS trả về JSON không hợp lệ', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new SyntaxError('Unexpected token < in JSON');
+      },
+    } as unknown as Response);
+    const provider = new SpeedSmsProvider(providerOptions);
+
+    await expect(provider.sendOtp('+84901234567', '123456', 300)).rejects.toThrow(
+      'SpeedSMS returned invalid JSON',
+    );
+  });
+
+  it('báo lỗi khi SpeedSMS trả về payload thiếu trường bắt buộc', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({}));
+    const provider = new SpeedSmsProvider(providerOptions);
+
+    await expect(provider.sendOtp('+84901234567', '123456', 300)).rejects.toThrow(
+      'SpeedSMS returned an invalid response',
+    );
+  });
+
   it('sms service chọn provider console theo cấu hình', async () => {
     vi.resetModules();
     vi.unstubAllEnvs();

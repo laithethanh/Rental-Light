@@ -507,15 +507,20 @@ describe('forgotPassword', () => {
     expect(mocks.sendOtpEmail).not.toHaveBeenCalled();
   });
 
-  it('swallows delivery failures', async () => {
+  it('swallows delivery failures without logging sensitive provider details', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     await createVerifiedUser({ email: 'fail@example.com' });
-    mocks.sendOtpEmail.mockRejectedValueOnce(new Error('smtp down'));
+    mocks.sendOtpEmail.mockRejectedValueOnce(
+      new Error('smtp down', { cause: 'reset otp 987654 api-key-value' }),
+    );
 
     await expect(
       forgotPassword({ identifier: 'fail@example.com', identifierType: 'email' }),
     ).resolves.toMatchObject({ expiresIn: env.auth.otp.ttlSeconds });
 
+    const logged = errorSpy.mock.calls.flat().join(' ');
+    expect(logged).not.toContain('987654');
+    expect(logged).not.toContain('api-key-value');
     errorSpy.mockRestore();
   });
 });

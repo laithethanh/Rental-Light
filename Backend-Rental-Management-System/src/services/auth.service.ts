@@ -457,8 +457,8 @@ export const forgotPassword = async (
 
     try {
       await sendPasswordResetOtp({ channel, target: input.identifier, userId: user.id });
-    } catch (error) {
-      console.error('[password] Failed to send reset OTP', error);
+    } catch {
+      console.error('[password] Failed to send reset OTP');
     }
   }
 

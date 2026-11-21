@@ -38,8 +38,7 @@ export const verifyTurnstileToken = async (
       body,
       signal: AbortSignal.timeout(5_000),
     });
-  } catch (error) {
-    console.error('[turnstile] Siteverify request failed', error);
+  } catch {
     throw appError('CAPTCHA_FAILED');
   }
 
@@ -47,17 +46,35 @@ export const verifyTurnstileToken = async (
     throw appError('CAPTCHA_FAILED');
   }
 
-  const result = (await response.json()) as TurnstileVerifyResponse;
+  let result: unknown;
 
-  if (!result.success) {
-    throw appError('CAPTCHA_FAILED', {
-      details: result['error-codes'] ?? [],
-    });
+  try {
+    result = await response.json();
+  } catch {
+    throw appError('CAPTCHA_FAILED');
+  }
+
+  if (typeof result !== 'object' || result === null) {
+    throw appError('CAPTCHA_FAILED');
+  }
+
+  const payload = result as Partial<TurnstileVerifyResponse>;
+
+  if (typeof payload.success !== 'boolean') {
+    throw appError('CAPTCHA_FAILED');
+  }
+
+  if (!payload.success) {
+    const details = Array.isArray(payload['error-codes'])
+      ? payload['error-codes'].filter((code): code is string => typeof code === 'string')
+      : [];
+
+    throw appError('CAPTCHA_FAILED', { details });
   }
 
   if (
     env.turnstile.expectedHostname !== '' &&
-    result.hostname !== env.turnstile.expectedHostname
+    payload.hostname !== env.turnstile.expectedHostname
   ) {
     throw appError('CAPTCHA_FAILED');
   }

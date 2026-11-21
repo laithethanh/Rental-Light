@@ -39,16 +39,41 @@ export class ResendEmailProvider implements EmailProvider {
       </div>
     `;
 
-    const { error } = await this.client.emails.send({
-      from: `${this.options.fromName} <${this.options.fromEmail}>`,
-      to,
-      subject,
-      text,
-      html,
-    });
+    let response: unknown;
 
-    if (error) {
-      throw new Error(`Resend error ${error.name}: ${error.message}`);
+    try {
+      response = await this.client.emails.send({
+        from: `${this.options.fromName} <${this.options.fromEmail}>`,
+        to,
+        subject,
+        text,
+        html,
+      });
+    } catch {
+      throw new Error('Resend email delivery failed');
+    }
+
+    if (typeof response !== 'object' || response === null) {
+      throw new Error('Resend returned an invalid response');
+    }
+
+    const payload = response as {
+      data?: unknown;
+      error?: unknown;
+    };
+
+    if (payload.error !== null && payload.error !== undefined) {
+      throw new Error('Resend email delivery failed');
+    }
+
+    if (typeof payload.data !== 'object' || payload.data === null) {
+      throw new Error('Resend returned an invalid response');
+    }
+
+    const data = payload.data as { id?: unknown };
+
+    if (typeof data.id !== 'string' || data.id === '') {
+      throw new Error('Resend returned an invalid response');
     }
   }
 }

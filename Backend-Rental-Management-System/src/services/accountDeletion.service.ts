@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import {
-  ActivityLog,
   Bill,
   Contract,
   ContractOccupant,
@@ -27,6 +26,7 @@ import { maskOtpTarget } from '../utils/otp';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { withTransactionRetry } from '../utils/transaction';
 import { isUserActive } from '../utils/userStatus';
+import { recordActivity } from './activityLog.service';
 import type { DeleteMeInput } from '../validators/me.validator';
 import { hashPassword, verifyPassword } from './password.service';
 import { invalidateUserAccessCache } from './rbac.service';
@@ -354,7 +354,7 @@ export const deleteMyAccount = async (
         });
       }
 
-      await ActivityLog.create(
+      await recordActivity(
         {
           userId,
           actionType: 'account_deleted',
@@ -366,8 +366,7 @@ export const deleteMyAccount = async (
             email: oldEmail === null ? null : maskOtpTarget('email', oldEmail),
           },
           newData: null,
-          ipAddress: context.ipAddress,
-          userAgent: context.userAgent,
+          context,
         },
         { transaction },
       );

@@ -70,15 +70,71 @@ describe('Email providers', () => {
     expect(sendMock.mock.calls[0][0].text).toContain('2 phut');
   });
 
-  it('ném lỗi khi Resend trả về error', async () => {
+  it('không đưa nội dung lỗi từ Resend vào exception', async () => {
     sendMock.mockResolvedValue({
       data: null,
-      error: { name: 'validation_error', message: 'invalid from address' },
+      error: {
+        name: 'validation_error',
+        message: 'invalid from address with key resend-key and code 123456',
+      },
     });
     const provider = new ResendEmailProvider(providerOptions);
 
+    let message = '';
+    try {
+      await provider.sendOtp('alice@example.com', '123456', 300);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+
+    expect(message).toBe('Resend email delivery failed');
+    expect(message).not.toContain('validation_error');
+    expect(message).not.toContain('invalid from address');
+    expect(message).not.toContain('resend-key');
+    expect(message).not.toContain('123456');
+  });
+
+  it('không lộ khóa API hoặc OTP khi Resend ném ngoại lệ', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    sendMock.mockRejectedValueOnce(
+      new Error('request failed with key resend-key and code 123456'),
+    );
+    const provider = new ResendEmailProvider(providerOptions);
+
+    let message = '';
+    try {
+      await provider.sendOtp('alice@example.com', '123456', 300);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+
+    expect(message).toBe('Resend email delivery failed');
+    expect(message).not.toContain('resend-key');
+    expect(message).not.toContain('123456');
+    expect([...errorSpy.mock.calls, ...infoSpy.mock.calls].flat().join(' ')).not.toContain(
+      'resend-key',
+    );
+    expect([...errorSpy.mock.calls, ...infoSpy.mock.calls].flat().join(' ')).not.toContain(
+      '123456',
+    );
+  });
+
+  it('báo lỗi khi Resend trả về response không đúng định dạng', async () => {
+    sendMock.mockResolvedValueOnce({});
+    const provider = new ResendEmailProvider(providerOptions);
+
     await expect(provider.sendOtp('alice@example.com', '123456', 300)).rejects.toThrow(
-      'Resend error validation_error: invalid from address',
+      'Resend returned an invalid response',
+    );
+  });
+
+  it('báo lỗi khi Resend trả về data sai cấu trúc', async () => {
+    sendMock.mockResolvedValueOnce({ data: { unexpected: true }, error: null });
+    const provider = new ResendEmailProvider(providerOptions);
+
+    await expect(provider.sendOtp('alice@example.com', '123456', 300)).rejects.toThrow(
+      'Resend returned an invalid response',
     );
   });
 

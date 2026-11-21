@@ -249,9 +249,11 @@ describe('sendOtp', () => {
     expect(mocks.sendOtpSms).not.toHaveBeenCalled();
   });
 
-  it('consumes the code when delivery fails', async () => {
+  it('consumes the code without logging sensitive provider details when delivery fails', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mocks.sendOtpSms.mockRejectedValueOnce(new Error('gateway down'));
+    mocks.sendOtpSms.mockRejectedValueOnce(
+      new Error('gateway down', { cause: 'otp 654321 access-token-value' }),
+    );
 
     await expect(
       sendOtp({
@@ -265,6 +267,10 @@ describe('sendOtp', () => {
     const rows = await otpRows();
     expect(rows).toHaveLength(1);
     expect(rows[0]?.consumedAt).toBeInstanceOf(Date);
+
+    const logged = errorSpy.mock.calls.flat().join(' ');
+    expect(logged).not.toContain('654321');
+    expect(logged).not.toContain('access-token-value');
     errorSpy.mockRestore();
   });
 });

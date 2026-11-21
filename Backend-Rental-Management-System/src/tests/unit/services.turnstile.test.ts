@@ -138,4 +138,72 @@ describe('Turnstile service', () => {
 
     await expect(verifyTurnstileToken('captcha-token')).resolves.toBeUndefined();
   });
+
+  it('dùng timeout 5 giây khi gọi siteverify', async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ success: true, hostname: 'app.example.com' }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { verifyTurnstileToken } = await loadTurnstile();
+
+    await verifyTurnstileToken('captcha-token');
+
+    expect(timeoutSpy).toHaveBeenCalledWith(5_000);
+  });
+
+  it('xử lý timeout/ngắt kết nối thành CAPTCHA_FAILED', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(
+      new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { verifyTurnstileToken } = await loadTurnstile();
+
+    await expect(verifyTurnstileToken('captcha-token')).rejects.toMatchObject({
+      code: 'CAPTCHA_FAILED',
+    });
+  });
+
+  it('báo lỗi an toàn khi siteverify trả về JSON không hợp lệ', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new SyntaxError('Unexpected token < in JSON');
+      },
+    } as unknown as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const { verifyTurnstileToken } = await loadTurnstile();
+
+    await expect(verifyTurnstileToken('captcha-token')).rejects.toMatchObject({
+      code: 'CAPTCHA_FAILED',
+    });
+  });
+
+  it('báo lỗi khi siteverify trả về payload không đúng định dạng', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(null));
+    vi.stubGlobal('fetch', fetchMock);
+    const { verifyTurnstileToken } = await loadTurnstile();
+
+    await expect(verifyTurnstileToken('captcha-token')).rejects.toMatchObject({
+      code: 'CAPTCHA_FAILED',
+    });
+  });
+
+  it('không ghi secret hay token vào log khi siteverify lỗi', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fetchMock = vi.fn().mockRejectedValue(
+      new Error('failed for response=captcha-token secret=turnstile-secret'),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { verifyTurnstileToken } = await loadTurnstile();
+
+    await expect(verifyTurnstileToken('captcha-token')).rejects.toMatchObject({
+      code: 'CAPTCHA_FAILED',
+    });
+
+    const logged = errorSpy.mock.calls.flat().join(' ');
+    expect(logged).not.toContain('captcha-token');
+    expect(logged).not.toContain('turnstile-secret');
+  });
 });

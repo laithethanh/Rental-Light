@@ -224,9 +224,9 @@ export const sendOtp = async (input: SendOtpInput): Promise<SendOtpResult> => {
 
   try {
     await deliverOtp(input.channel, input.target, code);
-  } catch (error) {
+  } catch {
     await otpRecord.update({ consumedAt: new Date() });
-    console.error('[otp] Failed to deliver OTP', error);
+    console.error('[otp] Failed to deliver OTP');
     throw appError('OTP_DELIVERY_FAILED');
   }
 

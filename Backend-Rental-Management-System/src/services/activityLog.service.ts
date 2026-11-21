@@ -2,6 +2,51 @@ import type { Transaction } from 'sequelize';
 import { ActivityLog } from '../models';
 import type { RequestContext } from './session.service';
 
+const REDACTED_VALUE = '[REDACTED]';
+
+const SENSITIVE_KEY_FRAGMENTS = [
+  'password',
+  'passwd',
+  'pwd',
+  'token',
+  'secret',
+  'authorization',
+  'apikey',
+  'privatekey',
+  'otp',
+  'codehash',
+  'cccd',
+  'citizenid',
+  'identitynumber',
+  'idcard',
+  'nationalid',
+  'identificationnumber',
+];
+
+const normalizeKey = (key: string): string => key.replace(/[^a-z0-9]/gi, '').toLowerCase();
+
+const isSensitiveKey = (key: string): boolean => {
+  const normalized = normalizeKey(key);
+  return SENSITIVE_KEY_FRAGMENTS.some((fragment) => normalized.includes(fragment));
+};
+
+const sanitizeActivityValue = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(sanitizeActivityValue);
+  }
+
+  if (value !== null && typeof value === 'object' && !(value instanceof Date)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, nested]) => [
+        key,
+        isSensitiveKey(key) ? REDACTED_VALUE : sanitizeActivityValue(nested),
+      ]),
+    );
+  }
+
+  return value;
+};
+
 export interface RecordActivityInput {
   userId: number | null;
   actionType: string;
@@ -28,8 +73,8 @@ export const recordActivity = async (
       entityType: input.entityType ?? null,
       entityId: input.entityId ?? null,
       description: input.description ?? null,
-      oldData: input.oldData ?? null,
-      newData: input.newData ?? null,
+      oldData: sanitizeActivityValue(input.oldData ?? null),
+      newData: sanitizeActivityValue(input.newData ?? null),
       ipAddress: input.context?.ipAddress ?? null,
       userAgent: input.context?.userAgent ?? null,
     },

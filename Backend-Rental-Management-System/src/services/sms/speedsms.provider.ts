@@ -9,12 +9,6 @@ interface SpeedSmsProviderOptions {
   appName: string;
 }
 
-interface SpeedSmsResponse {
-  status: string;
-  code?: string;
-  message?: string;
-}
-
 export class SpeedSmsProvider implements SmsProvider {
   constructor(private readonly options: SpeedSmsProviderOptions) {}
 
@@ -42,20 +36,37 @@ export class SpeedSmsProvider implements SmsProvider {
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(10_000),
       });
-    } catch (error) {
-      throw new Error('SpeedSMS request failed', { cause: error });
+    } catch {
+      throw new Error('SpeedSMS request failed');
     }
 
     if (!response.ok) {
       throw new Error(`SpeedSMS returned HTTP ${response.status}`);
     }
 
-    const result = (await response.json()) as SpeedSmsResponse;
+    let result: unknown;
 
-    if (result.status !== 'success') {
-      throw new Error(
-        `SpeedSMS error ${result.code ?? 'unknown'}: ${result.message ?? 'unknown'}`,
-      );
+    try {
+      result = await response.json();
+    } catch {
+      throw new Error('SpeedSMS returned invalid JSON');
+    }
+
+    if (typeof result !== 'object' || result === null) {
+      throw new Error('SpeedSMS returned an invalid response');
+    }
+
+    const resultPayload = result as { status?: unknown; code?: unknown; message?: unknown };
+
+    if (typeof resultPayload.status !== 'string') {
+      throw new Error('SpeedSMS returned an invalid response');
+    }
+
+    if (resultPayload.status !== 'success') {
+      const code = typeof resultPayload.code === 'string' ? resultPayload.code : 'unknown';
+      const message =
+        typeof resultPayload.message === 'string' ? resultPayload.message : 'unknown';
+      throw new Error(`SpeedSMS error ${code}: ${message}`);
     }
   }
 }

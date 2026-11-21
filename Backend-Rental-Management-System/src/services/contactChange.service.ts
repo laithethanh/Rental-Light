@@ -1,6 +1,6 @@
 import { Op, UniqueConstraintError } from 'sequelize';
 import { env } from '../config/env';
-import { ActivityLog, sequelize, User } from '../models';
+import { sequelize, User } from '../models';
 import type { UserAttributes } from '../models';
 import { toPublicUser } from '../mappers/user.mapper';
 import type { ContactChangeChannel, PublicUser } from '../types/user';
@@ -8,6 +8,7 @@ import { appError } from '../utils/AppError';
 import { maskOtpTarget } from '../utils/otp';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { assertUserActive } from '../utils/userStatus';
+import { recordActivity } from './activityLog.service';
 import {
   assertOtpUsable,
   contactChangePurposeFor,
@@ -135,7 +136,7 @@ export const confirmContactChange = async (
 
     await otp.update({ consumedAt: now }, { transaction });
     await user.update(updates, { transaction });
-    await ActivityLog.create(
+    await recordActivity(
       {
         userId,
         actionType: 'contact_changed',
@@ -145,8 +146,7 @@ export const confirmContactChange = async (
           field === 'phone' ? 'Đã đổi số điện thoại.' : 'Đã đổi địa chỉ email.',
         oldData: { [field]: maskedTarget(input.channel, currentTarget) },
         newData: { [field]: maskedTarget(input.channel, input.target) },
-        ipAddress: context.ipAddress,
-        userAgent: context.userAgent,
+        context,
       },
       { transaction },
     );
