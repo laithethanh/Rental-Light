@@ -1,4 +1,24 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import sharp from 'sharp';
+
+const { uploadMock, destroyMock, publicIdMock } = vi.hoisted(() => {
+  let counter = 0;
+  return {
+    uploadMock: vi.fn(),
+    destroyMock: vi.fn(),
+    publicIdMock: vi.fn((purpose: string) => `rms/test/${purpose}/public-id-${++counter}`),
+  };
+});
+
+vi.mock('../../services/media/cloudinary.client', () => ({
+  uploadToCloudinary: uploadMock,
+  destroyCloudinaryAsset: destroyMock,
+  buildCloudinaryPublicId: publicIdMock,
+  buildMediaUrl: vi.fn(
+    (media: { publicId: string; format: string }) =>
+      `https://cdn.example.com/${media.publicId}.${media.format}`,
+  ),
+}));
 
 import { sequelize } from '../../config/database';
 import { env } from '../../config/env';
@@ -17,7 +37,9 @@ import { bearer, createApiClient, loginAs } from '../helpers/http';
 
 const PASSWORD = 'correct-horse-battery';
 
+let PNG_BUFFER: Buffer;
 let passwordHash: string;
+let assetCounter = 0;
 
 const createOtp = (
   input: {
@@ -41,9 +63,33 @@ const createOtp = (
 
 beforeAll(async () => {
   passwordHash = await hashPassword(PASSWORD);
+  PNG_BUFFER = await sharp({
+    create: {
+      width: 32,
+      height: 32,
+      channels: 3,
+      background: { r: 30, g: 90, b: 180 },
+    },
+  })
+    .png()
+    .toBuffer();
 });
 
 beforeEach(async () => {
+  uploadMock.mockReset();
+  destroyMock.mockReset();
+  assetCounter = 0;
+  uploadMock.mockImplementation(async () => {
+    const next = ++assetCounter;
+    return {
+      asset_id: `test-asset-${next}`,
+      public_id: `rms/test/avatar/test-asset-${next}`,
+      bytes: 100,
+      width: 512,
+      height: 512,
+      format: 'webp',
+    };
+  });
   await resetDatabase(sequelize);
 });
 
@@ -90,28 +136,24 @@ describe('GET /api/me', () => {
 });
 
 describe('PATCH /api/me', () => {
-  it('updates the full name and clears the avatar', async () => {
+  it('updates the full name', async () => {
     const phone = '0913000002';
     const userId = await createUser(sequelize, {
       phone: toE164Phone(phone),
       password: passwordHash,
       fullName: 'Old Name',
     });
-    await sequelize.query("UPDATE users SET avatar = 'https://cdn.example.com/a.png' WHERE id = ?", {
-      replacements: [userId],
-    });
     const { agent, accessToken } = await loginAs(phone, PASSWORD);
 
     const response = await agent
       .patch('/api/me')
       .set('Authorization', bearer(accessToken))
-      .send({ fullName: 'New Name', avatar: null })
+      .send({ fullName: 'New Name' })
       .expect(200);
 
     expect(response.body.data.user).toMatchObject({
       id: userId,
       fullName: 'New Name',
-      avatar: null,
     });
   });
 
@@ -153,6 +195,202 @@ describe('PATCH /api/me', () => {
       .expect(400);
 
     expect(response.body.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('/api/me/avatar', () => {
+  const avatarState = async (userId: number) =>
+    (await sequelize.query(
+      `SELECT u.avatarMediaId, m.status, m.publicId
+         FROM users u
+         LEFT JOIN media_assets m ON m.id = u.avatarMediaId
+        WHERE u.id = ?`,
+      { replacements: [userId] },
+    )) as unknown as [
+      Array<{ avatarMediaId: number | null; status: string | null; publicId: string | null }>,
+      unknown,
+    ];
+
+  it('uploads, processes and attaches an avatar', async () => {
+    const phone = '0913000018';
+    const userId = await createUser(sequelize, {
+      phone: toE164Phone(phone),
+      password: passwordHash,
+    });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    const response = await agent
+      .put('/api/me/avatar')
+      .set('Authorization', bearer(accessToken))
+      .attach('file', PNG_BUFFER, { filename: 'avatar.png', contentType: 'image/png' })
+      .expect(200);
+
+    expect(response.body.data.user.avatar).toMatch(
+      /^https:\/\/cdn\.example\.com\/.+\.webp$/,
+    );
+    expect(uploadMock).toHaveBeenCalledTimes(1);
+
+    const [rows] = await avatarState(userId);
+    expect(rows[0]).toMatchObject({
+      status: 'attached',
+      publicId: expect.stringMatching(/^rms\/test\/avatar\//),
+    });
+    expect(rows[0]?.avatarMediaId).not.toBeNull();
+    expect(uploadMock.mock.calls[0][0].publicId).toBe(rows[0]?.publicId);
+    expect(response.body.data.user.avatar).toContain(`${rows[0]?.publicId}.webp`);
+  });
+
+  it('deletes the previous avatar after replacing it', async () => {
+    const phone = '0913000019';
+    const userId = await createUser(sequelize, {
+      phone: toE164Phone(phone),
+      password: passwordHash,
+    });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    await agent
+      .put('/api/me/avatar')
+      .set('Authorization', bearer(accessToken))
+      .attach('file', PNG_BUFFER, { filename: 'first.png', contentType: 'image/png' })
+      .expect(200);
+
+    const [firstRows] = await avatarState(userId);
+    const firstMediaId = firstRows[0]?.avatarMediaId;
+    const firstPublicId = firstRows[0]?.publicId;
+    expect(firstPublicId).toMatch(/^rms\/test\/avatar\//);
+
+    await agent
+      .put('/api/me/avatar')
+      .set('Authorization', bearer(accessToken))
+      .attach('file', PNG_BUFFER, { filename: 'second.png', contentType: 'image/png' })
+      .expect(200);
+
+    const [secondRows] = await avatarState(userId);
+    expect(secondRows[0]?.avatarMediaId).not.toBe(firstMediaId);
+
+    const [oldRows] = (await sequelize.query(
+      'SELECT status FROM media_assets WHERE id = ?',
+      { replacements: [firstMediaId] },
+    )) as unknown as [Array<{ status: string }>, unknown];
+
+    expect(oldRows[0]?.status).toBe('deleted');
+    expect(destroyMock).toHaveBeenCalledTimes(1);
+    expect(destroyMock).toHaveBeenCalledWith(
+      expect.objectContaining({ publicId: firstPublicId }),
+    );
+  });
+
+  it('deletes the avatar and is idempotent', async () => {
+    const phone = '0913000020';
+    const userId = await createUser(sequelize, {
+      phone: toE164Phone(phone),
+      password: passwordHash,
+    });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    await agent
+      .put('/api/me/avatar')
+      .set('Authorization', bearer(accessToken))
+      .attach('file', PNG_BUFFER, { filename: 'avatar.png', contentType: 'image/png' })
+      .expect(200);
+
+    const first = await agent
+      .delete('/api/me/avatar')
+      .set('Authorization', bearer(accessToken))
+      .expect(200);
+
+    expect(first.body.data.user.avatar).toBeNull();
+
+    const second = await agent
+      .delete('/api/me/avatar')
+      .set('Authorization', bearer(accessToken))
+      .expect(200);
+
+    expect(second.body.data.user.avatar).toBeNull();
+
+    const [rows] = await avatarState(userId);
+    expect(rows[0]?.avatarMediaId).toBeNull();
+  });
+
+  it('rejects uploads from a locked account before processing the image', async () => {
+    const phone = '0913000025';
+    const userId = await createUser(sequelize, {
+      phone: toE164Phone(phone),
+      password: passwordHash,
+    });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+    await updateRow(sequelize, 'users', userId, { status: 'locked' });
+
+    const response = await agent
+      .put('/api/me/avatar')
+      .set('Authorization', bearer(accessToken))
+      .attach('file', PNG_BUFFER, { filename: 'avatar.png', contentType: 'image/png' })
+      .expect(403);
+
+    expect(response.body.code).toBe('ACCOUNT_NOT_ACTIVE');
+    expect(uploadMock).not.toHaveBeenCalled();
+  });
+
+  it('requires a file', async () => {
+    const phone = '0913000021';
+    await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    const response = await agent
+      .put('/api/me/avatar')
+      .set('Authorization', bearer(accessToken))
+      .expect(400);
+
+    expect(response.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('rejects unsupported file types', async () => {
+    const phone = '0913000022';
+    await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    const response = await agent
+      .put('/api/me/avatar')
+      .set('Authorization', bearer(accessToken))
+      .attach('file', Buffer.from('not an image'), {
+        filename: 'avatar.txt',
+        contentType: 'text/plain',
+      })
+      .expect(415);
+
+    expect(response.body.code).toBe('UPLOAD_TYPE_NOT_ALLOWED');
+  });
+
+  it('rejects extra text fields in the multipart request', async () => {
+    const phone = '0913000024';
+    await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    const response = await agent
+      .put('/api/me/avatar')
+      .set('Authorization', bearer(accessToken))
+      .field('extra', 'unexpected')
+      .attach('file', PNG_BUFFER, { filename: 'avatar.png', contentType: 'image/png' })
+      .expect(400);
+
+    expect(response.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('rejects files larger than the input limit', async () => {
+    const phone = '0913000023';
+    await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    const response = await agent
+      .put('/api/me/avatar')
+      .set('Authorization', bearer(accessToken))
+      .attach('file', Buffer.alloc(env.upload.maxInputBytes + 1, 0), {
+        filename: 'huge.png',
+        contentType: 'image/png',
+      })
+      .expect(413);
+
+    expect(response.body.code).toBe('UPLOAD_TOO_LARGE');
   });
 });
 
@@ -435,5 +673,70 @@ describe('DELETE /api/me', () => {
     expect(user.fullName).toBe('Tài khoản đã xóa');
     expect(user.status).toBe('locked');
     expect(user.deletedAt).toBeInstanceOf(Date);
+  });
+
+  it('marks avatar and identity media for deletion inside the account deletion transaction', async () => {
+    const phone = '0913000027';
+    const userId = await createUser(sequelize, {
+      phone: toE164Phone(phone),
+      password: passwordHash,
+    });
+
+    const avatarPublicId = `rms/test/avatar/delete-${userId}`;
+    const frontPublicId = `rms/test/kyc/delete-front-${userId}`;
+    const backPublicId = `rms/test/kyc/delete-back-${userId}`;
+
+    const mediaInput = (publicId: string, purpose: 'avatar' | 'kyc') => ({
+      publicId,
+      assetId: `asset-${publicId}`,
+      resourceType: 'image',
+      deliveryType: 'upload',
+      format: 'webp',
+      mimeType: 'image/webp',
+      bytes: 1000,
+      width: 512,
+      height: 512,
+      sha256: 'a'.repeat(64),
+      purpose,
+      status: 'attached',
+      uploadedBy: userId,
+      attachedAt: new Date(),
+    });
+
+    const avatarId = await insertRow(sequelize, 'media_assets', mediaInput(avatarPublicId, 'avatar'));
+    const frontId = await insertRow(sequelize, 'media_assets', mediaInput(frontPublicId, 'kyc'));
+    const backId = await insertRow(sequelize, 'media_assets', mediaInput(backPublicId, 'kyc'));
+
+    await updateRow(sequelize, 'users', userId, { avatarMediaId: avatarId });
+    await insertRow(sequelize, 'user_identities', {
+      userId,
+      idCardFrontMediaId: frontId,
+      idCardBackMediaId: backId,
+    });
+
+    destroyMock.mockImplementation(async (media: { publicId: string }) => {
+      if (media.publicId === frontPublicId) {
+        throw new Error('Cloudinary temporarily unavailable');
+      }
+    });
+
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+    await agent
+      .delete('/api/me')
+      .set('Authorization', bearer(accessToken))
+      .send({ currentPassword: PASSWORD })
+      .expect(200);
+
+    expect(destroyMock).toHaveBeenCalledTimes(3);
+
+    const rows = (await sequelize.query(
+      'SELECT publicId, status FROM media_assets WHERE id IN (?, ?, ?)',
+      { replacements: [avatarId, frontId, backId] },
+    )) as unknown as [Array<{ publicId: string; status: string }>, unknown];
+    const statuses = Object.fromEntries(rows[0].map((row) => [row.publicId, row.status]));
+
+    expect(statuses[avatarPublicId]).toBe('deleted');
+    expect(statuses[backPublicId]).toBe('deleted');
+    expect(statuses[frontPublicId]).toBe('delete_pending');
   });
 });

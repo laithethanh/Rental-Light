@@ -2,21 +2,27 @@ import { Router } from 'express';
 import {
   confirmContactChange,
   deleteMe,
+  deleteMyAvatar,
   getMe,
   getMyPermissions,
   getMySessions,
   requestContactChangeOtp,
   revokeMySession,
   updateMe,
+  uploadMyAvatar,
 } from '../controllers/me.controller';
+import { requireActiveUser } from '../middleware/activeUser.middleware';
 import { authenticate } from '../middleware/auth.middleware';
 import {
+  avatarUploadIpRateLimiter,
+  avatarUploadRateLimiter,
   contactChangeOtpConfirmRateLimiter,
   contactChangeOtpRequestRateLimiter,
   deleteAccountRateLimiter,
   sessionListRateLimiter,
   sessionRevokeRateLimiter,
 } from '../middleware/rateLimit.middleware';
+import { singleImageUpload } from '../middleware/upload.middleware';
 import { validateBody, validateParams } from '../middleware/validate.middleware';
 import {
   contactChangeConfirmSchema,
@@ -30,6 +36,16 @@ const router = Router();
 
 router.get('/me', authenticate, getMe);
 router.patch('/me', authenticate, validateBody(updateMeSchema), updateMe);
+router.put(
+  '/me/avatar',
+  authenticate,
+  avatarUploadRateLimiter,
+  avatarUploadIpRateLimiter,
+  requireActiveUser,
+  singleImageUpload,
+  uploadMyAvatar,
+);
+router.delete('/me/avatar', authenticate, avatarUploadRateLimiter, deleteMyAvatar);
 router.get('/me/permissions', authenticate, getMyPermissions);
 router.get('/me/sessions', authenticate, sessionListRateLimiter, getMySessions);
 router.delete(

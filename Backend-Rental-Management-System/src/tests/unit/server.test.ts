@@ -20,6 +20,10 @@ vi.mock('../../config/database', () => ({
   connectDatabase: state.connect,
   closeDatabase: state.closeDb,
 }));
+vi.mock('../../services/media/media.cleanup', () => ({
+  startMediaCleanup: vi.fn(),
+  stopMediaCleanup: vi.fn(),
+}));
 
 type SignalHandler = (signal: NodeJS.Signals) => void;
 

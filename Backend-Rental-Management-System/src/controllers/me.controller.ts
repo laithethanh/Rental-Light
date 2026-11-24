@@ -4,7 +4,12 @@ import {
   confirmContactChange as confirmContactChangeService,
   requestContactChangeOtp as requestContactChangeOtpService,
 } from '../services/contactChange.service';
-import { getMyProfile, updateMyProfile } from '../services/profile.service';
+import {
+  deleteMyAvatar as deleteMyAvatarService,
+  getMyProfile,
+  updateMyProfile,
+  uploadMyAvatar as uploadMyAvatarService,
+} from '../services/profile.service';
 import { getEffectivePermissions } from '../services/rbac.service';
 import { listActiveSessions, revokeOwnSession } from '../services/session.service';
 import { getAuthenticatedUser } from '../services/user.service';
@@ -40,6 +45,20 @@ export const updateMe = async (req: Request, res: Response): Promise<void> => {
   const user = await updateMyProfile(auth.userId, payload);
 
   ApiResponse.success(res, { user }, 'Cập nhật hồ sơ thành công.', 200);
+};
+
+export const uploadMyAvatar = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const user = await uploadMyAvatarService(auth.userId, req.file);
+
+  ApiResponse.success(res, { user }, 'Cập nhật ảnh đại diện thành công.', 200);
+};
+
+export const deleteMyAvatar = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const user = await deleteMyAvatarService(auth.userId);
+
+  ApiResponse.success(res, { user }, 'Đã xóa ảnh đại diện.', 200);
 };
 
 export const requestContactChangeOtp = async (

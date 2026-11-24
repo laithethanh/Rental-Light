@@ -142,7 +142,7 @@ export const House = defineModel<HouseAttributes, HouseCreationAttributes>(
 export interface HouseImageAttributes {
   id: number;
   houseId: number;
-  imageUrl: string;
+  mediaId: number;
   isPrimary: boolean;
   sortOrder: number;
 }
@@ -158,7 +158,7 @@ export const HouseImage = defineModel<HouseImageAttributes, HouseImageCreationAt
   {
     id: { type: DataTypes.BIGINT.UNSIGNED, primaryKey: true, autoIncrement: true },
     houseId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
-    imageUrl: { type: DataTypes.STRING(255), allowNull: false },
+    mediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
     isPrimary: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     sortOrder: { type: DataTypes.SMALLINT.UNSIGNED, allowNull: false, defaultValue: 0 },
   },
@@ -225,7 +225,7 @@ export const Room = defineModel<RoomAttributes, RoomCreationAttributes>(
 export interface RoomImageAttributes {
   id: number;
   roomId: number;
-  imageUrl: string;
+  mediaId: number;
   isPrimary: boolean;
   sortOrder: number;
 }
@@ -241,7 +241,7 @@ export const RoomImage = defineModel<RoomImageAttributes, RoomImageCreationAttri
   {
     id: { type: DataTypes.BIGINT.UNSIGNED, primaryKey: true, autoIncrement: true },
     roomId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
-    imageUrl: { type: DataTypes.STRING(255), allowNull: false },
+    mediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
     isPrimary: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     sortOrder: { type: DataTypes.SMALLINT.UNSIGNED, allowNull: false, defaultValue: 0 },
   },

@@ -3,6 +3,7 @@ import { env } from '../config/env';
 import { sequelize, User } from '../models';
 import type { UserAttributes } from '../models';
 import { toPublicUser } from '../mappers/user.mapper';
+import { resolveMediaUrl } from './media/media.service';
 import type { ContactChangeChannel, PublicUser } from '../types/user';
 import { appError } from '../utils/AppError';
 import { maskOtpTarget } from '../utils/otp';
@@ -154,7 +155,9 @@ export const confirmContactChange = async (
     await transaction.commit();
     committed = true;
 
-    return { user: toPublicUser(user) };
+    return {
+      user: toPublicUser(user, await resolveMediaUrl(user.avatarMediaId)),
+    };
   } catch (error) {
     if (!committed) {
       await transaction.rollback();

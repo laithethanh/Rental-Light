@@ -6,29 +6,13 @@ import {
   phoneSchema,
 } from './common.validator';
 
-export const updateMeSchema = z
-  .object({
-    fullName: z
-      .string()
-      .trim()
-      .min(2, 'Họ tên phải có ít nhất 2 ký tự.')
-      .max(255, 'Họ tên không được vượt quá 255 ký tự.')
-      .optional(),
-    avatar: z
-      .union([
-        z
-          .string()
-          .trim()
-          .url('Ảnh đại diện phải là URL hợp lệ.')
-          .max(255, 'URL ảnh đại diện không được vượt quá 255 ký tự.'),
-        z.null(),
-      ])
-      .optional(),
-  })
-  .refine((data) => data.fullName !== undefined || data.avatar !== undefined, {
-    path: [],
-    message: 'Vui lòng cung cấp ít nhất một trường để cập nhật.',
-  });
+export const updateMeSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, 'Họ tên phải có ít nhất 2 ký tự.')
+    .max(255, 'Họ tên không được vượt quá 255 ký tự.'),
+});
 
 export const contactChangeRequestSchema = z.discriminatedUnion('channel', [
   z.object({

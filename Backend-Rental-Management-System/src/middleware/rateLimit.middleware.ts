@@ -163,6 +163,20 @@ export const deleteAccountRateLimiter = createRateLimiter({
   keyScope: 'user-ip',
 });
 
+export const avatarUploadRateLimiter = createRateLimiter({
+  prefix: 'me:avatar-upload:user',
+  windowMinutes: env.auth.rateLimit.avatarUploadWindowMinutes,
+  maxRequests: env.auth.rateLimit.avatarUploadMax,
+  keyScope: 'user',
+});
+
+export const avatarUploadIpRateLimiter = createRateLimiter({
+  prefix: 'me:avatar-upload:ip',
+  windowMinutes: env.auth.rateLimit.avatarUploadIpWindowMinutes,
+  maxRequests: env.auth.rateLimit.avatarUploadIpMax,
+  keyScope: 'ip',
+});
+
 export const sessionListRateLimiter = createRateLimiter({
   prefix: 'me:session-list',
   windowMinutes: env.auth.rateLimit.sessionListWindowMinutes,

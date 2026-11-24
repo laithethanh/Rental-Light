@@ -214,7 +214,7 @@ export interface ElectricWaterUsageAttributes extends Timestamps {
   newValue: string;
   isMeterReset: boolean;
   usageValue: string;
-  imageProof: string | null;
+  imageProofMediaId: number | null;
   recordedBy: number | null;
   billId: number | null;
 }
@@ -252,7 +252,7 @@ export const ElectricWaterUsage = defineModel<
     newValue: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
     isMeterReset: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     usageValue: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
-    imageProof: { type: DataTypes.STRING(255), allowNull: true },
+    imageProofMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     recordedBy: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     billId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
@@ -274,7 +274,7 @@ export interface PaymentAttributes extends Timestamps {
   gatewayProvider: string | null;
   gatewayTxnId: string | null;
   transferContent: string | null;
-  proofImageUrl: string | null;
+  proofImageMediaId: number | null;
   status: PaymentStatus;
   idempotencyKey: string | null;
   confirmedBy: number | null;
@@ -313,7 +313,7 @@ export const Payment = defineModel<PaymentAttributes, PaymentCreationAttributes>
     gatewayProvider: { type: DataTypes.STRING(30), allowNull: true },
     gatewayTxnId: { type: DataTypes.STRING(100), allowNull: true },
     transferContent: { type: DataTypes.STRING(255), allowNull: true },
-    proofImageUrl: { type: DataTypes.STRING(255), allowNull: true },
+    proofImageMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     status: {
       type: DataTypes.ENUM(...PAYMENT_STATUSES),
       allowNull: false,

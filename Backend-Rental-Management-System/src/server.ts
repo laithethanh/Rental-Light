@@ -3,11 +3,13 @@ import './models';
 import { createApp } from './app';
 import { appConfig } from './config/appConfig';
 import { closeDatabase, connectDatabase } from './config/database';
+import { startMediaCleanup, stopMediaCleanup } from './services/media/media.cleanup';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
 const startServer = async (): Promise<void> => {
   await connectDatabase();
+  startMediaCleanup();
 
   const app = createApp();
   const server: Server = app.listen(appConfig.port, () => {
@@ -22,6 +24,7 @@ const startServer = async (): Promise<void> => {
     }
 
     isShuttingDown = true;
+    stopMediaCleanup();
     console.log(`[server] ${signal} received, shutting down gracefully...`);
 
     const forceExit = setTimeout(() => {

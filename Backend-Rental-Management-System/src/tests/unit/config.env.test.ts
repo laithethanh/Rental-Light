@@ -18,6 +18,9 @@ const PRODUCTION_ENV: Record<string, string> = {
   EMAIL_PROVIDER: 'resend',
   RESEND_API_KEY: 'resend-key',
   MAIL_FROM_EMAIL: 'no-reply@example.com',
+  CLOUDINARY_CLOUD_NAME: 'rms-cloud',
+  CLOUDINARY_API_KEY: 'cloudinary-key',
+  CLOUDINARY_API_SECRET: 'cloudinary-secret',
   DB_HOST: '127.0.0.1',
   DB_PORT: '3306',
   DB_USER: 'rms',
@@ -128,6 +131,18 @@ describe('Env config - production guards', () => {
     ).rejects.toThrow(/SPEEDSMS_SENDER/);
     await expect(loadEnv({ RESEND_API_KEY: '' })).rejects.toThrow(/RESEND_API_KEY/);
     await expect(loadEnv({ MAIL_FROM_EMAIL: '' })).rejects.toThrow(/MAIL_FROM_EMAIL/);
+  });
+
+  it('bắt buộc cấu hình Cloudinary', async () => {
+    await expect(loadEnv({ CLOUDINARY_CLOUD_NAME: '' })).rejects.toThrow(
+      /CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET/,
+    );
+    await expect(loadEnv({ CLOUDINARY_API_KEY: '' })).rejects.toThrow(
+      /CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET/,
+    );
+    await expect(loadEnv({ CLOUDINARY_API_SECRET: '' })).rejects.toThrow(
+      /CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET/,
+    );
   });
 
   it('từ chối PASSWORD_MAX_LENGTH nhỏ hơn PASSWORD_MIN_LENGTH', async () => {

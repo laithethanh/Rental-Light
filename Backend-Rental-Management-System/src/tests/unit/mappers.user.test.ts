@@ -11,7 +11,7 @@ const userSource = (): UserAttributes & { password: string; statusBeforeLock: st
     fullName: 'Nguyen Van A',
     phone: '+84901234567',
     email: 'a@example.com',
-    avatar: null,
+    avatarMediaId: null,
     password: '$argon2id$secret-hash',
     status: 'active',
     statusBeforeLock: 'active',
@@ -27,14 +27,14 @@ const userSource = (): UserAttributes & { password: string; statusBeforeLock: st
 
 describe('User mapper', () => {
   it('chỉ trả về các trường công khai', () => {
-    const result = toPublicUser(userSource());
+    const result = toPublicUser(userSource(), 'https://cdn.example.com/avatar.webp');
 
     expect(result).toEqual({
       id: 7,
       fullName: 'Nguyen Van A',
       phone: '+84901234567',
       email: 'a@example.com',
-      avatar: null,
+      avatar: 'https://cdn.example.com/avatar.webp',
       status: 'active',
       phoneVerifiedAt: createdAt,
       emailVerifiedAt: null,

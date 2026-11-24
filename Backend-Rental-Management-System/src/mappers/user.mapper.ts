@@ -7,7 +7,6 @@ type PublicUserSource = Pick<
   | 'fullName'
   | 'phone'
   | 'email'
-  | 'avatar'
   | 'status'
   | 'phoneVerifiedAt'
   | 'emailVerifiedAt'
@@ -16,12 +15,15 @@ type PublicUserSource = Pick<
   | 'updatedAt'
 >;
 
-export const toPublicUser = (user: PublicUserSource): PublicUser => ({
+export const toPublicUser = (
+  user: PublicUserSource,
+  avatar: string | null,
+): PublicUser => ({
   id: user.id,
   fullName: user.fullName,
   phone: user.phone,
   email: user.email,
-  avatar: user.avatar,
+  avatar,
   status: user.status,
   phoneVerifiedAt: user.phoneVerifiedAt,
   emailVerifiedAt: user.emailVerifiedAt,

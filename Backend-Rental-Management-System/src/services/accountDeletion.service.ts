@@ -12,6 +12,7 @@ import {
   LandlordPayout,
   LandlordProfile,
   MaintenanceRequest,
+  MediaAsset,
   MoveOutRequest,
   Notification,
   OtpCode,
@@ -27,6 +28,7 @@ import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { withTransactionRetry } from '../utils/transaction';
 import { isUserActive } from '../utils/userStatus';
 import { recordActivity } from './activityLog.service';
+import { queueMediaDeletion } from './media/media.service';
 import type { DeleteMeInput } from '../validators/me.validator';
 import { hashPassword, verifyPassword } from './password.service';
 import { invalidateUserAccessCache } from './rbac.service';
@@ -261,7 +263,8 @@ export const deleteMyAccount = async (
   const anonymizedPassword = await hashPassword(randomUUID());
 
   try {
-    await withTransactionRetry(async (transaction) => {
+    const mediaIds = await withTransactionRetry(async (transaction) => {
+      const ids: number[] = [];
       // Phải khóa role admin trước mọi truy vấn khác để tuần tự hóa với các luồng
       // khóa/mở khóa/gỡ quyền admin (thứ tự khóa: roles → users → user_roles).
       const adminRoleId = await lockAdminRoleRow(transaction);
@@ -288,11 +291,39 @@ export const deleteMyAccount = async (
       const oldPhone = user.phone;
       const oldEmail = user.email;
 
+      if (user.avatarMediaId !== null) {
+        ids.push(user.avatarMediaId);
+      }
+
+      const identity = (await UserIdentity.findOne({
+        where: { userId },
+        attributes: ['idCardFrontMediaId', 'idCardBackMediaId'],
+        transaction,
+      })) as {
+        idCardFrontMediaId: number | null;
+        idCardBackMediaId: number | null;
+      } | null;
+
+      if (identity?.idCardFrontMediaId != null) {
+        ids.push(identity.idCardFrontMediaId);
+      }
+
+      if (identity?.idCardBackMediaId != null) {
+        ids.push(identity.idCardBackMediaId);
+      }
+
+      if (ids.length > 0) {
+        await MediaAsset.update(
+          { status: 'delete_pending' },
+          { where: { id: { [Op.in]: ids }, status: 'attached' }, transaction },
+        );
+      }
+
       const userUpdates: Partial<UserAttributes> = {
         fullName: 'Tài khoản đã xóa',
         phone: `del_${suffix}`,
         email: `deleted+${suffix}@deleted.local`,
-        avatar: null,
+        avatarMediaId: null,
         password: anonymizedPassword,
         status: 'locked',
         phoneVerifiedAt: null,
@@ -313,8 +344,8 @@ export const deleteMyAccount = async (
           gender: null,
           hometown: null,
           permanentAddress: null,
-          idCardFrontUrl: null,
-          idCardBackUrl: null,
+          idCardFrontMediaId: null,
+          idCardBackMediaId: null,
         },
         { where: { userId }, transaction },
       );
@@ -372,9 +403,15 @@ export const deleteMyAccount = async (
       );
 
       await user.destroy({ transaction });
+
+      return ids;
     });
 
     invalidateUserAccessCache(userId);
+
+    for (const mediaId of mediaIds) {
+      await queueMediaDeletion(mediaId);
+    }
   } catch (error) {
     if (error instanceof UniqueConstraintError) {
       throw mapUniqueConstraintError(error);

@@ -8,18 +8,18 @@ import {
 } from '../../validators/me.validator';
 
 describe('Me validators', () => {
-  it('yêu cầu ít nhất một trường khi cập nhật hồ sơ', () => {
+  it('yêu cầu fullName khi cập nhật hồ sơ', () => {
     expect(updateMeSchema.safeParse({}).success).toBe(false);
     expect(updateMeSchema.safeParse({ fullName: 'Nguyen Van A' }).success).toBe(true);
-    expect(updateMeSchema.safeParse({ avatar: null }).success).toBe(true);
+    expect(updateMeSchema.safeParse({ avatar: null }).success).toBe(false);
   });
 
-  it('kiểm tra họ tên và URL ảnh đại diện', () => {
+  it('kiểm tra họ tên và bỏ các trường ảnh không còn được phép', () => {
     expect(updateMeSchema.safeParse({ fullName: 'A' }).success).toBe(false);
-    expect(updateMeSchema.safeParse({ avatar: 'not-a-url' }).success).toBe(false);
-    expect(updateMeSchema.safeParse({ avatar: 'https://cdn.example.com/a.png' }).success).toBe(
-      true,
-    );
+    expect(updateMeSchema.safeParse({ fullName: 'Nguyen Van A', avatar: null })).toEqual({
+      success: true,
+      data: { fullName: 'Nguyen Van A' },
+    });
   });
 
   it('chuẩn hóa yêu cầu đổi số điện thoại', () => {

@@ -238,6 +238,36 @@ if (emailProvider === 'resend' && mailFromEmail === '') {
   throw new Error('Missing required environment variable: MAIL_FROM_EMAIL');
 }
 
+const cloudinaryCloudName = readString('CLOUDINARY_CLOUD_NAME', '');
+const cloudinaryApiKey = readString('CLOUDINARY_API_KEY', '');
+const cloudinaryApiSecret = readString('CLOUDINARY_API_SECRET', '');
+const cloudinaryFolderPrefix = readString('CLOUDINARY_FOLDER_PREFIX', `rms/${nodeEnv}`);
+const cloudinaryConfigured =
+  cloudinaryCloudName !== '' && cloudinaryApiKey !== '' && cloudinaryApiSecret !== '';
+
+if (isProduction && !cloudinaryConfigured) {
+  throw new Error(
+    'CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET are required in production',
+  );
+}
+
+if (!isProduction && cloudinaryCloudName !== '' && !cloudinaryConfigured) {
+  console.warn('[env] Cloudinary is partially configured; uploads will be rejected');
+}
+
+const uploadMaxStoredBytes = readInteger('UPLOAD_MAX_STORED_BYTES', 1_000_000, {
+  min: 1,
+  max: 1_000_000,
+});
+const uploadMaxInputBytes = readInteger('UPLOAD_MAX_INPUT_BYTES', 5_242_880, {
+  min: 1,
+  max: 10_485_760,
+});
+
+if (uploadMaxStoredBytes > uploadMaxInputBytes) {
+  throw new Error('UPLOAD_MAX_STORED_BYTES must be less than or equal to UPLOAD_MAX_INPUT_BYTES');
+}
+
 export const env = {
   nodeEnv,
   isProduction,
@@ -386,6 +416,16 @@ export const env = {
         { min: 1, max: 60 },
       ),
       deleteAccountMax: readInteger('DELETE_ACCOUNT_RATE_MAX', 3, { min: 1, max: 100 }),
+      avatarUploadWindowMinutes: readInteger('AVATAR_UPLOAD_RATE_WINDOW_MINUTES', 10, {
+        min: 1,
+        max: 60,
+      }),
+      avatarUploadMax: readInteger('AVATAR_UPLOAD_RATE_MAX', 20, { min: 1, max: 100 }),
+      avatarUploadIpWindowMinutes: readInteger('AVATAR_UPLOAD_IP_RATE_WINDOW_MINUTES', 10, {
+        min: 1,
+        max: 60,
+      }),
+      avatarUploadIpMax: readInteger('AVATAR_UPLOAD_IP_RATE_MAX', 60, { min: 1, max: 1000 }),
       sessionListWindowMinutes: readInteger(
         'SESSION_LIST_RATE_WINDOW_MINUTES',
         10,
@@ -432,6 +472,42 @@ export const env = {
     },
     fromName: readString('MAIL_FROM_NAME', appName),
     fromEmail: mailFromEmail,
+  },
+  cloudinary: {
+    configured: cloudinaryConfigured,
+    cloudName: cloudinaryCloudName,
+    apiKey: cloudinaryApiKey,
+    apiSecret: cloudinaryApiSecret,
+    folderPrefix: cloudinaryFolderPrefix,
+  },
+  upload: {
+    tmpDir: readString('UPLOAD_TMP_DIR', 'storage/tmp/uploads'),
+    maxInputBytes: uploadMaxInputBytes,
+    maxStoredBytes: uploadMaxStoredBytes,
+    maxImagePixels: readInteger('UPLOAD_MAX_IMAGE_PIXELS', 25_000_000, {
+      min: 1,
+      max: 100_000_000,
+    }),
+    concurrency: readInteger('UPLOAD_CONCURRENCY', 2, { min: 1, max: 16 }),
+    processConcurrency: readInteger('UPLOAD_PROCESS_CONCURRENCY', 2, { min: 1, max: 16 }),
+    signedUrlTtlSeconds: readInteger('UPLOAD_SIGNED_URL_TTL_SECONDS', 300, {
+      min: 60,
+      max: 3600,
+    }),
+  },
+  media: {
+    cleanupEnabled: readBoolean('MEDIA_CLEANUP_ENABLED', true),
+    cleanupIntervalMs: readInteger('MEDIA_CLEANUP_INTERVAL_MS', 3_600_000, {
+      min: 60_000,
+    }),
+    pendingTtlMinutes: readInteger('MEDIA_PENDING_TTL_MINUTES', 30, {
+      min: 5,
+      max: 1440,
+    }),
+    deleteRetryMinutes: readInteger('MEDIA_DELETE_RETRY_MINUTES', 60, {
+      min: 5,
+      max: 1440,
+    }),
   },
   db: {
     host: readRequired('DB_HOST'),

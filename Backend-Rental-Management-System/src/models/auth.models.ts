@@ -72,7 +72,7 @@ export interface UserAttributes extends Timestamps, SoftDeletable {
   phone: string;
   email: string | null;
   password: string;
-  avatar: string | null;
+  avatarMediaId: number | null;
   status: UserStatus;
   statusBeforeLock: UserPreLockStatus | null;
   phoneVerifiedAt: Date | null;
@@ -96,7 +96,7 @@ export const User = defineModel<UserAttributes, UserCreationAttributes>(
     phone: { type: DataTypes.STRING(20), allowNull: false, unique: true },
     email: { type: DataTypes.STRING(100), allowNull: true, unique: true },
     password: { type: DataTypes.STRING(255), allowNull: false },
-    avatar: { type: DataTypes.STRING(255), allowNull: true },
+    avatarMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     status: {
       type: DataTypes.ENUM(...USER_STATUSES),
       allowNull: false,
@@ -128,8 +128,8 @@ export interface UserIdentityAttributes extends UpdatedAtOnly {
   gender: Gender | null;
   hometown: string | null;
   permanentAddress: string | null;
-  idCardFrontUrl: string | null;
-  idCardBackUrl: string | null;
+  idCardFrontMediaId: number | null;
+  idCardBackMediaId: number | null;
 }
 
 export type UserIdentityCreationAttributes = CreationOf<UserIdentityAttributes, 'updatedAt'>;
@@ -151,8 +151,8 @@ export const UserIdentity = defineModel<UserIdentityAttributes, UserIdentityCrea
     gender: { type: DataTypes.ENUM(...GENDERS), allowNull: true },
     hometown: { type: DataTypes.STRING(255), allowNull: true },
     permanentAddress: { type: DataTypes.STRING(500), allowNull: true },
-    idCardFrontUrl: { type: DataTypes.STRING(255), allowNull: true },
-    idCardBackUrl: { type: DataTypes.STRING(255), allowNull: true },
+    idCardFrontMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
+    idCardBackMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     updatedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },
   { createdAt: false },

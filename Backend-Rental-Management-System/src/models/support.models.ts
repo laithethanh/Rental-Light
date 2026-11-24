@@ -118,7 +118,7 @@ export const MaintenanceRequest = defineModel<
 export interface MaintenanceImageAttributes extends CreatedAtOnly {
   id: number;
   requestId: number;
-  imageUrl: string;
+  mediaId: number;
 }
 
 export type MaintenanceImageCreationAttributes = CreationOf<
@@ -135,7 +135,7 @@ export const MaintenanceImage = defineModel<
   {
     id: { type: DataTypes.BIGINT.UNSIGNED, primaryKey: true, autoIncrement: true },
     requestId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
-    imageUrl: { type: DataTypes.STRING(255), allowNull: false },
+    mediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
     createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },
   { updatedAt: false },
@@ -278,7 +278,7 @@ export interface MessageAttributes extends CreatedAtOnly {
   conversationId: number;
   senderId: number;
   body: string | null;
-  attachmentUrl: string | null;
+  attachmentMediaId: number | null;
   readAt: Date | null;
 }
 
@@ -292,7 +292,7 @@ export const Message = defineModel<MessageAttributes, MessageCreationAttributes>
     conversationId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
     senderId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
     body: { type: DataTypes.TEXT, allowNull: true },
-    attachmentUrl: { type: DataTypes.STRING(255), allowNull: true },
+    attachmentMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     readAt: { type: DataTypes.DATE, allowNull: true },
     createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },

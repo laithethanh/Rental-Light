@@ -1,6 +1,7 @@
 import { UniqueConstraintError, type Transaction } from 'sequelize';
 import { env } from '../config/env';
 import { toPublicUser } from '../mappers/user.mapper';
+import { resolveMediaUrl } from './media/media.service';
 import { Role, SecurityEvent, User, UserRole, sequelize } from '../models';
 import type {
   RoleAttributes,
@@ -201,7 +202,7 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
         phone: input.phone,
         email: input.email,
         password: passwordHash,
-        avatar: null,
+        avatarMediaId: null,
         status: 'active',
         phoneVerifiedAt: input.otpChannel === 'sms' ? now : null,
         emailVerifiedAt: input.otpChannel === 'email' ? now : null,
@@ -257,7 +258,7 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
     transactionCommitted = true;
 
     return {
-      user: toPublicUser(user),
+      user: toPublicUser(user, null),
       roles: [TENANT_ROLE_NAME],
     };
   } catch (error) {
@@ -426,7 +427,7 @@ export const login = async (
   logger.info('auth_login_succeeded', { identifierType: input.identifierType });
 
   return {
-    user: toPublicUser(attempt.user),
+    user: toPublicUser(attempt.user, await resolveMediaUrl(attempt.user.avatarMediaId)),
     roles: attempt.roles,
     tokens: attempt.tokens,
   };

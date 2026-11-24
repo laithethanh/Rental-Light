@@ -130,7 +130,7 @@ export interface ContractAttributes extends Timestamps {
   signedAt: Date | null;
   terminatedAt: Date | null;
   terminationReason: string | null;
-  contractPdfUrl: string | null;
+  contractPdfMediaId: number | null;
   note: string | null;
   createdBy: number | null;
 }
@@ -180,7 +180,7 @@ export const Contract = defineModel<ContractAttributes, ContractCreationAttribut
     signedAt: { type: DataTypes.DATE, allowNull: true },
     terminatedAt: { type: DataTypes.DATE, allowNull: true },
     terminationReason: { type: DataTypes.STRING(500), allowNull: true },
-    contractPdfUrl: { type: DataTypes.STRING(255), allowNull: true },
+    contractPdfMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     note: { type: DataTypes.TEXT, allowNull: true },
     createdBy: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
@@ -199,8 +199,8 @@ export interface ContractOccupantAttributes extends Timestamps {
   gender: Gender | null;
   hometown: string | null;
   permanentAddress: string | null;
-  idCardFrontUrl: string | null;
-  idCardBackUrl: string | null;
+  idCardFrontMediaId: number | null;
+  idCardBackMediaId: number | null;
   isRepresentative: boolean;
   moveInDate: string | null;
   moveOutDate: string | null;
@@ -227,8 +227,8 @@ export const ContractOccupant = defineModel<
   gender: { type: DataTypes.ENUM(...GENDERS), allowNull: true },
   hometown: { type: DataTypes.STRING(255), allowNull: true },
   permanentAddress: { type: DataTypes.STRING(500), allowNull: true },
-  idCardFrontUrl: { type: DataTypes.STRING(255), allowNull: true },
-  idCardBackUrl: { type: DataTypes.STRING(255), allowNull: true },
+  idCardFrontMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
+  idCardBackMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
   isRepresentative: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   moveInDate: { type: DataTypes.DATEONLY, allowNull: true },
   moveOutDate: { type: DataTypes.DATEONLY, allowNull: true },
@@ -317,7 +317,7 @@ export interface HandoverItemAttributes {
   itemName: string;
   conditionStatus: AssetConditionStatus;
   note: string | null;
-  photoUrl: string | null;
+  photoMediaId: number | null;
 }
 
 export type HandoverItemCreationAttributes = CreationOf<
@@ -339,7 +339,7 @@ export const HandoverItem = defineModel<HandoverItemAttributes, HandoverItemCrea
       defaultValue: 'good',
     },
     note: { type: DataTypes.STRING(255), allowNull: true },
-    photoUrl: { type: DataTypes.STRING(255), allowNull: true },
+    photoMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
   },
   { timestamps: false },
 );

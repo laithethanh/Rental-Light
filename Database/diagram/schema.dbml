@@ -10,7 +10,7 @@ Table users {
   phone varchar(20) [not null]
   email varchar(100)
   password varchar(255) [not null, note: 'Hash bcrypt/argon2, KHÔNG lưu plaintext']
-  avatar varchar(255)
+  avatarMediaId "bigint unsigned"
   status enum('active','locked','pending_landlord_upgrade') [not null, default: 'active']
   phoneVerifiedAt datetime
   emailVerifiedAt datetime
@@ -25,7 +25,44 @@ Table users {
     (phone) [unique, name: 'uq_users_phone']
     (email) [unique, name: 'uq_users_email']
     (status) [name: 'idx_users_status']
+    (avatarMediaId) [name: 'idx_users_avatar_media']
   }
+}
+
+Table media_assets {
+  id "bigint unsigned" [increment, pk]
+  publicId varchar(255) [not null]
+  assetId varchar(255)
+  resourceType enum('image','raw') [not null, default: 'image']
+  deliveryType enum('upload','authenticated') [not null, default: 'upload']
+  format varchar(20) [not null]
+  mimeType varchar(100) [not null]
+  bytes "int unsigned" [not null]
+  width "int unsigned"
+  height "int unsigned"
+  sha256 char(64)
+  purpose enum('avatar','house','room','maintenance','payment_proof','meter_reading','kyc','contract_pdf','handover','chat_attachment','app_logo','bank_qr') [not null]
+  status enum('pending','uploaded','attached','delete_pending','deleted','failed') [not null, default: 'pending']
+  uploadedBy "bigint unsigned"
+  errorMessage varchar(500)
+  attachedAt datetime
+  deletedAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
+
+  indexes {
+    (publicId) [unique, name: 'uq_media_public_id']
+    (assetId) [unique, name: 'uq_media_asset_id']
+    (status, createdAt) [name: 'idx_media_status_created']
+    (uploadedBy) [name: 'idx_media_uploaded_by']
+    (purpose, status) [name: 'idx_media_purpose_status']
+    (sha256) [name: 'idx_media_sha256']
+  }
+
+  // CHECK constraints are documented here because DBML does not support checks blocks.
+  // CHECK: `bytes > 0 AND bytes <= 1000000` [name: 'chk_media_bytes']
+  // CHECK: `(width IS NULL OR width > 0) AND (height IS NULL OR height > 0)` [name: 'chk_media_dimensions']
+  Note: 'Metadata file Cloudinary; URL công khai được ký khi trả cho client, không lưu URL trong DB'
 }
 
 Table user_identities {
@@ -38,8 +75,8 @@ Table user_identities {
   gender enum('male','female','other')
   hometown varchar(255)
   permanentAddress varchar(500)
-  idCardFrontUrl varchar(255)
-  idCardBackUrl varchar(255)
+  idCardFrontMediaId "bigint unsigned"
+  idCardBackMediaId "bigint unsigned"
   updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
 
   indexes {
@@ -216,7 +253,7 @@ Table role_permissions {
 Table app_settings {
   id "tinyint unsigned" [pk, default: 1]
   appName varchar(100) [not null]
-  logoUrl varchar(255)
+  logoMediaId "bigint unsigned"
   supportPhone varchar(20)
   supportEmail varchar(100)
   currency char(3) [not null, default: 'VND', note: 'ISO 4217']
@@ -242,7 +279,7 @@ Table bank_accounts {
   bankBin varchar(10) [note: 'Mã BIN để sinh VietQR']
   accountNumber varchar(50) [not null]
   accountHolder varchar(100) [not null]
-  qrCodeUrl varchar(255)
+  qrCodeMediaId "bigint unsigned"
   isDefault boolean [not null, default: false]
   isActive boolean [not null, default: true]
   ownerKey "bigint unsigned" [note: 'Generated column: AS (COALESCE(userId, 0)) STORED | Additional SQL attributes: ) STORED']
@@ -317,7 +354,7 @@ Table houses {
 Table house_images {
   id "bigint unsigned" [increment, pk]
   houseId "bigint unsigned" [not null]
-  imageUrl varchar(255) [not null]
+  mediaId "bigint unsigned" [not null]
   isPrimary boolean [not null, default: false]
   sortOrder "smallint unsigned" [not null, default: 0]
 
@@ -386,7 +423,7 @@ Table rooms {
 Table room_images {
   id "bigint unsigned" [increment, pk]
   roomId "bigint unsigned" [not null]
-  imageUrl varchar(255) [not null]
+  mediaId "bigint unsigned" [not null]
   isPrimary boolean [not null, default: false]
   sortOrder "smallint unsigned" [not null, default: 0]
 
@@ -517,7 +554,7 @@ Table contracts {
   signedAt datetime
   terminatedAt datetime
   terminationReason varchar(500)
-  contractPdfUrl varchar(255)
+  contractPdfMediaId "bigint unsigned"
   note text
   createdBy "bigint unsigned"
   openKey tinyint [note: 'Generated column: AS (IF(status IN (\'draft\',\'pending_signature\',\'active\'), 1, NULL)) STORED | Additional SQL attributes: , 1, )) STORED']
@@ -550,8 +587,8 @@ Table contract_occupants {
   gender enum('male','female','other')
   hometown varchar(255)
   permanentAddress varchar(500)
-  idCardFrontUrl varchar(255)
-  idCardBackUrl varchar(255)
+  idCardFrontMediaId "bigint unsigned"
+  idCardBackMediaId "bigint unsigned"
   isRepresentative boolean [not null, default: false]
   moveInDate date
   moveOutDate date
@@ -611,7 +648,7 @@ Table handover_items {
   itemName varchar(100) [not null]
   conditionStatus enum('good','damaged','needs_repair','missing') [not null, default: 'good']
   note varchar(255)
-  photoUrl varchar(255)
+  photoMediaId "bigint unsigned"
 
   indexes {
     (handoverId) [name: 'idx_hi_handover']
@@ -769,7 +806,7 @@ Table electric_water_usage {
   newValue decimal(12,2) [not null, default: 0]
   isMeterReset boolean [not null, default: false, note: 'Thay/reset đồng hồ: usageValue do ứng dụng tính']
   usageValue decimal(12,2) [not null, default: 0]
-  imageProof varchar(255)
+  imageProofMediaId "bigint unsigned"
   recordedBy "bigint unsigned"
   billId "bigint unsigned" [note: 'Hóa đơn đã tính chỉ số này (NULL = chưa tính)']
   createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
@@ -801,7 +838,7 @@ Table payments {
   gatewayProvider varchar(30)
   gatewayTxnId varchar(100)
   transferContent varchar(255)
-  proofImageUrl varchar(255)
+  proofImageMediaId "bigint unsigned"
   status enum('pending','awaiting_confirmation','success','failed','canceled','refunded') [not null, default: 'pending', note: 'awaiting_confirmation = người thuê đã báo đã trả, chờ chủ trọ xác nhận']
   idempotencyKey varchar(64)
   confirmedBy "bigint unsigned"
@@ -1009,7 +1046,7 @@ Table maintenance_requests {
 Table maintenance_images {
   id "bigint unsigned" [increment, pk]
   requestId "bigint unsigned" [not null]
-  imageUrl varchar(255) [not null]
+  mediaId "bigint unsigned" [not null]
   createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
 
   indexes {
@@ -1103,7 +1140,7 @@ Table messages {
   conversationId "bigint unsigned" [not null]
   senderId "bigint unsigned" [not null]
   body text
-  attachmentUrl varchar(255)
+  attachmentMediaId "bigint unsigned"
   readAt datetime
   createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
 
@@ -1112,7 +1149,7 @@ Table messages {
   }
 
   // CHECK constraints are documented here because DBML does not support checks blocks.
-  // CHECK: `body IS NOT NULL OR attachmentUrl IS NOT NULL` [name: 'chk_msg_content']
+  // CHECK: `body IS NOT NULL OR attachmentMediaId IS NOT NULL` [name: 'chk_msg_content']
 }
 
 Table notifications {
@@ -1155,7 +1192,11 @@ Table activity_logs {
 }
 
 // Foreign-key relationships
+Ref: users.avatarMediaId > media_assets.id [delete: set null]
+Ref: media_assets.uploadedBy > users.id [delete: set null]
 Ref: user_identities.userId - users.id [delete: cascade]
+Ref: user_identities.idCardFrontMediaId > media_assets.id [delete: set null]
+Ref: user_identities.idCardBackMediaId > media_assets.id [delete: set null]
 Ref: landlord_profiles.userId - users.id [delete: restrict]
 Ref: landlord_profiles.reviewedBy > users.id [delete: set null]
 Ref: otp_codes.userId > users.id [delete: set null]
@@ -1170,16 +1211,20 @@ Ref: device_tokens.userId > users.id [delete: cascade]
 Ref: role_permissions.roleId > roles.id [delete: cascade]
 Ref: role_permissions.permissionId > permissions.id [delete: cascade]
 Ref: bank_accounts.userId > users.id [delete: restrict]
+Ref: bank_accounts.qrCodeMediaId > media_assets.id [delete: set null]
+Ref: app_settings.logoMediaId > media_assets.id [delete: set null]
 Ref: houses.landlordId > users.id [delete: restrict]
 Ref: houses.reviewedBy > users.id [delete: set null]
 Ref: houses.defaultBankAccountId > bank_accounts.id [delete: set null]
 Ref: house_images.houseId > houses.id [delete: cascade]
+Ref: house_images.mediaId > media_assets.id [delete: restrict]
 Ref: user_roles.(roleId, scopeType) > roles.(id, scopeType) [delete: restrict]
 Ref: user_roles.userId > users.id [delete: restrict]
 Ref: user_roles.houseId > houses.id [delete: restrict]
 Ref: user_roles.grantedBy > users.id [delete: set null]
 Ref: rooms.houseId > houses.id [delete: restrict]
 Ref: room_images.roomId > rooms.id [delete: cascade]
+Ref: room_images.mediaId > media_assets.id [delete: restrict]
 Ref: room_amenities.roomId > rooms.id [delete: cascade]
 Ref: room_amenities.amenityId > amenities.id [delete: cascade]
 Ref: room_assets.roomId > rooms.id [delete: cascade]
@@ -1196,14 +1241,18 @@ Ref: contracts.landlordId > users.id [delete: restrict]
 Ref: contracts.tenantId > users.id [delete: restrict]
 Ref: contracts.renewedFromContractId > contracts.id [delete: restrict]
 Ref: contracts.createdBy > users.id [delete: set null]
+Ref: contracts.contractPdfMediaId > media_assets.id [delete: set null]
 Ref: contract_occupants.contractId > contracts.id [delete: restrict]
 Ref: contract_occupants.userId > users.id [delete: set null]
+Ref: contract_occupants.idCardFrontMediaId > media_assets.id [delete: set null]
+Ref: contract_occupants.idCardBackMediaId > media_assets.id [delete: set null]
 Ref: contract_rent_changes.contractId > contracts.id [delete: restrict]
 Ref: contract_rent_changes.createdBy > users.id [delete: set null]
 Ref: handover_records.contractId > contracts.id [delete: restrict]
 Ref: handover_records.recordedBy > users.id [delete: set null]
 Ref: handover_items.handoverId > handover_records.id [delete: cascade]
 Ref: handover_items.roomAssetId > room_assets.id [delete: set null]
+Ref: handover_items.photoMediaId > media_assets.id [delete: set null]
 Ref: move_out_requests.contractId > contracts.id [delete: restrict]
 Ref: move_out_requests.requestedBy > users.id [delete: restrict]
 Ref: move_out_requests.handledBy > users.id [delete: set null]
@@ -1221,12 +1270,14 @@ Ref: bill_details.serviceId > services.id [delete: set null]
 Ref: electric_water_usage.(roomId, serviceId) > room_services.(roomId, serviceId) [delete: restrict]
 Ref: electric_water_usage.recordedBy > users.id [delete: set null]
 Ref: electric_water_usage.billId > bills.id [delete: restrict]
+Ref: electric_water_usage.imageProofMediaId > media_assets.id [delete: set null]
 Ref: payments.billId > bills.id [delete: restrict]
 Ref: payments.depositId > deposits.id [delete: restrict]
 Ref: payments.payerId > users.id [delete: restrict]
 Ref: payments.landlordId > users.id [delete: restrict]
 Ref: payments.receiverBankAccountId > bank_accounts.id [delete: set null]
 Ref: payments.confirmedBy > users.id [delete: set null]
+Ref: payments.proofImageMediaId > media_assets.id [delete: set null]
 Ref: payment_allocations.paymentId > payments.id [delete: restrict]
 Ref: payment_allocations.billId > bills.id [delete: restrict]
 Ref: payment_webhook_events.paymentId > payments.id [delete: set null]
@@ -1249,6 +1300,7 @@ Ref: maintenance_requests.contractId > contracts.id [delete: set null]
 Ref: maintenance_requests.tenantId > users.id [delete: restrict]
 Ref: maintenance_requests.assignedTo > users.id [delete: set null]
 Ref: maintenance_images.requestId > maintenance_requests.id [delete: cascade]
+Ref: maintenance_images.mediaId > media_assets.id [delete: restrict]
 Ref: maintenance_comments.requestId > maintenance_requests.id [delete: cascade]
 Ref: maintenance_comments.userId > users.id [delete: restrict]
 Ref: favorites.userId > users.id [delete: cascade]
@@ -1264,5 +1316,6 @@ Ref: conversations.tenantId > users.id [delete: cascade]
 Ref: conversations.landlordId > users.id [delete: cascade]
 Ref: messages.conversationId > conversations.id [delete: cascade]
 Ref: messages.senderId > users.id [delete: cascade]
+Ref: messages.attachmentMediaId > media_assets.id [delete: restrict]
 Ref: notifications.userId > users.id [delete: cascade]
 Ref: activity_logs.userId > users.id [delete: set null]

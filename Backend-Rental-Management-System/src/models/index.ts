@@ -10,7 +10,7 @@ import {
   User,
   UserIdentity,
 } from './auth.models';
-import { BankAccount, UserRole } from './account.models';
+import { AppSetting, BankAccount, UserRole } from './account.models';
 import {
   Amenity,
   Favorite,
@@ -59,6 +59,7 @@ import {
   Report,
   Review,
 } from './support.models';
+import { MediaAsset } from './media.models';
 
 export * from './auth.models';
 export * from './account.models';
@@ -66,7 +67,19 @@ export * from './property.models';
 export * from './lease.models';
 export * from './billing.models';
 export * from './support.models';
+export * from './media.models';
 export { sequelize } from '../config/database';
+
+User.belongsTo(MediaAsset, { foreignKey: 'avatarMediaId', as: 'avatarMedia' });
+MediaAsset.hasMany(User, { foreignKey: 'avatarMediaId', as: 'avatarUsers' });
+User.hasMany(MediaAsset, { foreignKey: 'uploadedBy', as: 'uploadedMedia' });
+MediaAsset.belongsTo(User, { foreignKey: 'uploadedBy', as: 'uploader' });
+
+UserIdentity.belongsTo(MediaAsset, { foreignKey: 'idCardFrontMediaId', as: 'idCardFrontMedia' });
+UserIdentity.belongsTo(MediaAsset, { foreignKey: 'idCardBackMediaId', as: 'idCardBackMedia' });
+
+AppSetting.belongsTo(MediaAsset, { foreignKey: 'logoMediaId', as: 'logoMedia' });
+BankAccount.belongsTo(MediaAsset, { foreignKey: 'qrCodeMediaId', as: 'qrCodeMedia' });
 
 User.hasOne(UserIdentity, { foreignKey: 'userId', as: 'identity' });
 UserIdentity.belongsTo(User, { foreignKey: 'userId', as: 'user' });
@@ -150,12 +163,14 @@ House.belongsTo(User, { foreignKey: 'reviewedBy', as: 'reviewer' });
 
 House.hasMany(HouseImage, { foreignKey: 'houseId', as: 'images' });
 HouseImage.belongsTo(House, { foreignKey: 'houseId', as: 'house' });
+HouseImage.belongsTo(MediaAsset, { foreignKey: 'mediaId', as: 'media' });
 
 House.hasMany(Room, { foreignKey: 'houseId', as: 'rooms' });
 Room.belongsTo(House, { foreignKey: 'houseId', as: 'house' });
 
 Room.hasMany(RoomImage, { foreignKey: 'roomId', as: 'images' });
 RoomImage.belongsTo(Room, { foreignKey: 'roomId', as: 'room' });
+RoomImage.belongsTo(MediaAsset, { foreignKey: 'mediaId', as: 'media' });
 
 Room.belongsToMany(Amenity, {
   through: RoomAmenity,
@@ -239,14 +254,16 @@ Contract.belongsTo(User, { foreignKey: 'createdBy', as: 'creator' });
 Contract.hasMany(Contract, {
   foreignKey: 'renewedFromContractId',
   as: 'renewals',
-});
-Contract.belongsTo(Contract, {
+});Contract.belongsTo(Contract, {
   foreignKey: 'renewedFromContractId',
   as: 'renewedFromContract',
 });
+Contract.belongsTo(MediaAsset, { foreignKey: 'contractPdfMediaId', as: 'contractPdfMedia' });
 
 Contract.hasMany(ContractOccupant, { foreignKey: 'contractId', as: 'occupants' });
 ContractOccupant.belongsTo(Contract, { foreignKey: 'contractId', as: 'contract' });
+ContractOccupant.belongsTo(MediaAsset, { foreignKey: 'idCardFrontMediaId', as: 'idCardFrontMedia' });
+ContractOccupant.belongsTo(MediaAsset, { foreignKey: 'idCardBackMediaId', as: 'idCardBackMedia' });
 User.hasMany(ContractOccupant, { foreignKey: 'userId', as: 'occupancies' });
 ContractOccupant.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 
@@ -262,6 +279,7 @@ HandoverRecord.belongsTo(User, { foreignKey: 'recordedBy', as: 'recorder' });
 
 HandoverRecord.hasMany(HandoverItem, { foreignKey: 'handoverId', as: 'items' });
 HandoverItem.belongsTo(HandoverRecord, { foreignKey: 'handoverId', as: 'handover' });
+HandoverItem.belongsTo(MediaAsset, { foreignKey: 'photoMediaId', as: 'photoMedia' });
 RoomAsset.hasMany(HandoverItem, { foreignKey: 'roomAssetId', as: 'handoverItems' });
 HandoverItem.belongsTo(RoomAsset, { foreignKey: 'roomAssetId', as: 'roomAsset' });
 
@@ -309,6 +327,7 @@ Bill.hasMany(ElectricWaterUsage, { foreignKey: 'billId', as: 'meterReadings' });
 ElectricWaterUsage.belongsTo(Bill, { foreignKey: 'billId', as: 'bill' });
 User.hasMany(ElectricWaterUsage, { foreignKey: 'recordedBy', as: 'recordedMeterReadings' });
 ElectricWaterUsage.belongsTo(User, { foreignKey: 'recordedBy', as: 'recorder' });
+ElectricWaterUsage.belongsTo(MediaAsset, { foreignKey: 'imageProofMediaId', as: 'imageProofMedia' });
 
 Bill.hasMany(Payment, { foreignKey: 'billId', as: 'payments' });
 Payment.belongsTo(Bill, { foreignKey: 'billId', as: 'bill' });
@@ -322,6 +341,7 @@ BankAccount.hasMany(Payment, { foreignKey: 'receiverBankAccountId', as: 'receive
 Payment.belongsTo(BankAccount, { foreignKey: 'receiverBankAccountId', as: 'receiverBankAccount' });
 User.hasMany(Payment, { foreignKey: 'confirmedBy', as: 'confirmedPayments' });
 Payment.belongsTo(User, { foreignKey: 'confirmedBy', as: 'confirmer' });
+Payment.belongsTo(MediaAsset, { foreignKey: 'proofImageMediaId', as: 'proofImageMedia' });
 
 Payment.hasMany(PaymentAllocation, { foreignKey: 'paymentId', as: 'allocations' });
 PaymentAllocation.belongsTo(Payment, { foreignKey: 'paymentId', as: 'payment' });
@@ -384,6 +404,7 @@ MaintenanceRequest.belongsTo(User, { foreignKey: 'assignedTo', as: 'assignee' })
 
 MaintenanceRequest.hasMany(MaintenanceImage, { foreignKey: 'requestId', as: 'images' });
 MaintenanceImage.belongsTo(MaintenanceRequest, { foreignKey: 'requestId', as: 'request' });
+MaintenanceImage.belongsTo(MediaAsset, { foreignKey: 'mediaId', as: 'media' });
 MaintenanceRequest.hasMany(MaintenanceComment, { foreignKey: 'requestId', as: 'comments' });
 MaintenanceComment.belongsTo(MaintenanceRequest, { foreignKey: 'requestId', as: 'request' });
 User.hasMany(MaintenanceComment, { foreignKey: 'userId', as: 'maintenanceComments' });
@@ -414,6 +435,7 @@ Conversation.hasMany(Message, { foreignKey: 'conversationId', as: 'messages' });
 Message.belongsTo(Conversation, { foreignKey: 'conversationId', as: 'conversation' });
 User.hasMany(Message, { foreignKey: 'senderId', as: 'messages' });
 Message.belongsTo(User, { foreignKey: 'senderId', as: 'sender' });
+Message.belongsTo(MediaAsset, { foreignKey: 'attachmentMediaId', as: 'attachmentMedia' });
 
 User.hasMany(Notification, { foreignKey: 'userId', as: 'notifications' });
 Notification.belongsTo(User, { foreignKey: 'userId', as: 'user' });

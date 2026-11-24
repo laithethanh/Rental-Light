@@ -3,4 +3,5 @@
 /.env
 *.log
 coverage/
+storage/
 src/tests/.tmp/

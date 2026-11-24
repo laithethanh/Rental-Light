@@ -13,7 +13,7 @@ export type BankOwnerType = (typeof BANK_OWNER_TYPES)[number];
 export interface AppSettingAttributes extends UpdatedAtOnly {
   id: number;
   appName: string;
-  logoUrl: string | null;
+  logoMediaId: number | null;
   supportPhone: string | null;
   supportEmail: string | null;
   currency: string;
@@ -47,7 +47,7 @@ export const AppSetting = defineModel<AppSettingAttributes, AppSettingCreationAt
       defaultValue: 1,
     },
     appName: { type: DataTypes.STRING(100), allowNull: false },
-    logoUrl: { type: DataTypes.STRING(255), allowNull: true },
+    logoMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     supportPhone: { type: DataTypes.STRING(20), allowNull: true },
     supportEmail: { type: DataTypes.STRING(100), allowNull: true },
     currency: { type: DataTypes.CHAR(3), allowNull: false, defaultValue: 'VND' },
@@ -85,7 +85,7 @@ export interface BankAccountAttributes extends Timestamps {
   bankBin: string | null;
   accountNumber: string;
   accountHolder: string;
-  qrCodeUrl: string | null;
+  qrCodeMediaId: number | null;
   isDefault: boolean;
   isActive: boolean;
 }
@@ -106,7 +106,7 @@ export const BankAccount = defineModel<BankAccountAttributes, BankAccountCreatio
     bankBin: { type: DataTypes.STRING(10), allowNull: true },
     accountNumber: { type: DataTypes.STRING(50), allowNull: false },
     accountHolder: { type: DataTypes.STRING(100), allowNull: false },
-    qrCodeUrl: { type: DataTypes.STRING(255), allowNull: true },
+    qrCodeMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     isDefault: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     isActive: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },

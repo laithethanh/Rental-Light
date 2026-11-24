@@ -14,7 +14,7 @@ CREATE TABLE users (
     phone             VARCHAR(20)  NOT NULL,
     email             VARCHAR(100) NULL,
     password          VARCHAR(255) NOT NULL COMMENT 'Hash bcrypt/argon2, KHÔNG lưu plaintext',
-    avatar            VARCHAR(255) NULL,
+    avatarMediaId     BIGINT UNSIGNED NULL,
     status            ENUM('active','locked','pending_landlord_upgrade') NOT NULL DEFAULT 'active',
     statusBeforeLock  ENUM('active','pending_landlord_upgrade') NULL COMMENT 'Trạng thái trước khi bị quản trị viên khóa; dùng để khôi phục chính xác khi mở khóa',
     phoneVerifiedAt   DATETIME NULL,
@@ -27,8 +27,44 @@ CREATE TABLE users (
     updatedAt         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_users_phone (phone),
     UNIQUE KEY uq_users_email (email),
-    KEY idx_users_status (status)
+    KEY idx_users_status (status),
+    KEY idx_users_avatar_media (avatarMediaId)
 ) ENGINE=InnoDB;
+
+-- Metadata file Cloudinary. Bảng không giữ URL công khai; URL được ký khi trả cho client.
+CREATE TABLE media_assets (
+    id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    publicId       VARCHAR(255) NOT NULL,
+    assetId        VARCHAR(255) NULL,
+    resourceType   ENUM('image','raw') NOT NULL DEFAULT 'image',
+    deliveryType   ENUM('upload','authenticated') NOT NULL DEFAULT 'upload',
+    format         VARCHAR(20) NOT NULL,
+    mimeType       VARCHAR(100) NOT NULL,
+    bytes          INT UNSIGNED NOT NULL,
+    width          INT UNSIGNED NULL,
+    height         INT UNSIGNED NULL,
+    sha256         CHAR(64) NULL,
+    purpose        ENUM('avatar','house','room','maintenance','payment_proof','meter_reading','kyc','contract_pdf','handover','chat_attachment','app_logo','bank_qr') NOT NULL,
+    status         ENUM('pending','uploaded','attached','delete_pending','deleted','failed') NOT NULL DEFAULT 'pending',
+    uploadedBy     BIGINT UNSIGNED NULL,
+    errorMessage   VARCHAR(500) NULL,
+    attachedAt     DATETIME NULL,
+    deletedAt      DATETIME NULL,
+    createdAt      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_media_public_id (publicId),
+    UNIQUE KEY uq_media_asset_id (assetId),
+    KEY idx_media_status_created (status, createdAt),
+    KEY idx_media_uploaded_by (uploadedBy),
+    KEY idx_media_purpose_status (purpose, status),
+    KEY idx_media_sha256 (sha256),
+    CONSTRAINT chk_media_bytes CHECK (bytes > 0 AND bytes <= 1000000),
+    CONSTRAINT chk_media_dimensions CHECK ((width IS NULL OR width > 0) AND (height IS NULL OR height > 0)),
+    FOREIGN KEY (uploadedBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+ALTER TABLE users
+    ADD CONSTRAINT fk_users_avatar_media FOREIGN KEY (avatarMediaId) REFERENCES media_assets(id) ON DELETE SET NULL;
 
 -- Thông tin định danh (nhạy cảm: nên mã hoá ở tầng ứng dụng, hạn chế quyền truy cập)
 CREATE TABLE user_identities (
@@ -41,12 +77,14 @@ CREATE TABLE user_identities (
     gender            ENUM('male','female','other') NULL,
     hometown          VARCHAR(255) NULL,
     permanentAddress  VARCHAR(500) NULL,
-    idCardFrontUrl    VARCHAR(255) NULL,
-    idCardBackUrl     VARCHAR(255) NULL,
+    idCardFrontMediaId BIGINT UNSIGNED NULL,
+    idCardBackMediaId  BIGINT UNSIGNED NULL,
     updatedAt         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_identity_idcard (idCardNumber),
     UNIQUE KEY uq_identity_idcard_hash (idCardHash),
-    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (idCardFrontMediaId) REFERENCES media_assets(id) ON DELETE SET NULL,
+    FOREIGN KEY (idCardBackMediaId) REFERENCES media_assets(id) ON DELETE SET NULL
 ) ENGINE=InnoDB COMMENT 'Khi xóa mềm tài khoản phải đặt idCardNumber và idCardHash = NULL';
 
 -- Hồ sơ chủ trọ + duyệt KYC bởi admin
@@ -225,7 +263,7 @@ CREATE TABLE role_permissions (
 CREATE TABLE app_settings (
     id                         TINYINT UNSIGNED PRIMARY KEY DEFAULT 1,
     appName                    VARCHAR(100) NOT NULL,
-    logoUrl                    VARCHAR(255) NULL,
+    logoMediaId                BIGINT UNSIGNED NULL,
     supportPhone               VARCHAR(20) NULL,
     supportEmail               VARCHAR(100) NULL,
     currency                   CHAR(3) NOT NULL DEFAULT 'VND' COMMENT 'ISO 4217',
@@ -238,7 +276,8 @@ CREATE TABLE app_settings (
     CONSTRAINT chk_settings_single_row CHECK (id = 1),
     CONSTRAINT chk_settings_commission CHECK (defaultCommissionPercent BETWEEN 0 AND 100),
     CONSTRAINT chk_settings_latefee CHECK (lateFeePercent BETWEEN 0 AND 100),
-    CONSTRAINT chk_settings_grace CHECK (lateFeeGraceDays BETWEEN 0 AND 30)
+    CONSTRAINT chk_settings_grace CHECK (lateFeeGraceDays BETWEEN 0 AND 30),
+    FOREIGN KEY (logoMediaId) REFERENCES media_assets(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- TK ngân hàng của nền tảng (ownerType='platform') và của từng chủ trọ
@@ -250,7 +289,7 @@ CREATE TABLE bank_accounts (
     bankBin        VARCHAR(10) NULL COMMENT 'Mã BIN để sinh VietQR',
     accountNumber  VARCHAR(50) NOT NULL,
     accountHolder  VARCHAR(100) NOT NULL,
-    qrCodeUrl      VARCHAR(255) NULL,
+    qrCodeMediaId  BIGINT UNSIGNED NULL,
     isDefault      BOOLEAN NOT NULL DEFAULT FALSE,
     isActive       BOOLEAN NOT NULL DEFAULT TRUE,
     ownerKey       BIGINT UNSIGNED AS (COALESCE(userId, 0)) STORED,
@@ -263,7 +302,8 @@ CREATE TABLE bank_accounts (
     CONSTRAINT chk_bank_owner CHECK (
         (ownerType = 'platform' AND userId IS NULL) OR (ownerType = 'landlord' AND userId IS NOT NULL)
     ),
-    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (qrCodeMediaId) REFERENCES media_assets(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- =====================================================================
@@ -325,11 +365,12 @@ CREATE TABLE houses (
 CREATE TABLE house_images (
     id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     houseId    BIGINT UNSIGNED NOT NULL,
-    imageUrl   VARCHAR(255) NOT NULL,
+    mediaId    BIGINT UNSIGNED NOT NULL,
     isPrimary  BOOLEAN NOT NULL DEFAULT FALSE,
     sortOrder  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
     KEY idx_house_images (houseId, sortOrder),
-    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE CASCADE
+    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE CASCADE,
+    FOREIGN KEY (mediaId) REFERENCES media_assets(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE user_roles (
@@ -388,11 +429,12 @@ CREATE TABLE rooms (
 CREATE TABLE room_images (
     id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     roomId     BIGINT UNSIGNED NOT NULL,
-    imageUrl   VARCHAR(255) NOT NULL,
+    mediaId    BIGINT UNSIGNED NOT NULL,
     isPrimary  BOOLEAN NOT NULL DEFAULT FALSE,
     sortOrder  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
     KEY idx_room_images (roomId, sortOrder),
-    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE CASCADE
+    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE CASCADE,
+    FOREIGN KEY (mediaId) REFERENCES media_assets(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE room_amenities (
@@ -517,7 +559,7 @@ CREATE TABLE contracts (
     signedAt              DATETIME NULL,
     terminatedAt          DATETIME NULL,
     terminationReason     VARCHAR(500) NULL,
-    contractPdfUrl        VARCHAR(255) NULL,
+    contractPdfMediaId    BIGINT UNSIGNED NULL,
     note                  TEXT NULL,
     createdBy             BIGINT UNSIGNED NULL,
     openKey               TINYINT AS (IF(status IN ('draft','pending_signature','active'), 1, NULL)) STORED,
@@ -536,7 +578,8 @@ CREATE TABLE contracts (
     FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT,
     FOREIGN KEY (tenantId) REFERENCES users(id) ON DELETE RESTRICT,
     FOREIGN KEY (renewedFromContractId) REFERENCES contracts(id) ON DELETE RESTRICT,
-    FOREIGN KEY (createdBy) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (createdBy) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (contractPdfMediaId) REFERENCES media_assets(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- Người ở trong hợp đồng (ở ghép + khai báo tạm trú)
@@ -551,8 +594,8 @@ CREATE TABLE contract_occupants (
     gender             ENUM('male','female','other') NULL,
     hometown           VARCHAR(255) NULL,
     permanentAddress   VARCHAR(500) NULL,
-    idCardFrontUrl     VARCHAR(255) NULL,
-    idCardBackUrl      VARCHAR(255) NULL,
+    idCardFrontMediaId BIGINT UNSIGNED NULL,
+    idCardBackMediaId  BIGINT UNSIGNED NULL,
     isRepresentative   BOOLEAN NOT NULL DEFAULT FALSE,
     moveInDate         DATE NULL,
     moveOutDate        DATE NULL,
@@ -566,7 +609,9 @@ CREATE TABLE contract_occupants (
     KEY idx_occupant_idcard (idCardNumber),
     CONSTRAINT chk_occupant_dates CHECK (moveOutDate IS NULL OR moveInDate IS NULL OR moveOutDate >= moveInDate),
     FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE RESTRICT,
-    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (idCardFrontMediaId) REFERENCES media_assets(id) ON DELETE SET NULL,
+    FOREIGN KEY (idCardBackMediaId) REFERENCES media_assets(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- Tăng giá định kỳ / điều chỉnh giá thuê trong thời gian hợp đồng
@@ -607,10 +652,11 @@ CREATE TABLE handover_items (
     itemName        VARCHAR(100) NOT NULL,
     conditionStatus ENUM('good','damaged','needs_repair','missing') NOT NULL DEFAULT 'good',
     note            VARCHAR(255) NULL,
-    photoUrl        VARCHAR(255) NULL,
+    photoMediaId    BIGINT UNSIGNED NULL,
     KEY idx_hi_handover (handoverId),
     FOREIGN KEY (handoverId) REFERENCES handover_records(id) ON DELETE CASCADE,
-    FOREIGN KEY (roomAssetId) REFERENCES room_assets(id) ON DELETE SET NULL
+    FOREIGN KEY (roomAssetId) REFERENCES room_assets(id) ON DELETE SET NULL,
+    FOREIGN KEY (photoMediaId) REFERENCES media_assets(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- Yêu cầu báo trả phòng
@@ -782,7 +828,7 @@ CREATE TABLE electric_water_usage (
     newValue      DECIMAL(12,2) NOT NULL DEFAULT 0,
     isMeterReset  BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'Thay/reset đồng hồ: usageValue do ứng dụng tính',
     usageValue    DECIMAL(12,2) NOT NULL DEFAULT 0,
-    imageProof    VARCHAR(255) NULL,
+    imageProofMediaId BIGINT UNSIGNED NULL,
     recordedBy    BIGINT UNSIGNED NULL,
     billId        BIGINT UNSIGNED NULL COMMENT 'Hóa đơn đã tính chỉ số này (NULL = chưa tính)',
     createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -798,7 +844,8 @@ CREATE TABLE electric_water_usage (
     CONSTRAINT fk_usage_room_service FOREIGN KEY (roomId, serviceId)
         REFERENCES room_services(roomId, serviceId) ON DELETE RESTRICT,
     FOREIGN KEY (recordedBy) REFERENCES users(id) ON DELETE SET NULL,
-    FOREIGN KEY (billId) REFERENCES bills(id) ON DELETE RESTRICT
+    FOREIGN KEY (billId) REFERENCES bills(id) ON DELETE RESTRICT,
+    FOREIGN KEY (imageProofMediaId) REFERENCES media_assets(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- =====================================================================
@@ -827,7 +874,7 @@ CREATE TABLE payments (
     gatewayProvider       VARCHAR(30) NULL,
     gatewayTxnId          VARCHAR(100) NULL,
     transferContent       VARCHAR(255) NULL,
-    proofImageUrl         VARCHAR(255) NULL,
+    proofImageMediaId     BIGINT UNSIGNED NULL,
     status                ENUM('pending','awaiting_confirmation','success','failed','canceled','refunded')
                           NOT NULL DEFAULT 'pending'
                           COMMENT 'awaiting_confirmation = người thuê đã báo đã trả, chờ chủ trọ xác nhận',
@@ -856,7 +903,8 @@ CREATE TABLE payments (
     FOREIGN KEY (payerId) REFERENCES users(id) ON DELETE RESTRICT,
     FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT,
     FOREIGN KEY (receiverBankAccountId) REFERENCES bank_accounts(id) ON DELETE SET NULL,
-    FOREIGN KEY (confirmedBy) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (confirmedBy) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (proofImageMediaId) REFERENCES media_assets(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- A3: Phân bổ 1 khoản thanh toán cho nhiều hóa đơn
@@ -1045,10 +1093,11 @@ CREATE TABLE maintenance_requests (
 CREATE TABLE maintenance_images (
     id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     requestId  BIGINT UNSIGNED NOT NULL,
-    imageUrl   VARCHAR(255) NOT NULL,
+    mediaId    BIGINT UNSIGNED NOT NULL,
     createdAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_mi_request (requestId),
-    FOREIGN KEY (requestId) REFERENCES maintenance_requests(id) ON DELETE CASCADE
+    FOREIGN KEY (requestId) REFERENCES maintenance_requests(id) ON DELETE CASCADE,
+    FOREIGN KEY (mediaId) REFERENCES media_assets(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE maintenance_comments (
@@ -1140,13 +1189,14 @@ CREATE TABLE messages (
     conversationId  BIGINT UNSIGNED NOT NULL,
     senderId        BIGINT UNSIGNED NOT NULL,
     body            TEXT NULL,
-    attachmentUrl   VARCHAR(255) NULL,
+    attachmentMediaId BIGINT UNSIGNED NULL,
     readAt          DATETIME NULL,
     createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_msg_conversation (conversationId, id),
-    CONSTRAINT chk_msg_content CHECK (body IS NOT NULL OR attachmentUrl IS NOT NULL),
+    CONSTRAINT chk_msg_content CHECK (body IS NOT NULL OR attachmentMediaId IS NOT NULL),
     FOREIGN KEY (conversationId) REFERENCES conversations(id) ON DELETE CASCADE,
-    FOREIGN KEY (senderId) REFERENCES users(id) ON DELETE CASCADE
+    FOREIGN KEY (senderId) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (attachmentMediaId) REFERENCES media_assets(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- =====================================================================

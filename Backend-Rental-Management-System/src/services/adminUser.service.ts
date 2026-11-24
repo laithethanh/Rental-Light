@@ -16,6 +16,7 @@ import { appError } from '../utils/AppError';
 import { withTransactionRetry } from '../utils/transaction';
 import { isUserActive } from '../utils/userStatus';
 import { recordActivity } from './activityLog.service';
+import { resolveMediaUrl, resolveMediaUrls } from './media/media.service';
 import { invalidateUserAccessCache } from './rbac.service';
 import {
   countActiveAdmins,
@@ -45,7 +46,7 @@ interface AdminUserRow {
   fullName: string;
   phone: string;
   email: string | null;
-  avatar: string | null;
+  avatarMediaId: number | null;
   status: UserStatus;
   phoneVerifiedAt: Date | null;
   emailVerifiedAt: Date | null;
@@ -77,12 +78,12 @@ const toAssignmentSummary = (row: UserRoleRow): RoleAssignmentSummary => {
   };
 };
 
-const toListItem = (row: AdminUserRow): AdminUserListItem => ({
+const toListItem = (row: AdminUserRow, avatar: string | null): AdminUserListItem => ({
   id: row.id,
   fullName: row.fullName,
   phone: row.phone,
   email: row.email,
-  avatar: row.avatar,
+  avatar,
   status: row.status,
   phoneVerifiedAt: row.phoneVerifiedAt,
   emailVerifiedAt: row.emailVerifiedAt,
@@ -100,7 +101,7 @@ const adminUserAttributes = [
   'fullName',
   'phone',
   'email',
-  'avatar',
+  'avatarMediaId',
   'status',
   'phoneVerifiedAt',
   'emailVerifiedAt',
@@ -168,6 +169,11 @@ export const listAdminUsers = async (
 
   const rows = result.rows as unknown as AdminUserRow[];
   const userIds = rows.map((row) => row.id);
+  const avatarUrls = await resolveMediaUrls(
+    rows
+      .map((row) => row.avatarMediaId)
+      .filter((mediaId): mediaId is number => mediaId !== null),
+  );
   const assignments =
     userIds.length === 0
       ? []
@@ -202,7 +208,10 @@ export const listAdminUsers = async (
 
   return {
     users: rows.map((row) => ({
-      ...toListItem(row),
+      ...toListItem(
+        row,
+        row.avatarMediaId === null ? null : (avatarUrls.get(row.avatarMediaId) ?? null),
+      ),
       roles: (assignmentsByUser.get(row.id) ?? [])
         .map(toAssignmentSummary)
         .sort((left, right) => left.roleName.localeCompare(right.roleName)),
@@ -222,7 +231,7 @@ export const getAdminUserDetail = async (userId: number): Promise<AdminUserDetai
   }
 
   return {
-    user: toListItem(user),
+    user: toListItem(user, await resolveMediaUrl(user.avatarMediaId)),
     sessions: await listActiveSessions(userId, 0),
   };
 };

@@ -21,6 +21,8 @@ const TEST_ENV: Record<string, string> = {
   DB_POOL_MAX: '5',
   DB_POOL_MIN: '0',
   JSON_LIMIT: '100kb',
+  CLOUDINARY_FOLDER_PREFIX: 'rms/test',
+  MEDIA_CLEANUP_ENABLED: 'false',
 };
 
 for (const [key, value] of Object.entries(TEST_ENV)) {
