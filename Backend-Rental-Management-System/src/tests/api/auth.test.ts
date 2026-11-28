@@ -396,7 +396,9 @@ describe('registration and OTP endpoints', () => {
   it('validates the OTP target format', async () => {
     const response = await createApiClient()
       .post('/api/auth/otp/request')
-      .send({ purpose: 'register', channel: 'sms', target: '123' })
+      // This used to pass with libphonenumber-js/min because it only checked
+      // general number validity, not whether the target is a mobile number.
+      .send({ purpose: 'register', channel: 'sms', target: '123546879' })
       .expect(400);
 
     expect(response.body.code).toBe('VALIDATION_ERROR');

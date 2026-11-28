@@ -1,4 +1,4 @@
-import { parsePhoneNumberFromString } from 'libphonenumber-js';
+import { parsePhoneNumberFromString } from 'libphonenumber-js/mobile';
 
 export type PhoneNormalizationResult =
   | { ok: true; value: string }
@@ -14,11 +14,22 @@ export const normalizeVietnamesePhone = (input: string): PhoneNormalizationResul
     return { ok: false, reason: 'Số điện thoại không được để trống.' };
   }
 
-  const candidate = compact.startsWith('0084')
-    ? `+${compact.slice(2)}`
-    : compact.startsWith('84')
-      ? `+${compact}`
-      : compact;
+  // Accept Vietnamese local numbers (0xxxxxxxxx) and international forms
+  // (+84xxxxxxxxx, 84xxxxxxxxx, 0084xxxxxxxxx). Do not infer a missing prefix
+  // from an arbitrary 9-digit string.
+  const candidate = compact.startsWith('+')
+    ? compact
+    : compact.startsWith('0084')
+      ? `+${compact.slice(2)}`
+      : compact.startsWith('84')
+        ? `+${compact}`
+        : compact.startsWith('0')
+          ? compact
+          : null;
+
+  if (candidate === null) {
+    return { ok: false, reason: 'Số điện thoại Việt Nam không hợp lệ.' };
+  }
 
   const phoneNumber = parsePhoneNumberFromString(candidate, VIETNAM_COUNTRY_CODE);
 

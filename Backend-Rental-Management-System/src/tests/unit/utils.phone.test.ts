@@ -39,6 +39,14 @@ describe('Phone utils', () => {
       ok: false,
       reason: 'Số điện thoại Việt Nam không hợp lệ.',
     });
+    // The default/min metadata can treat this as a valid-looking VN number.
+    // OTP is sent by SMS, so it must be a valid Vietnamese mobile number.
+    expect(normalizeVietnamesePhone('123546879')).toEqual({
+      ok: false,
+      reason: 'Số điện thoại Việt Nam không hợp lệ.',
+    });
+    expect(normalizeVietnamesePhone('02412345678').ok).toBe(false);
+    expect(normalizeVietnamesePhone('901234567').ok).toBe(false);
   });
 
   it('chuyển E.164 Việt Nam về dạng nội địa', () => {

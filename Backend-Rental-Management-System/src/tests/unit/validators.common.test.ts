@@ -17,6 +17,8 @@ describe('Common validators', () => {
   it('từ chối số điện thoại rỗng hoặc không hợp lệ', () => {
     expect(phoneSchema.safeParse('   ').success).toBe(false);
     expect(phoneSchema.safeParse('+14155552671').success).toBe(false);
+    expect(phoneSchema.safeParse('123546879').success).toBe(false);
+    expect(phoneSchema.safeParse('02412345678').success).toBe(false);
   });
 
   it('chuẩn hóa email về chữ thường', () => {

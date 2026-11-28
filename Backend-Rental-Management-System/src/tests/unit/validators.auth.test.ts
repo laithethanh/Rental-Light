@@ -56,6 +56,16 @@ describe('Auth validators', () => {
     ).toBe(false);
   });
 
+  it('từ chối target SMS có đủ chữ số nhưng không phải số di động Việt Nam', () => {
+    expect(
+      otpRequestSchema.safeParse({
+        purpose: 'register',
+        channel: 'sms',
+        target: '123546879',
+      }).success,
+    ).toBe(false);
+  });
+
   it('chấp nhận đăng ký hợp lệ và chuẩn hóa dữ liệu', () => {
     const parsed = registerSchema.parse(validRegister);
 
