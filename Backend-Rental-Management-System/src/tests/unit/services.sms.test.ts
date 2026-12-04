@@ -190,6 +190,23 @@ describe('SMS providers', () => {
     );
   });
 
+  it('uses the configured SpeedSMS provider for OTP delivery', async () => {
+    vi.resetModules();
+    vi.stubEnv('SMS_PROVIDER', 'speedsms');
+    vi.stubEnv('SPEEDSMS_ACCESS_TOKEN', 'configured-speedsms-token');
+
+    const { sendOtpSms } = await import('../../services/sms/sms.service.js');
+
+    await sendOtpSms('+84901234567', '111111', 60);
+    await sendOtpSms('+84907654321', '222222', 120);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.speedsms.vn/index.php/sms/send');
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({
+      Authorization: `Basic ${Buffer.from('configured-speedsms-token:').toString('base64')}`,
+    });
+  });
+
   it('uses bank-account-change SMS copy instead of registration copy', async () => {
     const provider = new SpeedSmsProvider(providerOptions);
 

@@ -269,14 +269,35 @@ const resolveScope = async (type: ResourceType, id: number): Promise<ResourceSco
       } else if (payment.billId !== null) {
         targetScope = await scopeFromBill(payment.billId);
       } else {
-        const allocation = (await PaymentAllocation.findOne({
+        const allocations = (await PaymentAllocation.findAll({
           where: { paymentId: payment.id },
           attributes: ['id', 'billId'],
           order: [['id', 'ASC']],
-        })) as { id: number; billId: number } | null;
+        })) as unknown as { id: number; billId: number }[];
 
-        if (allocation !== null) {
-          targetScope = await scopeFromBill(allocation.billId);
+        if (allocations.length > 0) {
+          const allocationScopes = await Promise.all(
+            allocations.map((allocation) => scopeFromBill(allocation.billId)),
+          );
+          const firstScope = allocationScopes[0];
+
+          // A payment has one house scope. Never let its first allocation hide
+          // allocations that belong to a different house or landlord.
+          if (
+            firstScope === undefined ||
+            firstScope === null ||
+            firstScope.houseId === null ||
+            allocationScopes.some(
+              (scope) =>
+                scope === null ||
+                scope.houseId !== firstScope.houseId ||
+                !scope.ownerUserIds.includes(payment.landlordId),
+            )
+          ) {
+            return null;
+          }
+
+          targetScope = firstScope;
         }
       }
 

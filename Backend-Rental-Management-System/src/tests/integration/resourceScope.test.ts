@@ -300,6 +300,56 @@ describe('getResourceScope', () => {
     expect(scope?.houseId).toBe(context.house);
   });
 
+  it('resolves multiple allocations when every bill belongs to the same house', async () => {
+    const context = await createScopeContext();
+    const secondBill = await createBill(
+      sequelize,
+      { contractId: context.contract, landlordId: context.landlord },
+      {
+        month: 2,
+        periodStart: '2026-02-01',
+        periodEnd: '2026-02-28',
+        dueDate: '2026-02-28',
+      },
+    );
+    const payment = await createPayment(sequelize, {
+      payerId: context.tenant,
+      landlordId: context.landlord,
+    });
+
+    await createPaymentAllocation(sequelize, { paymentId: payment, billId: context.bill });
+    await createPaymentAllocation(sequelize, { paymentId: payment, billId: secondBill });
+
+    const scope = await getResourceScope(newRequest(), 'payment', payment);
+
+    expect(scope?.houseId).toBe(context.house);
+    expect(scope?.ownerUserIds).toContain(context.landlord);
+  });
+
+  it('denies a payment whose allocations span different houses', async () => {
+    const context = await createScopeContext();
+    const otherHouse = await createHouse(sequelize, context.otherLandlord);
+    const otherRoom = await createRoom(sequelize, otherHouse);
+    const otherContract = await createContract(sequelize, {
+      roomId: otherRoom,
+      landlordId: context.otherLandlord,
+      tenantId: context.otherTenant,
+    });
+    const otherBill = await createBill(sequelize, {
+      contractId: otherContract,
+      landlordId: context.otherLandlord,
+    });
+    const payment = await createPayment(sequelize, {
+      payerId: context.tenant,
+      landlordId: context.landlord,
+    });
+
+    await createPaymentAllocation(sequelize, { paymentId: payment, billId: context.bill });
+    await createPaymentAllocation(sequelize, { paymentId: payment, billId: otherBill });
+
+    await expect(getResourceScope(newRequest(), 'payment', payment)).resolves.toBeNull();
+  });
+
   it('keeps a payment without a target but still exposes payer and landlord', async () => {
     const context = await createScopeContext();
     const payment = await createPayment(sequelize, {

@@ -159,6 +159,22 @@ describe('Email providers', () => {
     );
   });
 
+  it('uses the configured Resend provider and reuses it across sends', async () => {
+    vi.resetModules();
+    vi.stubEnv('EMAIL_PROVIDER', 'resend');
+    vi.stubEnv('RESEND_API_KEY', 'configured-resend-key');
+    vi.stubEnv('MAIL_FROM_EMAIL', 'no-reply@example.com');
+
+    const { sendOtpEmail } = await import('../../services/email/email.service.js');
+
+    await sendOtpEmail('bob@example.com', '111111', 60);
+    await sendOtpEmail('alice@example.com', '222222', 120);
+
+    expect(constructorMock).toHaveBeenCalledOnce();
+    expect(constructorMock).toHaveBeenCalledWith('configured-resend-key');
+    expect(sendMock).toHaveBeenCalledTimes(2);
+  });
+
   it('uses bank-account-change copy instead of registration copy', async () => {
     const provider = new ResendEmailProvider(providerOptions);
 
