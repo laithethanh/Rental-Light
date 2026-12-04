@@ -29,6 +29,7 @@ export type MediaPurpose = (typeof MEDIA_PURPOSES)[number];
 
 export const MEDIA_STATUSES = [
   'pending',
+  'verifying',
   'uploaded',
   'attached',
   'delete_pending',

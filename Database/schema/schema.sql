@@ -45,7 +45,7 @@ CREATE TABLE media_assets (
     height         INT UNSIGNED NULL,
     sha256         CHAR(64) NULL,
     purpose        ENUM('avatar','house','room','maintenance','payment_proof','meter_reading','kyc','contract_pdf','handover','chat_attachment','app_logo','bank_qr') NOT NULL,
-    status         ENUM('pending','uploaded','attached','delete_pending','deleted','failed') NOT NULL DEFAULT 'pending',
+    status         ENUM('pending','verifying','uploaded','attached','delete_pending','deleted','failed') NOT NULL DEFAULT 'pending',
     uploadedBy     BIGINT UNSIGNED NULL,
     errorMessage   VARCHAR(500) NULL,
     attachedAt     DATETIME NULL,
@@ -58,7 +58,7 @@ CREATE TABLE media_assets (
     KEY idx_media_uploaded_by (uploadedBy),
     KEY idx_media_purpose_status (purpose, status),
     KEY idx_media_sha256 (sha256),
-    CONSTRAINT chk_media_bytes CHECK (bytes > 0 AND bytes <= 1000000),
+    CONSTRAINT chk_media_bytes CHECK (bytes > 0 AND bytes <= 26214400),
     CONSTRAINT chk_media_dimensions CHECK ((width IS NULL OR width > 0) AND (height IS NULL OR height > 0)),
     FOREIGN KEY (uploadedBy) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;

@@ -40,6 +40,13 @@ export const contactChangeConfirmSchema = z.discriminatedUnion('channel', [
   }),
 ]);
 
+export const attachAvatarSchema = z.object({
+  mediaId: z.coerce
+    .number()
+    .int('Mã tệp không hợp lệ.')
+    .positive('Mã tệp không hợp lệ.'),
+});
+
 export const deleteMeSchema = z.object({
   currentPassword: currentPasswordSchema,
 });
@@ -54,4 +61,5 @@ export const sessionIdParamSchema = z.object({
 export type UpdateMeInput = z.infer<typeof updateMeSchema>;
 export type ContactChangeRequestInput = z.infer<typeof contactChangeRequestSchema>;
 export type ContactChangeConfirmInput = z.infer<typeof contactChangeConfirmSchema>;
+export type AttachAvatarInput = z.infer<typeof attachAvatarSchema>;
 export type DeleteMeInput = z.infer<typeof deleteMeSchema>;

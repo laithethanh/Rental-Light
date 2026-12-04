@@ -156,7 +156,7 @@ describe('getResourceScope', () => {
     expect(scope?.subjectUserIds).toEqual([context.tenant]);
   });
 
-  it('resolves electric water usage through the room', async () => {
+  it('keeps unbilled electric water usage landlord-only', async () => {
     const context = await createScopeContext();
     const usage = await createUsage(sequelize, {
       roomId: context.room,
@@ -165,7 +165,29 @@ describe('getResourceScope', () => {
 
     const scope = await getResourceScope(newRequest(), 'electric_water_usage', usage);
 
+    expect(scope).toEqual({
+      houseId: context.house,
+      ownerUserIds: [context.landlord],
+      subjectUserIds: [],
+    });
+  });
+
+  it('resolves billed electric water usage through its bill', async () => {
+    const context = await createScopeContext();
+    const usage = await createUsage(
+      sequelize,
+      {
+        roomId: context.room,
+        serviceId: context.service,
+      },
+      { billId: context.bill },
+    );
+
+    const scope = await getResourceScope(newRequest(), 'electric_water_usage', usage);
+
     expect(scope?.houseId).toBe(context.house);
+    expect(scope?.ownerUserIds).toContain(context.landlord);
+    expect(scope?.subjectUserIds).toEqual([context.tenant]);
   });
 
   it('resolves a contract settlement through the contract', async () => {

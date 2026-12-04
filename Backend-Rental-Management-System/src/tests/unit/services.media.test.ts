@@ -31,7 +31,6 @@ vi.mock('../../services/media/cloudinary.client', () => ({
 
 import {
   createPendingMedia,
-  markMediaAttached,
   queueMediaDeletion,
   resolveMediaUrl,
   resolveMediaUrls,
@@ -149,12 +148,20 @@ describe('media service', () => {
     );
   });
 
-  it('resolves only existing non-deleted media', async () => {
+  it('resolves only uploaded or attached media', async () => {
     mocks.findByPk.mockResolvedValueOnce(null);
     await expect(resolveMediaUrl(1)).resolves.toBeNull();
 
     mocks.findByPk.mockResolvedValueOnce(media({ status: 'deleted' }));
     await expect(resolveMediaUrl(1)).resolves.toBeNull();
+
+    mocks.findByPk.mockResolvedValueOnce(media({ status: 'pending' }));
+    await expect(resolveMediaUrl(1)).resolves.toBeNull();
+
+    mocks.findByPk.mockResolvedValueOnce(media({ status: 'uploaded' }));
+    await expect(resolveMediaUrl(1)).resolves.toBe(
+      'https://cdn.example.com/public-id.webp',
+    );
 
     mocks.findByPk.mockResolvedValueOnce(media({ status: 'attached' }));
     await expect(resolveMediaUrl(1)).resolves.toBe(
@@ -172,21 +179,6 @@ describe('media service', () => {
     expect(result.get(1)).toBe('https://cdn.example.com/public-id.webp');
     expect(result.get(2)).toBe('https://cdn.example.com/second.webp');
     expect(mocks.findAll).toHaveBeenCalledTimes(1);
-  });
-
-  it('marks media attached', async () => {
-    await markMediaAttached(9);
-
-    expect(mocks.update).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'attached', attachedAt: expect.any(Date) }),
-      { where: { id: 9, status: expect.anything() } },
-    );
-  });
-
-  it('rejects attaching media that is no longer pending or uploaded', async () => {
-    mocks.update.mockResolvedValue([0]);
-
-    await expect(markMediaAttached(9)).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
   });
 
   it('skips deletion when another worker already claimed the media', async () => {

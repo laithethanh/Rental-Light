@@ -67,6 +67,7 @@ describe('media cleanup', () => {
   it('moves stale rows to delete_pending and deletes Cloudinary assets', async () => {
     mocks.findAll
       .mockResolvedValueOnce([media({ id: 1, status: 'pending' })])
+      .mockResolvedValueOnce([media({ id: 5, status: 'verifying' })])
       .mockResolvedValueOnce([media({ id: 2, status: 'uploaded' })])
       .mockResolvedValueOnce([media({ id: 3, status: 'failed' })])
       .mockResolvedValueOnce([media({ id: 4, status: 'delete_pending' })]);
@@ -81,6 +82,16 @@ describe('media cleanup', () => {
         where: {
           id: 1,
           status: 'pending',
+          updatedAt: { [Op.lt]: expect.any(Date) },
+        },
+      },
+    );
+    expect(mocks.update).toHaveBeenCalledWith(
+      { status: 'delete_pending' },
+      {
+        where: {
+          id: 5,
+          status: 'verifying',
           updatedAt: { [Op.lt]: expect.any(Date) },
         },
       },
@@ -114,6 +125,7 @@ describe('media cleanup', () => {
   it('does not claim a row whose status changed before the update', async () => {
     mocks.findAll
       .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([media({ id: 1, status: 'uploaded' })])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
@@ -138,6 +150,7 @@ describe('media cleanup', () => {
 
   it('keeps failed deletes for a later retry', async () => {
     mocks.findAll
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])

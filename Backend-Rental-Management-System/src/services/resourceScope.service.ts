@@ -231,9 +231,14 @@ const resolveScope = async (type: ResourceType, id: number): Promise<ResourceSco
 
     case 'electric_water_usage': {
       const usage = (await ElectricWaterUsage.findByPk(id, {
-        attributes: ['id', 'roomId'],
-      })) as { id: number; roomId: number } | null;
-      return usage === null ? null : scopeFromRoom(usage.roomId);
+        attributes: ['id', 'roomId', 'billId'],
+      })) as { id: number; roomId: number; billId: number | null } | null;
+
+      if (usage === null) {
+        return null;
+      }
+
+      return usage.billId === null ? scopeFromRoom(usage.roomId) : scopeFromBill(usage.billId);
     }
 
     case 'bill':

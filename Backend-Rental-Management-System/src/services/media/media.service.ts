@@ -2,7 +2,6 @@ import { Op } from 'sequelize';
 import { env } from '../../config/env';
 import { MediaAsset, type MediaAssetAttributes, type MediaPurpose } from '../../models/media.models';
 import type { ProcessedImage } from '../../types/upload';
-import { appError } from '../../utils/AppError';
 import { logger } from '../../utils/logger';
 import { Semaphore } from '../../utils/semaphore';
 import {
@@ -46,6 +45,16 @@ export const createPendingMedia = async (
   return media as unknown as MediaAssetAttributes;
 };
 
+export const toPlainMedia = (media: MediaAssetAttributes): MediaAssetAttributes => {
+  const candidate = media as unknown as {
+    get?: (options: { plain: true }) => unknown;
+  };
+
+  return typeof candidate.get === 'function'
+    ? (candidate.get({ plain: true }) as MediaAssetAttributes)
+    : media;
+};
+
 export const uploadPendingMedia = async (
   media: MediaAssetAttributes,
   path: string,
@@ -58,6 +67,7 @@ export const uploadPendingMedia = async (
         purpose: media.purpose,
         deliveryType: media.deliveryType,
         resourceType: media.resourceType,
+        format: media.format,
       }),
     );
 
@@ -75,7 +85,7 @@ export const uploadPendingMedia = async (
     );
 
     return {
-      ...media,
+      ...toPlainMedia(media),
       id: media.id,
       assetId: result.asset_id ?? null,
       bytes: result.bytes,
@@ -109,7 +119,7 @@ export const resolveMediaUrl = async (mediaId: number | null): Promise<string | 
 
   const media = (await MediaAsset.findByPk(mediaId)) as unknown as MediaAssetAttributes | null;
 
-  if (media === null || media.status === 'deleted') {
+  if (media === null || (media.status !== 'uploaded' && media.status !== 'attached')) {
     return null;
   }
 
@@ -126,23 +136,10 @@ export const resolveMediaUrls = async (
   }
 
   const rows = (await MediaAsset.findAll({
-    where: { id: { [Op.in]: uniqueIds }, status: { [Op.ne]: 'deleted' } },
+    where: { id: { [Op.in]: uniqueIds }, status: { [Op.in]: ['uploaded', 'attached'] } },
   })) as unknown as MediaAssetAttributes[];
 
   return new Map(rows.map((media) => [media.id, buildMediaUrl(media)]));
-};
-
-export const markMediaAttached = async (mediaId: number): Promise<void> => {
-  const [affected] = await MediaAsset.update(
-    { status: 'attached', attachedAt: new Date() },
-    { where: { id: mediaId, status: { [Op.in]: ['pending', 'uploaded'] } } },
-  );
-
-  if (affected !== 1) {
-    throw appError('STATE_CONFLICT', {
-      message: 'Tệp đã bị thu hồi, vui lòng tải lên lại.',
-    });
-  }
 };
 
 export const queueMediaDeletion = async (mediaId: number): Promise<void> => {

@@ -3,11 +3,10 @@ import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import multer, { MulterError } from 'multer';
 import { env } from '../config/env';
+import { getUploadPolicy, normalizeMimeType } from '../services/uploads/upload.policy';
 import { appError } from '../utils/AppError';
 
 mkdirSync(env.upload.tmpDir, { recursive: true });
-
-const allowedMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 const storage = multer.diskStorage({
   destination: (_req, _file, callback) => {
@@ -15,26 +14,6 @@ const storage = multer.diskStorage({
   },
   filename: (_req, _file, callback) => {
     callback(null, randomUUID());
-  },
-});
-
-const upload = multer({
-  storage,
-  limits: {
-    fileSize: env.upload.maxInputBytes,
-    files: 1,
-    fields: 0,
-    parts: 1,
-    fieldNameSize: 100,
-    fieldSize: 1024,
-  },
-  fileFilter: (_req, file, callback) => {
-    if (!allowedMimeTypes.has(file.mimetype)) {
-      callback(appError('UPLOAD_TYPE_NOT_ALLOWED'));
-      return;
-    }
-
-    callback(null, true);
   },
 });
 
@@ -53,18 +32,47 @@ const mapMulterError = (error: MulterError) => {
     case 'LIMIT_FIELD_KEY':
     case 'LIMIT_FIELD_VALUE':
       return appError('VALIDATION_ERROR', {
-        details: [{ field: 'file', message: 'Yêu cầu chỉ được chứa một tệp ảnh.' }],
+        details: [{ field: 'file', message: 'Yêu cầu chỉ được chứa một tệp.' }],
       });
     default:
       return appError('VALIDATION_ERROR');
   }
 };
 
-export const singleImageUpload = (
+export const singleUploadForPurpose = (
   req: Request,
   res: Response,
   next: NextFunction,
 ): void => {
+  let policy: ReturnType<typeof getUploadPolicy>;
+
+  try {
+    policy = getUploadPolicy(req.params.purpose as never);
+  } catch (error: unknown) {
+    next(error);
+    return;
+  }
+
+  const upload = multer({
+    storage,
+    limits: {
+      fileSize: Math.min(policy.maxBytes, env.upload.maxInputBytes),
+      files: 1,
+      fields: 0,
+      parts: 1,
+      fieldNameSize: 100,
+      fieldSize: 1024,
+    },
+    fileFilter: (_req, file, callback) => {
+      if (!policy.allowedMimes.includes(normalizeMimeType(file.mimetype))) {
+        callback(appError('UPLOAD_TYPE_NOT_ALLOWED'));
+        return;
+      }
+
+      callback(null, true);
+    },
+  });
+
   upload.single('file')(req, res, (error: unknown) => {
     if (error === undefined || error === null) {
       next();

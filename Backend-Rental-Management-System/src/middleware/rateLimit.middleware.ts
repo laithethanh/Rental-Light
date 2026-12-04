@@ -177,6 +177,34 @@ export const avatarUploadIpRateLimiter = createRateLimiter({
   keyScope: 'ip',
 });
 
+export const uploadPresignRateLimiter = createRateLimiter({
+  prefix: 'uploads:presign',
+  windowMinutes: env.auth.rateLimit.uploadPresignWindowMinutes,
+  maxRequests: env.auth.rateLimit.uploadPresignMax,
+  keyScope: 'user-ip',
+});
+
+export const uploadCompleteRateLimiter = createRateLimiter({
+  prefix: 'uploads:complete',
+  windowMinutes: env.auth.rateLimit.uploadCompleteWindowMinutes,
+  maxRequests: env.auth.rateLimit.uploadCompleteMax,
+  keyScope: 'user-ip',
+});
+
+export const uploadProxyRateLimiter = createRateLimiter({
+  prefix: 'uploads:proxy',
+  windowMinutes: env.auth.rateLimit.uploadProxyWindowMinutes,
+  maxRequests: env.auth.rateLimit.uploadProxyMax,
+  keyScope: 'user-ip',
+});
+
+export const fileSignedUrlRateLimiter = createRateLimiter({
+  prefix: 'files:signed-url',
+  windowMinutes: env.auth.rateLimit.fileSignedUrlWindowMinutes,
+  maxRequests: env.auth.rateLimit.fileSignedUrlMax,
+  keyScope: 'user-ip',
+});
+
 export const sessionListRateLimiter = createRateLimiter({
   prefix: 'me:session-list',
   windowMinutes: env.auth.rateLimit.sessionListWindowMinutes,

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  attachMyAvatar,
   confirmContactChange,
   deleteMe,
   deleteMyAvatar,
@@ -9,7 +10,6 @@ import {
   requestContactChangeOtp,
   revokeMySession,
   updateMe,
-  uploadMyAvatar,
 } from '../controllers/me.controller';
 import { requireActiveUser } from '../middleware/activeUser.middleware';
 import { authenticate } from '../middleware/auth.middleware';
@@ -22,9 +22,9 @@ import {
   sessionListRateLimiter,
   sessionRevokeRateLimiter,
 } from '../middleware/rateLimit.middleware';
-import { singleImageUpload } from '../middleware/upload.middleware';
 import { validateBody, validateParams } from '../middleware/validate.middleware';
 import {
+  attachAvatarSchema,
   contactChangeConfirmSchema,
   contactChangeRequestSchema,
   deleteMeSchema,
@@ -42,8 +42,8 @@ router.put(
   avatarUploadRateLimiter,
   avatarUploadIpRateLimiter,
   requireActiveUser,
-  singleImageUpload,
-  uploadMyAvatar,
+  validateBody(attachAvatarSchema),
+  attachMyAvatar,
 );
 router.delete('/me/avatar', authenticate, avatarUploadRateLimiter, deleteMyAvatar);
 router.get('/me/permissions', authenticate, getMyPermissions);

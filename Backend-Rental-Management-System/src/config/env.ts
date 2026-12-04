@@ -255,17 +255,53 @@ if (!isProduction && cloudinaryCloudName !== '' && !cloudinaryConfigured) {
   console.warn('[env] Cloudinary is partially configured; uploads will be rejected');
 }
 
-const uploadMaxStoredBytes = readInteger('UPLOAD_MAX_STORED_BYTES', 1_000_000, {
+const uploadMaxStoredBytes = readInteger('UPLOAD_MAX_STORED_BYTES', 26_214_400, {
   min: 1,
-  max: 1_000_000,
+  max: 26_214_400,
 });
-const uploadMaxInputBytes = readInteger('UPLOAD_MAX_INPUT_BYTES', 5_242_880, {
+const uploadMaxInputBytes = readInteger('UPLOAD_MAX_INPUT_BYTES', 26_214_400, {
   min: 1,
-  max: 10_485_760,
+  max: 26_214_400,
+});
+const uploadMaxImageBytes = readInteger('UPLOAD_MAX_IMAGE_BYTES', 8_388_608, {
+  min: 1,
+  max: 26_214_400,
+});
+const uploadMaxDocumentBytes = readInteger('UPLOAD_MAX_DOCUMENT_BYTES', 20_971_520, {
+  min: 1,
+  max: 26_214_400,
 });
 
 if (uploadMaxStoredBytes > uploadMaxInputBytes) {
   throw new Error('UPLOAD_MAX_STORED_BYTES must be less than or equal to UPLOAD_MAX_INPUT_BYTES');
+}
+
+if (uploadMaxImageBytes > uploadMaxStoredBytes) {
+  throw new Error('UPLOAD_MAX_IMAGE_BYTES must be less than or equal to UPLOAD_MAX_STORED_BYTES');
+}
+
+if (uploadMaxDocumentBytes > uploadMaxStoredBytes) {
+  throw new Error(
+    'UPLOAD_MAX_DOCUMENT_BYTES must be less than or equal to UPLOAD_MAX_STORED_BYTES',
+  );
+}
+
+const clamavEnabled = readBoolean('CLAMAV_ENABLED', isProduction);
+const clamavHost = readString('CLAMAV_HOST', '127.0.0.1');
+const clamavPort = readInteger('CLAMAV_PORT', 3310, { min: 1, max: 65_535 });
+const clamavTimeoutMs = readInteger('CLAMAV_TIMEOUT_MS', 30_000, {
+  min: 1_000,
+  max: 120_000,
+});
+
+if (isProduction && !clamavEnabled) {
+  throw new Error('CLAMAV_ENABLED must be true in production');
+}
+
+const directUploadEnabled = readBoolean('UPLOAD_DIRECT_ENABLED', !isProduction);
+
+if (isProduction && directUploadEnabled) {
+  throw new Error('UPLOAD_DIRECT_ENABLED must be false in production');
 }
 
 export const env = {
@@ -426,6 +462,26 @@ export const env = {
         max: 60,
       }),
       avatarUploadIpMax: readInteger('AVATAR_UPLOAD_IP_RATE_MAX', 60, { min: 1, max: 1000 }),
+      uploadPresignWindowMinutes: readInteger('UPLOAD_PRESIGN_RATE_WINDOW_MINUTES', 10, {
+        min: 1,
+        max: 60,
+      }),
+      uploadPresignMax: readInteger('UPLOAD_PRESIGN_RATE_MAX', 30, { min: 1, max: 300 }),
+      uploadCompleteWindowMinutes: readInteger('UPLOAD_COMPLETE_RATE_WINDOW_MINUTES', 10, {
+        min: 1,
+        max: 60,
+      }),
+      uploadCompleteMax: readInteger('UPLOAD_COMPLETE_RATE_MAX', 60, { min: 1, max: 300 }),
+      uploadProxyWindowMinutes: readInteger('UPLOAD_PROXY_RATE_WINDOW_MINUTES', 10, {
+        min: 1,
+        max: 60,
+      }),
+      uploadProxyMax: readInteger('UPLOAD_PROXY_RATE_MAX', 20, { min: 1, max: 300 }),
+      fileSignedUrlWindowMinutes: readInteger('FILE_SIGNED_URL_RATE_WINDOW_MINUTES', 10, {
+        min: 1,
+        max: 60,
+      }),
+      fileSignedUrlMax: readInteger('FILE_SIGNED_URL_RATE_MAX', 120, { min: 1, max: 600 }),
       sessionListWindowMinutes: readInteger(
         'SESSION_LIST_RATE_WINDOW_MINUTES',
         10,
@@ -480,17 +536,30 @@ export const env = {
     apiSecret: cloudinaryApiSecret,
     folderPrefix: cloudinaryFolderPrefix,
   },
+  clamav: {
+    enabled: clamavEnabled,
+    host: clamavHost,
+    port: clamavPort,
+    timeoutMs: clamavTimeoutMs,
+  },
   upload: {
+    directEnabled: directUploadEnabled,
     tmpDir: readString('UPLOAD_TMP_DIR', 'storage/tmp/uploads'),
     maxInputBytes: uploadMaxInputBytes,
     maxStoredBytes: uploadMaxStoredBytes,
+    maxImageBytes: uploadMaxImageBytes,
+    maxDocumentBytes: uploadMaxDocumentBytes,
     maxImagePixels: readInteger('UPLOAD_MAX_IMAGE_PIXELS', 25_000_000, {
       min: 1,
       max: 100_000_000,
     }),
     concurrency: readInteger('UPLOAD_CONCURRENCY', 2, { min: 1, max: 16 }),
     processConcurrency: readInteger('UPLOAD_PROCESS_CONCURRENCY', 2, { min: 1, max: 16 }),
-    signedUrlTtlSeconds: readInteger('UPLOAD_SIGNED_URL_TTL_SECONDS', 300, {
+    presignTtlMinutes: readInteger('UPLOAD_PRESIGN_TTL_MINUTES', 15, {
+      min: 5,
+      max: 60,
+    }),
+    signedUrlTtlSeconds: readInteger('UPLOAD_SIGNED_URL_TTL_SECONDS', 600, {
       min: 60,
       max: 3600,
     }),
@@ -500,7 +569,7 @@ export const env = {
     cleanupIntervalMs: readInteger('MEDIA_CLEANUP_INTERVAL_MS', 3_600_000, {
       min: 60_000,
     }),
-    pendingTtlMinutes: readInteger('MEDIA_PENDING_TTL_MINUTES', 30, {
+    pendingTtlMinutes: readInteger('MEDIA_PENDING_TTL_MINUTES', 75, {
       min: 5,
       max: 1440,
     }),

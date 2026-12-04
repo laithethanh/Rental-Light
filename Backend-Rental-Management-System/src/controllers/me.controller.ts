@@ -5,10 +5,10 @@ import {
   requestContactChangeOtp as requestContactChangeOtpService,
 } from '../services/contactChange.service';
 import {
+  attachMyAvatar as attachMyAvatarService,
   deleteMyAvatar as deleteMyAvatarService,
   getMyProfile,
   updateMyProfile,
-  uploadMyAvatar as uploadMyAvatarService,
 } from '../services/profile.service';
 import { getEffectivePermissions } from '../services/rbac.service';
 import { listActiveSessions, revokeOwnSession } from '../services/session.service';
@@ -18,6 +18,7 @@ import { ApiResponse } from '../utils/ApiResponse';
 import { clearRefreshCookie } from '../utils/cookie';
 import { getRequestContext } from '../utils/requestContext';
 import type {
+  AttachAvatarInput,
   ContactChangeConfirmInput,
   ContactChangeRequestInput,
   DeleteMeInput,
@@ -47,9 +48,10 @@ export const updateMe = async (req: Request, res: Response): Promise<void> => {
   ApiResponse.success(res, { user }, 'Cập nhật hồ sơ thành công.', 200);
 };
 
-export const uploadMyAvatar = async (req: Request, res: Response): Promise<void> => {
+export const attachMyAvatar = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
-  const user = await uploadMyAvatarService(auth.userId, req.file);
+  const payload = req.body as AttachAvatarInput;
+  const user = await attachMyAvatarService(auth.userId, payload.mediaId);
 
   ApiResponse.success(res, { user }, 'Cập nhật ảnh đại diện thành công.', 200);
 };

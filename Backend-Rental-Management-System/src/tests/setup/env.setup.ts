@@ -22,6 +22,7 @@ const TEST_ENV: Record<string, string> = {
   DB_POOL_MIN: '0',
   JSON_LIMIT: '100kb',
   CLOUDINARY_FOLDER_PREFIX: 'rms/test',
+  CLAMAV_ENABLED: 'false',
   MEDIA_CLEANUP_ENABLED: 'false',
 };
 

@@ -21,6 +21,7 @@ const PRODUCTION_ENV: Record<string, string> = {
   CLOUDINARY_CLOUD_NAME: 'rms-cloud',
   CLOUDINARY_API_KEY: 'cloudinary-key',
   CLOUDINARY_API_SECRET: 'cloudinary-secret',
+  CLAMAV_ENABLED: 'true',
   DB_HOST: '127.0.0.1',
   DB_PORT: '3306',
   DB_USER: 'rms',
@@ -58,6 +59,14 @@ describe('Env config - production guards', () => {
     expect(env.turnstile.enabled).toBe(true);
     expect(env.sms.provider).toBe('speedsms');
     expect(env.email.provider).toBe('resend');
+    expect(env.clamav.enabled).toBe(true);
+    expect(env.upload.directEnabled).toBe(false);
+  });
+
+  it('từ chối bật direct upload ở production', async () => {
+    await expect(loadEnv({ UPLOAD_DIRECT_ENABLED: 'true' })).rejects.toThrow(
+      /UPLOAD_DIRECT_ENABLED must be false/,
+    );
   });
 
   it('bắt buộc khai báo TRUST_PROXY', async () => {
@@ -199,6 +208,7 @@ describe('Env config - development defaults', () => {
     expect(env.sms.provider).toBe('console');
     expect(env.email.provider).toBe('console');
     expect(env.turnstile.enabled).toBe(false);
+    expect(env.upload.directEnabled).toBe(true);
     expect(env.auth.otp.hashPepper).toBe('development-only-otp-pepper');
     expect(env.auth.accessToken.secret).toBe('development-only-access-token-secret');
     expect(warnSpy).toHaveBeenCalled();

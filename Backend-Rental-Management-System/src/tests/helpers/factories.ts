@@ -500,6 +500,7 @@ export const createUsage = async (
     newValue?: string;
     isMeterReset?: boolean;
     usageValue?: string;
+    billId?: number | null;
   } = {},
 ): Promise<number> => {
   return insertRow(sequelize, 'electric_water_usage', {
@@ -512,6 +513,7 @@ export const createUsage = async (
     newValue: overrides.newValue ?? '150.00',
     isMeterReset: overrides.isMeterReset ?? false,
     usageValue: overrides.usageValue ?? '50.00',
+    billId: overrides.billId ?? null,
   });
 };
 
