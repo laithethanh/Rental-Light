@@ -28,7 +28,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await resetDatabase(sequelize);
-  clearAccessCache();
+  await clearAccessCache();
 });
 
 afterAll(async () => {

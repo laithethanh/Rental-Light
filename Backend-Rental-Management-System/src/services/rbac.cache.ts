@@ -1,57 +1,131 @@
+import { redis, redisKey, scanRedisKeys } from '../config/redis';
+
 export interface AccessSnapshotCache<T> {
   get(userId: number): Promise<T>;
-  invalidate(userId: number): void;
-  clear(): void;
+  invalidate(userId: number): Promise<void>;
+  clear(): Promise<void>;
 }
 
 export interface AccessSnapshotCacheOptions {
-  ttlMs: number;
-  now?: () => number;
+  ttlSeconds: number;
 }
 
-/**
- * Cache in-memory cho snapshot quyền của người dùng.
- *
- * Lưu Promise thay vì giá trị để nhiều request đồng thời cùng userId chỉ tạo một
- * truy vấn DB (chống cache stampede). Khi loader lỗi, entry được xóa để lần sau
- * thử lại thay vì cache lỗi.
- *
- * Lưu ý: cache cục bộ theo từng instance. Khi chạy nhiều instance, TTL là giới hạn
- * sai lệch tối đa; có thể thay implementation này bằng Redis mà không đổi interface.
- */
+const VERSION_TTL_SECONDS = 24 * 60 * 60;
+
+/** Shared, process-independent RBAC cache. Redis manages expiration via TTL. */
 export const createAccessSnapshotCache = <T>(
   loader: (userId: number) => Promise<T>,
   options: AccessSnapshotCacheOptions,
 ): AccessSnapshotCache<T> => {
-  const now = options.now ?? Date.now;
-  const entries = new Map<number, { expiresAt: number; value: Promise<T> }>();
+  const keyFor = (userId: number): string => redisKey(`rbac:access:${userId}`);
+  const userVersionKeyFor = (userId: number): string => redisKey(`rbac:version:user:${userId}`);
+  const globalVersionKey = redisKey('rbac:version:global');
+  const inFlight = new Map<
+    number,
+    { userVersion: string; globalVersion: string; promise: Promise<T> }
+  >();
+
+  const setIfVersionUnchangedScript = `
+local userVersion = redis.call('GET', KEYS[1]) or '0'
+local globalVersion = redis.call('GET', KEYS[2]) or '0'
+if userVersion ~= ARGV[1] or globalVersion ~= ARGV[2] then
+  return 0
+end
+redis.call('SET', KEYS[3], ARGV[3], 'EX', ARGV[4])
+return 1
+`;
 
   return {
-    get(userId: number): Promise<T> {
-      const existing = entries.get(userId);
+    async get(userId: number): Promise<T> {
+      const key = keyFor(userId);
+      const userVersionKey = userVersionKeyFor(userId);
+      const [userVersion, currentGlobalVersion, cached] = await redis.mget(
+        userVersionKey,
+        globalVersionKey,
+        key,
+      );
+      const expectedUserVersion = userVersion ?? '0';
+      const expectedGlobalVersion = currentGlobalVersion ?? '0';
 
-      if (existing !== undefined && existing.expiresAt > now()) {
-        return existing.value;
+      const pending = inFlight.get(userId);
+      if (pending !== undefined) {
+        if (
+          pending.userVersion === expectedUserVersion &&
+          pending.globalVersion === expectedGlobalVersion
+        ) {
+          return pending.promise;
+        }
+        inFlight.delete(userId);
       }
 
-      const value = loader(userId);
-      entries.set(userId, { expiresAt: now() + options.ttlMs, value });
-
-      void value.catch(() => {
-        if (entries.get(userId)?.value === value) {
-          entries.delete(userId);
+      if (cached !== null) {
+        try {
+          const entry = JSON.parse(cached) as {
+            userVersion?: unknown;
+            globalVersion?: unknown;
+            snapshot?: T;
+          };
+          if (
+            entry.userVersion === expectedUserVersion &&
+            entry.globalVersion === expectedGlobalVersion &&
+            Object.hasOwn(entry, 'snapshot')
+          ) {
+            return entry.snapshot as T;
+          }
+        } catch {
+          // A corrupt entry is ignored so the database remains authoritative.
+          await redis.del(key);
         }
+      }
+
+      const loading = loader(userId).then(async (snapshot) => {
+        const entry = JSON.stringify({
+          userVersion: expectedUserVersion,
+          globalVersion: expectedGlobalVersion,
+          snapshot,
+        });
+        await redis.eval(
+          setIfVersionUnchangedScript,
+          3,
+          userVersionKey,
+          globalVersionKey,
+          key,
+          expectedUserVersion,
+          expectedGlobalVersion,
+          entry,
+          String(options.ttlSeconds),
+        );
+        return snapshot;
       });
-
-      return value;
+      inFlight.set(userId, {
+        userVersion: expectedUserVersion,
+        globalVersion: expectedGlobalVersion,
+        promise: loading,
+      });
+      try {
+        return await loading;
+      } finally {
+        if (inFlight.get(userId)?.promise === loading) inFlight.delete(userId);
+      }
     },
 
-    invalidate(userId: number): void {
-      entries.delete(userId);
+    async invalidate(userId: number): Promise<void> {
+      inFlight.delete(userId);
+      await redis.incr(userVersionKeyFor(userId));
+      await redis.expire(userVersionKeyFor(userId), VERSION_TTL_SECONDS);
+      await redis.del(keyFor(userId));
     },
 
-    clear(): void {
-      entries.clear();
+    async clear(): Promise<void> {
+      inFlight.clear();
+      await redis.incr(globalVersionKey);
+      await redis.expire(globalVersionKey, VERSION_TTL_SECONDS);
+      const keys = await scanRedisKeys('rbac:access:*');
+
+      for (let offset = 0; offset < keys.length; offset += 500) {
+        const batch = keys.slice(offset, offset + 500);
+        if (batch.length > 0) await redis.del(...batch);
+      }
     },
   };
 };

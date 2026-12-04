@@ -3,12 +3,14 @@ import './models';
 import { createApp } from './app';
 import { appConfig } from './config/appConfig';
 import { closeDatabase, connectDatabase } from './config/database';
+import { closeRedis, connectRedis } from './config/redis';
 import { startMediaCleanup, stopMediaCleanup } from './services/media/media.cleanup';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
 const startServer = async (): Promise<void> => {
   await connectDatabase();
+  await connectRedis();
   startMediaCleanup();
 
   const app = createApp();
@@ -39,10 +41,10 @@ const startServer = async (): Promise<void> => {
         process.exit(1);
       }
 
-      closeDatabase()
+      Promise.all([closeRedis(), closeDatabase()])
         .then(() => process.exit(0))
         .catch((error: unknown) => {
-          console.error('[server] Failed to close database pool:', error);
+          console.error('[server] Failed to close infrastructure connections:', error);
           process.exit(1);
         });
     });

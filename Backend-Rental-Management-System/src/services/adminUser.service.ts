@@ -348,7 +348,7 @@ export const updateUserStatus = async (
     );
   });
 
-  invalidateUserAccessCache(userId);
+  await invalidateUserAccessCache(userId);
 
   return getAdminUserDetail(userId);
 };

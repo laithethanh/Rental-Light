@@ -2,6 +2,7 @@ import { env } from '../../config/env';
 import { ConsoleSmsProvider } from './console-sms.provider';
 import { SpeedSmsProvider } from './speedsms.provider';
 import type { SmsProvider } from './sms.types';
+import type { OtpPurpose } from '../../models/auth.models';
 
 let smsProvider: SmsProvider | undefined;
 
@@ -27,5 +28,9 @@ const getSmsProvider = (): SmsProvider => {
   return smsProvider;
 };
 
-export const sendOtpSms = (phone: string, code: string, ttlSeconds: number): Promise<void> =>
-  getSmsProvider().sendOtp(phone, code, ttlSeconds);
+export const sendOtpSms = (
+  phone: string,
+  code: string,
+  ttlSeconds: number,
+  purpose: OtpPurpose = 'register',
+): Promise<void> => getSmsProvider().sendOtp(phone, code, ttlSeconds, purpose);

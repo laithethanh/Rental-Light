@@ -26,11 +26,13 @@ import {
   OTP_PURPOSE_REGISTER,
   OTP_PURPOSE_RESET_PASSWORD,
   assertOtpUsable,
+  consumeOtp,
   findLatestOtp,
-  incrementFailedOtpAttempt,
-  isOtpCodeValid,
+  releaseOtpReservation,
+  reserveValidOtp,
   sendPasswordResetOtp,
   sendRegistrationOtp,
+  type OtpCodeInstance,
   type SendRegistrationOtpInput,
   type SendRegistrationOtpResult,
 } from './otp.service';
@@ -160,6 +162,8 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
   const target = input.otpChannel === 'sms' ? input.phone : input.email;
   const transaction = await sequelize.transaction();
   let transactionCommitted = false;
+  let otpToRelease: OtpCodeInstance | null = null;
+  let otpReservation: string | null = null;
 
   try {
     const otp = await findLatestOtp({
@@ -176,21 +180,10 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
     }
 
     assertOtpUsable(otp);
-
-    if (!isOtpCodeValid(input.otpCode, otp)) {
-      const nextAttempts = await incrementFailedOtpAttempt(otp, transaction);
-
-      await transaction.commit();
-      transactionCommitted = true;
-
-      throw appError(
-        nextAttempts >= env.auth.otp.maxAttempts ? 'OTP_TOO_MANY_ATTEMPTS' : 'OTP_INVALID',
-      );
-    }
+    otpToRelease = otp;
+    otpReservation = await reserveValidOtp(input.otpCode, otp);
 
     const now = new Date();
-    otp.consumedAt = now;
-    await otp.save({ transaction });
 
     await assertUserNotExists(input.phone, input.email, transaction);
 
@@ -256,6 +249,7 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
 
     await transaction.commit();
     transactionCommitted = true;
+    await consumeOtp(otp, otpReservation);
 
     return {
       user: toPublicUser(user, null),
@@ -264,6 +258,9 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
   } catch (error) {
     if (!transactionCommitted) {
       await transaction.rollback();
+      if (otpToRelease !== null && otpReservation !== null) {
+        await releaseOtpReservation(otpToRelease, otpReservation).catch(() => undefined);
+      }
     }
 
     if (error instanceof UniqueConstraintError) {
@@ -506,8 +503,14 @@ export const resetPassword = async (
   context: RequestContext,
 ): Promise<void> => {
   const channel = input.identifierType === 'phone' ? 'sms' : 'email';
+  const otpReservationState: { current: { otp: OtpCodeInstance; token: string } | null } = {
+    current: null,
+  };
+  let transactionCommitted = false;
 
-  const outcome = await withTransactionRetry<ResetPasswordOutcome>(async (transaction) => {
+  let outcome: ResetPasswordOutcome;
+  try {
+    outcome = await withTransactionRetry<ResetPasswordOutcome>(async (transaction) => {
     const user = (await User.findOne({
       where:
         input.identifierType === 'phone'
@@ -529,32 +532,19 @@ export const resetPassword = async (
       return { ok: false, error: appError('OTP_INVALID') };
     }
 
-    const otp = await findLatestOtp({
+    const otp = otpReservationState.current?.otp ?? (await findLatestOtp({
       userId: user.id,
       target: input.identifier,
       channel,
       purpose: OTP_PURPOSE_RESET_PASSWORD,
-      transaction,
-      lockForUpdate: true,
-    });
+    }));
 
-    if (otp === null) {
-      return { ok: false, error: appError('OTP_INVALID') };
-    }
+    if (otp === null) return { ok: false, error: appError('OTP_INVALID') };
+    if (otpReservationState.current === null) assertOtpUsable(otp);
 
-    assertOtpUsable(otp);
-
-    if (!isOtpCodeValid(input.otpCode, otp)) {
-      const nextAttempts = await incrementFailedOtpAttempt(otp, transaction);
-
-      return {
-        ok: false,
-        error: appError(
-          nextAttempts >= env.auth.otp.maxAttempts
-            ? 'OTP_TOO_MANY_ATTEMPTS'
-            : 'OTP_INVALID',
-        ),
-      };
+    if (otpReservationState.current === null) {
+      const token = await reserveValidOtp(input.otpCode, otp);
+      otpReservationState.current = { otp, token };
     }
 
     if (!isUserActive(user)) {
@@ -568,10 +558,6 @@ export const resetPassword = async (
     }
 
     const passwordHash = await hashPassword(input.newPassword);
-
-    const now = new Date();
-    otp.consumedAt = now;
-    await otp.save({ transaction });
 
     await user.update(
       {
@@ -588,10 +574,30 @@ export const resetPassword = async (
     });
 
     return { ok: true };
-  });
+    });
+    transactionCommitted = true;
+  } catch (error) {
+    if (!transactionCommitted && otpReservationState.current !== null) {
+      await releaseOtpReservation(
+        otpReservationState.current.otp,
+        otpReservationState.current.token,
+      ).catch(() => undefined);
+    }
+    throw error;
+  }
 
   if (!outcome.ok) {
+    if (otpReservationState.current !== null) {
+      await releaseOtpReservation(
+        otpReservationState.current.otp,
+        otpReservationState.current.token,
+      ).catch(() => undefined);
+    }
     throw outcome.error;
+  }
+
+  if (otpReservationState.current !== null) {
+    await consumeOtp(otpReservationState.current.otp, otpReservationState.current.token);
   }
 };
 

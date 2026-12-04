@@ -9,6 +9,7 @@ export interface TestDatabaseState {
   user: string;
   password: string;
   database: string;
+  redisUrl: string;
 }
 
 const backendRoot = process.cwd();

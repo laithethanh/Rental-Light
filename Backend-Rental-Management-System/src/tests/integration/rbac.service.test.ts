@@ -39,7 +39,7 @@ const assignHouseRole = async (
 
 beforeEach(async () => {
   await resetDatabase(sequelize);
-  clearAccessCache();
+  await clearAccessCache();
 });
 
 afterAll(async () => {
@@ -240,7 +240,7 @@ describe('getAccessSnapshot', () => {
     const stillCached = await getAccessSnapshot(user);
     expect(stillCached.permissions.length).toBe(cached.permissions.length);
 
-    invalidateUserAccessCache(user);
+    await invalidateUserAccessCache(user);
 
     const refreshed = await getAccessSnapshot(user);
     expect(refreshed.permissions).toEqual([]);
@@ -256,7 +256,7 @@ describe('getAccessSnapshot', () => {
 
     await updateRow(sequelize, 'user_roles', firstAssignment, { revokedAt: new Date() });
     await updateRow(sequelize, 'user_roles', secondAssignment, { revokedAt: new Date() });
-    clearAccessCache();
+    await clearAccessCache();
 
     expect((await getAccessSnapshot(first)).permissions).toEqual([]);
     expect((await getAccessSnapshot(second)).permissions).toEqual([]);

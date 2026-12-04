@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import type { Request, RequestHandler } from 'express';
 import { env } from '../config/env';
-import { SequelizeRateLimitStore } from '../services/rateLimit.store';
+import { RedisRateLimitStore } from '../services/rateLimit.store';
 import { appError } from '../utils/AppError';
 
 type KeyScope = 'ip' | 'user' | 'user-ip' | 'login-identifier';
@@ -43,7 +43,7 @@ const createRateLimiter = ({
     limit: maxRequests,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    store: new SequelizeRateLimitStore(),
+    store: new RedisRateLimitStore(),
     keyGenerator: (req) => {
       const ipKey = ipKeyGenerator(req.ip ?? 'unknown');
 
@@ -230,5 +230,14 @@ export const adminWriteRateLimiter = createRateLimiter({
   prefix: 'admin:write',
   windowMinutes: env.auth.rateLimit.adminWriteWindowMinutes,
   maxRequests: env.auth.rateLimit.adminWriteMax,
+  keyScope: 'user-ip',
+});
+
+// Bảo vệ các thao tác thay đổi dữ liệu định danh / tài khoản nhận tiền:
+// chống dò mật khẩu hiện tại và spam thay đổi payout.
+export const accountChangeRateLimiter = createRateLimiter({
+  prefix: 'accounts:change',
+  windowMinutes: env.auth.rateLimit.accountChangeWindowMinutes,
+  maxRequests: env.auth.rateLimit.accountChangeMax,
   keyScope: 'user-ip',
 });

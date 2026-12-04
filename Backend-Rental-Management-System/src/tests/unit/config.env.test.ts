@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const PRODUCTION_ENV: Record<string, string> = {
   NODE_ENV: 'production',
+  REDIS_URL: 'redis://127.0.0.1:6379/0',
   TRUST_PROXY: '1',
   CORS_ORIGIN: 'https://app.example.com',
   CORS_CREDENTIALS: 'true',

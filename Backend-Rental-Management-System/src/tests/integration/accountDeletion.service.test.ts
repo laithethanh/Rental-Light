@@ -2,11 +2,11 @@ import { QueryTypes } from 'sequelize';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { sequelize } from '../../config/database';
+import { scanRedisKeys } from '../../config/redis';
 import {
   ActivityLog,
   DeviceToken,
   Notification,
-  OtpCode,
   Session,
   UserRole,
 } from '../../models';
@@ -38,6 +38,7 @@ import {
   insertRow,
   nextSequence,
 } from '../helpers/factories';
+import { createTestOtp, getTestOtp } from '../helpers/otp';
 
 const context = { userAgent: 'vitest-agent/1.0', ipAddress: '10.5.5.5' };
 const PASSWORD = 'delete-account-password';
@@ -275,21 +276,17 @@ describe('deleteMyAccount', () => {
       title: 'Hello',
       type: 'system',
     });
-    const ownOtp = await insertRow(sequelize, 'otp_codes', {
+    await createTestOtp({
       userId: user,
       target: 'other@example.com',
       channel: 'email',
       purpose: 'change_email',
-      codeHash: 'b'.repeat(64),
-      expiresAt: new Date(),
     });
-    const targetOtp = await insertRow(sequelize, 'otp_codes', {
+    await createTestOtp({
       userId: null,
       target: '0907777888',
       channel: 'sms',
       purpose: 'register',
-      codeHash: 'c'.repeat(64),
-      expiresAt: new Date(),
     });
 
     await deleteMyAccount(user, { currentPassword: PASSWORD }, context);
@@ -335,8 +332,20 @@ describe('deleteMyAccount', () => {
     }))[0]?.id).toBe(issued.sessionId);
     expect(await DeviceToken.count({ where: { userId: user } })).toBe(0);
     expect(await Notification.count({ where: { userId: user } })).toBe(0);
-    expect(await OtpCode.count({ where: { id: ownOtp } })).toBe(0);
-    expect(await OtpCode.count({ where: { id: targetOtp } })).toBe(0);
+    await expect(getTestOtp({
+      userId: user,
+      target: 'other@example.com',
+      channel: 'email',
+      purpose: 'change_email',
+    })).resolves.toBeNull();
+    await expect(getTestOtp({
+      userId: null,
+      target: '0907777888',
+      channel: 'sms',
+      purpose: 'register',
+    })).resolves.toBeNull();
+    expect(await scanRedisKeys(`otp:index:user:${user}`)).toEqual([]);
+    expect(await scanRedisKeys('otp:index:target:*')).toEqual([]);
     expect(await UserRole.count({ where: { userId: user, revokedAt: null } })).toBe(0);
 
 

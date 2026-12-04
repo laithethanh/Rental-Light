@@ -38,7 +38,7 @@ describe('Email providers', () => {
     await new ConsoleEmailProvider().sendOtp('alice@example.com', '123456', 300);
 
     expect(infoSpy).toHaveBeenCalledWith(
-      '[email:console] OTP for alice@example.com (300s): 123456',
+      '[email:console] OTP for alice@example.com [register] (300s): 123456',
     );
   });
 
@@ -54,12 +54,12 @@ describe('Email providers', () => {
     expect(payload).toMatchObject({
       from: 'Rental Management <no-reply@example.com>',
       to: 'alice@example.com',
-      subject: 'Mã OTP đăng ký RMS',
+      subject: 'Mã OTP đăng ký tài khoản - RMS',
     });
     expect(payload.text).toContain('123456');
     expect(payload.text).toContain('5 phut');
     expect(payload.html).toContain('123456');
-    expect(payload.html).toContain('Xác thực đăng ký');
+    expect(payload.html).toContain('Xác thực đăng ký tài khoản');
   });
 
   it('làm tròn số phút hiệu lực lên', async () => {
@@ -155,7 +155,19 @@ describe('Email providers', () => {
     await sendOtpEmail('bob@example.com', '000000', 60);
 
     expect(infoSpy).toHaveBeenCalledWith(
-      '[email:console] OTP for bob@example.com (60s): 000000',
+      '[email:console] OTP for bob@example.com [register] (60s): 000000',
     );
+  });
+
+  it('uses bank-account-change copy instead of registration copy', async () => {
+    const provider = new ResendEmailProvider(providerOptions);
+
+    await provider.sendOtp('alice@example.com', '123456', 300, 'bank_account_change');
+
+    const payload = sendMock.mock.calls[0][0];
+    expect(payload.subject).toContain('thay đổi tài khoản ngân hàng nhận tiền');
+    expect(payload.text).toContain('thay đổi tài khoản ngân hàng nhận tiền');
+    expect(payload.html).toContain('Xác thực thay đổi tài khoản ngân hàng');
+    expect(payload.text).not.toContain('đăng ký');
   });
 });

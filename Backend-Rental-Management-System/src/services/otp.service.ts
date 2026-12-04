@@ -1,29 +1,33 @@
-import { Op, type Transaction, type WhereOptions } from 'sequelize';
+import { randomUUID } from 'node:crypto';
+import { Op, type Transaction } from 'sequelize';
 import { env } from '../config/env';
-import { OtpCode, User } from '../models';
-import type { OtpCodeAttributes, OtpCodeCreationAttributes, OtpPurpose } from '../models';
-import type { ModelInstance } from '../models/types';
+import { User } from '../models';
+import type { OtpPurpose, UserAttributes } from '../models';
 import { appError } from '../utils/AppError';
 import { logger } from '../utils/logger';
+import { assertUserActive } from '../utils/userStatus';
 import { generateOtpCode, hashOtpCode, maskOtpTarget, verifyOtpCode } from '../utils/otp';
-import {
-  buildOtpLookupWhere,
-  latestCreatedAtForOwner,
-} from '../utils/otpScope';
-import { withTransactionRetry } from '../utils/transaction';
 import { sendOtpEmail } from './email/email.service';
 import { sendOtpSms } from './sms/sms.service';
+import { assertLandlordApproved } from './landlordAccess.service';
+import {
+  consumeReservedOtpChallenge,
+  deleteOtpChallengesForAccount,
+  getOtpChallenge,
+  incrementOtpFailedAttempt,
+  releaseOtpChallengeReservation,
+  removeOtpChallenge,
+  reserveOtpChallenge,
+  saveOtpChallenge,
+  type OtpChallenge,
+} from './otp.store';
 
 export const OTP_PURPOSE_REGISTER = 'register';
 export const OTP_PURPOSE_RESET_PASSWORD = 'reset_password';
 export const OTP_PURPOSE_CHANGE_PHONE = 'change_phone';
 export const OTP_PURPOSE_CHANGE_EMAIL = 'change_email';
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-export type OtpCodeInstance = ModelInstance<
-  OtpCodeAttributes,
-  OtpCodeCreationAttributes
->;
+export const OTP_PURPOSE_BANK_ACCOUNT_CHANGE = 'bank_account_change';
+export type OtpCodeInstance = OtpChallenge;
 
 export interface SendOtpInput {
   purpose: OtpPurpose;
@@ -67,6 +71,7 @@ export interface FindLatestOtpInput {
   target: string;
   channel?: 'sms' | 'email';
   purpose: OtpPurpose;
+  /** Retained for call-site compatibility; OTP state is no longer transaction-bound. */
   transaction?: Transaction;
   lockForUpdate?: boolean;
 }
@@ -101,132 +106,57 @@ const assertTargetAvailable = async (
   }
 };
 
-const assertResendCooldown = (latestCreatedAt: Date | undefined, now: Date): void => {
-  if (latestCreatedAt === undefined) {
-    return;
-  }
-
-  const cooldownMs = env.auth.otp.resendCooldownSeconds * 1000;
-  const elapsedMs = now.getTime() - latestCreatedAt.getTime();
-
-  if (elapsedMs < cooldownMs) {
-    throw appError('OTP_RESEND_TOO_SOON', {
-      retryAfterSeconds: Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000)),
-    });
-  }
-};
-
-const assertDailySendLimit = async (
-  target: string,
-  purpose: OtpPurpose,
-  now: Date,
-  transaction: Transaction,
-): Promise<void> => {
-  const windowStart = new Date(now.getTime() - DAY_MS);
-
-  const sentCount = await OtpCode.count({
-    where: {
-      target,
-      purpose,
-      createdAt: { [Op.gte]: windowStart },
-    },
-    transaction,
-  });
-
-  if (sentCount < env.auth.otp.maxSendsPerTargetPerDay) {
-    return;
-  }
-
-  const oldestSend = (await OtpCode.findOne({
-    where: {
-      target,
-      purpose,
-      createdAt: { [Op.gte]: windowStart },
-    },
-    order: [['createdAt', 'ASC']],
-    transaction,
-  })) as OtpCodeInstance | null;
-
-  const retryAfterSeconds =
-    oldestSend === null
-      ? Math.ceil(DAY_MS / 1000)
-      : Math.max(1, Math.ceil((oldestSend.createdAt.getTime() + DAY_MS - now.getTime()) / 1000));
-
-  throw appError('OTP_SEND_LIMIT_EXCEEDED', { retryAfterSeconds });
-};
-
 const deliverOtp = async (
   channel: 'sms' | 'email',
   target: string,
   code: string,
+  purpose: OtpPurpose,
 ): Promise<void> => {
   if (channel === 'sms') {
-    await sendOtpSms(target, code, env.auth.otp.ttlSeconds);
+    await sendOtpSms(target, code, env.auth.otp.ttlSeconds, purpose);
     return;
   }
 
-  await sendOtpEmail(target, code, env.auth.otp.ttlSeconds);
+  await sendOtpEmail(target, code, env.auth.otp.ttlSeconds, purpose);
 };
 
 export const sendOtp = async (input: SendOtpInput): Promise<SendOtpResult> => {
-  const { otpRecord, code } = await withTransactionRetry(async (transaction) => {
-    const now = new Date();
+  const now = new Date();
+  const code = generateOtpCode();
+  const otpRecord: OtpCodeInstance = {
+    id: randomUUID(),
+    userId: input.userId,
+    target: input.target,
+    channel: input.channel,
+    purpose: input.purpose,
+    codeHash: hashOtpCode(code, env.auth.otp.hashPepper),
+    attempts: 0,
+    expiresAt: new Date(now.getTime() + env.auth.otp.ttlSeconds * 1000),
+    createdAt: now,
+    consumedAt: null,
+  };
 
-    // Khoá toàn bộ dải index (target, purpose) để kiểm tra cooldown + hạn mức
-    // và tạo OTP mới một cách nguyên tử giữa các request đồng thời.
-    // Cooldown và việc vô hiệu hoá OTP cũ được lọc thêm theo userId để OTP của
-    // tài khoản này không ảnh hưởng tới tài khoản khác dùng cùng target.
-    const lockedRows = (await OtpCode.findAll({
-      where: { target: input.target, purpose: input.purpose },
-      attributes: ['id', 'userId', 'createdAt'],
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    })) as OtpCodeInstance[];
+  const admission = await saveOtpChallenge(
+    {
+      userId: input.userId,
+      target: input.target,
+      channel: input.channel,
+      purpose: input.purpose,
+    },
+    otpRecord,
+  );
 
-    const latestCreatedAt = latestCreatedAtForOwner(lockedRows, input.userId);
-
-    assertResendCooldown(latestCreatedAt, now);
-    await assertDailySendLimit(input.target, input.purpose, now, transaction);
-
-    const nextCode = generateOtpCode();
-    const codeHash = hashOtpCode(nextCode, env.auth.otp.hashPepper);
-    const expiresAt = new Date(now.getTime() + env.auth.otp.ttlSeconds * 1000);
-
-    const record = (await OtpCode.create(
-      {
-        userId: input.userId,
-        target: input.target,
-        channel: input.channel,
-        purpose: input.purpose,
-        codeHash,
-        attempts: 0,
-        expiresAt,
-        consumedAt: null,
-      },
-      { transaction },
-    )) as OtpCodeInstance;
-
-    await OtpCode.update(
-      { consumedAt: now },
-      {
-        where: {
-          userId: input.userId,
-          target: input.target,
-          purpose: input.purpose,
-          consumedAt: null,
-          id: { [Op.ne]: record.id },
-        },
-        transaction,
-      },
+  if (!admission.accepted) {
+    throw appError(
+      admission.reason === 'cooldown' ? 'OTP_RESEND_TOO_SOON' : 'OTP_SEND_LIMIT_EXCEEDED',
+      { retryAfterSeconds: admission.retryAfterSeconds },
     );
-
-    return { otpRecord: record, code: nextCode };
-  });
+  }
 
   try {
-    await deliverOtp(input.channel, input.target, code);
+    await deliverOtp(input.channel, input.target, code, input.purpose);
   } catch {
-    await otpRecord.update({ consumedAt: new Date() });
+    await removeOtpChallenge(otpRecord);
     logger.error('otp_delivery_failed', {
       channel: input.channel,
       purpose: input.purpose,
@@ -281,30 +211,63 @@ export const sendContactChangeOtp = async (
   });
 };
 
+/**
+ * G��-i OTP xA�c th���c l���i cho thao tA�c thay �`��i tA�i kho���n ngA�n hA�ng.
+ * OA�y lA� lu��"ng nh���y c���m: ch��% g��-i t��>i s��` �`i���n tho���i �`A� xA�c th���c c��a ch��nh ch��
+ * tA�i kho���n, khA'ng nh��-n target t��� client.
+ */
+export const sendBankAccountChangeOtp = async (userId: number): Promise<SendOtpResult> => {
+  const user = (await User.findByPk(userId)) as unknown as UserAttributes | null;
+
+  if (user === null) {
+    throw appError('UNAUTHENTICATED');
+  }
+
+  assertUserActive(user);
+
+  if (user.phone === null || user.phone === '' || user.phoneVerifiedAt === null) {
+    throw appError('PHONE_NOT_VERIFIED');
+  }
+
+  // Do not send a paid OTP to an account that cannot perform bank-account changes.
+  await assertLandlordApproved(userId);
+
+  return sendOtp({
+    purpose: OTP_PURPOSE_BANK_ACCOUNT_CHANGE,
+    channel: 'sms',
+    target: user.phone,
+    userId,
+  });
+};
+
 export const findLatestOtp = async (
   input: FindLatestOtpInput,
 ): Promise<OtpCodeInstance | null> => {
-  const where = buildOtpLookupWhere({
+  const scope = {
     userId: input.userId,
     target: input.target,
-    channel: input.channel,
     purpose: input.purpose,
-  }) as WhereOptions<OtpCodeAttributes>;
+  };
 
-  const otp = await OtpCode.findOne({
-    where,
-    order: [['createdAt', 'DESC']],
-    ...(input.transaction !== undefined ? { transaction: input.transaction } : {}),
-    ...(input.transaction !== undefined && input.lockForUpdate === true
-      ? { lock: input.transaction.LOCK.UPDATE }
-      : {}),
-  });
+  if (input.channel !== undefined) {
+    return getOtpChallenge({ ...scope, channel: input.channel });
+  }
 
-  return otp as OtpCodeInstance | null;
+  const [sms, email] = await Promise.all([
+    getOtpChallenge({ ...scope, channel: 'sms' }),
+    getOtpChallenge({ ...scope, channel: 'email' }),
+  ]);
+  if (sms === null) return email;
+  if (email === null) return sms;
+  return sms.createdAt.getTime() >= email.createdAt.getTime() ? sms : email;
 };
 
 export const assertOtpUsable = (otp: OtpCodeInstance): void => {
   if (otp.consumedAt !== null) {
+    throw appError('OTP_INVALID');
+  }
+
+  if (otp.reservedUntil !== undefined && otp.reservedUntil > Date.now()) {
     throw appError('OTP_INVALID');
   }
 
@@ -319,13 +282,50 @@ export const assertOtpUsable = (otp: OtpCodeInstance): void => {
 
 export const incrementFailedOtpAttempt = async (
   otp: OtpCodeInstance,
-  transaction: Transaction,
+  _transaction?: Transaction,
 ): Promise<number> => {
-  const nextAttempts = otp.attempts + 1;
-
-  await otp.increment('attempts', { by: 1, transaction });
-  return nextAttempts;
+  const attempts = await incrementOtpFailedAttempt(otp);
+  if (attempts < 0) {
+    throw appError('OTP_INVALID');
+  }
+  return attempts;
 };
 
 export const isOtpCodeValid = (code: string, otp: OtpCodeInstance): boolean =>
   verifyOtpCode(code, otp.codeHash, env.auth.otp.hashPepper);
+
+export const reserveValidOtp = async (
+  code: string,
+  otp: OtpCodeInstance,
+): Promise<string> => {
+  if (!isOtpCodeValid(code, otp)) {
+    const nextAttempts = await incrementFailedOtpAttempt(otp);
+    throw appError(
+      nextAttempts >= env.auth.otp.maxAttempts ? 'OTP_TOO_MANY_ATTEMPTS' : 'OTP_INVALID',
+    );
+  }
+
+  const reservationToken = await reserveOtpChallenge(otp);
+  if (reservationToken === null) {
+    throw appError('OTP_INVALID');
+  }
+
+  return reservationToken;
+};
+
+export const consumeOtp = async (
+  otp: OtpCodeInstance,
+  reservationToken: string,
+): Promise<void> => {
+  const consumed = await consumeReservedOtpChallenge(otp, reservationToken);
+  if (!consumed) {
+    throw appError('OTP_INVALID');
+  }
+};
+
+export const releaseOtpReservation = (
+  otp: OtpCodeInstance,
+  reservationToken: string,
+): Promise<void> => releaseOtpChallengeReservation(otp, reservationToken);
+
+export { deleteOtpChallengesForAccount };

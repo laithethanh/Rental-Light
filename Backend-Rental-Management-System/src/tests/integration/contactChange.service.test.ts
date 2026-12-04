@@ -3,15 +3,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { env } from '../../config/env';
 import { sequelize } from '../../config/database';
-import { OtpCode, User, type UserAttributes } from '../../models';
+import { User, type UserAttributes } from '../../models';
 import {
   confirmContactChange,
   requestContactChangeOtp,
 } from '../../services/contactChange.service';
 import { hashPassword } from '../../services/password.service';
-import { hashOtpCode, maskOtpTarget } from '../../utils/otp';
+import { maskOtpTarget } from '../../utils/otp';
 import { resetDatabase } from '../helpers/database';
 import { insertRow, nextSequence, updateRow } from '../helpers/factories';
+import { createTestOtp, getTestOtp, removeTestOtp } from '../helpers/otp';
 
 const mocks = vi.hoisted(() => ({
   sendOtpEmail: vi.fn(),
@@ -41,21 +42,11 @@ const createOtp = async (input: {
   userId: number;
   target: string;
   channel: 'sms' | 'email';
-  purpose: string;
+  purpose: 'change_phone' | 'change_email';
   code?: string;
   attempts?: number;
   expiresAt?: Date;
-}): Promise<number> =>
-  insertRow(sequelize, 'otp_codes', {
-    userId: input.userId,
-    target: input.target,
-    channel: input.channel,
-    purpose: input.purpose,
-    codeHash: hashOtpCode(input.code ?? '123456', env.auth.otp.hashPepper),
-    attempts: input.attempts ?? 0,
-    expiresAt: input.expiresAt ?? new Date(Date.now() + env.auth.otp.ttlSeconds * 1000),
-    consumedAt: null,
-  });
+}) => createTestOtp(input);
 
 const createUserRow = async (overrides: {
   phone?: string;
@@ -99,9 +90,12 @@ describe('requestContactChangeOtp', () => {
       currentPassword: PASSWORD,
     });
 
-    const rows = await raw<{ userId: number; purpose: string; channel: string }[]>(
-      OtpCode.findAll({ raw: true }),
-    );
+    const challenge = await getTestOtp({
+      userId,
+      target: '0909999888',
+      channel: 'sms',
+      purpose: 'change_phone',
+    });
 
     expect(result).toEqual({
       channel: 'sms',
@@ -110,8 +104,7 @@ describe('requestContactChangeOtp', () => {
       resendAfter: env.auth.otp.resendCooldownSeconds,
     });
     expect(mocks.sendOtpSms).toHaveBeenCalledTimes(1);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ userId, purpose: 'change_phone', channel: 'sms' });
+    expect(challenge).toMatchObject({ userId, purpose: 'change_phone', channel: 'sms' });
   });
 
   it('sends an email code for a new address', async () => {
@@ -125,7 +118,12 @@ describe('requestContactChangeOtp', () => {
 
     expect(result.channel).toBe('email');
     expect(mocks.sendOtpEmail).toHaveBeenCalledTimes(1);
-    expect(await OtpCode.count({ where: { purpose: 'change_email', userId } })).toBe(1);
+    expect(await getTestOtp({
+      userId,
+      target: 'brand-new@example.com',
+      channel: 'email',
+      purpose: 'change_email',
+    })).toMatchObject({ userId });
   });
 
   it('requires the current password', async () => {
@@ -140,7 +138,12 @@ describe('requestContactChangeOtp', () => {
     ).rejects.toMatchObject({ code: 'PASSWORD_INCORRECT' });
 
     expect(mocks.sendOtpSms).not.toHaveBeenCalled();
-    expect(await OtpCode.count()).toBe(0);
+    expect(await getTestOtp({
+      userId,
+      target: '0909999888',
+      channel: 'sms',
+      purpose: 'change_phone',
+    })).toBeNull();
   });
 
   it('rejects the current target', async () => {
@@ -184,7 +187,7 @@ describe('requestContactChangeOtp', () => {
 describe('confirmContactChange', () => {
   it('changes the phone, marks it verified and audits masked values', async () => {
     const userId = await createUserRow({ phone: '0901111222' });
-    const otpId = await createOtp({
+    await createOtp({
       userId,
       target: '0909999888',
       channel: 'sms',
@@ -198,9 +201,12 @@ describe('confirmContactChange', () => {
     );
 
     const user = await findUser(userId);
-    const otp = await raw<{ consumedAt: Date | null } | null>(
-      OtpCode.findByPk(otpId, { raw: true }),
-    );
+    const otp = await getTestOtp({
+      userId,
+      target: '0909999888',
+      channel: 'sms',
+      purpose: 'change_phone',
+    });
     const logs = await sequelize.query<{ oldData: unknown; newData: unknown }>(
       "SELECT oldData, newData FROM activity_logs WHERE actionType = 'contact_changed'",
       { type: QueryTypes.SELECT },
@@ -209,7 +215,7 @@ describe('confirmContactChange', () => {
     expect(result.user.phone).toBe('0909999888');
     expect(user?.phone).toBe('0909999888');
     expect(user?.phoneVerifiedAt).toBeInstanceOf(Date);
-    expect(otp?.consumedAt).toBeInstanceOf(Date);
+    expect(otp).toBeNull();
     expect(logs).toHaveLength(1);
     expect(JSON.stringify(logs[0]?.oldData)).toContain(maskOtpTarget('sms', '0901111222'));
     expect(JSON.stringify(logs[0]?.newData)).toContain(maskOtpTarget('sms', '0909999888'));
@@ -242,7 +248,7 @@ describe('confirmContactChange', () => {
 
   it('rejects a wrong code, persists the attempt and keeps the contact', async () => {
     const userId = await createUserRow({ phone: '0901111222' });
-    const otpId = await createOtp({
+    await createOtp({
       userId,
       target: '0909999888',
       channel: 'sms',
@@ -257,9 +263,12 @@ describe('confirmContactChange', () => {
       ),
     ).rejects.toMatchObject({ code: 'OTP_INVALID' });
 
-    const otp = await raw<{ attempts: number } | null>(
-      OtpCode.findByPk(otpId, { raw: true }),
-    );
+    const otp = await getTestOtp({
+      userId,
+      target: '0909999888',
+      channel: 'sms',
+      purpose: 'change_phone',
+    });
     expect(otp?.attempts).toBe(1);
     expect((await findUser(userId))?.phone).toBe('0901111222');
   });
@@ -286,7 +295,7 @@ describe('confirmContactChange', () => {
   it('rejects missing, expired, consumed and foreign OTPs', async () => {
     const userId = await createUserRow();
     const other = await createUserRow({ phone: '0955555666' });
-    const expiredId = await createOtp({
+    const expired = await createOtp({
       userId,
       target: '0909999888',
       channel: 'sms',
@@ -302,7 +311,7 @@ describe('confirmContactChange', () => {
       ),
     ).rejects.toMatchObject({ code: 'OTP_EXPIRED' });
 
-    await updateRow(sequelize, 'otp_codes', expiredId, { consumedAt: new Date() });
+    await removeTestOtp(expired);
 
     await expect(
       confirmContactChange(

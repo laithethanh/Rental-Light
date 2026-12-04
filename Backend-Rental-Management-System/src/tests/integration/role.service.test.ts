@@ -37,7 +37,7 @@ const findAssignment = (id: number): Promise<AssignmentRow | null> =>
   raw<AssignmentRow | null>(UserRole.findByPk(id, { raw: true }));
 
 const snapshotOf = async (userId: number) => {
-  clearAccessCache();
+  await clearAccessCache();
   return getAccessSnapshot(userId);
 };
 
@@ -62,7 +62,7 @@ const makeLandlord = async (): Promise<{ userId: number; houseId: number }> => {
 
 beforeEach(async () => {
   await resetDatabase(sequelize);
-  clearAccessCache();
+  await clearAccessCache();
 });
 
 afterAll(async () => {

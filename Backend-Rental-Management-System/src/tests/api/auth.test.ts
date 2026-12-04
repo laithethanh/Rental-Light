@@ -1,11 +1,19 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sequelize } from '../../config/database';
 import { env } from '../../config/env';
 import { hashPassword } from '../../services/password.service';
-import { hashOtpCode } from '../../utils/otp';
 import { resetDatabase } from '../helpers/database';
-import { createUser, insertRow, toE164Phone, updateRow } from '../helpers/factories';
+import { createUser, toE164Phone, updateRow } from '../helpers/factories';
+import { createTestOtp, getTestOtp } from '../helpers/otp';
+
+const otpMocks = vi.hoisted(() => ({
+  sendOtpEmail: vi.fn(),
+  sendOtpSms: vi.fn(),
+}));
+
+vi.mock('../../services/email/email.service', () => ({ sendOtpEmail: otpMocks.sendOtpEmail }));
+vi.mock('../../services/sms/sms.service', () => ({ sendOtpSms: otpMocks.sendOtpSms }));
 import { bearer, createApiAgent, createApiClient, loginAs } from '../helpers/http';
 
 const PASSWORD = 'correct-horse-battery';
@@ -25,27 +33,14 @@ const cookiePairOf = (response: { headers: Record<string, unknown> }): string =>
   return String(cookies[0]).split(';')[0];
 };
 
-const createOtp = (
-  input: { target: string; channel: 'sms' | 'email'; purpose: string; userId: number | null },
-  code = '123456',
-) =>
-  insertRow(sequelize, 'otp_codes', {
-    userId: input.userId,
-    target: input.target,
-    channel: input.channel,
-    purpose: input.purpose,
-    codeHash: hashOtpCode(code, env.auth.otp.hashPepper),
-    attempts: 0,
-    expiresAt: new Date(Date.now() + env.auth.otp.ttlSeconds * 1000),
-    consumedAt: null,
-  });
-
 beforeAll(async () => {
   passwordHash = await hashPassword(PASSWORD);
 });
 
 beforeEach(async () => {
   await resetDatabase(sequelize);
+  otpMocks.sendOtpEmail.mockReset().mockResolvedValue(undefined);
+  otpMocks.sendOtpSms.mockReset().mockResolvedValue(undefined);
 });
 
 afterAll(async () => {
@@ -278,16 +273,13 @@ describe('registration and OTP endpoints', () => {
     expect(response.body.data.targetMasked).toContain('*');
     expect(response.body.data.targetMasked).not.toBe(phone);
 
-    const rows = (await sequelize.query(
-      `SELECT target, channel, purpose, consumedAt FROM otp_codes WHERE target = ?`,
-      { replacements: ['+84912000020'] },
-    )) as unknown as [
-      Array<{ target: string; channel: string; purpose: string; consumedAt: Date | null }>,
-      unknown,
-    ];
-
-    expect(rows[0]).toHaveLength(1);
-    expect(rows[0][0]).toMatchObject({
+    const challenge = await getTestOtp({
+      userId: null,
+      target: '+84912000020',
+      channel: 'sms',
+      purpose: 'register',
+    });
+    expect(challenge).toMatchObject({
       target: '+84912000020',
       channel: 'sms',
       purpose: 'register',
@@ -307,16 +299,13 @@ describe('registration and OTP endpoints', () => {
       targetMasked: 'o***@example.com',
     });
 
-    const rows = (await sequelize.query(
-      'SELECT userId, target, channel FROM otp_codes WHERE target = ?',
-      { replacements: [email] },
-    )) as unknown as [
-      Array<{ userId: number | null; target: string; channel: string }>,
-      unknown,
-    ];
-
-    expect(rows[0]).toHaveLength(1);
-    expect(rows[0][0]).toMatchObject({ userId: null, target: email, channel: 'email' });
+    const challenge = await getTestOtp({
+      userId: null,
+      target: email,
+      channel: 'email',
+      purpose: 'register',
+    });
+    expect(challenge).toMatchObject({ userId: null, target: email, channel: 'email' });
   });
 
   it('enforces the resend cooldown', async () => {
@@ -358,7 +347,7 @@ describe('registration and OTP endpoints', () => {
     const phone = '0912000008';
     const e164Phone = '+84912000008';
     const email = 'register-flow@example.com';
-    await createOtp({ target: e164Phone, channel: 'sms', purpose: 'register', userId: null });
+    await createTestOtp({ target: e164Phone, channel: 'sms', purpose: 'register', userId: null });
     const agent = jsonAgent();
 
     const response = await agent
@@ -435,38 +424,24 @@ describe('password endpoints', () => {
       resendAfter: env.auth.otp.resendCooldownSeconds,
     });
 
-    const rows = (await sequelize.query(
-      'SELECT userId, channel, purpose FROM otp_codes WHERE target = ?',
-      { replacements: [email] },
-    )) as unknown as [
-      Array<{ userId: number; channel: string; purpose: string }>,
-      unknown,
-    ];
-
-    expect(rows[0]).toHaveLength(1);
-    expect(rows[0][0]).toMatchObject({
-      userId,
-      channel: 'email',
-      purpose: 'reset_password',
-    });
-
-    await insertRow(sequelize, 'otp_codes', {
+    const challenge = await getTestOtp({
       userId,
       target: email,
       channel: 'email',
       purpose: 'reset_password',
-      codeHash: hashOtpCode('123456', env.auth.otp.hashPepper),
-      attempts: 0,
-      expiresAt: new Date(Date.now() + env.auth.otp.ttlSeconds * 1000),
-      consumedAt: null,
-      createdAt: new Date(Date.now() + 5000),
     });
+    expect(challenge).toMatchObject({
+      userId,
+      channel: 'email',
+      purpose: 'reset_password',
+    });
+    const otpCode = String(otpMocks.sendOtpEmail.mock.calls.at(-1)?.[1]);
 
     await client
       .post('/api/auth/password/reset')
       .send({
         identifier: email,
-        otpCode: '123456',
+        otpCode,
         newPassword: NEW_PASSWORD,
         confirmNewPassword: NEW_PASSWORD,
       })
@@ -478,7 +453,7 @@ describe('password endpoints', () => {
   it('resets the password with a valid OTP and invalidates old sessions', async () => {
     const phone = '0912000010';
     const userId = await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
-    await createOtp({
+    await createTestOtp({
       target: '+84912000010',
       channel: 'sms',
       purpose: 'reset_password',

@@ -147,7 +147,7 @@ const loadUserAccessSnapshot = async (userId: number): Promise<UserAccessSnapsho
 };
 
 const accessSnapshotCache = createAccessSnapshotCache(loadUserAccessSnapshot, {
-  ttlMs: env.auth.rbac.permissionCacheTtlSeconds * 1000,
+  ttlSeconds: env.auth.rbac.permissionCacheTtlSeconds,
 });
 
 export const getAccessSnapshot = (userId: number): Promise<UserAccessSnapshot> =>
@@ -158,14 +158,11 @@ export const getEffectivePermissions = async (userId: number): Promise<Effective
   return snapshot.permissions;
 };
 
-export const invalidateUserAccessCache = (userId: number): void => {
+export const invalidateUserAccessCache = (userId: number): Promise<void> =>
   accessSnapshotCache.invalidate(userId);
-};
 
 /**
  * Dùng khi thay đổi dữ liệu ảnh hưởng quyền của nhiều người
  * (ví dụ sửa role_permissions). Không dùng cho thay đổi user_roles đơn lẻ.
  */
-export const clearAccessCache = (): void => {
-  accessSnapshotCache.clear();
-};
+export const clearAccessCache = (): Promise<void> => accessSnapshotCache.clear();

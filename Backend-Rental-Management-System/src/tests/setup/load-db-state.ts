@@ -25,6 +25,7 @@ export const loadTestDatabaseState = (project: TestDatabaseProject): void => {
   process.env.DB_USER = state.user;
   process.env.DB_PASSWORD = state.password;
   process.env.DB_NAME = state.database;
+  process.env.REDIS_URL = state.redisUrl;
   process.env.DB_DIALECT = 'mysql';
   process.env.DB_LOGGING = 'false';
 };

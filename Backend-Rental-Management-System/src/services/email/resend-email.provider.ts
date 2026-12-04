@@ -1,6 +1,8 @@
 import { Resend } from 'resend';
 import { logger } from '../../utils/logger';
 import type { EmailProvider } from './email.types';
+import type { OtpPurpose } from '../../models/auth.models';
+import { getOtpEmailContent } from '../otpMessage';
 
 interface ResendEmailProviderOptions {
   apiKey: string;
@@ -16,29 +18,18 @@ export class ResendEmailProvider implements EmailProvider {
     this.client = new Resend(options.apiKey);
   }
 
-  async sendOtp(to: string, code: string, ttlSeconds: number): Promise<void> {
-    const ttlMinutes = Math.ceil(ttlSeconds / 60);
-    const subject = `Mã OTP đăng ký ${this.options.appName}`;
-    const text = `Ma OTP dang ky ${this.options.appName} la ${code}. Ma co hieu luc ${ttlMinutes} phut. Khong chia se ma nay voi bat ky ai.`;
-    const html = `
-      <div style="margin:0;padding:24px 12px;background:#f5f7fb;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
-        <div style="max-width:520px;margin:0 auto;padding:32px;background:#ffffff;border-radius:12px;">
-          <h1 style="margin:0 0 16px;font-size:22px;line-height:30px;">Xác thực đăng ký</h1>
-          <p style="margin:0 0 16px;font-size:15px;line-height:24px;">
-            Mã OTP của bạn tại <strong>${this.options.appName}</strong> là:
-          </p>
-          <p style="margin:0 0 16px;font-size:32px;line-height:40px;font-weight:700;letter-spacing:8px;color:#2563eb;">
-            ${code}
-          </p>
-          <p style="margin:0 0 8px;font-size:14px;line-height:22px;">
-            Mã có hiệu lực trong ${ttlMinutes} phút.
-          </p>
-          <p style="margin:0;font-size:14px;line-height:22px;color:#6b7280;">
-            Không chia sẻ mã này với bất kỳ ai.
-          </p>
-        </div>
-      </div>
-    `;
+  async sendOtp(
+    to: string,
+    code: string,
+    ttlSeconds: number,
+    purpose: OtpPurpose = 'register',
+  ): Promise<void> {
+    const { subject, text, html } = getOtpEmailContent(
+      purpose,
+      this.options.appName,
+      code,
+      ttlSeconds,
+    );
 
     let response: unknown;
 

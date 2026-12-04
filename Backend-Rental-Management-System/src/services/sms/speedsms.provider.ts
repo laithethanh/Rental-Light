@@ -1,6 +1,8 @@
 import { toVietnameseLocalPhone } from '../../utils/phone';
 import { logger } from '../../utils/logger';
 import type { SmsProvider } from './sms.types';
+import type { OtpPurpose } from '../../models/auth.models';
+import { getOtpSmsContent } from '../otpMessage';
 
 interface SpeedSmsProviderOptions {
   apiUrl: string;
@@ -13,9 +15,13 @@ interface SpeedSmsProviderOptions {
 export class SpeedSmsProvider implements SmsProvider {
   constructor(private readonly options: SpeedSmsProviderOptions) {}
 
-  async sendOtp(phone: string, code: string, ttlSeconds: number): Promise<void> {
-    const ttlMinutes = Math.ceil(ttlSeconds / 60);
-    const content = `Ma OTP dang ky ${this.options.appName} la ${code}. Ma co hieu luc ${ttlMinutes} phut. Khong chia se ma nay voi bat ky ai.`;
+  async sendOtp(
+    phone: string,
+    code: string,
+    ttlSeconds: number,
+    purpose: OtpPurpose = 'register',
+  ): Promise<void> {
+    const content = getOtpSmsContent(purpose, this.options.appName, code, ttlSeconds);
     const payload = {
       to: [toVietnameseLocalPhone(phone)],
       content,

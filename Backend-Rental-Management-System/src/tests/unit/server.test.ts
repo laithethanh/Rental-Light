@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   connect: vi.fn(),
+  connectRedis: vi.fn(),
   closeDb: vi.fn(),
+  closeRedis: vi.fn(),
   listen: vi.fn(),
   closeServer: vi.fn(),
   order: [] as string[],
@@ -19,6 +21,10 @@ vi.mock('../../config/appConfig', () => ({
 vi.mock('../../config/database', () => ({
   connectDatabase: state.connect,
   closeDatabase: state.closeDb,
+}));
+vi.mock('../../config/redis', () => ({
+  connectRedis: state.connectRedis,
+  closeRedis: state.closeRedis,
 }));
 vi.mock('../../services/media/media.cleanup', () => ({
   startMediaCleanup: vi.fn(),
@@ -56,8 +62,14 @@ describe('server lifecycle', () => {
     state.connect.mockReset().mockImplementation(async () => {
       state.order.push('connect');
     });
+    state.connectRedis.mockReset().mockImplementation(async () => {
+      state.order.push('connectRedis');
+    });
     state.closeDb.mockReset().mockImplementation(async () => {
       state.order.push('closeDb');
+    });
+    state.closeRedis.mockReset().mockImplementation(async () => {
+      state.order.push('closeRedis');
     });
     state.listen.mockReset().mockImplementation((_port: number, callback?: () => void) => {
       state.order.push('listen');
@@ -119,6 +131,16 @@ describe('server lifecycle', () => {
     expect(exitSpy).not.toHaveBeenCalled();
   });
 
+  it('does not start listening when Redis is unavailable', async () => {
+    state.connectRedis.mockRejectedValueOnce(new Error('redis unavailable'));
+
+    await loadServer();
+    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(1));
+
+    expect(state.listen).not.toHaveBeenCalled();
+    expect(loggedText()).toContain('redis unavailable');
+  });
+
   it('closes the HTTP server then the database pool on SIGINT', async () => {
     await loadServer();
 
@@ -127,10 +149,12 @@ describe('server lifecycle', () => {
 
     expect(state.order).toEqual([
       'connect',
+      'connectRedis',
       'listen',
       'on:SIGINT',
       'on:SIGTERM',
       'closeServer',
+      'closeRedis',
       'closeDb',
       'exit:0',
     ]);
@@ -143,7 +167,9 @@ describe('server lifecycle', () => {
     await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(0));
 
     expect(state.closeServer).toHaveBeenCalledOnce();
+    expect(state.closeRedis).toHaveBeenCalledOnce();
     expect(state.closeDb).toHaveBeenCalledOnce();
+    expect(state.order.indexOf('closeServer')).toBeLessThan(state.order.indexOf('closeRedis'));
     expect(state.order.indexOf('closeServer')).toBeLessThan(state.order.indexOf('closeDb'));
   });
 
@@ -195,6 +221,7 @@ describe('server lifecycle', () => {
     await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(0));
 
     expect(state.closeServer).toHaveBeenCalledOnce();
+    expect(state.closeRedis).toHaveBeenCalledOnce();
     expect(state.closeDb).toHaveBeenCalledOnce();
     expect(exitSpy).toHaveBeenCalledOnce();
     expect(state.timeoutCallbacks).toHaveLength(1);

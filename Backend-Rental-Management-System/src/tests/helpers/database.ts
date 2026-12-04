@@ -1,4 +1,5 @@
 import { QueryTypes, type Sequelize } from 'sequelize';
+import { redis } from '../../config/redis';
 
 /**
  * Catalog/reference tables created by Database/seed/seed.sql.
@@ -67,4 +68,7 @@ export const resetDatabase = async (
       await sequelize.query('SET FOREIGN_KEY_CHECKS = 1', { transaction });
     }
   });
+
+  // Each integration/API project owns a dedicated Redis test container.
+  await redis.flushdb();
 };

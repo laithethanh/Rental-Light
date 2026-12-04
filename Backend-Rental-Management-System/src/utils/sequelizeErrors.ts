@@ -1,25 +1,41 @@
 import { UniqueConstraintError } from 'sequelize';
 import { appError } from './AppError';
 
+const matches = (fingerprint: string, fragments: string[]): boolean =>
+  fragments.some((fragment) => fingerprint.includes(fragment));
+
 export const mapUniqueConstraintError = (error: UniqueConstraintError) => {
   const fields = Object.keys(error.fields ?? {});
   const sqlMessage =
     (error.parent as { sqlMessage?: string } | undefined)?.sqlMessage ?? '';
   const fingerprint = `${fields.join(' ')} ${sqlMessage}`.toLowerCase();
+  const compact = fingerprint.replace(/[^a-z0-9]/g, '');
 
-  if (fingerprint.includes('phone')) {
+  if (matches(compact, ['phone'])) {
     return appError('PHONE_ALREADY_REGISTERED');
   }
 
-  if (fingerprint.includes('email')) {
+  if (matches(compact, ['email'])) {
     return appError('EMAIL_ALREADY_REGISTERED');
   }
 
-  if (fingerprint.includes('id_card')) {
+  if (matches(compact, ['idcard', 'identitynumber', 'citizenid'])) {
     return appError('ID_CARD_ALREADY_USED');
   }
 
-  if (fingerprint.includes('tax_code')) {
+  if (matches(compact, ['uqbankonedefault', 'defaultkey'])) {
+    return appError('BANK_DEFAULT_CONFLICT');
+  }
+
+  if (matches(compact, ['uqbankaccount', 'accountnumberhash', 'bankaccountnumber'])) {
+    return appError('BANK_ACCOUNT_DUPLICATE');
+  }
+
+  if (matches(compact, ['uquserroleactive', 'userroleactivekey'])) {
+    return appError('ROLE_ALREADY_ASSIGNED');
+  }
+
+  if (matches(compact, ['taxcode'])) {
     return appError('DUPLICATE_RESOURCE', { details: 'Mã số thuế đã được sử dụng.' });
   }
 

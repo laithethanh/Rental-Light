@@ -84,6 +84,7 @@ export interface BankAccountAttributes extends Timestamps {
   bankName: string;
   bankBin: string | null;
   accountNumber: string;
+  accountNumberHash: string | null;
   accountHolder: string;
   qrCodeMediaId: number | null;
   isDefault: boolean;
@@ -104,7 +105,8 @@ export const BankAccount = defineModel<BankAccountAttributes, BankAccountCreatio
     userId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     bankName: { type: DataTypes.STRING(100), allowNull: false },
     bankBin: { type: DataTypes.STRING(10), allowNull: true },
-    accountNumber: { type: DataTypes.STRING(50), allowNull: false },
+    accountNumber: { type: DataTypes.STRING(255), allowNull: false },
+    accountNumberHash: { type: DataTypes.CHAR(64), allowNull: true },
     accountHolder: { type: DataTypes.STRING(100), allowNull: false },
     qrCodeMediaId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     isDefault: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },

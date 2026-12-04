@@ -1,39 +1,62 @@
 import type { Options } from 'express-rate-limit';
-import { QueryTypes } from 'sequelize';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { sequelize } from '../../config/database';
-import { SequelizeRateLimitStore } from '../../services/rateLimit.store';
-import { resetDatabase } from '../helpers/database';
+const fakeRedis = vi.hoisted(() => ({ entries: new Map<string, { hits: number; expiresAt: number }>() }));
+
+vi.mock('../../config/redis', () => ({
+  redisKey: (key: string) => `test:${key}`,
+  redis: {
+    eval: vi.fn(async (script: string, _keyCount: number, key: string, arg?: string) => {
+      const current = fakeRedis.entries.get(key);
+      if (script.includes("'PX', ARGV[1]")) {
+        const now = Date.now();
+        const ttl = Number(arg);
+        const entry = current && current.expiresAt > now
+          ? { ...current, hits: current.hits + 1 }
+          : { hits: 1, expiresAt: now + ttl };
+        fakeRedis.entries.set(key, entry);
+        return [String(entry.hits), Math.max(0, entry.expiresAt - now)];
+      }
+      if (script.includes("'DECR'")) {
+        const entry = fakeRedis.entries.get(key);
+        if (entry !== undefined) entry.hits = Math.max(0, entry.hits - 1);
+        return entry?.hits ?? 0;
+      }
+      throw new Error('Unexpected Redis Lua script');
+    }),
+    get: vi.fn(async (key: string) => {
+      const entry = fakeRedis.entries.get(key);
+      return entry !== undefined && entry.expiresAt > Date.now() ? String(entry.hits) : null;
+    }),
+    pttl: vi.fn(async (key: string) => {
+      const entry = fakeRedis.entries.get(key);
+      return entry === undefined ? -2 : Math.max(0, entry.expiresAt - Date.now());
+    }),
+    del: vi.fn(async (...keys: string[]) => {
+      let count = 0;
+      for (const key of keys) count += Number(fakeRedis.entries.delete(key));
+      return count;
+    }),
+  },
+  scanRedisKeys: vi.fn(async (pattern: string) => {
+    const prefix = `test:${pattern.replace('*', '')}`;
+    return [...fakeRedis.entries.keys()].filter((key) => key.startsWith(prefix));
+  }),
+}));
+
+import { RedisRateLimitStore } from '../../services/rateLimit.store';
 
 const WINDOW_MS = 60_000;
 
-const createStore = (): SequelizeRateLimitStore => {
-  const store = new SequelizeRateLimitStore();
+const createStore = (): RedisRateLimitStore => {
+  const store = new RedisRateLimitStore();
   store.init({ windowMs: WINDOW_MS } as Options);
   return store;
 };
 
-const readCounter = async (
-  key: string,
-): Promise<{ hits: number; resetAt: Date } | undefined> => {
-  const rows = await sequelize.query<{ hits: number; resetAt: Date }>(
-    'SELECT hits, resetAt FROM rate_limit_counters WHERE rateKey = ?',
-    { replacements: [key], type: QueryTypes.SELECT },
-  );
+beforeEach(() => fakeRedis.entries.clear());
 
-  return rows[0];
-};
-
-beforeEach(async () => {
-  await resetDatabase(sequelize);
-});
-
-afterAll(async () => {
-  await sequelize.close();
-});
-
-describe('SequelizeRateLimitStore', () => {
+describe('RedisRateLimitStore', () => {
   it('creates a counter on the first increment', async () => {
     const store = createStore();
     const before = Date.now();
@@ -44,8 +67,7 @@ describe('SequelizeRateLimitStore', () => {
     expect(info.resetTime).toBeInstanceOf(Date);
     expect(info.resetTime?.getTime()).toBeGreaterThanOrEqual(before + WINDOW_MS - 1000);
 
-    const row = await readCounter('ip:1.2.3.4');
-    expect(Number(row?.hits)).toBe(1);
+    expect((await store.get('ip:1.2.3.4'))?.totalHits).toBe(1);
   });
 
   it('increments an existing counter without moving its reset time', async () => {
@@ -58,11 +80,10 @@ describe('SequelizeRateLimitStore', () => {
   });
 
   it('starts a new window when the previous one expired', async () => {
-    await sequelize.query(
-      `INSERT INTO rate_limit_counters (rateKey, hits, resetAt)
-       VALUES (?, 7, DATE_SUB(NOW(), INTERVAL 1 MINUTE))`,
-      { replacements: ['ip:expired'] },
-    );
+    fakeRedis.entries.set('test:rms:rate-limit:ip:expired', {
+      hits: 7,
+      expiresAt: Date.now() - 1,
+    });
 
     const store = createStore();
     const info = await store.increment('ip:expired');
@@ -70,8 +91,7 @@ describe('SequelizeRateLimitStore', () => {
     expect(info.totalHits).toBe(1);
     expect(info.resetTime?.getTime()).toBeGreaterThan(Date.now());
 
-    const row = await readCounter('ip:expired');
-    expect(Number(row?.hits)).toBe(1);
+    expect((await store.get('ip:expired'))?.totalHits).toBe(1);
   });
 
   it('serializes concurrent increments from multiple store instances', async () => {
@@ -90,8 +110,7 @@ describe('SequelizeRateLimitStore', () => {
     const totals = results.map((result) => result.totalHits).sort((a, b) => a - b);
     expect(totals).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
 
-    const row = await readCounter('ip:concurrent');
-    expect(Number(row?.hits)).toBe(10);
+    expect((await firstInstance.get('ip:concurrent'))?.totalHits).toBe(10);
   });
 
   it('serializes concurrent first increments on a cold key', async () => {
@@ -109,8 +128,7 @@ describe('SequelizeRateLimitStore', () => {
     const totals = results.map((result) => result.totalHits).sort((a, b) => a - b);
     expect(totals).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
 
-    const row = await readCounter('ip:cold-start');
-    expect(Number(row?.hits)).toBe(9);
+    expect((await firstInstance.get('ip:cold-start'))?.totalHits).toBe(9);
   });
 
   it('keeps counters for different keys independent', async () => {

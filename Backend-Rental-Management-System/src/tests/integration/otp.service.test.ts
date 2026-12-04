@@ -2,7 +2,6 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { env } from '../../config/env';
 import { sequelize } from '../../config/database';
-import { OtpCode, type OtpCodeAttributes } from '../../models';
 import {
   OTP_PURPOSE_CHANGE_EMAIL,
   OTP_PURPOSE_REGISTER,
@@ -16,9 +15,11 @@ import {
   sendOtp,
   sendRegistrationOtp,
 } from '../../services/otp.service';
+import type { OtpChallenge } from '../../services/otp.store';
 import { hashOtpCode, maskOtpTarget } from '../../utils/otp';
 import { resetDatabase } from '../helpers/database';
-import { createUser, insertRow, updateRow } from '../helpers/factories';
+import { createUser } from '../helpers/factories';
+import { createTestOtp, getTestOtp } from '../helpers/otp';
 
 const mocks = vi.hoisted(() => ({
   sendOtpEmail: vi.fn(),
@@ -33,37 +34,6 @@ vi.mock('../../services/sms/sms.service', () => ({
   sendOtpSms: mocks.sendOtpSms,
 }));
 
-type OtpRow = OtpCodeAttributes;
-type OtpInstance = Parameters<typeof assertOtpUsable>[0];
-
-const raw = <T>(query: Promise<unknown>): Promise<T> => query as unknown as Promise<T>;
-
-const otpRows = (): Promise<OtpRow[]> =>
-  raw<OtpRow[]>(OtpCode.findAll({ order: [['id', 'ASC']], raw: true }));
-
-const loadOtp = async (id: number): Promise<OtpInstance> =>
-  raw<OtpInstance>(OtpCode.findByPk(id));
-
-const latestCreatedAt = (): Date => new Date(Date.now() - 120_000);
-
-const createOtp = async (
-  overrides: Partial<OtpRow> & { target: string; channel: 'sms' | 'email' },
-): Promise<number> => {
-  const createdAt = overrides.createdAt ?? new Date();
-
-  return insertRow(sequelize, 'otp_codes', {
-    userId: overrides.userId ?? null,
-    target: overrides.target,
-    channel: overrides.channel,
-    purpose: overrides.purpose ?? OTP_PURPOSE_REGISTER,
-    codeHash: overrides.codeHash ?? hashOtpCode('123456', env.auth.otp.hashPepper),
-    attempts: overrides.attempts ?? 0,
-    expiresAt: overrides.expiresAt ?? new Date(Date.now() + env.auth.otp.ttlSeconds * 1000),
-    consumedAt: overrides.consumedAt ?? null,
-    createdAt,
-  });
-};
-
 const errorCodeOf = (run: () => void): string | undefined => {
   try {
     run();
@@ -74,22 +44,13 @@ const errorCodeOf = (run: () => void): string | undefined => {
   return undefined;
 };
 
-const codeFromLastSmsSend = (): string => {
-  const call = mocks.sendOtpSms.mock.calls.at(-1);
-  return String(call?.[1]);
-};
-
-const codeFromLastEmailSend = (): string => {
-  const call = mocks.sendOtpEmail.mock.calls.at(-1);
-  return String(call?.[1]);
-};
+const codeFromLastSmsSend = (): string => String(mocks.sendOtpSms.mock.calls.at(-1)?.[1]);
+const codeFromLastEmailSend = (): string => String(mocks.sendOtpEmail.mock.calls.at(-1)?.[1]);
 
 beforeEach(async () => {
   await resetDatabase(sequelize);
-  mocks.sendOtpSms.mockReset();
-  mocks.sendOtpEmail.mockReset();
-  mocks.sendOtpSms.mockResolvedValue(undefined);
-  mocks.sendOtpEmail.mockResolvedValue(undefined);
+  mocks.sendOtpSms.mockReset().mockResolvedValue(undefined);
+  mocks.sendOtpEmail.mockReset().mockResolvedValue(undefined);
 });
 
 afterAll(async () => {
@@ -97,19 +58,22 @@ afterAll(async () => {
 });
 
 describe('sendOtp', () => {
-  it('stores a hashed code and delivers the plaintext one via SMS', async () => {
+  it('stores a hashed code in Redis and delivers the plaintext one via SMS', async () => {
     const result = await sendOtp({
       purpose: OTP_PURPOSE_REGISTER,
       channel: 'sms',
       target: '0901234567',
       userId: null,
     });
-
-    const rows = await otpRows();
     const sentCode = codeFromLastSmsSend();
+    const challenge = await getTestOtp({
+      userId: null,
+      target: '0901234567',
+      channel: 'sms',
+      purpose: OTP_PURPOSE_REGISTER,
+    });
 
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
+    expect(challenge).toMatchObject({
       purpose: OTP_PURPOSE_REGISTER,
       channel: 'sms',
       target: '0901234567',
@@ -117,8 +81,8 @@ describe('sendOtp', () => {
       attempts: 0,
       consumedAt: null,
     });
-    expect(rows[0]?.codeHash).not.toBe(sentCode);
-    expect(rows[0]?.codeHash).toBe(hashOtpCode(sentCode, env.auth.otp.hashPepper));
+    expect(challenge?.codeHash).not.toBe(sentCode);
+    expect(challenge?.codeHash).toBe(hashOtpCode(sentCode, env.auth.otp.hashPepper));
     expect(result).toEqual({
       channel: 'sms',
       targetMasked: maskOtpTarget('sms', '0901234567'),
@@ -129,6 +93,7 @@ describe('sendOtp', () => {
       '0901234567',
       sentCode,
       env.auth.otp.ttlSeconds,
+      OTP_PURPOSE_REGISTER,
     );
   });
 
@@ -144,15 +109,19 @@ describe('sendOtp', () => {
       'user@example.com',
       codeFromLastEmailSend(),
       env.auth.otp.ttlSeconds,
+      OTP_PURPOSE_RESET_PASSWORD,
     );
     expect(mocks.sendOtpSms).not.toHaveBeenCalled();
   });
 
-  it('enforces the resend cooldown per owner', async () => {
-    await createOtp({
+  it('enforces the resend cooldown for the same owner and challenge scope', async () => {
+    await createTestOtp({
       target: '0901234567',
       channel: 'sms',
+      purpose: OTP_PURPOSE_REGISTER,
+      userId: null,
       createdAt: new Date(Date.now() - 5_000),
+      preserveAdmissionState: true,
     });
 
     await expect(
@@ -172,12 +141,12 @@ describe('sendOtp', () => {
 
   it('does not let another owner block the cooldown', async () => {
     const user = await createUser(sequelize);
-
-    await createOtp({
+    await createTestOtp({
       target: '0901234567',
       channel: 'sms',
+      purpose: OTP_PURPOSE_REGISTER,
       userId: null,
-      createdAt: new Date(Date.now() - 5_000),
+      preserveAdmissionState: true,
     });
 
     await expect(
@@ -189,48 +158,24 @@ describe('sendOtp', () => {
       }),
     ).resolves.toMatchObject({ channel: 'sms' });
 
-    expect(await OtpCode.count()).toBe(2);
+    expect(await getTestOtp({
+      userId: user,
+      target: '0901234567',
+      channel: 'sms',
+      purpose: OTP_PURPOSE_REGISTER,
+    })).toMatchObject({ userId: user });
   });
 
-  it('consumes previous open codes of the same owner, target and purpose', async () => {
-    const user = await createUser(sequelize);
-    const previous = await createOtp({
-      target: 'user@example.com',
-      channel: 'email',
-      purpose: OTP_PURPOSE_RESET_PASSWORD,
-      userId: user,
-      createdAt: latestCreatedAt(),
-    });
-    const foreign = await createOtp({
-      target: 'user@example.com',
-      channel: 'email',
-      purpose: OTP_PURPOSE_RESET_PASSWORD,
-      userId: null,
-      createdAt: latestCreatedAt(),
-    });
-
-    await sendOtp({
-      purpose: OTP_PURPOSE_RESET_PASSWORD,
-      channel: 'email',
-      target: 'user@example.com',
-      userId: user,
-    });
-
-    const rows = await otpRows();
-    expect(rows.find((row) => row.id === previous)?.consumedAt).toBeInstanceOf(Date);
-    expect(rows.find((row) => row.id === foreign)?.consumedAt).toBeNull();
-    expect(rows.filter((row) => row.consumedAt === null)).toHaveLength(2);
-  });
-
-  it('rejects when the daily send limit for the target is reached', async () => {
+  it('tracks the daily send limit by target and purpose across owners', async () => {
     const count = env.auth.otp.maxSendsPerTargetPerDay;
 
     for (let index = 0; index < count; index += 1) {
-      await createOtp({
+      await createTestOtp({
         target: '0901234567',
         channel: 'sms',
         purpose: OTP_PURPOSE_REGISTER,
-        createdAt: new Date(Date.now() - (count - index) * 60_000),
+        userId: 50_000 + index,
+        preserveAdmissionState: true,
       });
     }
 
@@ -239,7 +184,7 @@ describe('sendOtp', () => {
         purpose: OTP_PURPOSE_REGISTER,
         channel: 'sms',
         target: '0901234567',
-        userId: null,
+        userId: 60_000,
       }),
     ).rejects.toMatchObject({
       code: 'OTP_SEND_LIMIT_EXCEEDED',
@@ -249,7 +194,7 @@ describe('sendOtp', () => {
     expect(mocks.sendOtpSms).not.toHaveBeenCalled();
   });
 
-  it('consumes the code without logging sensitive provider details when delivery fails', async () => {
+  it('removes the Redis challenge and does not log provider details when delivery fails', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.sendOtpSms.mockRejectedValueOnce(
       new Error('gateway down', { cause: 'otp 654321 access-token-value' }),
@@ -264,9 +209,12 @@ describe('sendOtp', () => {
       }),
     ).rejects.toMatchObject({ code: 'OTP_DELIVERY_FAILED' });
 
-    const rows = await otpRows();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.consumedAt).toBeInstanceOf(Date);
+    expect(await getTestOtp({
+      userId: null,
+      target: '0901234567',
+      channel: 'sms',
+      purpose: OTP_PURPOSE_REGISTER,
+    })).toBeNull();
 
     const logged = errorSpy.mock.calls.flat().join(' ');
     expect(logged).not.toContain('654321');
@@ -283,7 +231,12 @@ describe('sendRegistrationOtp', () => {
       sendRegistrationOtp({ channel: 'sms', target: '0901234567' }),
     ).rejects.toMatchObject({ code: 'PHONE_ALREADY_REGISTERED' });
 
-    expect(await OtpCode.count()).toBe(0);
+    expect(await getTestOtp({
+      userId: null,
+      target: '0901234567',
+      channel: 'sms',
+      purpose: OTP_PURPOSE_REGISTER,
+    })).toBeNull();
   });
 
   it('rejects an already registered email', async () => {
@@ -303,7 +256,12 @@ describe('sendContactChangeOtp', () => {
       sendContactChangeOtp({ channel: 'sms', target: '0901234567', userId: user }),
     ).resolves.toMatchObject({ channel: 'sms' });
 
-    expect(await OtpCode.count()).toBe(1);
+    expect(await getTestOtp({
+      userId: user,
+      target: '0901234567',
+      channel: 'sms',
+      purpose: 'change_phone',
+    })).toMatchObject({ userId: user });
     expect(contactChangePurposeFor('sms')).toBe('change_phone');
     expect(contactChangePurposeFor('email')).toBe(OTP_PURPOSE_CHANGE_EMAIL);
   });
@@ -319,37 +277,26 @@ describe('sendContactChangeOtp', () => {
 });
 
 describe('findLatestOtp', () => {
-  it('scopes by owner, purpose and channel and returns the newest row', async () => {
+  it('scopes lookup by owner, target, purpose and channel', async () => {
     const user = await createUser(sequelize);
     const target = 'user@example.com';
-
-    const older = await createOtp({
+    const expected = await createTestOtp({
       target,
       channel: 'email',
       purpose: OTP_PURPOSE_RESET_PASSWORD,
       userId: user,
-      createdAt: new Date(Date.now() - 120_000),
     });
-    const newest = await createOtp({
-      target,
-      channel: 'email',
-      purpose: OTP_PURPOSE_RESET_PASSWORD,
-      userId: user,
-      createdAt: new Date(Date.now() - 60_000),
-    });
-    await createOtp({
+    await createTestOtp({
       target,
       channel: 'email',
       purpose: OTP_PURPOSE_RESET_PASSWORD,
       userId: null,
-      createdAt: latestCreatedAt(),
     });
-    await createOtp({
+    await createTestOtp({
       target,
       channel: 'email',
       purpose: OTP_PURPOSE_CHANGE_EMAIL,
       userId: user,
-      createdAt: latestCreatedAt(),
     });
 
     const found = await findLatestOtp({
@@ -359,31 +306,33 @@ describe('findLatestOtp', () => {
       purpose: OTP_PURPOSE_RESET_PASSWORD,
     });
 
-    expect(found?.id).toBe(newest);
-    expect(found?.id).not.toBe(older);
+    expect(found?.id).toBe(expected.id);
+    await expect(findLatestOtp({
+      userId: user,
+      target,
+      channel: 'sms',
+      purpose: OTP_PURPOSE_RESET_PASSWORD,
+    })).resolves.toBeNull();
   });
 });
 
 describe('OTP validation helpers', () => {
-  it('rejects consumed, expired and exhausted codes', async () => {
-    const valid = await loadOtp(await createOtp({ target: '0901234567', channel: 'sms' }));
-    const consumed = await loadOtp(
-      await createOtp({ target: '0901234567', channel: 'sms', consumedAt: new Date() }),
-    );
-    const expired = await loadOtp(
-      await createOtp({
-        target: '0901234567',
-        channel: 'sms',
-        expiresAt: new Date(Date.now() - 1_000),
-      }),
-    );
-    const exhausted = await loadOtp(
-      await createOtp({
-        target: '0901234567',
-        channel: 'sms',
-        attempts: env.auth.otp.maxAttempts,
-      }),
-    );
+  it('rejects consumed, expired and exhausted challenges', () => {
+    const valid: OtpChallenge = {
+      id: 'valid',
+      userId: null,
+      target: '0901234567',
+      channel: 'sms',
+      purpose: OTP_PURPOSE_REGISTER,
+      codeHash: hashOtpCode('123456', env.auth.otp.hashPepper),
+      attempts: 0,
+      expiresAt: new Date(Date.now() + 60_000),
+      createdAt: new Date(),
+      consumedAt: null,
+    };
+    const consumed = { ...valid, id: 'consumed', consumedAt: new Date() };
+    const expired = { ...valid, id: 'expired', expiresAt: new Date(Date.now() - 1_000) };
+    const exhausted = { ...valid, id: 'exhausted', attempts: env.auth.otp.maxAttempts };
 
     expect(errorCodeOf(() => assertOtpUsable(valid))).toBeUndefined();
     expect(errorCodeOf(() => assertOtpUsable(consumed))).toBe('OTP_INVALID');
@@ -391,25 +340,28 @@ describe('OTP validation helpers', () => {
     expect(errorCodeOf(() => assertOtpUsable(exhausted))).toBe('OTP_TOO_MANY_ATTEMPTS');
   });
 
-  it('increments failed attempts and verifies the hashed code', async () => {
+  it('increments failed attempts in Redis and verifies the hashed code', async () => {
     const code = '654321';
-    const id = await createOtp({ target: '0901234567', channel: 'sms' });
-    const otp = await loadOtp(id);
-    const hashed = hashOtpCode(code, env.auth.otp.hashPepper);
+    const challenge = await createTestOtp({
+      target: '0901234567',
+      channel: 'sms',
+      purpose: OTP_PURPOSE_REGISTER,
+      userId: null,
+      code,
+    });
 
-    await updateRow(sequelize, 'otp_codes', id, { codeHash: hashed });
-    const updated = await loadOtp(id);
+    expect(isOtpCodeValid(code, challenge)).toBe(true);
+    expect(isOtpCodeValid('000000', challenge)).toBe(false);
 
-    expect(isOtpCodeValid(code, updated)).toBe(true);
-    expect(isOtpCodeValid('000000', updated)).toBe(false);
-
-    const transaction = await sequelize.transaction();
-    const attempts = await incrementFailedOtpAttempt(updated, transaction);
-    await transaction.commit();
+    const attempts = await incrementFailedOtpAttempt(challenge);
+    const stored = await getTestOtp({
+      userId: null,
+      target: '0901234567',
+      channel: 'sms',
+      purpose: OTP_PURPOSE_REGISTER,
+    });
 
     expect(attempts).toBe(1);
-    const stored = await loadOtp(id);
-    expect(stored.attempts).toBe(1);
-    expect(otp.attempts).toBe(0);
+    expect(stored?.attempts).toBe(1);
   });
 });

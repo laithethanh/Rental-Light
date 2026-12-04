@@ -24,7 +24,6 @@ vi.mock('../../services/media/cloudinary.client', () => ({
 import { sequelize } from '../../config/database';
 import { env } from '../../config/env';
 import { hashPassword } from '../../services/password.service';
-import { hashOtpCode } from '../../utils/otp';
 import { resetDatabase } from '../helpers/database';
 import {
   createRoleAssignment,
@@ -34,32 +33,13 @@ import {
   toE164Phone,
   updateRow,
 } from '../helpers/factories';
+import { createTestOtp, getTestOtp } from '../helpers/otp';
 import { bearer, createApiClient, loginAs } from '../helpers/http';
 
 const PASSWORD = 'correct-horse-battery';
 
 let passwordHash: string;
 let assetCounter = 0;
-
-const createOtp = (
-  input: {
-    target: string;
-    channel: 'sms' | 'email';
-    purpose: string;
-    userId: number;
-  },
-  code = '123456',
-) =>
-  insertRow(sequelize, 'otp_codes', {
-    userId: input.userId,
-    target: input.target,
-    channel: input.channel,
-    purpose: input.purpose,
-    codeHash: hashOtpCode(code, env.auth.otp.hashPepper),
-    attempts: 0,
-    expiresAt: new Date(Date.now() + env.auth.otp.ttlSeconds * 1000),
-    consumedAt: null,
-  });
 
 beforeAll(async () => {
   passwordHash = await hashPassword(PASSWORD);
@@ -541,22 +521,13 @@ describe('contact change endpoints', () => {
     });
     expect(response.body.data.targetMasked).toContain('*');
 
-    const rows = (await sequelize.query(
-      'SELECT userId, target, channel, purpose, consumedAt FROM otp_codes WHERE target = ?',
-      { replacements: ['+84913555555'] },
-    )) as unknown as [
-      Array<{
-        userId: number;
-        target: string;
-        channel: string;
-        purpose: string;
-        consumedAt: Date | null;
-      }>,
-      unknown,
-    ];
-
-    expect(rows[0]).toHaveLength(1);
-    expect(rows[0][0]).toMatchObject({
+    const challenge = await getTestOtp({
+      userId,
+      target: '+84913555555',
+      channel: 'sms',
+      purpose: 'change_phone',
+    });
+    expect(challenge).toMatchObject({
       userId,
       target: '+84913555555',
       channel: 'sms',
@@ -569,7 +540,7 @@ describe('contact change endpoints', () => {
     const phone = '0913000016';
     const newEmail = 'new-contact@example.com';
     const userId = await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
-    await createOtp({
+    await createTestOtp({
       target: newEmail,
       channel: 'email',
       purpose: 'change_email',
@@ -625,7 +596,7 @@ describe('contact change endpoints', () => {
     const phone = '0913000011';
     const newPhone = '0913111111';
     const userId = await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
-    await createOtp({
+    await createTestOtp({
       target: '+84913111111',
       channel: 'sms',
       purpose: 'change_phone',
@@ -646,7 +617,7 @@ describe('contact change endpoints', () => {
     const phone = '0913000012';
     const newPhone = '0913222222';
     const userId = await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
-    await createOtp({
+    await createTestOtp({
       target: '+84913222222',
       channel: 'sms',
       purpose: 'change_phone',

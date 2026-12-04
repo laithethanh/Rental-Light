@@ -15,7 +15,6 @@ import {
   MediaAsset,
   MoveOutRequest,
   Notification,
-  OtpCode,
   Payment,
   RentalRequest,
   UserIdentity,
@@ -40,6 +39,7 @@ import {
 import { revokeUserSessions } from './session.service';
 import type { RequestContext } from './session.service';
 import { getAuthenticatedUser } from './user.service';
+import { deleteOtpChallengesForAccount } from './otp.service';
 
 const BLOCKING_CONTRACT_STATUSES = ['draft', 'pending_signature', 'active'];
 const OPEN_DEPOSIT_STATUSES = ['pending', 'held'];
@@ -263,6 +263,7 @@ export const deleteMyAccount = async (
   const anonymizedPassword = await hashPassword(randomUUID());
 
   try {
+    let otpTargetsToClear: string[] = [];
     const mediaIds = await withTransactionRetry(async (transaction) => {
       const ids: number[] = [];
       // Phải khóa role admin trước mọi truy vấn khác để tuần tự hóa với các luồng
@@ -374,16 +375,9 @@ export const deleteMyAccount = async (
       await DeviceToken.destroy({ where: { userId }, transaction });
       await Notification.destroy({ where: { userId }, transaction });
 
-      const oldTargets = [oldPhone, oldEmail].filter((value): value is string => value !== null);
-
-      await OtpCode.destroy({ where: { userId }, transaction });
-
-      if (oldTargets.length > 0) {
-        await OtpCode.destroy({
-          where: { target: { [Op.in]: oldTargets } },
-          transaction,
-        });
-      }
+      otpTargetsToClear = [oldPhone, oldEmail].filter(
+        (value): value is string => value !== null,
+      );
 
       await recordActivity(
         {
@@ -407,7 +401,8 @@ export const deleteMyAccount = async (
       return ids;
     });
 
-    invalidateUserAccessCache(userId);
+    await deleteOtpChallengesForAccount(userId, otpTargetsToClear);
+    await invalidateUserAccessCache(userId);
 
     for (const mediaId of mediaIds) {
       await queueMediaDeletion(mediaId);

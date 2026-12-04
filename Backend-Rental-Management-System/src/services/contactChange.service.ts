@@ -1,5 +1,4 @@
 import { Op, UniqueConstraintError } from 'sequelize';
-import { env } from '../config/env';
 import { sequelize, User } from '../models';
 import type { UserAttributes } from '../models';
 import { toPublicUser } from '../mappers/user.mapper';
@@ -13,12 +12,13 @@ import { recordActivity } from './activityLog.service';
 import {
   assertOtpUsable,
   contactChangePurposeFor,
+  consumeOtp,
   findLatestOtp,
-  incrementFailedOtpAttempt,
-  isOtpCodeValid,
+  releaseOtpReservation,
+  reserveValidOtp,
   sendContactChangeOtp,
 } from './otp.service';
-import type { SendOtpResult } from './otp.service';
+import type { OtpCodeInstance, SendOtpResult } from './otp.service';
 import { verifyPassword } from './password.service';
 import type { RequestContext } from './session.service';
 import { getAuthenticatedUser } from './user.service';
@@ -78,6 +78,8 @@ export const confirmContactChange = async (
 ): Promise<ConfirmContactChangeResult> => {
   const transaction = await sequelize.transaction();
   let committed = false;
+  let otpToRelease: OtpCodeInstance | null = null;
+  let otpReservation: string | null = null;
 
   try {
     const user = await getAuthenticatedUser(userId, { transaction, lockForUpdate: true });
@@ -100,16 +102,8 @@ export const confirmContactChange = async (
     }
 
     assertOtpUsable(otp);
-
-    if (!isOtpCodeValid(input.otpCode, otp)) {
-      const nextAttempts = await incrementFailedOtpAttempt(otp, transaction);
-      await transaction.commit();
-      committed = true;
-
-      throw appError(
-        nextAttempts >= env.auth.otp.maxAttempts ? 'OTP_TOO_MANY_ATTEMPTS' : 'OTP_INVALID',
-      );
-    }
+    otpToRelease = otp;
+    otpReservation = await reserveValidOtp(input.otpCode, otp);
 
     const currentTarget = field === 'phone' ? user.phone : user.email;
 
@@ -135,7 +129,6 @@ export const confirmContactChange = async (
         ? { phone: input.target, phoneVerifiedAt: now }
         : { email: input.target, emailVerifiedAt: now };
 
-    await otp.update({ consumedAt: now }, { transaction });
     await user.update(updates, { transaction });
     await recordActivity(
       {
@@ -154,6 +147,7 @@ export const confirmContactChange = async (
 
     await transaction.commit();
     committed = true;
+    await consumeOtp(otp, otpReservation);
 
     return {
       user: toPublicUser(user, await resolveMediaUrl(user.avatarMediaId)),
@@ -161,6 +155,9 @@ export const confirmContactChange = async (
   } catch (error) {
     if (!committed) {
       await transaction.rollback();
+      if (otpToRelease !== null && otpReservation !== null) {
+        await releaseOtpReservation(otpToRelease, otpReservation).catch(() => undefined);
+      }
     }
 
     if (error instanceof UniqueConstraintError) {

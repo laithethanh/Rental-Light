@@ -354,7 +354,7 @@ export const assignRole = async (
     throw error;
   }
 
-  invalidateUserAccessCache(input.userId);
+  await invalidateUserAccessCache(input.userId);
 
   return toAssignmentSummary(created as unknown as UserRoleWithRoleRow);
 };
@@ -457,7 +457,7 @@ export const revokeRoleAssignment = async (
     throw appError('INTERNAL');
   }
 
-  invalidateUserAccessCache((revoked as UserRoleWithRoleRow).userId);
+  await invalidateUserAccessCache((revoked as UserRoleWithRoleRow).userId);
 
   return toAssignmentSummary(revoked as UserRoleWithRoleRow);
 };

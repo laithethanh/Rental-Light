@@ -2,6 +2,7 @@ import { env } from '../../config/env';
 import { ConsoleEmailProvider } from './console-email.provider';
 import { ResendEmailProvider } from './resend-email.provider';
 import type { EmailProvider } from './email.types';
+import type { OtpPurpose } from '../../models/auth.models';
 
 let emailProvider: EmailProvider | undefined;
 
@@ -26,5 +27,9 @@ const getEmailProvider = (): EmailProvider => {
   return emailProvider;
 };
 
-export const sendOtpEmail = (to: string, code: string, ttlSeconds: number): Promise<void> =>
-  getEmailProvider().sendOtp(to, code, ttlSeconds);
+export const sendOtpEmail = (
+  to: string,
+  code: string,
+  ttlSeconds: number,
+  purpose: OtpPurpose = 'register',
+): Promise<void> => getEmailProvider().sendOtp(to, code, ttlSeconds, purpose);

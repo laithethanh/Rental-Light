@@ -78,6 +78,70 @@ const readEnum = <T extends string>(
   return raw as T;
 };
 
+const readKeyring = (key: string, fallback: string): Record<string, string> => {
+  const raw = process.env[key]?.trim() || fallback;
+  const entries = raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== '');
+
+  if (entries.length === 0) {
+    throw new Error(`${key} must contain at least one key`);
+  }
+
+  const keys: Record<string, string> = {};
+
+  for (const entry of entries) {
+    const separator = entry.indexOf(':');
+
+    if (separator <= 0 || separator === entry.length - 1) {
+      throw new Error(`${key} entries must have the form "<id>:<base64-32-byte-key>"`);
+    }
+
+    const id = entry.slice(0, separator).trim();
+    const value = entry.slice(separator + 1).trim();
+
+    if (!/^v[0-9]+$/.test(id)) {
+      throw new Error(`${key} key id "${id}" must match v<number>`);
+    }
+
+    const decoded = Buffer.from(value, 'base64');
+
+    if (decoded.length !== 32) {
+      throw new Error(`${key} key "${id}" must decode to exactly 32 bytes`);
+    }
+
+    keys[id] = value;
+  }
+
+  return keys;
+};
+
+const readActiveKeyId = (
+  key: string,
+  keys: Record<string, string>,
+  fallback: string,
+): string => {
+  const active = process.env[key]?.trim() || fallback;
+
+  if (keys[active] === undefined) {
+    throw new Error(`${key} references unknown key id "${active}"`);
+  }
+
+  return active;
+};
+
+const readSecretKey = (key: string, fallback: string): string => {
+  const raw = process.env[key]?.trim() || fallback;
+  const decoded = Buffer.from(raw, 'base64');
+
+  if (decoded.length !== 32) {
+    throw new Error(`${key} must decode to exactly 32 bytes`);
+  }
+
+  return raw;
+};
+
 const readTrustProxy = (key: string): boolean | number | string => {
   const raw = process.env[key]?.trim();
 
@@ -108,6 +172,19 @@ const nodeEnv = readEnum<'development' | 'test' | 'production'>(
   'development',
 );
 const isProduction = nodeEnv === 'production';
+const redisUrl = readString('REDIS_URL', 'redis://127.0.0.1:6379');
+const redisKeyPrefix = readString('REDIS_KEY_PREFIX', 'rms:');
+
+if (isProduction && (process.env.REDIS_URL?.trim() ?? '') === '') {
+  throw new Error('REDIS_URL is required in production');
+}
+
+if (!/^[a-zA-Z0-9:_-]+$/.test(redisKeyPrefix)) {
+  throw new Error(
+    'REDIS_KEY_PREFIX may only contain letters, numbers, colon, underscore, and hyphen',
+  );
+}
+
 const appName = readString('APP_NAME', 'Rental Management System');
 const corsOrigin = readString('CORS_ORIGIN', '*');
 const corsCredentials = readBoolean('CORS_CREDENTIALS', true);
@@ -180,6 +257,58 @@ if (isProduction && jwtAccessSecret.length < 32) {
 if (!isProduction && jwtAccessSecret === '') {
   console.warn('[env] JWT_ACCESS_SECRET is not set; using an insecure development value');
 }
+
+const DEV_ID_CARD_ENCRYPTION_KEYS = 'v1:bSz+FQliS5ap/0xMg7tjsJnipCcWXzgCKY9dL5PqwMw=';
+const DEV_ID_CARD_HMAC_KEY = 'pBAxRRJWUOfY5mRSbc/TJ3HoebgkHzCozR57ntSBvDA=';
+const DEV_BANK_ACCOUNT_ENCRYPTION_KEYS = 'v1:42HlEwLXL3ZbIq+GQxYO8FGTRAJESav3JM1PZEneUYc=';
+const DEV_BANK_ACCOUNT_HMAC_KEY = '3SPh2D5edI72oJoyoIS6MAQYzVC6IocuhE70OSwBQb8=';
+
+if (isProduction) {
+  for (const key of [
+    'ID_CARD_ENCRYPTION_KEYS',
+    'ID_CARD_HMAC_KEY',
+    'BANK_ACCOUNT_ENCRYPTION_KEYS',
+    'BANK_ACCOUNT_HMAC_KEY',
+  ]) {
+    if ((process.env[key]?.trim() ?? '') === '') {
+      throw new Error(`Missing required environment variable: ${key}`);
+    }
+  }
+} else {
+  const missing = [
+    'ID_CARD_ENCRYPTION_KEYS',
+    'ID_CARD_HMAC_KEY',
+    'BANK_ACCOUNT_ENCRYPTION_KEYS',
+    'BANK_ACCOUNT_HMAC_KEY',
+  ].some((key) => (process.env[key]?.trim() ?? '') === '');
+
+  if (missing) {
+    console.warn(
+      '[env] Field encryption keys are not fully set; using insecure development values',
+    );
+  }
+}
+
+const idCardEncryptionKeys = readKeyring(
+  'ID_CARD_ENCRYPTION_KEYS',
+  DEV_ID_CARD_ENCRYPTION_KEYS,
+);
+const idCardActiveKeyId = readActiveKeyId(
+  'ID_CARD_ACTIVE_KEY_ID',
+  idCardEncryptionKeys,
+  'v1',
+);
+const idCardHmacKey = readSecretKey('ID_CARD_HMAC_KEY', DEV_ID_CARD_HMAC_KEY);
+const bankAccountEncryptionKeys = readKeyring(
+  'BANK_ACCOUNT_ENCRYPTION_KEYS',
+  DEV_BANK_ACCOUNT_ENCRYPTION_KEYS,
+);
+const bankAccountActiveKeyId = readActiveKeyId(
+  'BANK_ACCOUNT_ACTIVE_KEY_ID',
+  bankAccountEncryptionKeys,
+  'v1',
+);
+const bankAccountHmacKey = readSecretKey('BANK_ACCOUNT_HMAC_KEY', DEV_BANK_ACCOUNT_HMAC_KEY);
 
 const turnstileEnabled = readBoolean('TURNSTILE_ENABLED', isProduction);
 const turnstileSecretKey = readString('TURNSTILE_SECRET_KEY', '');
@@ -307,6 +436,14 @@ if (isProduction && directUploadEnabled) {
 export const env = {
   nodeEnv,
   isProduction,
+  redis: {
+    url: redisUrl,
+    keyPrefix: redisKeyPrefix,
+    connectTimeoutMs: readInteger('REDIS_CONNECT_TIMEOUT_MS', 10_000, {
+      min: 1_000,
+      max: 60_000,
+    }),
+  },
   appName,
   port: readInteger('PORT', 8000, { min: 1, max: 65535 }),
   corsOrigin,
@@ -504,6 +641,24 @@ export const env = {
         max: 60,
       }),
       adminWriteMax: readInteger('ADMIN_WRITE_RATE_MAX', 30, { min: 1, max: 1000 }),
+      accountChangeWindowMinutes: readInteger(
+        'ACCOUNT_CHANGE_RATE_WINDOW_MINUTES',
+        10,
+        { min: 1, max: 60 },
+      ),
+      accountChangeMax: readInteger('ACCOUNT_CHANGE_RATE_MAX', 20, { min: 1, max: 200 }),
+    },
+  },
+  security: {
+    idCard: {
+      encryptionKeys: idCardEncryptionKeys,
+      activeKeyId: idCardActiveKeyId,
+      hmacKey: idCardHmacKey,
+    },
+    bankAccount: {
+      encryptionKeys: bankAccountEncryptionKeys,
+      activeKeyId: bankAccountActiveKeyId,
+      hmacKey: bankAccountHmacKey,
     },
   },
   turnstile: {

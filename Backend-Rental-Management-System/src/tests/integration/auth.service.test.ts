@@ -4,7 +4,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { env } from '../../config/env';
 import { sequelize } from '../../config/database';
 import {
-  OtpCode,
   RefreshToken,
   SecurityEvent,
   Session,
@@ -25,7 +24,7 @@ import {
 } from '../../services/auth.service';
 import { hashPassword, verifyPassword } from '../../services/password.service';
 import { createSessionWithTokens } from '../../services/session.service';
-import { hashOtpCode, maskOtpTarget } from '../../utils/otp';
+import { maskOtpTarget } from '../../utils/otp';
 import { resetDatabase } from '../helpers/database';
 import {
   createRoleAssignment,
@@ -33,6 +32,7 @@ import {
   insertRow,
   updateRow,
 } from '../helpers/factories';
+import { createTestOtp, getTestOtp, removeTestOtp } from '../helpers/otp';
 
 const mocks = vi.hoisted(() => ({
   sendOtpEmail: vi.fn(),
@@ -70,23 +70,12 @@ const securityEvents = (): Promise<EventRow[]> =>
 const createOtp = async (input: {
   target: string;
   channel: 'sms' | 'email';
-  purpose: string;
+  purpose: 'register' | 'reset_password';
   userId: number | null;
   code?: string;
   attempts?: number;
   expiresAt?: Date;
-  consumedAt?: Date | null;
-}): Promise<number> =>
-  insertRow(sequelize, 'otp_codes', {
-    userId: input.userId,
-    target: input.target,
-    channel: input.channel,
-    purpose: input.purpose,
-    codeHash: hashOtpCode(input.code ?? '123456', env.auth.otp.hashPepper),
-    attempts: input.attempts ?? 0,
-    expiresAt: input.expiresAt ?? new Date(Date.now() + env.auth.otp.ttlSeconds * 1000),
-    consumedAt: input.consumedAt ?? null,
-  });
+}) => createTestOtp(input);
 
 const createVerifiedUser = async (
   overrides: {
@@ -147,7 +136,7 @@ afterAll(async () => {
 describe('register', () => {
   it('creates an active user, assigns the tenant role and consumes the OTP', async () => {
     const input = registerInput();
-    const otpId = await createOtp({
+    await createOtp({
       target: input.phone,
       channel: 'sms',
       purpose: 'register',
@@ -174,10 +163,12 @@ describe('register', () => {
     expect(roles.map((role) => role.name)).toEqual(['tenant']);
     expect(activity.map((log) => log.actionType)).toEqual(['role.assign']);
 
-    const otp = await raw<{ consumedAt: Date | null } | null>(
-      OtpCode.findByPk(otpId, { raw: true }),
-    );
-    expect(otp?.consumedAt).toBeInstanceOf(Date);
+    expect(await getTestOtp({
+      userId: null,
+      target: input.phone,
+      channel: 'sms',
+      purpose: 'register',
+    })).toBeNull();
   });
 
   it('marks the email verified when the OTP was sent by email', async () => {
@@ -198,13 +189,13 @@ describe('register', () => {
 
   it('rejects an OTP already consumed', async () => {
     const input = registerInput();
-    await createOtp({
+    const consumed = await createOtp({
       target: input.phone,
       channel: 'sms',
       purpose: 'register',
       userId: null,
-      consumedAt: new Date(),
     });
+    await removeTestOtp(consumed);
 
     await expect(register(input)).rejects.toMatchObject({ code: 'OTP_INVALID' });
     expect(await User.count()).toBe(0);
@@ -237,7 +228,7 @@ describe('register', () => {
 
   it('increments the attempt counter and commits it on a wrong code', async () => {
     const input = registerInput({ otpCode: '000000' });
-    const otpId = await createOtp({
+    await createOtp({
       target: input.phone,
       channel: 'sms',
       purpose: 'register',
@@ -246,16 +237,19 @@ describe('register', () => {
 
     await expect(register(input)).rejects.toMatchObject({ code: 'OTP_INVALID' });
 
-    const otp = await raw<{ attempts: number } | null>(
-      OtpCode.findByPk(otpId, { raw: true }),
-    );
+    const otp = await getTestOtp({
+      userId: null,
+      target: input.phone,
+      channel: 'sms',
+      purpose: 'register',
+    });
     expect(otp?.attempts).toBe(1);
     expect(await User.count()).toBe(0);
   });
 
   it('reports too many attempts when the last one is used', async () => {
     const input = registerInput({ otpCode: '000000' });
-    const otpId = await createOtp({
+    await createOtp({
       target: input.phone,
       channel: 'sms',
       purpose: 'register',
@@ -267,9 +261,12 @@ describe('register', () => {
       code: 'OTP_TOO_MANY_ATTEMPTS',
     });
 
-    const otp = await raw<{ attempts: number } | null>(
-      OtpCode.findByPk(otpId, { raw: true }),
-    );
+    const otp = await getTestOtp({
+      userId: null,
+      target: input.phone,
+      channel: 'sms',
+      purpose: 'register',
+    });
     expect(otp?.attempts).toBe(env.auth.otp.maxAttempts);
   });
 
@@ -473,11 +470,12 @@ describe('forgotPassword', () => {
       resendAfter: env.auth.otp.resendCooldownSeconds,
     });
     expect(mocks.sendOtpEmail).toHaveBeenCalledTimes(1);
-    const rows = await raw<{ userId: number | null; purpose: string }[]>(
-      OtpCode.findAll({ raw: true }),
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ userId, purpose: 'reset_password' });
+    expect(await getTestOtp({
+      userId,
+      target: 'reset@example.com',
+      channel: 'email',
+      purpose: 'reset_password',
+    })).toMatchObject({ userId, purpose: 'reset_password' });
   });
 
   it('does not reveal unknown identifiers', async () => {
@@ -486,7 +484,12 @@ describe('forgotPassword', () => {
     ).resolves.toBeDefined();
 
     expect(mocks.sendOtpEmail).not.toHaveBeenCalled();
-    expect(await OtpCode.count()).toBe(0);
+    expect(await getTestOtp({
+      userId: 0,
+      target: 'nobody@example.com',
+      channel: 'email',
+      purpose: 'reset_password',
+    })).toBeNull();
   });
 
   it('skips unverified identifiers and inactive accounts', async () => {
@@ -529,7 +532,7 @@ describe('resetPassword', () => {
   it('changes the password, consumes the OTP and revokes sessions', async () => {
     const userId = await createVerifiedUser({ email: 'reset@example.com' });
     const issued = await createSessionWithTokens(userId, context);
-    const otpId = await createOtp({
+    await createOtp({
       target: 'reset@example.com',
       channel: 'email',
       purpose: 'reset_password',
@@ -547,23 +550,26 @@ describe('resetPassword', () => {
     );
 
     const user = await findUserRow(userId);
-    const otp = await raw<{ consumedAt: Date | null } | null>(
-      OtpCode.findByPk(otpId, { raw: true }),
-    );
+    const otp = await getTestOtp({
+      userId,
+      target: 'reset@example.com',
+      channel: 'email',
+      purpose: 'reset_password',
+    });
     const session = await raw<{ revokedAt: Date | null } | null>(
       Session.findByPk(issued.sessionId, { raw: true }),
     );
 
     expect(await verifyPassword(user?.password ?? '', NEW_PASSWORD)).toBe(true);
     expect(await verifyPassword(user?.password ?? '', PASSWORD)).toBe(false);
-    expect(otp?.consumedAt).toBeInstanceOf(Date);
+    expect(otp).toBeNull();
     expect(session?.revokedAt).toBeInstanceOf(Date);
     expect(await RefreshToken.count({ where: { revokedAt: null } })).toBe(0);
   });
 
   it('rejects an invalid code and increments attempts', async () => {
     const userId = await createVerifiedUser({ email: 'reset@example.com' });
-    const otpId = await createOtp({
+    await createOtp({
       target: 'reset@example.com',
       channel: 'email',
       purpose: 'reset_password',
@@ -582,9 +588,12 @@ describe('resetPassword', () => {
       ),
     ).rejects.toMatchObject({ code: 'OTP_INVALID' });
 
-    const otp = await raw<{ attempts: number } | null>(
-      OtpCode.findByPk(otpId, { raw: true }),
-    );
+    const otp = await getTestOtp({
+      userId,
+      target: 'reset@example.com',
+      channel: 'email',
+      purpose: 'reset_password',
+    });
     expect(otp?.attempts).toBe(1);
   });
 

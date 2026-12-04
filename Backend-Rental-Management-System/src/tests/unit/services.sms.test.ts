@@ -31,7 +31,7 @@ describe('SMS providers', () => {
     await new ConsoleSmsProvider().sendOtp('+84901234567', '123456', 300);
 
     expect(infoSpy).toHaveBeenCalledWith(
-      '[sms:console] OTP for +84901234567 (300s): 123456',
+      '[sms:console] OTP for +84901234567 [register] (300s): 123456',
     );
   });
 
@@ -55,7 +55,7 @@ describe('SMS providers', () => {
     const payload = JSON.parse(init.body as string);
     expect(payload).toEqual({
       to: ['0901234567'],
-      content: 'Ma OTP dang ky RMS la 123456. Ma co hieu luc 5 phut. Khong chia se ma nay voi bat ky ai.',
+      content: 'Ma OTP dang ky tai khoan RMS la 123456. Ma co hieu luc 5 phut. Khong chia se ma nay voi bat ky ai.',
       sms_type: 4,
     });
   });
@@ -186,7 +186,19 @@ describe('SMS providers', () => {
     await sendOtpSms('+84901234567', '000000', 60);
 
     expect(infoSpy).toHaveBeenCalledWith(
-      '[sms:console] OTP for +84901234567 (60s): 000000',
+      '[sms:console] OTP for +84901234567 [register] (60s): 000000',
     );
+  });
+
+  it('uses bank-account-change SMS copy instead of registration copy', async () => {
+    const provider = new SpeedSmsProvider(providerOptions);
+
+    await provider.sendOtp('+84901234567', '123456', 300, 'bank_account_change');
+
+    const payload = JSON.parse(fetchMock.mock.calls[0][1].body as string) as {
+      content: string;
+    };
+    expect(payload.content).toContain('thay doi tai khoan ngan hang nhan tien');
+    expect(payload.content).not.toContain('dang ky');
   });
 });

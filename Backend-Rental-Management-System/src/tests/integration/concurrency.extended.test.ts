@@ -2,22 +2,20 @@ import { QueryTypes } from 'sequelize';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { sequelize } from '../../config/database';
-import { env } from '../../config/env';
 import { updateUserStatus } from '../../services/adminUser.service';
 import { confirmContactChange } from '../../services/contactChange.service';
 import { hashPassword } from '../../services/password.service';
 import { clearAccessCache, getAccessSnapshot } from '../../services/rbac.service';
 import { assignRole, revokeRoleAssignment } from '../../services/role.service';
 import type { RequestContext } from '../../services/session.service';
-import { hashOtpCode } from '../../utils/otp';
 import { resetDatabase } from '../helpers/database';
 import {
   createRoleAssignment,
   createUser,
   findRoleId,
-  insertRow,
   toE164Phone,
 } from '../helpers/factories';
+import { createTestOtp, getTestOtp } from '../helpers/otp';
 
 type UserState = {
   status: string;
@@ -41,7 +39,7 @@ const rejectedCodes = (results: PromiseSettledResult<unknown>[]): string[] =>
     .map((result) => (result.reason as { code?: string }).code ?? '');
 
 const snapshotOf = async (userId: number) => {
-  clearAccessCache();
+  await clearAccessCache();
   return getAccessSnapshot(userId);
 };
 
@@ -70,15 +68,12 @@ const createOtp = async (
 ): Promise<string> => {
   const code = '246810';
 
-  await insertRow(sequelize, 'otp_codes', {
+  await createTestOtp({
     userId,
     target,
     channel,
     purpose,
-    codeHash: hashOtpCode(code, env.auth.otp.hashPepper),
-    expiresAt: new Date(Date.now() + env.auth.otp.ttlSeconds * 1000),
-    attempts: 0,
-    consumedAt: null,
+    code,
   });
 
   return code;
@@ -91,7 +86,7 @@ const countRows = async (sql: string, replacements: unknown[] = []): Promise<num
 
 beforeEach(async () => {
   await resetDatabase(sequelize);
-  clearAccessCache();
+  await clearAccessCache();
 });
 
 afterAll(async () => {
@@ -277,11 +272,12 @@ describe('concurrent contact confirmation', () => {
     const rows = await select<{ email: string }>('SELECT email FROM users WHERE id = ?', [userId]);
     expect(rows[0]?.email).toBe(newEmail);
 
-    const otpRows = await select<{ consumedAt: Date | null }>(
-      'SELECT consumedAt FROM otp_codes WHERE userId = ? AND target = ?',
-      [userId, newEmail],
-    );
-    expect(otpRows[0]?.consumedAt).not.toBeNull();
+    expect(await getTestOtp({
+      userId,
+      target: newEmail,
+      channel: 'email',
+      purpose: 'change_email',
+    })).toBeNull();
     expect(
       await countRows(
         "SELECT COUNT(*) AS total FROM activity_logs WHERE actionType = 'contact_changed' AND entityId = ?",

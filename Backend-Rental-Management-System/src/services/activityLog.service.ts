@@ -21,6 +21,11 @@ const SENSITIVE_KEY_FRAGMENTS = [
   'idcard',
   'nationalid',
   'identificationnumber',
+  'accountnumber',
+  'bankaccount',
+  'accountholder',
+  'bankbin',
+  'cardnumber',
 ];
 
 const normalizeKey = (key: string): string => key.replace(/[^a-z0-9]/gi, '').toLowerCase();

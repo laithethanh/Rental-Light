@@ -1,7 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { sequelize } from '../../config/database';
-import { env } from '../../config/env';
 import { deleteMyAccount } from '../../services/accountDeletion.service';
 import { register } from '../../services/auth.service';
 import { hashPassword } from '../../services/password.service';
@@ -10,15 +9,14 @@ import {
   rotateSessionTokens,
   type RequestContext,
 } from '../../services/session.service';
-import { hashOtpCode } from '../../utils/otp';
 import { resetDatabase } from '../helpers/database';
 import {
   createRoleAssignment,
   createUser,
   findRoleId,
-  insertRow,
   toE164Phone,
 } from '../helpers/factories';
+import { createTestOtp } from '../helpers/otp';
 
 type RefreshTokenRow = {
   id: number;
@@ -35,18 +33,15 @@ const context: RequestContext = {
 
 const PASSWORD = 'StrongPass123!';
 
-const createOtp = async (target: string, purpose: string): Promise<string> => {
+const createOtp = async (target: string, purpose: 'register'): Promise<string> => {
   const code = '135724';
 
-  await insertRow(sequelize, 'otp_codes', {
+  await createTestOtp({
     userId: null,
     target,
     channel: 'sms',
     purpose,
-    codeHash: hashOtpCode(code, env.auth.otp.hashPepper),
-    expiresAt: new Date(Date.now() + env.auth.otp.ttlSeconds * 1000),
-    attempts: 0,
-    consumedAt: null,
+    code,
   });
 
   return code;
