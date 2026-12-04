@@ -23,6 +23,7 @@ const PRODUCTION_ENV: Record<string, string> = {
   CLOUDINARY_API_KEY: 'cloudinary-key',
   CLOUDINARY_API_SECRET: 'cloudinary-secret',
   CLAMAV_ENABLED: 'true',
+  UPLOAD_DIRECT_ENABLED: 'false',
   DB_HOST: '127.0.0.1',
   DB_PORT: '3306',
   DB_USER: 'rms',
@@ -37,7 +38,7 @@ const loadEnv = async (overrides: Record<string, string | undefined> = {}) => {
   vi.unstubAllEnvs();
 
   for (const [key, value] of Object.entries({ ...PRODUCTION_ENV, ...overrides })) {
-    vi.stubEnv(key, value);
+    vi.stubEnv(key, value ?? '');
   }
 
   return import('../../config/env.js');
@@ -188,6 +189,8 @@ describe('Env config - development defaults', () => {
       DB_NAME: 'rms',
       OTP_HASH_PEPPER: '',
       JWT_ACCESS_SECRET: '',
+      TURNSTILE_ENABLED: 'false',
+      UPLOAD_DIRECT_ENABLED: 'true',
       ...overrides,
     };
 
