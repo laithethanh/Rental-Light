@@ -182,6 +182,34 @@ describe('identity service', () => {
     expect(notification?.title).toContain('duyệt lại');
     expect(activity?.actionType).toBe('landlord.kyc.reset');
   });
+
+  it('resets approval when any omitted identity detail changes', async () => {
+    const userId = await createUser(sequelize);
+    const identity = await createIdentity(userId);
+    await approveProfile(userId);
+
+    await upsertMyIdentity(
+      userId,
+      {
+        idCardNumber: '079203001234',
+        idCardIssuedDate: '2020-01-15',
+        idCardIssuedPlace: 'Cục Cảnh sát QLHC về TTXH',
+        gender: 'male',
+        hometown: 'Hà Nội',
+        permanentAddress: '1 Đường Mẫu, Hà Nội',
+        idCardFrontMediaId: identity.idCardFrontMediaId as number,
+        idCardBackMediaId: identity.idCardBackMediaId as number,
+      },
+      context,
+    );
+
+    const profile = await rawRow<{ kycStatus: string }>(
+      'SELECT kycStatus FROM landlord_profiles WHERE userId = ?',
+      [userId],
+    );
+
+    expect(profile?.kycStatus).toBe('pending');
+  });
 });
 
 describe('landlord application service', () => {

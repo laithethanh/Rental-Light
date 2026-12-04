@@ -8,14 +8,20 @@ const mediaIdSchema = z.coerce
   .int('Mã tệp không hợp lệ.')
   .positive('Mã tệp không hợp lệ.');
 
+const isValidCalendarDate = (value: string): boolean => {
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === value
+  );
+};
+
 const dateOnlySchema = z
   .string()
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày phải có dạng YYYY-MM-DD.')
-  .refine(
-    (value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)),
-    'Ngày không hợp lệ.',
-  )
+  .refine(isValidCalendarDate, 'Ngày không hợp lệ.')
   .refine(
     (value) => value <= new Date().toISOString().slice(0, 10),
     'Ngày không được ở tương lai.',

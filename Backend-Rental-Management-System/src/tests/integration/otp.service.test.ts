@@ -2,18 +2,21 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { env } from '../../config/env';
 import { sequelize } from '../../config/database';
+import { redis } from '../../config/redis';
 import {
   OTP_PURPOSE_CHANGE_EMAIL,
   OTP_PURPOSE_REGISTER,
   OTP_PURPOSE_RESET_PASSWORD,
   assertOtpUsable,
   contactChangePurposeFor,
+  consumeOtpAfterCommit,
   findLatestOtp,
   incrementFailedOtpAttempt,
   isOtpCodeValid,
   sendContactChangeOtp,
   sendOtp,
   sendRegistrationOtp,
+  reserveValidOtp,
 } from '../../services/otp.service';
 import type { OtpChallenge } from '../../services/otp.store';
 import { hashOtpCode, maskOtpTarget } from '../../utils/otp';
@@ -363,5 +366,29 @@ describe('OTP validation helpers', () => {
 
     expect(attempts).toBe(1);
     expect(stored?.attempts).toBe(1);
+  });
+});
+
+describe('consumeOtpAfterCommit', () => {
+  it('does not fail the committed operation when Redis consumption fails', async () => {
+    const scope = {
+      userId: null,
+      target: '0901234567',
+      channel: 'sms' as const,
+      purpose: 'register' as const,
+    };
+    await createTestOtp({ ...scope, code: '123456' });
+    const otp = await getTestOtp(scope);
+    expect(otp).not.toBeNull();
+
+    const reservationToken = await reserveValidOtp('123456', otp!);
+    const consumeSpy = vi.spyOn(redis, 'eval').mockRejectedValueOnce(new Error('Redis unavailable'));
+
+    try {
+      await expect(consumeOtpAfterCommit(otp!, reservationToken)).resolves.toBeUndefined();
+      expect(consumeSpy).toHaveBeenCalledOnce();
+    } finally {
+      consumeSpy.mockRestore();
+    }
   });
 });

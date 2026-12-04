@@ -12,7 +12,7 @@ import { recordActivity } from './activityLog.service';
 import {
   assertOtpUsable,
   contactChangePurposeFor,
-  consumeOtp,
+  consumeOtpAfterCommit,
   findLatestOtp,
   releaseOtpReservation,
   reserveValidOtp,
@@ -147,7 +147,7 @@ export const confirmContactChange = async (
 
     await transaction.commit();
     committed = true;
-    await consumeOtp(otp, otpReservation);
+    await consumeOtpAfterCommit(otp, otpReservation);
 
     return {
       user: toPublicUser(user, await resolveMediaUrl(user.avatarMediaId)),

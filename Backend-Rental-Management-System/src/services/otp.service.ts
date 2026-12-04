@@ -323,6 +323,27 @@ export const consumeOtp = async (
   }
 };
 
+/**
+ * Consume an OTP after the database transaction has committed.
+ * A Redis failure must not turn an already-committed business operation into
+ * an API error; the reservation remains unusable until the challenge expires.
+ */
+export const consumeOtpAfterCommit = async (
+  otp: OtpCodeInstance,
+  reservationToken: string,
+): Promise<void> => {
+  try {
+    await consumeOtp(otp, reservationToken);
+  } catch (error) {
+    logger.error('otp_consume_failed_after_commit', {
+      purpose: otp.purpose,
+      channel: otp.channel,
+      operation: 'consume_after_commit',
+      errorType: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+};
+
 export const releaseOtpReservation = (
   otp: OtpCodeInstance,
   reservationToken: string,

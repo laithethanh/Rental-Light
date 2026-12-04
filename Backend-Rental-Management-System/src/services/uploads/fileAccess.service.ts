@@ -240,9 +240,11 @@ export const getFileAccessUrl = async (
 
   if (media.status !== 'uploaded' || media.uploadedBy !== rbac.userId) {
     const scope = await scopeForPurpose(req, media);
+    const isKycSubject =
+      media.purpose === 'kyc' && scope?.subjectUserIds.includes(rbac.userId) === true;
     const grants = matchingPermissionGrants(rbac.permissions, permissionCode);
 
-    if (!isPermissionGranted(grants, rbac.userId, scope ?? undefined)) {
+    if (!isKycSubject && !isPermissionGranted(grants, rbac.userId, scope ?? undefined)) {
       throw appError('FORBIDDEN');
     }
   }

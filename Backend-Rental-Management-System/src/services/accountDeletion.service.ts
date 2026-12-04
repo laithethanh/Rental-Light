@@ -16,6 +16,9 @@ import {
   MoveOutRequest,
   Notification,
   Payment,
+  PaymentRefund,
+  PayoutItem,
+  PayoutRefundRecovery,
   RentalRequest,
   UserIdentity,
   UserRole,
@@ -58,6 +61,8 @@ export type AccountDeletionBlockerCode =
   | 'PENDING_REFUND_TRANSFERS'
   | 'OUTSTANDING_BILLS'
   | 'PENDING_PAYMENTS'
+  | 'PENDING_PAYMENT_REFUNDS'
+  | 'PENDING_PAYOUT_REFUND_RECOVERIES'
   | 'OPEN_SETTLEMENTS'
   | 'PENDING_MOVE_OUT_REQUESTS'
   | 'OPEN_MAINTENANCE_REQUESTS'
@@ -94,6 +99,8 @@ export const collectAccountDeletionBlockers = async (
     pendingRefundTransfers,
     outstandingBills,
     pendingPayments,
+    pendingPaymentRefunds,
+    pendingPayoutRefundRecoveries,
     openSettlements,
     pendingMoveOutRequests,
     openMaintenanceRequests,
@@ -166,6 +173,37 @@ export const collectAccountDeletionBlockers = async (
       },
       transaction,
     }),
+    PaymentRefund.count({
+      where: { status: { [Op.in]: ['pending', 'processing'] } },
+      include: [
+        {
+          model: Payment,
+          as: 'payment',
+          required: true,
+          where: { [Op.or]: [{ payerId: userId }, { landlordId: userId }] },
+        },
+      ],
+      transaction,
+    }),
+    PayoutRefundRecovery.count({
+      where: { status: 'pending' },
+      include: [
+        {
+          model: PayoutItem,
+          as: 'payoutItem',
+          required: true,
+          include: [
+            {
+              model: LandlordPayout,
+              as: 'payout',
+              required: true,
+              where: { landlordId: userId },
+            },
+          ],
+        },
+      ],
+      transaction,
+    }),
     ContractSettlement.count({
       where: { status: { [Op.ne]: 'completed' } },
       include: [
@@ -229,6 +267,8 @@ export const collectAccountDeletionBlockers = async (
     blocker('PENDING_REFUND_TRANSFERS', pendingRefundTransfers),
     blocker('OUTSTANDING_BILLS', outstandingBills),
     blocker('PENDING_PAYMENTS', pendingPayments),
+    blocker('PENDING_PAYMENT_REFUNDS', pendingPaymentRefunds),
+    blocker('PENDING_PAYOUT_REFUND_RECOVERIES', pendingPayoutRefundRecoveries),
     blocker('OPEN_SETTLEMENTS', openSettlements),
     blocker('PENDING_MOVE_OUT_REQUESTS', pendingMoveOutRequests),
     blocker('OPEN_MAINTENANCE_REQUESTS', openMaintenanceRequests),

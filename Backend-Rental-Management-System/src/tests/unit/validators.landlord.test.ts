@@ -44,6 +44,20 @@ describe('upsertIdentitySchema', () => {
       }).success,
     ).toBe(false);
   });
+
+  it('rejects calendar dates that do not exist and accepts leap days', () => {
+    const parseDate = (dateOfBirth: string) =>
+      upsertIdentitySchema.safeParse({
+        idCardNumber: '079203001234',
+        dateOfBirth,
+        idCardFrontMediaId: 1,
+        idCardBackMediaId: 2,
+      });
+
+    expect(parseDate('2023-02-29').success).toBe(false);
+    expect(parseDate('2024-02-31').success).toBe(false);
+    expect(parseDate('2024-02-29').success).toBe(true);
+  });
 });
 
 describe('createBankAccountSchema', () => {

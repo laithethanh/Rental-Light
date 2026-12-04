@@ -36,7 +36,7 @@ import { createNotification } from './notification.service';
 import {
   OTP_PURPOSE_BANK_ACCOUNT_CHANGE,
   assertOtpUsable,
-  consumeOtp,
+  consumeOtpAfterCommit,
   findLatestOtp,
   releaseOtpReservation,
   reserveValidOtp,
@@ -178,7 +178,7 @@ const assertBankChangeOtp = async (userId: number, otpCode: string): Promise<voi
 
     await transaction.commit();
     committed = true;
-    await consumeOtp(otp, otpReservation);
+    await consumeOtpAfterCommit(otp, otpReservation);
   } catch (error) {
     if (!committed) {
       await transaction.rollback();

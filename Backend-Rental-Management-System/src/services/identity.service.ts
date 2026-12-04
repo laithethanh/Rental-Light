@@ -229,14 +229,19 @@ export const upsertMyIdentity = async (
       }
     }
 
-    const coreChanged =
+    const identityChanged =
       existing === null ||
       existing.idCardHash !== idCardHash ||
       oldFrontMediaId !== input.idCardFrontMediaId ||
       oldBackMediaId !== input.idCardBackMediaId ||
-      (existing.dateOfBirth ?? null) !== (input.dateOfBirth ?? null);
+      (existing.idCardIssuedDate ?? null) !== (input.idCardIssuedDate ?? null) ||
+      (existing.idCardIssuedPlace ?? null) !== (input.idCardIssuedPlace ?? null) ||
+      (existing.dateOfBirth ?? null) !== (input.dateOfBirth ?? null) ||
+      (existing.gender ?? null) !== (input.gender ?? null) ||
+      (existing.hometown ?? null) !== (input.hometown ?? null) ||
+      (existing.permanentAddress ?? null) !== (input.permanentAddress ?? null);
 
-    if (coreChanged) {
+    if (identityChanged) {
       const profile = (await LandlordProfile.findByPk(userId, {
         transaction,
         lock: transaction.LOCK.UPDATE,

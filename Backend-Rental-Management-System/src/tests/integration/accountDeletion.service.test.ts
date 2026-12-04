@@ -28,7 +28,10 @@ import {
   createMaintenanceRequest,
   createMoveOutRequest,
   createPayment,
+  createPaymentRefund,
   createPayout,
+  createPayoutItem,
+  createRecovery,
   createRefundTransfer,
   createRentalRequest,
   createRoleAssignment,
@@ -132,6 +135,27 @@ describe('collectAccountDeletionBlockers', () => {
       { payerId: user, landlordId: other },
       { status: 'awaiting_confirmation' },
     );
+    const refundablePayment = await createPayment(
+      sequelize,
+      { payerId: user, landlordId: other },
+      { status: 'success' },
+    );
+    await createPaymentRefund(sequelize, refundablePayment, { status: 'processing' });
+
+    const payoutPayment = await createPayment(
+      sequelize,
+      { payerId: other, landlordId: user },
+      { status: 'success' },
+    );
+    const recoveryPayout = await createPayout(sequelize, user, { status: 'paid' });
+    const payoutItem = await createPayoutItem(sequelize, {
+      payoutId: recoveryPayout,
+      paymentId: payoutPayment,
+    });
+    const refundForRecovery = await createPaymentRefund(sequelize, payoutPayment, {
+      status: 'success',
+    });
+    await createRecovery(sequelize, { payoutItemId: payoutItem, refundId: refundForRecovery });
     await createContractSettlement(sequelize, asTenant, { status: 'confirmed' });
     await createMoveOutRequest(sequelize, { contractId: asTenant, requestedBy: user });
     await createMaintenanceRequest(sequelize, { roomId: tenantRoom, tenantId: user });
@@ -153,6 +177,8 @@ describe('collectAccountDeletionBlockers', () => {
         'PENDING_REFUND_TRANSFERS',
         'OUTSTANDING_BILLS',
         'PENDING_PAYMENTS',
+        'PENDING_PAYMENT_REFUNDS',
+        'PENDING_PAYOUT_REFUND_RECOVERIES',
         'OPEN_SETTLEMENTS',
         'PENDING_MOVE_OUT_REQUESTS',
         'OPEN_MAINTENANCE_REQUESTS',

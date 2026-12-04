@@ -322,4 +322,43 @@ describe('GET /api/files/signed-url', () => {
       .expect(403);
     expect(denied.body.code).toBe('FORBIDDEN');
   });
+
+  it('lets users read their own attached identity card images', async () => {
+    const owner = await createActiveTenant('0913100014');
+    const stranger = await createActiveTenant('0913100015');
+    const makeKycMedia = async (side: 'front' | 'back') =>
+      insertRow(sequelize, 'media_assets', {
+        publicId: `rms/test/private/kyc/${owner.userId}/${side}`,
+        assetId: `kyc-asset-${owner.userId}-${side}`,
+        resourceType: 'image',
+        deliveryType: 'authenticated',
+        format: 'jpg',
+        mimeType: 'image/jpeg',
+        bytes: 2048,
+        purpose: 'kyc',
+        status: 'attached',
+        uploadedBy: owner.userId,
+        attachedAt: new Date(),
+      });
+    const frontMediaId = await makeKycMedia('front');
+    const backMediaId = await makeKycMedia('back');
+
+    await insertRow(sequelize, 'user_identities', {
+      userId: owner.userId,
+      idCardFrontMediaId: frontMediaId,
+      idCardBackMediaId: backMediaId,
+    });
+
+    await createApiClient()
+      .get(`/api/files/signed-url?mediaId=${frontMediaId}`)
+      .set('Authorization', bearer(owner.token))
+      .expect(200);
+
+    const denied = await createApiClient()
+      .get(`/api/files/signed-url?mediaId=${frontMediaId}`)
+      .set('Authorization', bearer(stranger.token))
+      .expect(403);
+
+    expect(denied.body.code).toBe('FORBIDDEN');
+  });
 });

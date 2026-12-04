@@ -26,7 +26,7 @@ import {
   OTP_PURPOSE_REGISTER,
   OTP_PURPOSE_RESET_PASSWORD,
   assertOtpUsable,
-  consumeOtp,
+  consumeOtpAfterCommit,
   findLatestOtp,
   releaseOtpReservation,
   reserveValidOtp,
@@ -249,7 +249,7 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
 
     await transaction.commit();
     transactionCommitted = true;
-    await consumeOtp(otp, otpReservation);
+    await consumeOtpAfterCommit(otp, otpReservation);
 
     return {
       user: toPublicUser(user, null),
@@ -597,7 +597,10 @@ export const resetPassword = async (
   }
 
   if (otpReservationState.current !== null) {
-    await consumeOtp(otpReservationState.current.otp, otpReservationState.current.token);
+    await consumeOtpAfterCommit(
+      otpReservationState.current.otp,
+      otpReservationState.current.token,
+    );
   }
 };
 
