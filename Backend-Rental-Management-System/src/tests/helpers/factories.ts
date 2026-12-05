@@ -111,6 +111,27 @@ export const createUser = async (
   });
 };
 
+export type KycStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+
+/**
+ * The property write APIs now require the house owner to have an approved
+ * landlord profile. Seeding it here keeps existing fixtures usable.
+ */
+export const ensureLandlordProfile = async (
+  sequelize: Sequelize,
+  userId: number,
+  kycStatus: KycStatus = 'approved',
+): Promise<void> => {
+  await sequelize.query(
+    'INSERT INTO `landlord_profiles` (`userId`, `displayName`, `kycStatus`) VALUES (?, ?, ?) ' +
+      'ON DUPLICATE KEY UPDATE `kycStatus` = VALUES(`kycStatus`)',
+    {
+      replacements: [userId, `Test Landlord ${userId}`, kycStatus],
+      type: QueryTypes.INSERT,
+    },
+  );
+};
+
 export interface HouseOverrides {
   name?: string;
   slug?: string;
@@ -128,6 +149,8 @@ export const createHouse = async (
   overrides: HouseOverrides = {},
 ): Promise<number> => {
   const n = nextSequence();
+
+  await ensureLandlordProfile(sequelize, landlordId);
 
   return insertRow(sequelize, 'houses', {
     landlordId,

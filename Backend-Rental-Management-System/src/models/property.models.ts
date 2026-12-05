@@ -106,7 +106,7 @@ export const House = defineModel<HouseAttributes, HouseCreationAttributes>(
     id: { type: DataTypes.BIGINT.UNSIGNED, primaryKey: true, autoIncrement: true },
     landlordId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
     name: { type: DataTypes.STRING(255), allowNull: false },
-    slug: { type: DataTypes.STRING(255), allowNull: false, unique: true },
+    slug: { type: DataTypes.STRING(255), allowNull: false },
     address: { type: DataTypes.STRING(255), allowNull: false },
     wardCode: { type: DataTypes.STRING(10), allowNull: true },
     wardName: { type: DataTypes.STRING(100), allowNull: true },

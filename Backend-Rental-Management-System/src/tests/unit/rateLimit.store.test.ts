@@ -45,6 +45,7 @@ vi.mock('../../config/redis', () => ({
 }));
 
 import { RedisRateLimitStore } from '../../services/rateLimit.store';
+import { redis } from '../../config/redis';
 
 const WINDOW_MS = 60_000;
 
@@ -71,12 +72,34 @@ describe('RedisRateLimitStore', () => {
   });
 
   it('increments an existing counter without moving its reset time', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
     const store = createStore();
     const first = await store.increment('ip:5.6.7.8');
     const second = await store.increment('ip:5.6.7.8');
 
     expect(second.totalHits).toBe(2);
     expect(second.resetTime?.getTime()).toBe(first.resetTime?.getTime());
+  });
+
+  it('rejects invalid counter values returned by Redis', async () => {
+    const store = createStore();
+    vi.mocked(redis.eval).mockResolvedValueOnce(['not-a-number', 1000] as never);
+    await expect(store.increment('ip:invalid-hits')).rejects.toThrow(
+      'Redis returned an invalid rate-limit counter',
+    );
+
+    vi.mocked(redis.eval).mockResolvedValueOnce(['1', -1] as never);
+    await expect(store.increment('ip:invalid-ttl')).rejects.toThrow(
+      'Redis returned an invalid rate-limit counter',
+    );
+  });
+
+  it('returns undefined when Redis has a counter but its TTL has expired', async () => {
+    const store = createStore();
+    vi.mocked(redis.get).mockResolvedValueOnce('3');
+    vi.mocked(redis.pttl).mockResolvedValueOnce(0);
+
+    await expect(store.get('ip:expired-ttl')).resolves.toBeUndefined();
   });
 
   it('starts a new window when the previous one expired', async () => {

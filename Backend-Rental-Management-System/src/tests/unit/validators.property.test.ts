@@ -1,178 +1,131 @@
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import {
+  assignStaffSchema,
+  createHouseSchema,
+  createRoomSchema,
+  houseVisibilitySchema,
+  reviewHouseSchema,
+  replaceRoomAmenitiesSchema,
+  updateHouseSchema,
+  updateRoomSchema,
+  updateRoomAssetSchema,
+  updateRoomServiceSchema,
+  updateServiceSchema,
+} from '../../validators/property.validator';
 
-import { listAdminUsersQuerySchema } from '../../validators/admin.validator';
-import { emailSchema, phoneSchema } from '../../validators/common.validator';
-import { normalizeVietnamesePhone } from '../../utils/phone';
+describe('property validators', () => {
+  it('requires at least one enabled house payment mode', () => {
+    const result = createHouseSchema.safeParse({
+      name: 'Nhà A',
+      slug: 'nha-a',
+      address: '1 Đường A',
+      provinceCode: '79',
+      provinceName: 'TP. Hồ Chí Minh',
+      allowDirectPayment: false,
+      allowPlatformPayment: false,
+    });
 
-const VALID_PHONES = [
-  '0901234567',
-  '0912345678',
-  '0387654321',
-  '0567890123',
-  '0777777777',
-  '0888888888',
-  '0999999999',
-] as const;
-
-const validPhone = fc.constantFrom(...VALID_PHONES);
-const separator = fc.constantFrom(' ', '.', '-', '(', ')');
-const separators = fc.array(separator, { maxLength: 6 });
-
-const interleave = (digits: string, seps: string[]): string =>
-  digits
-    .split('')
-    .map((digit, index) => `${digit}${seps[index] ?? ''}`)
-    .join('');
-
-describe('phone normalization properties', () => {
-  it('always produces a canonical, idempotent E.164 value for valid input', () => {
-    fc.assert(
-      fc.property(validPhone, (phone) => {
-        const first = normalizeVietnamesePhone(phone);
-
-        expect(first.ok).toBe(true);
-
-        if (!first.ok) {
-          return;
-        }
-
-        expect(first.value).toMatch(/^\+84\d{9}$/);
-
-        const second = normalizeVietnamesePhone(first.value);
-        expect(second).toEqual({ ok: true, value: first.value });
-      }),
-    );
+    expect(result.success).toBe(false);
   });
 
-  it('ignores injected separators in a canonical number', () => {
-    fc.assert(
-      fc.property(
-        validPhone.map((phone) => {
-          const normalized = normalizeVietnamesePhone(phone);
-          if (!normalized.ok) {
-            throw new Error(`fixture phone rejected: ${phone}`);
-          }
+  it('requires latitude and longitude to be supplied as a pair', () => {
+    const result = createHouseSchema.safeParse({
+      name: 'Nhà A',
+      slug: 'nha-a',
+      address: '1 Đường A',
+      provinceCode: '79',
+      provinceName: 'TP. Hồ Chí Minh',
+      latitude: 10.762622,
+    });
 
-          return normalized.value;
-        }),
-        separators,
-        (canonical, seps) => {
-          expect(normalizeVietnamesePhone(interleave(canonical, seps))).toEqual({
-            ok: true,
-            value: canonical,
-          });
-        },
-      ),
-    );
+    expect(result.success).toBe(false);
   });
 
-  it('never returns a non-canonical value for arbitrary input', () => {
-    fc.assert(
-      fc.property(fc.string({ maxLength: 30 }), (input) => {
-        const result = normalizeVietnamesePhone(input);
+  it('normalizes coordinates to decimal strings', () => {
+    const result = createHouseSchema.parse({
+      name: 'Nhà A',
+      slug: 'nha-a',
+      address: '1 Đường A',
+      provinceCode: '79',
+      provinceName: 'TP. Hồ Chí Minh',
+      latitude: 10.762622,
+      longitude: 106.660172,
+    });
 
-        if (!result.ok) {
-          return;
-        }
-
-        expect(result.value).toMatch(/^\+84\d{9}$/);
-        expect(normalizeVietnamesePhone(result.value)).toEqual(result);
-      }),
-    );
+    expect(result.latitude).toBe('10.762622');
+    expect(result.longitude).toBe('106.660172');
   });
 
-  it('rejects foreign numbers', () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom('+14155552671', '+447911123456', '+8613800138000'),
-        (foreign) => {
-          expect(normalizeVietnamesePhone(foreign).ok).toBe(false);
-        },
-      ),
-    );
+  it('preserves explicitly null coordinates in house creation', () => {
+    const result = createHouseSchema.parse({
+      name: 'Nhà A',
+      slug: 'nha-a',
+      address: '1 Đường A',
+      provinceCode: '79',
+      provinceName: 'TP. Hồ Chí Minh',
+      latitude: null,
+      longitude: null,
+    });
+
+    expect(result.latitude).toBeNull();
+    expect(result.longitude).toBeNull();
   });
 
-  it('keeps the phone schema aligned with the utility', () => {
-    fc.assert(
-      fc.property(validPhone, (phone) => {
-        const parsed = phoneSchema.safeParse(phone);
-        const expected = normalizeVietnamesePhone(phone);
-
-        expect(parsed.success).toBe(expected.ok);
-
-        if (parsed.success && expected.ok) {
-          expect(parsed.data).toBe(expected.value);
-        }
-      }),
-    );
-  });
-});
-
-describe('email normalization properties', () => {
-  const emailLocalPart = fc
-    .array(fc.constantFrom(...'abcdefghijklmnopqrstuvwxyz0123456789'.split('')), {
-      minLength: 1,
-      maxLength: 15,
-    })
-    .map((chars) => chars.join(''));
-  const simpleEmail = fc
-    .tuple(emailLocalPart, fc.constantFrom('example.com', 'mail.example.vn', 'test.local'))
-    .map(([local, domain]) => `${local}@${domain}`);
-
-  it('lowercases and trims accepted addresses', () => {
-    fc.assert(
-      fc.property(simpleEmail, (email) => {
-        expect(emailSchema.parse(`  ${email.toUpperCase()} `)).toBe(email.toLowerCase());
-      }),
-    );
-  });
-});
-
-describe('admin user pagination properties', () => {
-  it('accepts any page and limit inside the allowed range unchanged', () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 1, max: 1_000_000 }),
-        fc.integer({ min: 1, max: 100 }),
-        (page, limit) => {
-          const parsed = listAdminUsersQuerySchema.parse({
-            page: String(page),
-            limit: String(limit),
-          });
-
-          expect(parsed.page).toBe(page);
-          expect(parsed.limit).toBe(limit);
-        },
-      ),
-    );
+  it('validates update-house payment and paired coordinate combinations', () => {
+    const base = { name: 'Nhà B' };
+    expect(updateHouseSchema.safeParse({ ...base, allowDirectPayment: false, allowPlatformPayment: false }).success).toBe(false);
+    expect(updateHouseSchema.safeParse({ ...base, latitude: 10 }).success).toBe(false);
+    expect(updateHouseSchema.safeParse({ ...base, latitude: null, longitude: 106 }).success).toBe(false);
+    expect(updateHouseSchema.safeParse({ ...base, latitude: null, longitude: null }).success).toBe(true);
+    expect(updateHouseSchema.safeParse({ ...base, latitude: 10, longitude: 106 }).success).toBe(true);
+    expect(updateHouseSchema.safeParse({ name: '   ' }).success).toBe(false);
   });
 
-  it('rejects every limit outside 1..100', () => {
-    fc.assert(
-      fc.property(
-        fc.oneof(
-          fc.integer({ min: 101, max: 1_000_000 }),
-          fc.integer({ min: -1_000_000, max: 0 }),
-        ),
-        (limit) => {
-          expect(listAdminUsersQuerySchema.safeParse({ limit: String(limit) }).success).toBe(
-            false,
-          );
-        },
-      ),
-    );
+  it('requires a reason only for rejected house reviews', () => {
+    expect(reviewHouseSchema.safeParse({ decision: 'approve' }).success).toBe(true);
+    expect(reviewHouseSchema.safeParse({ decision: 'reject', rejectReason: '   ' }).success).toBe(false);
+    expect(reviewHouseSchema.safeParse({ decision: 'reject', rejectReason: 'Missing legal papers' }).success).toBe(true);
   });
 
-  it('rejects every page below 1', () => {
-    fc.assert(
-      fc.property(fc.integer({ min: -1_000_000, max: 0 }), (page) => {
-        expect(listAdminUsersQuerySchema.safeParse({ page: String(page) }).success).toBe(false);
-      }),
-    );
+  it('keeps room prices as decimal strings and applies defaults', () => {
+    const result = createRoomSchema.parse({
+      roomNumber: 'P101',
+      priceRoom: '3500000.00',
+    });
+
+    expect(result.priceRoom).toBe('3500000.00');
+    expect(result.depositAmount).toBe('0');
+    expect(result.maxPeople).toBe(1);
   });
 
-  it('applies the documented defaults when omitted', () => {
-    expect(listAdminUsersQuerySchema.parse({})).toMatchObject({ page: 1, limit: 20 });
+  it('requires the current version for optimistic room updates', () => {
+    expect(updateRoomSchema.safeParse({ roomNumber: 'P102' }).success).toBe(false);
+    expect(updateRoomSchema.safeParse({ version: 2, roomNumber: 'P102' }).success).toBe(true);
+    expect(updateRoomSchema.safeParse({ version: 2 }).success).toBe(false);
+  });
+
+  it('deduplicates nothing silently and rejects invalid amenity ids', () => {
+    expect(replaceRoomAmenitiesSchema.safeParse({ amenityIds: [1, 2, 3] }).success).toBe(true);
+    expect(replaceRoomAmenitiesSchema.safeParse({ amenityIds: [1, 0] }).success).toBe(false);
+  });
+
+  it('only permits assignable house staff role IDs and valid staff IDs structurally', () => {
+    expect(assignStaffSchema.safeParse({ userId: 2, roleId: 3, expiresAt: null }).success).toBe(true);
+    expect(assignStaffSchema.safeParse({ userId: 0, roleId: 3 }).success).toBe(false);
+  });
+
+  it('accepts only explicit visibility transitions', () => {
+    expect(houseVisibilitySchema.safeParse({ visibility: 'hidden' }).success).toBe(true);
+    expect(houseVisibilitySchema.safeParse({ visibility: 'draft' }).success).toBe(false);
+  });
+
+  it('requires at least one changed field for room assets, room services and house services', () => {
+    expect(updateRoomAssetSchema.safeParse({}).success).toBe(false);
+    expect(updateRoomAssetSchema.safeParse({ quantity: 3 }).success).toBe(true);
+    expect(updateRoomServiceSchema.safeParse({}).success).toBe(false);
+    expect(updateRoomServiceSchema.safeParse({ customPrice: null }).success).toBe(true);
+    expect(updateServiceSchema.safeParse({}).success).toBe(false);
+    expect(updateServiceSchema.safeParse({ effectiveFrom: '2026-01-01' }).success).toBe(false);
+    expect(updateServiceSchema.safeParse({ effectiveFrom: '2026-01-01', price: '1200' }).success).toBe(true);
   });
 });

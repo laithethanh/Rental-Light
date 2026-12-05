@@ -1,0 +1,741 @@
+import Decimal from 'decimal.js';
+import { Op, UniqueConstraintError } from 'sequelize';
+import type { RequestContext } from './session.service';
+import {
+  BankAccount,
+  Contract,
+  Deposit,
+  House,
+  HouseImage,
+  MediaAsset,
+  RentalRequest,
+  Room,
+  RoomAmenity,
+  RoomAsset,
+  RoomImage,
+  RoomService,
+  Service,
+  ServicePriceHistory,
+  UserRole,
+} from '../models';
+import type {
+  HouseAttributes,
+  HouseCreationAttributes,
+  HouseImageAttributes,
+  HouseImageCreationAttributes,
+  RoomAttributes,
+  RoomCreationAttributes,
+  RoomImageAttributes,
+  RoomImageCreationAttributes,
+  ServiceAttributes,
+  ServiceCreationAttributes,
+} from '../models';
+import type { ModelInstance } from '../models/types';
+import * as repository from '../repositories/property.repository';
+import { attachMedia } from './media/mediaAttachment.service';
+import { queueMediaDeletion, resolveMediaUrls } from './media/media.service';
+import { recordActivity } from './activityLog.service';
+import { withTransactionRetry } from '../utils/transaction';
+import { nowInVietnam } from '../utils/dateTime';
+import { appError } from '../utils/AppError';
+import type {
+  CreateHouseInput,
+  CreateRoomAssetInput,
+  CreateRoomInput,
+  CreateServiceInput,
+  ListHousesQuery,
+  ListRoomsQuery,
+  ListServicesQuery,
+  UpdateHouseInput,
+  UpdateRoomAssetInput,
+  UpdateRoomInput,
+  UpdateServiceInput,
+  CreateServicePriceInput,
+} from '../validators/property.validator';
+
+const plain = <T>(value: unknown): T => {
+  const candidate = value as { get?: (options: { plain: true }) => unknown };
+  return (typeof candidate?.get === 'function' ? candidate.get({ plain: true }) : value) as T;
+};
+
+const today = (): string => {
+  const { year, month, day } = nowInVietnam();
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+};
+
+const assertPaymentModes = (direct: boolean, platform: boolean): void => {
+  if (!direct && !platform) throw appError('HOUSE_PAYMENT_MODE_REQUIRED');
+};
+
+const isPositiveFiniteDecimal = (value: string): boolean => {
+  try {
+    const decimal = new Decimal(value);
+    return decimal.isFinite() && decimal.greaterThan(0);
+  } catch {
+    return false;
+  }
+};
+
+const validateBankAccount = async (userId: number, accountId: number | null | undefined, transaction?: import('sequelize').Transaction) => {
+  if (accountId === undefined || accountId === null) return;
+  const account = await BankAccount.findOne({
+    where: { id: accountId, ownerType: 'landlord', userId, isActive: true },
+    ...(transaction === undefined ? {} : { transaction }),
+  });
+  if (account === null) throw appError('HOUSE_BANK_ACCOUNT_NOT_OWNED');
+};
+
+const toImages = async <T extends { id: number; mediaId: number; isPrimary: boolean; sortOrder: number }>(images: T[]) => {
+  const rows = images.map((image) => plain<T>(image));
+  const urls = await resolveMediaUrls(rows.map((image) => image.mediaId));
+  return rows.map((image) => ({ ...image, url: urls.get(image.mediaId) ?? null }));
+};
+
+export const listLandlordHouses = async (userId: number, query: ListHousesQuery) => {
+  const result = await repository.listHouses(userId, query);
+  return { houses: result.rows.map((row) => plain<Record<string, unknown>>(row)), total: result.total };
+};
+
+export const createHouse = async (userId: number, input: CreateHouseInput, context: RequestContext) => {
+  assertPaymentModes(input.allowDirectPayment ?? true, input.allowPlatformPayment ?? true);
+  await validateBankAccount(userId, input.defaultBankAccountId);
+
+  try {
+    const house = await withTransactionRetry(async (transaction) => {
+      const created = await House.create(
+        { ...input, landlordId: userId, listingStatus: 'draft' },
+        { transaction },
+      ) as unknown as ModelInstance<HouseAttributes, HouseCreationAttributes>;
+      await recordActivity({
+        userId,
+        actionType: 'house.create',
+        entityType: 'house',
+        entityId: created.id,
+        description: `Tạo nhà ${created.name}.`,
+        newData: { name: created.name, slug: created.slug, address: created.address },
+        context,
+      }, { transaction });
+      return created;
+    });
+    return plain<Record<string, unknown>>(house);
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) throw appError('HOUSE_SLUG_TAKEN');
+    throw error;
+  }
+};
+
+export const getHouseDetail = async (houseId: number) => {
+  const house = await repository.getHouse(houseId);
+  if (house === null) throw appError('HOUSE_NOT_FOUND');
+  const images = await repository.listHouseImages(houseId);
+  const roomsCount = await Room.count({ where: { houseId } });
+  const servicesCount = await Service.count({ where: { houseId } });
+  return {
+    house: plain<Record<string, unknown>>(house),
+    images: await toImages(plain<Array<{ id: number; mediaId: number; isPrimary: boolean; sortOrder: number }>>(images)),
+    summary: { roomsCount, servicesCount },
+  };
+};
+
+export const updateHouse = async (
+  actorId: number,
+  houseId: number,
+  input: UpdateHouseInput,
+  context: RequestContext,
+) => {
+  try {
+    const updated = await withTransactionRetry(async (transaction) => {
+      const house = await repository.getHouseForUpdate(houseId, transaction);
+      if (house === null) throw appError('HOUSE_NOT_FOUND');
+      if (house.listingStatus === 'pending_review') throw appError('STATE_CONFLICT', { message: 'Nhà đang chờ duyệt nên chưa thể chỉnh sửa.' });
+      assertPaymentModes(input.allowDirectPayment ?? house.allowDirectPayment, input.allowPlatformPayment ?? house.allowPlatformPayment);
+      await validateBankAccount(house.landlordId, input.defaultBankAccountId, transaction);
+
+      const oldData = { name: house.name, slug: house.slug, listingStatus: house.listingStatus };
+      const isOwner = actorId === house.landlordId;
+      const nextStatus = isOwner && (house.listingStatus === 'published' || house.listingStatus === 'hidden')
+        ? 'draft'
+        : house.listingStatus;
+      await house.update({ ...input, listingStatus: nextStatus }, { transaction });
+      await recordActivity({
+        userId: actorId,
+        actionType: 'house.update',
+        entityType: 'house',
+        entityId: houseId,
+        description: `Cập nhật thông tin nhà ${house.name}.`,
+        oldData,
+        newData: { name: house.name, slug: house.slug, listingStatus: nextStatus },
+        context,
+      }, { transaction });
+      return house;
+    });
+    return plain<Record<string, unknown>>(updated);
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) throw appError('HOUSE_SLUG_TAKEN');
+    throw error;
+  }
+};
+
+export const deleteHouse = async (actorId: number, houseId: number, context: RequestContext): Promise<void> => {
+  let mediaIds: number[] = [];
+  await withTransactionRetry(async (transaction) => {
+    const house = await repository.getHouseForUpdate(houseId, transaction);
+    if (house === null) throw appError('HOUSE_NOT_FOUND');
+    const [roomsCount, servicesCount, staffCount] = await Promise.all([
+      Room.count({ where: { houseId }, transaction }),
+      Service.count({ where: { houseId, isActive: true }, transaction }),
+      // UserRole is imported lazily through the association-independent model count below.
+      UserRole.count({
+        where: {
+          houseId,
+          revokedAt: null,
+          [Op.or]: [{ expiresAt: null }, { expiresAt: { [Op.gt]: new Date() } }],
+        },
+        transaction,
+      }),
+    ]);
+    if (roomsCount > 0 || servicesCount > 0 || staffCount > 0) throw appError('HOUSE_DELETE_BLOCKED');
+    const images = await HouseImage.findAll({ where: { houseId }, attributes: ['mediaId'], transaction });
+    mediaIds = [...new Set(images.map((image) =>
+      (image as unknown as ModelInstance<HouseImageAttributes, HouseImageCreationAttributes>).mediaId,
+    ))];
+    await HouseImage.destroy({ where: { houseId }, transaction });
+    if (mediaIds.length > 0) {
+      await MediaAsset.update(
+        { status: 'delete_pending' },
+        { where: { id: { [Op.in]: mediaIds }, status: 'attached' }, transaction },
+      );
+    }
+    await recordActivity({
+      userId: actorId,
+      actionType: 'house.delete',
+      entityType: 'house',
+      entityId: houseId,
+      description: `Ẩn nhà ${house.name}.`,
+      oldData: { name: house.name, listingStatus: house.listingStatus },
+      context,
+    }, { transaction });
+    await house.destroy({ transaction });
+  });
+  await Promise.all(mediaIds.map((mediaId) => queueMediaDeletion(mediaId)));
+};
+
+export const submitHouseForReview = async (actorId: number, houseId: number, context: RequestContext) => {
+  const result = await withTransactionRetry(async (transaction) => {
+    const house = await repository.getHouseForUpdate(houseId, transaction);
+    if (house === null) throw appError('HOUSE_NOT_FOUND');
+    if (house.listingStatus !== 'draft' && house.listingStatus !== 'rejected') throw appError('LISTING_INVALID_STATE');
+    const [roomsCount, imagesCount] = await Promise.all([
+      Room.count({ where: { houseId }, transaction }),
+      HouseImage.count({ where: { houseId }, transaction }),
+    ]);
+    if (!house.description?.trim() || roomsCount === 0 || imagesCount === 0) throw appError('LISTING_NOT_SUBMITTABLE');
+    const previousStatus = house.listingStatus;
+    const affected = await repository.updateHouseStatusIf(
+      houseId,
+      ['draft', 'rejected'],
+      'pending_review',
+      { rejectReason: null },
+      transaction,
+    );
+    if (affected !== 1) throw appError('LISTING_INVALID_STATE');
+    await recordActivity({
+      userId: actorId,
+      actionType: 'house.submit_review',
+      entityType: 'house',
+      entityId: houseId,
+      description: `Gửi nhà ${house.name} chờ duyệt.`,
+      oldData: { listingStatus: previousStatus },
+      newData: { listingStatus: 'pending_review' },
+      context,
+    }, { transaction });
+    const updated = await repository.getHouse(houseId, transaction);
+    if (updated === null) throw appError('HOUSE_NOT_FOUND');
+    return updated;
+  });
+  return plain<Record<string, unknown>>(result);
+};
+
+export const setHouseVisibility = async (
+  actorId: number,
+  houseId: number,
+  visibility: 'published' | 'hidden',
+  context: RequestContext,
+) => {
+  const house = await withTransactionRetry(async (transaction) => {
+    const current = await repository.getHouseForUpdate(houseId, transaction);
+    if (current === null) throw appError('HOUSE_NOT_FOUND');
+    const allowed = visibility === 'hidden'
+      ? current.listingStatus === 'published'
+      : current.listingStatus === 'hidden';
+    if (!allowed) throw appError('LISTING_INVALID_STATE');
+    const previousStatus = current.listingStatus;
+    const affected = await repository.updateHouseStatusIf(
+      houseId,
+      [previousStatus],
+      visibility,
+      {},
+      transaction,
+    );
+    if (affected !== 1) throw appError('LISTING_INVALID_STATE');
+    await recordActivity({
+      userId: actorId,
+      actionType: visibility === 'hidden' ? 'house.hide' : 'house.show',
+      entityType: 'house',
+      entityId: houseId,
+      description: `${visibility === 'hidden' ? 'Ẩn' : 'Hiển thị lại'} nhà ${current.name}.`,
+      oldData: { listingStatus: previousStatus },
+      newData: { listingStatus: visibility },
+      context,
+    }, { transaction });
+    const updated = await repository.getHouse(houseId, transaction);
+    if (updated === null) throw appError('HOUSE_NOT_FOUND');
+    return updated;
+  });
+  return plain<Record<string, unknown>>(house);
+};
+
+export const listPendingHousesForReview = async (query: ListHousesQuery) => {
+  const result = await repository.listPendingHouses(query);
+  return { houses: result.rows.map((row) => plain<Record<string, unknown>>(row)), total: result.total };
+};
+
+export const reviewHouse = async (
+  reviewerId: number,
+  houseId: number,
+  input: { decision: 'approve' | 'reject'; rejectReason?: string | null },
+  context: RequestContext,
+) => {
+  const house = await withTransactionRetry(async (transaction) => {
+    const current = await repository.getHouseForUpdate(houseId, transaction);
+    if (current === null) throw appError('HOUSE_NOT_FOUND');
+    if (current.listingStatus !== 'pending_review') throw appError('LISTING_INVALID_STATE');
+    if (input.decision === 'reject' && !input.rejectReason?.trim()) throw appError('REASON_REQUIRED');
+    const nextStatus = input.decision === 'approve' ? 'published' : 'rejected';
+    const previous = current.listingStatus;
+    const rejectReason = input.decision === 'reject' ? input.rejectReason?.trim() ?? null : null;
+    const affected = await repository.updateHouseStatusIf(
+      houseId,
+      ['pending_review'],
+      nextStatus,
+      { reviewedBy: reviewerId, reviewedAt: new Date(), rejectReason },
+      transaction,
+    );
+    if (affected !== 1) throw appError('LISTING_INVALID_STATE');
+    await recordActivity({
+      userId: reviewerId,
+      actionType: input.decision === 'approve' ? 'house.review.approve' : 'house.review.reject',
+      entityType: 'house',
+      entityId: houseId,
+      description: `${input.decision === 'approve' ? 'Duyệt' : 'Từ chối'} nhà ${current.name}.`,
+      oldData: { listingStatus: previous },
+      newData: { listingStatus: nextStatus, rejectReason },
+      context,
+    }, { transaction });
+    const updated = await repository.getHouse(houseId, transaction);
+    if (updated === null) throw appError('HOUSE_NOT_FOUND');
+    return updated;
+  });
+  return plain<Record<string, unknown>>(house);
+};
+
+export const addHouseImage = async (
+  actorId: number,
+  houseId: number,
+  input: { mediaId: number; isPrimary: boolean; sortOrder: number },
+) => {
+  const image = await withTransactionRetry(async (transaction) => {
+    if (await repository.getHouse(houseId, transaction) === null) throw appError('HOUSE_NOT_FOUND');
+    const duplicate = await HouseImage.findOne({ where: { houseId, mediaId: input.mediaId }, transaction });
+    if (duplicate !== null) throw appError('DUPLICATE_RESOURCE');
+    return attachMedia({
+      mediaId: input.mediaId,
+      actorId,
+      purpose: 'house',
+      transaction,
+      attach: async () => {
+        if (input.isPrimary) await repository.clearHousePrimaryImage(houseId, transaction);
+        await repository.insertHouseImage({ houseId, ...input }, transaction);
+      },
+    });
+  });
+  const images = await repository.listHouseImages(houseId);
+  const hydrated = await toImages(plain<Array<{ id: number; mediaId: number; isPrimary: boolean; sortOrder: number }>>(images));
+  return hydrated.find((row) => row.mediaId === image.id) ?? { mediaId: image.id };
+};
+
+export const setHousePrimaryImage = async (houseId: number, imageId: number) => {
+  await withTransactionRetry(async (transaction) => {
+    const image = await repository.findHouseImage(houseId, imageId, transaction);
+    if (image === null) throw appError('IMAGE_NOT_FOUND');
+    await repository.clearHousePrimaryImage(houseId, transaction);
+    await image.update({ isPrimary: true }, { transaction });
+  });
+};
+
+export const removeHouseImage = async (houseId: number, imageId: number): Promise<void> => {
+  let mediaId: number | null = null;
+  await withTransactionRetry(async (transaction) => {
+    const image = await repository.findHouseImage(houseId, imageId, transaction);
+    if (image === null) throw appError('IMAGE_NOT_FOUND');
+    const imageRow = image as unknown as ModelInstance<HouseImageAttributes, HouseImageCreationAttributes>;
+    const attachedMediaId = imageRow.mediaId;
+    mediaId = attachedMediaId;
+    await image.destroy({ transaction });
+    if (imageRow.isPrimary) {
+      const next = await HouseImage.findOne({ where: { houseId }, order: [['sortOrder', 'ASC'], ['id', 'ASC']], transaction });
+      if (next !== null) await next.update({ isPrimary: true }, { transaction });
+    }
+    await MediaAsset.update({ status: 'delete_pending' }, { where: { id: attachedMediaId, status: 'attached' }, transaction });
+  });
+  if (mediaId !== null) await queueMediaDeletion(mediaId);
+};
+
+export const listHouseRooms = (houseId: number, query: ListRoomsQuery) => repository.listRooms(houseId, query);
+
+export const createRoom = async (actorId: number, houseId: number, input: CreateRoomInput, context: RequestContext) => {
+  try {
+    const room = await withTransactionRetry(async (transaction) => {
+      if (await repository.getHouse(houseId, transaction) === null) throw appError('HOUSE_NOT_FOUND');
+      const created = await Room.create({ ...input, houseId }, { transaction }) as unknown as ModelInstance<RoomAttributes, RoomCreationAttributes>;
+      await recordActivity({ userId: actorId, actionType: 'room.create', entityType: 'room', entityId: created.id, description: `Tạo phòng ${created.roomNumber}.`, newData: { houseId, roomNumber: created.roomNumber }, context }, { transaction });
+      return created;
+    });
+    return plain<Record<string, unknown>>(room);
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) throw appError('ROOM_NUMBER_TAKEN');
+    throw error;
+  }
+};
+
+export const getRoomDetail = async (roomId: number) => {
+  const room = await repository.getRoom(roomId);
+  if (room === null) throw appError('ROOM_NOT_FOUND');
+  const [images, amenities, assets, services] = await Promise.all([
+    repository.listRoomImages(roomId),
+    repository.listRoomAmenities(roomId),
+    repository.listRoomAssets(roomId),
+    repository.listRoomServices(roomId),
+  ]);
+  return {
+    room: plain<Record<string, unknown>>(room),
+    images: await toImages(plain<Array<{ id: number; mediaId: number; isPrimary: boolean; sortOrder: number }>>(images)),
+    amenities: amenities.map((item) => plain<Record<string, unknown>>(item)),
+    assets: assets.map((item) => plain<Record<string, unknown>>(item)),
+    services: services.map((item) => plain<Record<string, unknown>>(item)),
+  };
+};
+
+export const updateRoom = async (actorId: number, roomId: number, input: UpdateRoomInput, context: RequestContext) => {
+  try {
+    const updated = await withTransactionRetry(async (transaction) => {
+      const room = await repository.getRoom(roomId, transaction);
+      if (room === null) throw appError('ROOM_NOT_FOUND');
+      if (input.maxPeople !== undefined && input.maxPeople < room.currentPeople) throw appError('ROOM_CAPACITY_INVALID');
+      const { version, ...changes } = input;
+      const affected = await repository.updateRoomVersioned(roomId, version, changes, transaction);
+      if (affected !== 1) throw appError('VERSION_CONFLICT');
+      await recordActivity({ userId: actorId, actionType: 'room.update', entityType: 'room', entityId: roomId, description: `Cập nhật phòng ${room.roomNumber}.`, oldData: { version: room.version }, newData: { ...changes, version: version + 1 }, context }, { transaction });
+      const reloaded = await repository.getRoom(roomId, transaction);
+      if (reloaded === null) throw appError('ROOM_NOT_FOUND');
+      return reloaded;
+    });
+    return plain<Record<string, unknown>>(updated);
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) throw appError('ROOM_NUMBER_TAKEN');
+    throw error;
+  }
+};
+
+export const deleteRoom = async (actorId: number, roomId: number, context: RequestContext): Promise<void> => {
+  let mediaIds: number[] = [];
+  await withTransactionRetry(async (transaction) => {
+    const room = await repository.getRoomForUpdate(roomId, transaction);
+    if (room === null) throw appError('ROOM_NOT_FOUND');
+    if (room.currentPeople > 0 || room.status !== 'available') throw appError('ROOM_DELETE_BLOCKED');
+    const [activeContracts, activeDeposits, pendingRentalRequests] = await Promise.all([
+      Contract.count({ where: { roomId, status: { [Op.in]: ['draft', 'pending_signature', 'active'] } }, transaction }),
+      Deposit.count({ where: { roomId, status: { [Op.in]: ['pending', 'held'] } }, transaction }),
+      RentalRequest.count({ where: { roomId, status: 'pending' }, transaction }),
+    ]);
+    if (activeContracts > 0 || activeDeposits > 0 || pendingRentalRequests > 0) throw appError('ROOM_DELETE_BLOCKED');
+    const images = await RoomImage.findAll({ where: { roomId }, attributes: ['mediaId'], transaction });
+    mediaIds = [...new Set(images.map((image) =>
+      (image as unknown as ModelInstance<RoomImageAttributes, RoomImageCreationAttributes>).mediaId,
+    ))];
+    await Promise.all([
+      RoomImage.destroy({ where: { roomId }, transaction }),
+      RoomAmenity.destroy({ where: { roomId }, transaction }),
+      RoomAsset.destroy({ where: { roomId }, transaction }),
+      RoomService.destroy({ where: { roomId }, transaction }),
+    ]);
+    if (mediaIds.length > 0) {
+      await MediaAsset.update(
+        { status: 'delete_pending' },
+        { where: { id: { [Op.in]: mediaIds }, status: 'attached' }, transaction },
+      );
+    }
+    await recordActivity({ userId: actorId, actionType: 'room.delete', entityType: 'room', entityId: roomId, description: `Ẩn phòng ${room.roomNumber}.`, oldData: { houseId: room.houseId, roomNumber: room.roomNumber }, context }, { transaction });
+    await room.destroy({ transaction });
+  });
+  await Promise.all(mediaIds.map((mediaId) => queueMediaDeletion(mediaId)));
+};
+
+export const addRoomImage = async (actorId: number, roomId: number, input: { mediaId: number; isPrimary: boolean; sortOrder: number }) => {
+  await withTransactionRetry(async (transaction) => {
+    if (await repository.getRoom(roomId, transaction) === null) throw appError('ROOM_NOT_FOUND');
+    const duplicate = await RoomImage.findOne({ where: { roomId, mediaId: input.mediaId }, transaction });
+    if (duplicate !== null) throw appError('DUPLICATE_RESOURCE');
+    await attachMedia({ mediaId: input.mediaId, actorId, purpose: 'room', transaction, attach: async () => {
+      if (input.isPrimary) await repository.clearRoomPrimaryImage(roomId, transaction);
+      await repository.insertRoomImage({ roomId, ...input }, transaction);
+    } });
+  });
+  const images = (await getRoomDetail(roomId)).images as Array<Record<string, unknown>>;
+  return images.find((image) => image.mediaId === input.mediaId) ?? { mediaId: input.mediaId };
+};
+
+export const setRoomPrimaryImage = async (roomId: number, imageId: number) => {
+  await withTransactionRetry(async (transaction) => {
+    const image = await repository.findRoomImage(roomId, imageId, transaction);
+    if (image === null) throw appError('IMAGE_NOT_FOUND');
+    await repository.clearRoomPrimaryImage(roomId, transaction);
+    await image.update({ isPrimary: true }, { transaction });
+  });
+};
+
+export const removeRoomImage = async (roomId: number, imageId: number): Promise<void> => {
+  let mediaId: number | null = null;
+  await withTransactionRetry(async (transaction) => {
+    const image = await repository.findRoomImage(roomId, imageId, transaction);
+    if (image === null) throw appError('IMAGE_NOT_FOUND');
+    const attachedMediaId = (image as unknown as ModelInstance<RoomImageAttributes, RoomImageCreationAttributes>).mediaId;
+    mediaId = attachedMediaId;
+    await image.destroy({ transaction });
+    if ((image as unknown as ModelInstance<RoomImageAttributes, RoomImageCreationAttributes>).isPrimary) {
+      const next = await RoomImage.findOne({ where: { roomId }, order: [['sortOrder', 'ASC'], ['id', 'ASC']], transaction });
+      if (next !== null) await next.update({ isPrimary: true }, { transaction });
+    }
+    await MediaAsset.update({ status: 'delete_pending' }, { where: { id: attachedMediaId, status: 'attached' }, transaction });
+  });
+  if (mediaId !== null) await queueMediaDeletion(mediaId);
+};
+
+export const replaceRoomAmenities = async (roomId: number, amenityIds: number[]) => {
+  await withTransactionRetry(async (transaction) => {
+    if (await repository.getRoom(roomId, transaction) === null) throw appError('ROOM_NOT_FOUND');
+    const uniqueIds = [...new Set(amenityIds)];
+    const amenities = await repository.findAmenitiesByIds(uniqueIds, transaction);
+    if (amenities.length !== uniqueIds.length) throw appError('AMENITY_NOT_FOUND');
+    await repository.replaceRoomAmenities(roomId, uniqueIds, transaction);
+  });
+  return repository.listRoomAmenities(roomId);
+};
+
+export const listHouseAmenities = async (houseId: number, query: { page: number; limit: number; search?: string }) => {
+  if (await repository.getHouse(houseId) === null) throw appError('HOUSE_NOT_FOUND');
+  const result = await repository.listAmenities(query);
+  return {
+    amenities: result.rows.map((amenity) => plain<Record<string, unknown>>(amenity)),
+    total: result.total,
+  };
+};
+
+export const listRoomAssets = async (roomId: number) => {
+  if (await repository.getRoom(roomId) === null) throw appError('ROOM_NOT_FOUND');
+  return repository.listRoomAssets(roomId);
+};
+
+export const createRoomAsset = async (roomId: number, input: CreateRoomAssetInput) => {
+  if (await repository.getRoom(roomId) === null) throw appError('ROOM_NOT_FOUND');
+  return repository.insertRoomAsset({ ...input, roomId });
+};
+
+export const updateRoomAsset = async (roomId: number, assetId: number, input: UpdateRoomAssetInput) => {
+  const asset = await repository.findRoomAsset(roomId, assetId);
+  if (asset === null) throw appError('ASSET_NOT_FOUND');
+  await repository.updateRoomAsset(roomId, assetId, input);
+  return repository.findRoomAsset(roomId, assetId);
+};
+
+export const deleteRoomAsset = async (roomId: number, assetId: number): Promise<void> => {
+  const asset = await repository.findRoomAsset(roomId, assetId);
+  if (asset === null) throw appError('ASSET_NOT_FOUND');
+  await repository.deleteRoomAsset(roomId, assetId);
+};
+
+export const listHouseServices = (houseId: number, query: ListServicesQuery) => repository.listServices(houseId, query);
+
+export const createHouseService = async (actorId: number, houseId: number, input: CreateServiceInput, context: RequestContext) => {
+  try {
+    const effectiveFrom = input.effectiveFrom ?? today();
+    if (effectiveFrom > today()) {
+      throw appError('VALIDATION_ERROR', {
+        details: [{ path: 'effectiveFrom', message: 'Giá ban đầu của dịch vụ không thể có hiệu lực trong tương lai.' }],
+      });
+    }
+    const created = await withTransactionRetry(async (transaction) => {
+      if (await repository.getHouse(houseId, transaction) === null) throw appError('HOUSE_NOT_FOUND');
+      const { effectiveFrom: _effectiveFrom, ...serviceInput } = input;
+      const service = await Service.create({ ...serviceInput, houseId }, { transaction }) as unknown as ModelInstance<ServiceAttributes, ServiceCreationAttributes>;
+      await ServicePriceHistory.create({ serviceId: service.id, price: input.price, effectiveFrom, changedBy: actorId }, { transaction });
+      await recordActivity({ userId: actorId, actionType: 'service.create', entityType: 'service', entityId: service.id, description: `Tạo dịch vụ ${service.name}.`, newData: { houseId, name: service.name, price: service.price }, context }, { transaction });
+      return service;
+    });
+    return plain<Record<string, unknown>>(created);
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) {
+      const fingerprint = `${Object.keys(error.fields ?? {}).join(' ')} ${(error.parent as { sqlMessage?: string } | undefined)?.sqlMessage ?? ''}`.toLowerCase();
+      if (fingerprint.includes('price_history') || fingerprint.includes('uq_price_history')) throw appError('SERVICE_PRICE_DATE_TAKEN');
+      throw appError('SERVICE_NAME_TAKEN');
+    }
+    throw error;
+  }
+};
+
+export const getHouseService = async (serviceId: number) => {
+  const service = await repository.getService(serviceId);
+  if (service === null) throw appError('SERVICE_NOT_FOUND');
+  return plain<Record<string, unknown>>(service);
+};
+
+export const updateHouseService = async (actorId: number, serviceId: number, input: UpdateServiceInput, context: RequestContext) => {
+  try {
+    const updated = await withTransactionRetry(async (transaction) => {
+      const service = await repository.getService(serviceId, transaction);
+      if (service === null) throw appError('SERVICE_NOT_FOUND');
+      const { effectiveFrom, ...changes } = input;
+      const oldPrice = new Decimal(service.price);
+      const newPrice = changes.price === undefined ? oldPrice : new Decimal(changes.price);
+      if (!newPrice.isFinite() || newPrice.isNegative()) throw appError('AMOUNT_INVALID');
+      const effectiveDate = effectiveFrom ?? today();
+      const priceChanged = changes.price !== undefined && !oldPrice.equals(newPrice);
+      if (priceChanged) {
+        await ServicePriceHistory.create({ serviceId, price: changes.price as string, effectiveFrom: effectiveDate, changedBy: actorId }, { transaction });
+      }
+      const serviceChanges: Partial<UpdateServiceInput> = { ...changes };
+      if (priceChanged) {
+        const latestEffectivePrice = (await ServicePriceHistory.findOne({
+          where: { serviceId, effectiveFrom: { [Op.lte]: today() } },
+          order: [['effectiveFrom', 'DESC'], ['id', 'DESC']],
+          transaction,
+        })) as unknown as { effectiveFrom: string } | null;
+        const latestDate = latestEffectivePrice?.effectiveFrom ?? null;
+        if (effectiveDate > today() || (latestDate !== null && effectiveDate < latestDate)) {
+          delete serviceChanges.price;
+        }
+      }
+      await service.update(serviceChanges, { transaction });
+      await recordActivity({ userId: actorId, actionType: 'service.update', entityType: 'service', entityId: serviceId, description: `Cập nhật dịch vụ ${service.name}.`, oldData: { price: oldPrice.toFixed(2) }, newData: changes, context }, { transaction });
+      return service;
+    });
+    return plain<Record<string, unknown>>(updated);
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) {
+      const fingerprint = `${Object.keys(error.fields ?? {}).join(' ')} ${(error.parent as { sqlMessage?: string } | undefined)?.sqlMessage ?? ''}`.toLowerCase();
+      if (fingerprint.includes('price_history') || fingerprint.includes('uq_price_history')) throw appError('SERVICE_PRICE_DATE_TAKEN');
+      throw appError('SERVICE_NAME_TAKEN');
+    }
+    throw error;
+  }
+};
+
+export const deactivateHouseService = async (actorId: number, serviceId: number, context: RequestContext): Promise<void> => {
+  await withTransactionRetry(async (transaction) => {
+    const service = await repository.getService(serviceId, transaction);
+    if (service === null) throw appError('SERVICE_NOT_FOUND');
+    if (!service.isActive) return;
+    const affected = await repository.updateServiceActiveIf(serviceId, transaction);
+    if (affected !== 1) return;
+    await recordActivity({ userId: actorId, actionType: 'service.deactivate', entityType: 'service', entityId: serviceId, description: `Ngừng dịch vụ ${service.name}.`, oldData: { isActive: true }, newData: { isActive: false }, context }, { transaction });
+  });
+};
+
+export const listServicePriceHistory = async (serviceId: number) => {
+  if (await repository.getService(serviceId) === null) throw appError('SERVICE_NOT_FOUND');
+  return repository.listPriceHistory(serviceId);
+};
+
+export const addServicePrice = async (actorId: number, serviceId: number, input: CreateServicePriceInput, context: RequestContext) => {
+  try {
+    return await withTransactionRetry(async (transaction) => {
+      const service = await repository.getService(serviceId, transaction);
+      if (service === null) throw appError('SERVICE_NOT_FOUND');
+      const latestEffectivePrice = (await ServicePriceHistory.findOne({
+        where: { serviceId, effectiveFrom: { [Op.lte]: today() } },
+        order: [['effectiveFrom', 'DESC'], ['id', 'DESC']],
+        transaction,
+      })) as unknown as { effectiveFrom: string } | null;
+      await ServicePriceHistory.create({ serviceId, price: input.price, effectiveFrom: input.effectiveFrom, changedBy: actorId }, { transaction });
+      if (
+        input.effectiveFrom <= today() &&
+        (latestEffectivePrice === null || input.effectiveFrom >= latestEffectivePrice.effectiveFrom)
+      ) {
+        await service.update({ price: input.price }, { transaction });
+      }
+      await recordActivity({ userId: actorId, actionType: 'service.price_change', entityType: 'service', entityId: serviceId, description: `Thêm lịch sử giá cho dịch vụ ${service.name}.`, newData: { price: input.price, effectiveFrom: input.effectiveFrom }, context }, { transaction });
+      return plain<Record<string, unknown>>(service);
+    });
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) throw appError('SERVICE_PRICE_DATE_TAKEN');
+    throw error;
+  }
+};
+
+export const listRoomServices = async (roomId: number) => {
+  if (await repository.getRoom(roomId) === null) throw appError('ROOM_NOT_FOUND');
+  const assignments = await repository.listRoomServices(roomId);
+  const plainAssignments = assignments.map((item) => plain<Record<string, unknown>>(item));
+  const services = await repository.getServicesByIds(
+    plainAssignments.map((item) => Number(item.serviceId)),
+  );
+  const serviceById = new Map(services.map((item) => {
+    const service = plain<Record<string, unknown>>(item);
+    return [Number(service.id), service] as const;
+  }));
+  return plainAssignments.map((assignment) => ({
+    ...assignment,
+    service: serviceById.get(Number(assignment.serviceId)) ?? null,
+  }));
+};
+
+export const assignRoomService = async (roomId: number, input: { serviceId: number; quantity: string; customPrice?: string | null }) => {
+  try {
+    return await withTransactionRetry(async (transaction) => {
+      const room = await repository.getRoom(roomId, transaction);
+      if (room === null) throw appError('ROOM_NOT_FOUND');
+      const service = await repository.getService(input.serviceId, transaction);
+      if (service === null || service.houseId !== room.houseId || !service.isActive) throw appError('SERVICE_NOT_FOUND');
+      if (!isPositiveFiniteDecimal(input.quantity)) throw appError('ROOM_SERVICE_QUANTITY_INVALID');
+      const existing = await repository.getRoomService(roomId, input.serviceId, transaction);
+      if (existing !== null) {
+        await existing.update({ quantity: input.quantity, customPrice: input.customPrice ?? null }, { transaction });
+        return plain<Record<string, unknown>>(existing);
+      }
+      const created = await repository.saveRoomService({ roomId, serviceId: input.serviceId, houseId: room.houseId, quantity: input.quantity, customPrice: input.customPrice ?? null }, transaction);
+      return plain<Record<string, unknown>>(created);
+    });
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) throw appError('DUPLICATE_RESOURCE');
+    throw error;
+  }
+};
+
+export const updateAssignedRoomService = async (roomId: number, serviceId: number, input: { quantity?: string; customPrice?: string | null }) => {
+  return withTransactionRetry(async (transaction) => {
+    const existing = await repository.getRoomService(roomId, serviceId, transaction);
+    if (existing === null) throw appError('SERVICE_NOT_FOUND');
+    if (input.quantity !== undefined && !isPositiveFiniteDecimal(input.quantity)) throw appError('ROOM_SERVICE_QUANTITY_INVALID');
+    await existing.update(input, { transaction });
+    return plain<Record<string, unknown>>(existing);
+  });
+};
+
+export const removeAssignedRoomService = async (roomId: number, serviceId: number): Promise<void> => {
+  const existing = await repository.getRoomService(roomId, serviceId);
+  if (existing === null) throw appError('SERVICE_NOT_FOUND');
+  await withTransactionRetry(async (transaction) => {
+    await repository.deleteRoomService(roomId, serviceId, transaction);
+  });
+};
+

@@ -55,8 +55,12 @@ export const attachMedia = async (input: AttachMediaInput): Promise<MediaAssetAt
     });
   }
 
+  const mediaData = (media as unknown as {
+    get?: (options: { plain: true }) => MediaAssetAttributes;
+  }).get?.({ plain: true }) ?? media;
+
   return {
-    ...media,
+    ...mediaData,
     status: 'attached',
     attachedAt,
   };
