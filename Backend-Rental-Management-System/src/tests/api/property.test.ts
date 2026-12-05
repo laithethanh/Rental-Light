@@ -1719,3 +1719,129 @@ describe('Admin house queue and moderation shortcuts', () => {
     expectError(notSubmittable, 'LISTING_NOT_SUBMITTABLE');
   });
 });
+
+describe('Admin review endpoint and pending-review queue', () => {
+  const makePendingReviewHouse = async (landlordId: number): Promise<number> => {
+    const houseId = await createHouse(sequelize, landlordId, {
+      listingStatus: 'pending_review',
+      allowDirectPayment: false,
+    });
+    await updateRow(sequelize, 'houses', houseId, {
+      description: 'Nhà đã sẵn sàng để duyệt.',
+      latitude: '10.7769000',
+      longitude: '106.7009000',
+    });
+    const mediaId = await makeMedia(landlordId, 'house');
+    await insertRow(sequelize, 'house_images', {
+      houseId,
+      mediaId,
+      isPrimary: true,
+      sortOrder: 0,
+    });
+    await createRoom(sequelize, houseId);
+    return houseId;
+  };
+
+  it('approves a listing through the unified review endpoint', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const admin = await makeAccount('admin');
+    const houseId = await makePendingReviewHouse(landlord.userId);
+
+    const approved = await admin.agent
+      .post(`/api/admin/houses/${houseId}/review`)
+      .set('Authorization', bearer(admin.accessToken))
+      .send({ decision: 'approve' })
+      .expect(200);
+
+    expect(approved.body.data.house).toMatchObject({
+      listingStatus: 'published',
+      reviewedBy: admin.userId,
+      rejectReason: null,
+    });
+  });
+
+  it('rejects through the review endpoint and exposes the pending-review queue', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const admin = await makeAccount('admin');
+    const tenant = await makeAccount('tenant');
+    const pendingHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
+    const draftHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'draft' });
+
+    const queue = await admin.agent
+      .get('/api/admin/houses/pending-review')
+      .query({ page: 1, limit: 10 })
+      .set('Authorization', bearer(admin.accessToken))
+      .expect(200);
+    const queueIds = queue.body.data.map((house: { id: number }) => house.id);
+    expect(queueIds).toContain(pendingHouse);
+    expect(queueIds).not.toContain(draftHouse);
+
+    const forbidden = await tenant.agent
+      .get('/api/admin/houses/pending-review')
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(403);
+    expectError(forbidden, 'FORBIDDEN');
+
+    const missingReason = await admin.agent
+      .post(`/api/admin/houses/${pendingHouse}/review`)
+      .set('Authorization', bearer(admin.accessToken))
+      .send({ decision: 'reject' })
+      .expect(400);
+    expectError(missingReason, 'VALIDATION_ERROR');
+
+    const rejected = await admin.agent
+      .post(`/api/admin/houses/${pendingHouse}/review`)
+      .set('Authorization', bearer(admin.accessToken))
+      .send({ decision: 'reject', rejectReason: '  Thiếu giấy tờ  ' })
+      .expect(200);
+    expect(rejected.body.data.house).toMatchObject({
+      listingStatus: 'rejected',
+      rejectReason: 'Thiếu giấy tờ',
+    });
+  });
+
+  it('rejects reviewing a non-pending house and validates the house id', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const admin = await makeAccount('admin');
+    const draftHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'draft' });
+
+    const wrongState = await admin.agent
+      .post(`/api/admin/houses/${draftHouse}/review`)
+      .set('Authorization', bearer(admin.accessToken))
+      .send({ decision: 'approve' })
+      .expect(409);
+    expectError(wrongState, 'LISTING_INVALID_STATE');
+
+    const badId = await admin.agent
+      .post('/api/admin/houses/abc/hide')
+      .set('Authorization', bearer(admin.accessToken))
+      .send({})
+      .expect(400);
+    expectError(badId, 'VALIDATION_ERROR');
+  });
+
+  it('restores an admin-hidden house to pending review when KYC is not approved', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const admin = await makeAccount('admin');
+    const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
+
+    await admin.agent
+      .post(`/api/admin/houses/${houseId}/hide`)
+      .set('Authorization', bearer(admin.accessToken))
+      .send({ reason: 'Tạm ẩn để kiểm tra' })
+      .expect(200);
+
+    await sequelize.query('UPDATE landlord_profiles SET kycStatus = ? WHERE userId = ?', {
+      replacements: ['pending', landlord.userId],
+    });
+
+    const restored = await admin.agent
+      .post(`/api/admin/houses/${houseId}/restore`)
+      .set('Authorization', bearer(admin.accessToken))
+      .expect(200);
+    expect(restored.body.data.house).toMatchObject({
+      listingStatus: 'pending_review',
+      hiddenByAdmin: false,
+    });
+  });
+});

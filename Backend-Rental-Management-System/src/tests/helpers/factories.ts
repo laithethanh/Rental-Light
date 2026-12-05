@@ -192,6 +192,81 @@ export const createRoom = async (
   });
 };
 
+export interface MediaAssetOverrides {
+  purpose?: 'avatar' | 'house' | 'room' | 'maintenance' | 'payment_proof' | 'meter_reading' | 'kyc' | 'contract_pdf' | 'handover' | 'chat_attachment' | 'app_logo' | 'bank_qr';
+  status?: 'pending' | 'verifying' | 'uploaded' | 'attached' | 'delete_pending' | 'deleted' | 'failed';
+  format?: string;
+  mimeType?: string;
+  bytes?: number;
+}
+
+export const createMediaAsset = async (
+  sequelize: Sequelize,
+  uploadedBy: number | null,
+  overrides: MediaAssetOverrides = {},
+): Promise<number> => {
+  const n = nextSequence();
+  const purpose = overrides.purpose ?? 'house';
+
+  return insertRow(sequelize, 'media_assets', {
+    publicId: `test/${purpose}/${n}`,
+    resourceType: 'image',
+    deliveryType: 'upload',
+    format: overrides.format ?? 'jpg',
+    mimeType: overrides.mimeType ?? 'image/jpeg',
+    bytes: overrides.bytes ?? 1024,
+    purpose,
+    status: overrides.status ?? 'uploaded',
+    uploadedBy,
+  });
+};
+
+export const createHouseImage = async (
+  sequelize: Sequelize,
+  houseId: number,
+  mediaId: number,
+  overrides: { isPrimary?: boolean; sortOrder?: number } = {},
+): Promise<number> =>
+  insertRow(sequelize, 'house_images', {
+    houseId,
+    mediaId,
+    isPrimary: overrides.isPrimary ?? false,
+    sortOrder: overrides.sortOrder ?? 0,
+  });
+
+export const createRoomImage = async (
+  sequelize: Sequelize,
+  roomId: number,
+  mediaId: number,
+  overrides: { isPrimary?: boolean; sortOrder?: number } = {},
+): Promise<number> =>
+  insertRow(sequelize, 'room_images', {
+    roomId,
+    mediaId,
+    isPrimary: overrides.isPrimary ?? false,
+    sortOrder: overrides.sortOrder ?? 0,
+  });
+
+export const createFavorite = async (
+  sequelize: Sequelize,
+  params: { userId: number; roomId: number },
+): Promise<void> => {
+  await insertRow(sequelize, 'favorites', {
+    userId: params.userId,
+    roomId: params.roomId,
+  });
+};
+
+export const createRoomAmenity = async (
+  sequelize: Sequelize,
+  params: { roomId: number; amenityId: number },
+): Promise<void> => {
+  await insertRow(sequelize, 'room_amenities', {
+    roomId: params.roomId,
+    amenityId: params.amenityId,
+  });
+};
+
 export interface ServiceOverrides {
   name?: string;
   unit?: string;

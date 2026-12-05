@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { publicSearchQuerySchema } from '../../validators/public.validator';
+import {
+  publicHouseSlugParamSchema,
+  publicRoomIdParamSchema,
+  publicSearchQuerySchema,
+} from '../../validators/public.validator';
 
 describe('publicSearchQuerySchema', () => {
   it('defaults the limit and drops empty amenities filters', () => {
@@ -46,5 +50,60 @@ describe('publicSearchQuerySchema', () => {
 
     expect(result.minPrice).toBe('50');
     expect(result.maxArea).toBe('20');
+  });
+
+  it('allows equal price and area bounds', () => {
+    expect(() =>
+      publicSearchQuerySchema.parse({ minPrice: '50', maxPrice: '50', minArea: '10', maxArea: '10' }),
+    ).not.toThrow();
+  });
+
+  it('coerces and bounds the limit', () => {
+    expect(publicSearchQuerySchema.parse({ limit: '5' }).limit).toBe(5);
+    expect(publicSearchQuerySchema.parse({ limit: 50 }).limit).toBe(50);
+    expect(publicSearchQuerySchema.safeParse({ limit: 0 }).success).toBe(false);
+    expect(publicSearchQuerySchema.safeParse({ limit: 51 }).success).toBe(false);
+    expect(publicSearchQuerySchema.safeParse({ limit: 1.5 }).success).toBe(false);
+  });
+
+  it('validates the cursor format and length', () => {
+    expect(publicSearchQuerySchema.parse({ cursor: 'abc_-123' }).cursor).toBe('abc_-123');
+    expect(publicSearchQuerySchema.safeParse({ cursor: 'abc+123' }).success).toBe(false);
+    expect(publicSearchQuerySchema.safeParse({ cursor: 'a'.repeat(201) }).success).toBe(false);
+  });
+
+  it('validates region codes, money and decimal fields', () => {
+    expect(publicSearchQuerySchema.parse({ provinceCode: '79', maxPrice: '10.50' }).provinceCode).toBe(
+      '79',
+    );
+    expect(publicSearchQuerySchema.safeParse({ provinceCode: 'HCM' }).success).toBe(false);
+    expect(publicSearchQuerySchema.safeParse({ provinceCode: '1'.repeat(11) }).success).toBe(false);
+    expect(publicSearchQuerySchema.safeParse({ minPrice: '10.555' }).success).toBe(false);
+    expect(publicSearchQuerySchema.safeParse({ minArea: '-1' }).success).toBe(false);
+  });
+
+  it('rejects non-positive, non-integer and oversized amenity lists', () => {
+    expect(publicSearchQuerySchema.safeParse({ amenities: [0] }).success).toBe(false);
+    expect(publicSearchQuerySchema.safeParse({ amenities: '1,abc' }).success).toBe(false);
+    expect(
+      publicSearchQuerySchema.safeParse({ amenities: Array.from({ length: 21 }, (_, i) => i + 1) })
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe('public route param schemas', () => {
+  it('accepts a trimmed, non-empty house slug', () => {
+    expect(publicHouseSlugParamSchema.parse({ slug: '  house-1  ' }).slug).toBe('house-1');
+    expect(publicHouseSlugParamSchema.safeParse({ slug: '   ' }).success).toBe(false);
+    expect(publicHouseSlugParamSchema.safeParse({ slug: 'a'.repeat(256) }).success).toBe(false);
+  });
+
+  it('coerces the room id to a positive integer', () => {
+    expect(publicRoomIdParamSchema.parse({ roomId: '5' }).roomId).toBe(5);
+    expect(publicRoomIdParamSchema.safeParse({ roomId: '0' }).success).toBe(false);
+    expect(publicRoomIdParamSchema.safeParse({ roomId: '-1' }).success).toBe(false);
+    expect(publicRoomIdParamSchema.safeParse({ roomId: '1.5' }).success).toBe(false);
+    expect(publicRoomIdParamSchema.safeParse({ roomId: 'abc' }).success).toBe(false);
   });
 });
