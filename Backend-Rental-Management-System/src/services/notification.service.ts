@@ -177,23 +177,17 @@ interface HouseStaffRow {
   userId: number;
 }
 
-/**
- * Notify the house owner plus every active staff member assigned to that house.
- */
-export const notifyHouseAudience = async (
+const resolveHouseRecipients = async (
   houseId: number,
-  eventKey: NotificationEventKey,
-  payload: RentalRequestNotificationPayload,
-  related: { type: string | null; id: number | null },
-  options: NotifyOptions,
-): Promise<number> => {
+  transaction: Transaction,
+): Promise<number[]> => {
   const house = (await House.findByPk(houseId, {
     attributes: ['id', 'landlordId'],
-    transaction: options.transaction,
+    transaction,
   })) as { id: number; landlordId: number } | null;
 
   if (house === null) {
-    return 0;
+    return [];
   }
 
   const staff = await sequelize.query<HouseStaffRow>(
@@ -209,15 +203,65 @@ export const notifyHouseAudience = async (
     {
       replacements: { houseId, landlordId: house.landlordId },
       type: QueryTypes.SELECT,
-      transaction: options.transaction,
+      transaction,
     },
   );
 
-  const recipients = [
+  return [
     house.landlordId,
     ...staff.map((row) => Number(row.userId)).filter((id) => id !== house.landlordId),
   ];
+};
 
+export interface HouseMemberNotificationInput {
+  houseId: number;
+  type: NotificationType;
+  title: string;
+  message: string | null;
+  relatedType: string | null;
+  relatedId: number | null;
+  channels?: NotificationChannel[];
+}
+
+/** Notify the house owner and every active house-scoped staff member. */
+export const notifyHouseMembers = async (
+  input: HouseMemberNotificationInput,
+  options: NotifyOptions,
+): Promise<number> => {
+  const recipients = await resolveHouseRecipients(input.houseId, options.transaction);
+  let created = 0;
+
+  for (const userId of recipients) {
+    const result = await notify(
+      userId,
+      input.type,
+      input.title,
+      input.message,
+      input.relatedType,
+      input.relatedId,
+      input.channels ?? ['in_app', 'push'],
+      options,
+    );
+
+    if (result !== null) {
+      created += 1;
+    }
+  }
+
+  return created;
+};
+
+/**
+ * Notify the house owner plus every active staff member assigned to that house.
+ */
+export const notifyHouseAudience = async (
+  houseId: number,
+  eventKey: NotificationEventKey,
+  payload: RentalRequestNotificationPayload,
+  related: { type: string | null; id: number | null },
+  options: NotifyOptions,
+): Promise<number> => {
+  const recipients = await resolveHouseRecipients(houseId, options.transaction);
   let created = 0;
 
   for (const userId of recipients) {

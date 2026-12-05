@@ -38,6 +38,14 @@ vi.mock('../../services/rentalRequest.service', () => ({
   startRentalRequestExpiryJob: vi.fn(),
   stopRentalRequestExpiryJob: vi.fn(),
 }));
+vi.mock('../../services/deposit.service', () => ({
+  startDepositExpiryJob: vi.fn(),
+  stopDepositExpiryJob: vi.fn(),
+}));
+vi.mock('../../services/payment.service', () => ({
+  startPaymentReminderJob: vi.fn(),
+  stopPaymentReminderJob: vi.fn(),
+}));
 vi.mock('../../jobs/notificationDelivery.worker', () => ({
   startNotificationDeliveryWorker: vi.fn(),
   stopNotificationDeliveryWorker: vi.fn(),

@@ -39,5 +39,21 @@ export const mapUniqueConstraintError = (error: UniqueConstraintError) => {
     return appError('DUPLICATE_RESOURCE', { details: 'Mã số thuế đã được sử dụng.' });
   }
 
+  if (matches(compact, ['uqdepositoneactive', 'depositactivekey'])) {
+    return appError('DEPOSIT_ROOM_ALREADY_HELD');
+  }
+
+  if (matches(compact, ['depositcode'])) {
+    return appError('DEPOSIT_CODE_TAKEN');
+  }
+
+  if (matches(compact, ['paymentcode'])) {
+    return appError('PAYMENT_CODE_TAKEN');
+  }
+
+  if (matches(compact, ['refundtransfer'])) {
+    return appError('REFUND_TRANSFER_DUPLICATE');
+  }
+
   return appError('CONFLICT', { details: 'Dữ liệu đã tồn tại.' });
 };

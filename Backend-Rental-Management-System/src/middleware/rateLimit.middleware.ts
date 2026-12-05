@@ -275,6 +275,34 @@ export const rentalRequestWriteRateLimiter = createRateLimiter({
   keyScope: 'user-ip',
 });
 
+export const depositReadRateLimiter = createRateLimiter({
+  prefix: 'deposits:read',
+  windowMinutes: 1,
+  maxRequests: 120,
+  keyScope: 'user-ip',
+});
+
+export const depositWriteRateLimiter = createRateLimiter({
+  prefix: 'deposits:write',
+  windowMinutes: 1,
+  maxRequests: 30,
+  keyScope: 'user-ip',
+});
+
+export const paymentReadRateLimiter = createRateLimiter({
+  prefix: 'payments:read',
+  windowMinutes: 1,
+  maxRequests: 120,
+  keyScope: 'user-ip',
+});
+
+export const paymentWriteRateLimiter = createRateLimiter({
+  prefix: 'payments:write',
+  windowMinutes: 1,
+  maxRequests: 30,
+  keyScope: 'user-ip',
+});
+
 // Bảo vệ các thao tác thay đổi dữ liệu định danh / tài khoản nhận tiền:
 // chống dò mật khẩu hiện tại và spam thay đổi payout.
 export const accountChangeRateLimiter = createRateLimiter({

@@ -5,6 +5,7 @@ import {
   ContractSettlement,
   Conversation,
   Deposit,
+  DepositRefundTransfer,
   ElectricWaterUsage,
   HandoverRecord,
   House,
@@ -32,6 +33,7 @@ export const RESOURCE_TYPES = [
   'electric_water_usage',
   'bill',
   'payment',
+  'refund_transfer',
   'contract_settlement',
   'handover_record',
   'move_out_request',
@@ -306,6 +308,14 @@ const resolveScope = async (type: ResourceType, id: number): Promise<ResourceSco
         ownerUserIds: [payment.landlordId],
         subjectUserIds: [payment.payerId],
       };
+    }
+
+    case 'refund_transfer': {
+      const transfer = (await DepositRefundTransfer.findByPk(id, {
+        attributes: ['id', 'depositId'],
+      })) as { id: number; depositId: number } | null;
+
+      return transfer === null ? null : resolveScope('deposit', transfer.depositId);
     }
 
     case 'contract_settlement': {
