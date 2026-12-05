@@ -5,8 +5,12 @@ import { sequelize } from '../../config/database';
 import { bankAccountCipher, idCardCipher } from '../../config/fieldEncryption';
 import {
   approveLandlordApplication,
+  getLandlordApplicationDetail,
+  listLandlordApplications,
+  reinstateLandlord,
   rejectLandlordApplication,
   suspendLandlord,
+  updateLandlordCommission,
 } from '../../services/adminLandlord.service';
 import {
   createMyBankAccount,
@@ -15,16 +19,22 @@ import {
   setDefaultBankAccount,
   updateMyBankAccount,
 } from '../../services/bankAccount.service';
-import { upsertMyIdentity } from '../../services/identity.service';
+import { getMyIdentity, upsertMyIdentity } from '../../services/identity.service';
+import {
+  assertLandlordApproved,
+  isLandlordApproved,
+} from '../../services/landlordAccess.service';
 import {
   getMyLandlordProfile,
   submitLandlordApplication,
+  updateMyLandlordProfile,
 } from '../../services/landlord.service';
 import { hashPassword } from '../../services/password.service';
 import { sendBankAccountChangeOtp } from '../../services/otp.service';
 import { resetDatabase } from '../helpers/database';
 import {
   createHouse,
+  createPayout,
   createUser,
   insertRow,
   nextSequence,
@@ -81,9 +91,11 @@ const approveProfile = async (userId: number): Promise<void> => {
   });
 };
 
-const createApprovedLandlord = async (): Promise<number> => {
+const createApprovedLandlord = async (
+  idCardNumber = '079203001234',
+): Promise<number> => {
   const userId = await createUser(sequelize, { password: await hashPassword(PASSWORD) });
-  await createIdentity(userId);
+  await createIdentity(userId, idCardNumber);
   await approveProfile(userId);
   return userId;
 };
@@ -518,6 +530,643 @@ describe('bank account service', () => {
     await expectAppError(
       deactivateMyBankAccount(userId, account.id, await createBankAccountOtp(userId), context),
       'LANDLORD_SUSPENDED',
+    );
+  });
+});
+
+describe('identity service extras', () => {
+  it('rejects an invalid id card number and identical photos before storage', async () => {
+    const userId = await createUser(sequelize);
+    const front = await createMedia(userId);
+    const back = await createMedia(userId);
+
+    await expectAppError(
+      upsertMyIdentity(
+        userId,
+        { idCardNumber: '123', idCardFrontMediaId: front, idCardBackMediaId: back },
+        context,
+      ),
+      'VALIDATION_ERROR',
+    );
+
+    await expectAppError(
+      upsertMyIdentity(
+        userId,
+        {
+          idCardNumber: '079203001234',
+          idCardFrontMediaId: front,
+          idCardBackMediaId: front,
+        },
+        context,
+      ),
+      'VALIDATION_ERROR',
+    );
+  });
+
+  it('returns an empty identity view when nothing was submitted', async () => {
+    const userId = await createUser(sequelize);
+
+    const identity = await getMyIdentity(userId);
+
+    expect(identity).toMatchObject({
+      userId,
+      idCardNumberMasked: null,
+      idCardNumberLast3: null,
+      isComplete: false,
+    });
+  });
+
+  it('marks replaced id card photos for deletion', async () => {
+    const userId = await createUser(sequelize);
+    const first = await createIdentity(userId);
+    const newFront = await createMedia(userId);
+    const newBack = await createMedia(userId);
+
+    const updated = await upsertMyIdentity(
+      userId,
+      {
+        idCardNumber: '079203001234',
+        idCardFrontMediaId: newFront,
+        idCardBackMediaId: newBack,
+      },
+      context,
+    );
+
+    const stale = await sequelize.query<{ status: string }>(
+      'SELECT status FROM media_assets WHERE id IN (?, ?) ORDER BY id',
+      {
+        replacements: [first.idCardFrontMediaId, first.idCardBackMediaId],
+        type: QueryTypes.SELECT,
+      },
+    );
+
+    expect(updated.idCardFrontMediaId).toBe(newFront);
+    expect(stale.map((media) => media.status)).toEqual([
+      'delete_pending',
+      'delete_pending',
+    ]);
+  });
+});
+
+describe('landlord application service extras', () => {
+  it('falls back to the account name and blocks duplicate submissions', async () => {
+    const userId = await createUser(sequelize, { fullName: 'Nguyen Van Fallback' });
+    await createIdentity(userId);
+    const adminId = await createUser(sequelize);
+
+    const submitted = await submitLandlordApplication(userId, {}, context);
+    expect(submitted.displayName).toBe('Nguyen Van Fallback');
+
+    await expectAppError(
+      submitLandlordApplication(userId, {}, context),
+      'LANDLORD_APPLICATION_EXISTS',
+    );
+
+    await approveLandlordApplication(adminId, userId, context);
+
+    await expectAppError(
+      submitLandlordApplication(userId, {}, context),
+      'LANDLORD_APPLICATION_EXISTS',
+    );
+  });
+});
+
+describe('landlord profile service', () => {
+  it('returns no profile before an application exists', async () => {
+    const userId = await createUser(sequelize);
+
+    const result = await getMyLandlordProfile(userId);
+
+    expect(result.profile).toBeNull();
+  });
+
+  it('requires an existing profile and blocks suspended landlords', async () => {
+    const withoutProfile = await createUser(sequelize);
+    await expectAppError(
+      updateMyLandlordProfile(withoutProfile, { displayName: 'X' }, context),
+      'LANDLORD_APPLICATION_NOT_FOUND',
+    );
+
+    const userId = await createUser(sequelize);
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId,
+      displayName: 'Suspended',
+      kycStatus: 'suspended',
+    });
+
+    await expectAppError(
+      updateMyLandlordProfile(userId, { displayName: 'X' }, context),
+      'LANDLORD_SUSPENDED',
+    );
+  });
+
+  it('keeps approval when the submitted values do not change', async () => {
+    const userId = await createApprovedLandlord();
+
+    const result = await updateMyLandlordProfile(
+      userId,
+      { displayName: 'Test Landlord', taxCode: null },
+      context,
+    );
+
+    expect(result.kycStatus).toBe('approved');
+  });
+
+  it('resets approval and hides published houses when details change', async () => {
+    const userId = await createApprovedLandlord();
+    const houseId = await createHouse(sequelize, userId, { listingStatus: 'published' });
+
+    const result = await updateMyLandlordProfile(
+      userId,
+      { displayName: 'New House Name' },
+      context,
+    );
+
+    const house = await rawRow<{ listingStatus: string }>(
+      'SELECT listingStatus FROM houses WHERE id = ?',
+      [houseId],
+    );
+    const notification = await rawRow<{ title: string }>(
+      'SELECT title FROM notifications WHERE userId = ? ORDER BY id DESC LIMIT 1',
+      [userId],
+    );
+
+    expect(result.kycStatus).toBe('pending');
+    expect(house?.listingStatus).toBe('hidden');
+    expect(notification?.title).toContain('duy');
+  });
+
+  it('maps a duplicate tax code to a conflict', async () => {
+    const first = await createApprovedLandlord('079203001234');
+    await sequelize.query('UPDATE landlord_profiles SET taxCode = ? WHERE userId = ?', {
+      replacements: ['1234567890', first],
+      type: QueryTypes.UPDATE,
+    });
+    const second = await createApprovedLandlord('079203009999');
+
+    await expectAppError(
+      updateMyLandlordProfile(second, { taxCode: '1234567890' }, context),
+      'DUPLICATE_RESOURCE',
+    );
+  });
+});
+
+describe('landlord access gate', () => {
+  it('enforces the KYC state for landlord-only writes', async () => {
+    const missing = await createUser(sequelize);
+    await expectAppError(assertLandlordApproved(missing), 'LANDLORD_KYC_REQUIRED');
+
+    for (const kycStatus of ['pending', 'rejected'] as const) {
+      const userId = await createUser(sequelize);
+      await insertRow(sequelize, 'landlord_profiles', {
+        userId,
+        displayName: kycStatus,
+        kycStatus,
+      });
+      await expectAppError(assertLandlordApproved(userId), 'LANDLORD_KYC_REQUIRED');
+    }
+
+    const suspended = await createUser(sequelize);
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId: suspended,
+      displayName: 'Suspended',
+      kycStatus: 'suspended',
+    });
+    await expectAppError(assertLandlordApproved(suspended), 'LANDLORD_SUSPENDED');
+
+    const approved = await createUser(sequelize);
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId: approved,
+      displayName: 'Approved',
+      kycStatus: 'approved',
+    });
+    await expect(assertLandlordApproved(approved)).resolves.toMatchObject({
+      userId: approved,
+      kycStatus: 'approved',
+    });
+  });
+
+  it('reports approval state for the catalog gate', async () => {
+    const approved = await createUser(sequelize);
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId: approved,
+      displayName: 'Approved',
+      kycStatus: 'approved',
+    });
+    const pending = await createUser(sequelize);
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId: pending,
+      displayName: 'Pending',
+      kycStatus: 'pending',
+    });
+    const missing = await createUser(sequelize);
+
+    expect(await isLandlordApproved(approved)).toBe(true);
+    expect(await isLandlordApproved(pending)).toBe(false);
+    expect(await isLandlordApproved(missing)).toBe(false);
+  });
+});
+
+describe('admin landlord service extras', () => {
+  it('lists applications with search, status filters and identity summaries', async () => {
+    const pending = await createUser(sequelize, { fullName: 'Nguyen Van Pending' });
+    await createIdentity(pending);
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId: pending,
+      displayName: 'Pending landlord',
+      kycStatus: 'pending',
+    });
+
+    const approved = await createUser(sequelize, { fullName: 'Tran Thi Approved' });
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId: approved,
+      displayName: 'Approved landlord',
+      kycStatus: 'approved',
+    });
+
+    const all = await listLandlordApplications({ page: 1, limit: 20 });
+    expect(all.total).toBe(2);
+    expect(all.items.map((item) => item.userId)).toEqual(
+      expect.arrayContaining([pending, approved]),
+    );
+    expect(all.items.find((item) => item.userId === pending)?.identity.isComplete).toBe(
+      true,
+    );
+    expect(all.items.find((item) => item.userId === approved)?.identity.isComplete).toBe(
+      false,
+    );
+
+    const filtered = await listLandlordApplications({
+      page: 1,
+      limit: 20,
+      kycStatus: 'pending',
+    });
+    expect(filtered.items.map((item) => item.userId)).toEqual([pending]);
+
+    const searched = await listLandlordApplications({
+      page: 1,
+      limit: 20,
+      search: 'Tran Thi',
+    });
+    expect(searched.items.map((item) => item.userId)).toEqual([approved]);
+  });
+
+  it('returns detail and rejects an unknown application', async () => {
+    const userId = await createUser(sequelize);
+    await createIdentity(userId);
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId,
+      displayName: 'Detail Landlord',
+      kycStatus: 'pending',
+    });
+
+    const detail = await getLandlordApplicationDetail(userId);
+    expect(detail.profile.kycStatus).toBe('pending');
+    expect(detail.identity.isComplete).toBe(true);
+    expect(detail.identity.media.front).toMatchObject({ url: null, expiresAt: null });
+
+    const noIdentity = await createUser(sequelize);
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId: noIdentity,
+      displayName: 'No identity',
+      kycStatus: 'pending',
+    });
+
+    const bare = await getLandlordApplicationDetail(noIdentity);
+    expect(bare.identity).toMatchObject({
+      idCardNumberMasked: null,
+      isComplete: false,
+      media: {
+        front: { mediaId: null, url: null, expiresAt: null },
+        back: { mediaId: null, url: null, expiresAt: null },
+      },
+    });
+
+    await expectAppError(
+      getLandlordApplicationDetail(999999),
+      'LANDLORD_APPLICATION_NOT_FOUND',
+    );
+  });
+
+  it('rejects approvals for unknown users or missing profiles', async () => {
+    const adminId = await createUser(sequelize);
+
+    await expectAppError(
+      approveLandlordApplication(adminId, 999998, context),
+      'USER_NOT_FOUND',
+    );
+
+    const userWithoutProfile = await createUser(sequelize);
+    await expectAppError(
+      approveLandlordApplication(adminId, userWithoutProfile, context),
+      'LANDLORD_APPLICATION_NOT_FOUND',
+    );
+  });
+
+  it('blocks approval when the identity is incomplete', async () => {
+    const adminId = await createUser(sequelize);
+    const userId = await createUser(sequelize);
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId,
+      displayName: 'No docs',
+      kycStatus: 'pending',
+    });
+
+    await expectAppError(
+      approveLandlordApplication(adminId, userId, context),
+      'IDENTITY_INCOMPLETE',
+    );
+  });
+
+  it('rejects invalid reject, suspend and reinstate transitions', async () => {
+    const adminId = await createUser(sequelize);
+    const approved = await createApprovedLandlord();
+
+    await expectAppError(
+      rejectLandlordApplication(adminId, approved, 'late', context),
+      'LANDLORD_KYC_INVALID_STATE',
+    );
+    await expectAppError(
+      reinstateLandlord(adminId, approved, context),
+      'LANDLORD_KYC_INVALID_STATE',
+    );
+
+    const pending = await createUser(sequelize);
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId: pending,
+      displayName: 'Pending',
+      kycStatus: 'pending',
+    });
+    await expectAppError(
+      suspendLandlord(adminId, pending, 'nope', context),
+      'LANDLORD_KYC_INVALID_STATE',
+    );
+  });
+
+  it('reinstates a suspended landlord and re-assigns the role', async () => {
+    const adminId = await createUser(sequelize);
+    const userId = await createUser(sequelize);
+    await createIdentity(userId);
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId,
+      displayName: 'Suspended',
+      kycStatus: 'suspended',
+    });
+
+    const detail = await reinstateLandlord(adminId, userId, context);
+
+    const role = await rawRow<{ name: string }>(
+      `SELECT r.name FROM user_roles ur
+         JOIN roles r ON r.id = ur.roleId
+        WHERE ur.userId = ? AND ur.revokedAt IS NULL`,
+      [userId],
+    );
+
+    expect(detail.profile.kycStatus).toBe('approved');
+    expect(role?.name).toBe('landlord_manager');
+  });
+
+  it('updates commission within range and rejects invalid values', async () => {
+    const adminId = await createUser(sequelize);
+    const userId = await createApprovedLandlord();
+
+    const updated = await updateLandlordCommission(adminId, userId, '12.5', context);
+    expect(updated.profile.commissionPercent).toBe('12.50');
+
+    const cleared = await updateLandlordCommission(adminId, userId, null, context);
+    expect(cleared.profile.commissionPercent).toBeNull();
+
+    await expectAppError(
+      updateLandlordCommission(adminId, userId, '101', context),
+      'COMMISSION_OUT_OF_RANGE',
+    );
+    await expectAppError(
+      updateLandlordCommission(adminId, userId, 'not-a-number', context),
+      'COMMISSION_OUT_OF_RANGE',
+    );
+  });
+});
+
+describe('bank account service extras', () => {
+  it('requires an approved landlord, verified phone and a usable OTP', async () => {
+    const input = {
+      otpCode: '123456',
+      bankName: 'Vietcombank',
+      accountNumber: '0123456789',
+      accountHolder: 'NGUYEN VAN DUC',
+    };
+
+    const plain = await createUser(sequelize);
+    await expectAppError(
+      createMyBankAccount(plain, input, context),
+      'LANDLORD_KYC_REQUIRED',
+    );
+
+    const unverified = await createApprovedLandlord('079203001111');
+    await updateRow(sequelize, 'users', unverified, { phoneVerifiedAt: null });
+    await expectAppError(
+      createMyBankAccount(unverified, input, context),
+      'PHONE_NOT_VERIFIED',
+    );
+
+    const noOtp = await createApprovedLandlord('079203002222');
+    await expectAppError(
+      createMyBankAccount(noOtp, input, context),
+      'OTP_INVALID',
+    );
+  });
+
+  it('validates bank fields before any write', async () => {
+    const userId = await createUser(sequelize);
+    const base = {
+      otpCode: '123456',
+      bankName: 'Vietcombank',
+      accountNumber: '0123456789',
+      accountHolder: 'NGUYEN VAN DUC',
+    };
+
+    await expectAppError(
+      createMyBankAccount(userId, { ...base, bankName: '' }, context),
+      'VALIDATION_ERROR',
+    );
+    await expectAppError(
+      createMyBankAccount(userId, { ...base, accountNumber: '123' }, context),
+      'VALIDATION_ERROR',
+    );
+    await expectAppError(
+      createMyBankAccount(userId, { ...base, accountHolder: '@@@' }, context),
+      'VALIDATION_ERROR',
+    );
+  });
+
+  it('rejects operations on an account the landlord does not own', async () => {
+    const userId = await createApprovedLandlord();
+
+    await expectAppError(
+      updateMyBankAccount(
+        userId,
+        999999,
+        { otpCode: '123456', accountHolder: 'X' },
+        context,
+      ),
+      'BANK_ACCOUNT_NOT_FOUND',
+    );
+    await expectAppError(
+      setDefaultBankAccount(userId, 999999, '123456', context),
+      'BANK_ACCOUNT_NOT_FOUND',
+    );
+    await expectAppError(
+      deactivateMyBankAccount(userId, 999999, '123456', context),
+      'BANK_ACCOUNT_NOT_FOUND',
+    );
+  });
+
+  it('updates account identity and swaps the QR image', async () => {
+    const userId = await createApprovedLandlord();
+    const account = await createMyBankAccount(
+      userId,
+      {
+        otpCode: await createBankAccountOtp(userId),
+        bankName: 'Vietcombank',
+        accountNumber: '0123456789',
+        accountHolder: 'NGUYEN VAN DUC',
+      },
+      context,
+    );
+    const qr = await createMedia(userId, 'bank_qr');
+
+    const updated = await updateMyBankAccount(
+      userId,
+      account.id,
+      {
+        otpCode: await createBankAccountOtp(userId),
+        accountNumber: '1112223334',
+        bankBin: '970436',
+        qrCodeMediaId: qr,
+      },
+      context,
+    );
+
+    expect(updated.accountNumberMasked).toBe('******3334');
+    expect(updated.bankBin).toBe('970436');
+    expect(updated.qrCodeMediaId).toBe(qr);
+
+    const cleared = await updateMyBankAccount(
+      userId,
+      account.id,
+      { otpCode: await createBankAccountOtp(userId), qrCodeMediaId: null },
+      context,
+    );
+
+    const qrRow = await rawRow<{ status: string }>(
+      'SELECT status FROM media_assets WHERE id = ?',
+      [qr],
+    );
+
+    expect(cleared.qrCodeMediaId).toBeNull();
+    expect(qrRow?.status).toBe('delete_pending');
+  });
+
+  it('rejects changing an account number to one already used', async () => {
+    const userId = await createApprovedLandlord();
+    await createMyBankAccount(
+      userId,
+      {
+        otpCode: await createBankAccountOtp(userId),
+        bankName: 'Vietcombank',
+        accountNumber: '0123456789',
+        accountHolder: 'NGUYEN VAN DUC',
+      },
+      context,
+    );
+    const second = await createMyBankAccount(
+      userId,
+      {
+        otpCode: await createBankAccountOtp(userId),
+        bankName: 'Vietcombank',
+        accountNumber: '9876543210',
+        accountHolder: 'NGUYEN VAN DUC',
+      },
+      context,
+    );
+
+    await expectAppError(
+      updateMyBankAccount(
+        userId,
+        second.id,
+        { otpCode: await createBankAccountOtp(userId), accountNumber: '0123456789' },
+        context,
+      ),
+      'BANK_ACCOUNT_DUPLICATE',
+    );
+  });
+
+  it('rejects setting an inactive account as default and no-ops repeat deactivation', async () => {
+    const userId = await createApprovedLandlord();
+    const account = await createMyBankAccount(
+      userId,
+      {
+        otpCode: await createBankAccountOtp(userId),
+        bankName: 'Vietcombank',
+        accountNumber: '0123456789',
+        accountHolder: 'NGUYEN VAN DUC',
+      },
+      context,
+    );
+
+    await deactivateMyBankAccount(
+      userId,
+      account.id,
+      await createBankAccountOtp(userId),
+      context,
+    );
+
+    await expectAppError(
+      setDefaultBankAccount(
+        userId,
+        account.id,
+        await createBankAccountOtp(userId),
+        context,
+      ),
+      'BANK_ACCOUNT_NOT_FOUND',
+    );
+
+    const again = await deactivateMyBankAccount(
+      userId,
+      account.id,
+      await createBankAccountOtp(userId),
+      context,
+    );
+
+    expect(again.isActive).toBe(false);
+  });
+
+  it('blocks deactivation while a payout is still pending', async () => {
+    const userId = await createApprovedLandlord();
+    const account = await createMyBankAccount(
+      userId,
+      {
+        otpCode: await createBankAccountOtp(userId),
+        bankName: 'Vietcombank',
+        accountNumber: '0123456789',
+        accountHolder: 'NGUYEN VAN DUC',
+      },
+      context,
+    );
+    const payoutId = await createPayout(sequelize, userId, { status: 'processing' });
+    await sequelize.query('UPDATE landlord_payouts SET bankAccountId = ? WHERE id = ?', {
+      replacements: [account.id, payoutId],
+      type: QueryTypes.UPDATE,
+    });
+
+    await expectAppError(
+      deactivateMyBankAccount(
+        userId,
+        account.id,
+        await createBankAccountOtp(userId),
+        context,
+      ),
+      'BANK_ACCOUNT_IN_USE',
     );
   });
 });
