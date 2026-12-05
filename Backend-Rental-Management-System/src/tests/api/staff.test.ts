@@ -334,6 +334,42 @@ describe('House staff API', () => {
     expectError(duplicate, 'ROLE_ALREADY_ASSIGNED');
   });
 
+  it('assigns staff by phone and role name and revokes by assignment id', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const localPhone = `098${String(nextSequence()).padStart(7, '0').slice(-7)}`;
+    const staffUser = await createUser(sequelize, { phone: toE164Phone(localPhone) });
+
+    const created = await landlord.agent
+      .post(`/api/landlord/houses/${houseId}/staff`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ phone: localPhone, roleName: 'house_manager' })
+      .expect(201);
+    expect(created.body.data.assignment).toMatchObject({
+      roleName: 'house_manager',
+      houseId,
+      scopeType: 'house',
+    });
+    const assignmentId = Number(created.body.data.assignment.id);
+    const assignedRows = await sequelize.query<{ userId: number }>(
+      'SELECT userId FROM user_roles WHERE id = ?',
+      { replacements: [assignmentId], type: QueryTypes.SELECT },
+    );
+    expect(assignedRows[0]?.userId).toBe(staffUser);
+
+    const revoked = await landlord.agent
+      .delete(`/api/landlord/houses/${houseId}/staff/assignments/${assignmentId}`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .expect(200);
+    expect(revoked.body.data.assignment.id).toBe(assignmentId);
+
+    const repeated = await landlord.agent
+      .delete(`/api/landlord/houses/${houseId}/staff/assignments/${assignmentId}`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .expect(404);
+    expectError(repeated, 'ROLE_ASSIGNMENT_NOT_FOUND');
+  });
+
   it('validates ids and assignment payloads and enforces house ownership and staff-manage permissions', async () => {
     const landlord = await makeAccount('landlord_manager');
     const otherLandlord = await makeAccount('landlord_manager');

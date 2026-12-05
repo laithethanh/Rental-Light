@@ -233,6 +233,20 @@ export const adminWriteRateLimiter = createRateLimiter({
   keyScope: 'user-ip',
 });
 
+export const publicReadRateLimiter = createRateLimiter({
+  prefix: 'public:read',
+  windowMinutes: env.auth.rateLimit.publicReadWindowMinutes,
+  maxRequests: env.auth.rateLimit.publicReadMax,
+  keyScope: 'ip',
+});
+
+export const favoriteWriteRateLimiter = createRateLimiter({
+  prefix: 'me:favorites:write',
+  windowMinutes: env.auth.rateLimit.favoriteWriteWindowMinutes,
+  maxRequests: env.auth.rateLimit.favoriteWriteMax,
+  keyScope: 'user-ip',
+});
+
 // Bảo vệ các thao tác thay đổi dữ liệu định danh / tài khoản nhận tiền:
 // chống dò mật khẩu hiện tại và spam thay đổi payout.
 export const accountChangeRateLimiter = createRateLimiter({

@@ -6,11 +6,14 @@ const mocks = vi.hoisted(() => ({
   transaction: { id: 'staff-service-transaction', LOCK: { UPDATE: 'UPDATE' } },
   houseFindByPk: vi.fn(),
   roleFindByPk: vi.fn(),
+  roleFindOne: vi.fn(),
   userFindByPk: vi.fn(),
+  userFindOne: vi.fn(),
   userRoleFindOne: vi.fn(),
   userRoleUpdate: vi.fn(),
   listAssignableStaffRoles: vi.fn(),
   listHouseStaff: vi.fn(),
+  findStaffAssignmentById: vi.fn(),
   assignRole: vi.fn(),
   revokeRoleAssignment: vi.fn(),
   invalidateUserAccessCache: vi.fn(),
@@ -20,8 +23,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../models', () => ({
   House: { findByPk: mocks.houseFindByPk },
-  Role: { findByPk: mocks.roleFindByPk },
-  User: { findByPk: mocks.userFindByPk },
+  Role: { findByPk: mocks.roleFindByPk, findOne: mocks.roleFindOne },
+  User: { findByPk: mocks.userFindByPk, findOne: mocks.userFindOne },
   UserRole: {
     findOne: mocks.userRoleFindOne,
     update: mocks.userRoleUpdate,
@@ -35,6 +38,7 @@ vi.mock('../../utils/transaction', () => ({
 vi.mock('../../repositories/staff.repository', () => ({
   listAssignableStaffRoles: mocks.listAssignableStaffRoles,
   listHouseStaff: mocks.listHouseStaff,
+  findStaffAssignmentById: mocks.findStaffAssignmentById,
 }));
 
 vi.mock('../../services/role.service', () => ({
@@ -80,11 +84,14 @@ beforeEach(() => {
   });
   mocks.houseFindByPk.mockResolvedValue({ id: 3, landlordId: 1 });
   mocks.roleFindByPk.mockResolvedValue({ id: 2, name: 'house_manager', scopeType: 'house' });
+  mocks.roleFindOne.mockResolvedValue({ id: 2, name: 'house_manager', scopeType: 'house' });
   mocks.userFindByPk.mockResolvedValue({ id: 7, status: 'active' });
+  mocks.userFindOne.mockResolvedValue({ id: 7, status: 'active' });
   mocks.userRoleFindOne.mockResolvedValue(assignment);
   mocks.userRoleUpdate.mockResolvedValue([1]);
   mocks.listAssignableStaffRoles.mockResolvedValue([]);
   mocks.listHouseStaff.mockResolvedValue({ rows: [], total: 0 });
+  mocks.findStaffAssignmentById.mockResolvedValue(assignment);
   mocks.assignRole.mockResolvedValue({ id: 10 });
   mocks.revokeRoleAssignment.mockResolvedValue(undefined);
   mocks.invalidateUserAccessCache.mockResolvedValue(undefined);
@@ -236,7 +243,47 @@ describe('staff service', () => {
     }), { transaction: tx });
     expect(mocks.invalidateUserAccessCache).toHaveBeenCalledWith(7);
 
-    await removeStaffFromHouse(1, 3, 7, 10, context);
+    await removeStaffFromHouse(1, 3, 10, context);
+    expect(mocks.findStaffAssignmentById).toHaveBeenCalledWith(3, 10);
+    expect(mocks.revokeRoleAssignment).toHaveBeenCalledWith(1, 7, 10, context);
+  });
+
+  it('resolves a user by phone and a role by name, enforcing exactly one of each', async () => {
+    await expect(addStaffToHouse(actor, 3, { userId: 7, phone: '0900000001', roleId: 2 } as never, context))
+      .rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(addStaffToHouse(actor, 3, { userId: 7, roleId: 2, roleName: 'house_manager' } as never, context))
+      .rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+
+    await addStaffToHouse(actor, 3, { phone: '0900000001', roleName: 'house_manager' } as never, context);
+    expect(mocks.userFindOne).toHaveBeenCalledWith({
+      where: { phone: '0900000001' },
+      attributes: ['id', 'status'],
+    });
+    expect(mocks.roleFindOne).toHaveBeenCalledWith({
+      where: { name: 'house_manager', scopeType: 'house' },
+      attributes: ['id', 'name', 'scopeType'],
+    });
+    expect(mocks.assignRole).toHaveBeenCalledWith(
+      actor,
+      { userId: 7, roleId: 2, houseId: 3, expiresAt: null },
+      context,
+    );
+  });
+
+  it('revokes an assignment by id and rejects unknown or non-staff assignments', async () => {
+    mocks.findStaffAssignmentById.mockResolvedValueOnce(null);
+    await expect(removeStaffFromHouse(1, 3, 99, context)).rejects.toMatchObject({
+      code: 'ROLE_ASSIGNMENT_NOT_FOUND',
+    });
+
+    mocks.findStaffAssignmentById.mockResolvedValueOnce(assignment);
+    mocks.roleFindByPk.mockResolvedValueOnce({ id: 2, name: 'tenant' });
+    await expect(removeStaffFromHouse(1, 3, 10, context)).rejects.toMatchObject({
+      code: 'ROLE_ASSIGNMENT_NOT_FOUND',
+    });
+
+    mocks.findStaffAssignmentById.mockResolvedValueOnce(assignment);
+    await removeStaffFromHouse(1, 3, 10, context);
     expect(mocks.revokeRoleAssignment).toHaveBeenCalledWith(1, 7, 10, context);
   });
 });

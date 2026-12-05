@@ -352,6 +352,8 @@ CREATE TABLE houses (
     UNIQUE KEY uq_house_slug (slug, activeKey),
     KEY idx_house_landlord (landlordId),
     KEY idx_house_listing (listingStatus, provinceCode, districtCode),
+    KEY idx_house_public_location (listingStatus, provinceCode, districtCode, wardCode),
+    KEY idx_house_public_cursor (listingStatus, reviewedAt, createdAt, id),
     KEY idx_house_geo (latitude, longitude),
     -- A8: Fulltext tiếng Việt. Chuẩn MySQL không khớp "phong" với "phòng".
     -- Ứng dụng PHẢI chuẩn hoá bỏ dấu (và cả khoảng trắng thừa) vào cột riêng
@@ -423,6 +425,7 @@ CREATE TABLE rooms (
     UNIQUE KEY uq_room_house (id, houseId),
     KEY idx_room_search (houseId, status, priceRoom),
     KEY idx_room_listing (isListed, status, priceRoom),
+    KEY idx_room_public (houseId, isListed, status, priceRoom, currentPeople, maxPeople),
     CONSTRAINT chk_room_price CHECK (priceRoom >= 0),
     CONSTRAINT chk_room_deposit CHECK (depositAmount >= 0),
     CONSTRAINT chk_room_area CHECK (area IS NULL OR area > 0),

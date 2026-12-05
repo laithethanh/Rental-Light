@@ -5,7 +5,7 @@ import type { UserAccessSnapshot } from '../types/rbac';
 import type { RequestContext } from './session.service';
 import { assignRole, revokeRoleAssignment } from './role.service';
 import { invalidateUserAccessCache } from './rbac.service';
-import { listAssignableStaffRoles, listHouseStaff } from '../repositories/staff.repository';
+import { findStaffAssignmentById, listAssignableStaffRoles, listHouseStaff } from '../repositories/staff.repository';
 import { resolveMediaUrls } from './media/media.service';
 import { recordActivity } from './activityLog.service';
 import { appError } from '../utils/AppError';
@@ -73,21 +73,36 @@ export const addStaffToHouse = async (
   input: AssignStaffInput,
   context: RequestContext,
 ) => {
-  const [house, role, user] = await Promise.all([
-    House.findByPk(houseId, { attributes: ['id', 'landlordId'] }) as Promise<{ id: number; landlordId: number } | null>,
-    Role.findByPk(input.roleId, { attributes: ['id', 'name', 'scopeType'] }) as Promise<{ id: number; name: string; scopeType: string } | null>,
-    User.findByPk(input.userId, { attributes: ['id', 'status'] }) as Promise<{ id: number; status: string } | null>,
-  ]);
+  if ((input.userId === undefined) === (input.phone === undefined)) {
+    throw appError('VALIDATION_ERROR', {
+      details: [{ path: 'userId', message: 'Phải cung cấp đúng một trong userId hoặc phone.' }],
+    });
+  }
+  if ((input.roleId === undefined) === (input.roleName === undefined)) {
+    throw appError('VALIDATION_ERROR', {
+      details: [{ path: 'roleId', message: 'Phải cung cấp đúng một trong roleId hoặc roleName.' }],
+    });
+  }
+
+  const house = (await House.findByPk(houseId, { attributes: ['id', 'landlordId'] })) as { id: number; landlordId: number } | null;
   if (house === null) throw appError('HOUSE_NOT_FOUND');
+
+  const user = (input.phone !== undefined
+    ? await User.findOne({ where: { phone: input.phone }, attributes: ['id', 'status'] })
+    : await User.findByPk(input.userId as number, { attributes: ['id', 'status'] })) as { id: number; status: string } | null;
+  if (user === null) throw appError('USER_NOT_FOUND');
+
+  const role = (input.roleName !== undefined
+    ? await Role.findOne({ where: { name: input.roleName, scopeType: 'house' }, attributes: ['id', 'name', 'scopeType'] })
+    : await Role.findByPk(input.roleId as number, { attributes: ['id', 'name', 'scopeType'] })) as { id: number; name: string; scopeType: string } | null;
   if (role === null || role.scopeType !== 'house' || !STAFF_ASSIGNABLE_ROLE_NAMES.includes(role.name as (typeof STAFF_ASSIGNABLE_ROLE_NAMES)[number])) {
     throw appError('STAFF_USER_NOT_ELIGIBLE', { message: 'Vai trò được chọn không phải vai trò nhân viên của nhà.' });
   }
-  if (user === null) throw appError('USER_NOT_FOUND');
-  if (input.userId === house.landlordId || user.status !== 'active') throw appError('STAFF_USER_NOT_ELIGIBLE');
+  if (user.id === house.landlordId || user.status !== 'active') throw appError('STAFF_USER_NOT_ELIGIBLE');
 
   return assignRole(actor, {
-    userId: input.userId,
-    roleId: input.roleId,
+    userId: user.id,
+    roleId: role.id,
     houseId,
     expiresAt: input.expiresAt ?? null,
   }, context);
@@ -145,11 +160,19 @@ export const updateStaffAssignment = async (
 export const removeStaffFromHouse = async (
   actorId: number,
   houseId: number,
-  userId: number,
   assignmentId: number,
   context: RequestContext,
 ) => {
-  await findStaffAssignment(houseId, userId, assignmentId);
-  return revokeRoleAssignment(actorId, userId, assignmentId, context);
+  const assignment = (await findStaffAssignmentById(houseId, assignmentId)) as {
+    id: number;
+    userId: number;
+    roleId: number;
+  } | null;
+  if (assignment === null) throw appError('ROLE_ASSIGNMENT_NOT_FOUND');
+  const role = (await Role.findByPk(assignment.roleId, { attributes: ['id', 'name'] })) as { id: number; name: string } | null;
+  if (role === null || !STAFF_ASSIGNABLE_ROLE_NAMES.includes(role.name as (typeof STAFF_ASSIGNABLE_ROLE_NAMES)[number])) {
+    throw appError('ROLE_ASSIGNMENT_NOT_FOUND');
+  }
+  return revokeRoleAssignment(actorId, assignment.userId, assignment.id, context);
 };
 

@@ -15,9 +15,13 @@ import type {
   ListRoomsQuery,
   ListServicesQuery,
   UpdateHouseInput,
+  UpdateHousePaymentSettingsInput,
+  UpdateImageInput,
   UpdateRoomAssetInput,
   UpdateRoomInput,
+  UpdateRoomStatusInput,
   UpdateServiceInput,
+  ReplaceRoomServicesInput,
 } from '../validators/property.validator';
 
 const requireAuth = (req: Request) => {
@@ -53,6 +57,18 @@ export const updateHouse = async (req: Request, res: Response): Promise<void> =>
   ApiResponse.success(res, { house }, 'Cập nhật nhà thành công.', 200);
 };
 
+export const updateHousePaymentSettings = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const { houseId } = param<{ houseId: number }>(req);
+  const house = await propertyService.updateHousePaymentSettings(
+    auth.userId,
+    houseId,
+    req.body as UpdateHousePaymentSettingsInput,
+    getRequestContext(req),
+  );
+  ApiResponse.success(res, { house }, 'Cập nhật cấu hình thanh toán nhà thành công.', 200);
+};
+
 export const deleteHouse = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
   const { houseId } = param<{ houseId: number }>(req);
@@ -75,10 +91,30 @@ export const setHouseVisibility = async (req: Request, res: Response): Promise<v
   ApiResponse.success(res, { house }, 'Cập nhật trạng thái hiển thị nhà thành công.', 200);
 };
 
+export const hideHouse = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const { houseId } = param<{ houseId: number }>(req);
+  const house = await propertyService.setHouseVisibility(auth.userId, houseId, 'hidden', getRequestContext(req));
+  ApiResponse.success(res, { house }, 'Đã ẩn nhà.', 200);
+};
+
+export const unhideHouse = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const { houseId } = param<{ houseId: number }>(req);
+  const house = await propertyService.setHouseVisibility(auth.userId, houseId, 'published', getRequestContext(req));
+  ApiResponse.success(res, { house }, 'Đã hiển thị lại nhà.', 200);
+};
+
 export const listPendingHousesForReview = async (req: Request, res: Response): Promise<void> => {
   const query = req.validatedQuery as ListHousesQuery;
   const result = await propertyService.listPendingHousesForReview(query);
   ApiResponse.paginated(res, result.houses, query.page, query.limit, result.total, 'Lấy danh sách nhà chờ duyệt thành công.');
+};
+
+export const listAllHousesForAdmin = async (req: Request, res: Response): Promise<void> => {
+  const query = req.validatedQuery as ListHousesQuery;
+  const result = await propertyService.listAllHousesForAdmin(query);
+  ApiResponse.paginated(res, result.houses, query.page, query.limit, result.total, 'Lấy danh sách nhà thành công.');
 };
 
 export const reviewHouse = async (req: Request, res: Response): Promise<void> => {
@@ -87,6 +123,44 @@ export const reviewHouse = async (req: Request, res: Response): Promise<void> =>
   const payload = req.body as { decision: 'approve' | 'reject'; rejectReason?: string | null };
   const house = await propertyService.reviewHouse(auth.userId, houseId, payload, getRequestContext(req));
   ApiResponse.success(res, { house }, payload.decision === 'approve' ? 'Đã duyệt nhà.' : 'Đã từ chối nhà.', 200);
+};
+
+export const approveHouse = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const { houseId } = param<{ houseId: number }>(req);
+  const house = await propertyService.reviewHouse(
+    auth.userId,
+    houseId,
+    { decision: 'approve' },
+    getRequestContext(req),
+  );
+  ApiResponse.success(res, { house }, 'Đã duyệt nhà.', 200);
+};
+
+export const rejectHouse = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const { houseId } = param<{ houseId: number }>(req);
+  const { rejectReason } = req.body as { rejectReason: string };
+  const house = await propertyService.reviewHouse(
+    auth.userId,
+    houseId,
+    { decision: 'reject', rejectReason },
+    getRequestContext(req),
+  );
+  ApiResponse.success(res, { house }, 'Đã từ chối nhà.', 200);
+};
+
+export const adminHideHouse = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const { houseId } = param<{ houseId: number }>(req);
+  const { reason } = req.body as { reason?: string | null };
+  const house = await propertyService.hideHouseByAdmin(
+    auth.userId,
+    houseId,
+    reason?.trim() ? reason.trim() : null,
+    getRequestContext(req),
+  );
+  ApiResponse.success(res, { house }, 'Đã ẩn nhà.', 200);
 };
 
 export const addHouseImage = async (req: Request, res: Response): Promise<void> => {
@@ -100,6 +174,12 @@ export const setHousePrimaryImage = async (req: Request, res: Response): Promise
   const { houseId, imageId } = param<{ houseId: number; imageId: number }>(req);
   await propertyService.setHousePrimaryImage(houseId, imageId);
   ApiResponse.success(res, null, 'Đã đặt ảnh đại diện cho nhà.', 200);
+};
+
+export const updateHouseImage = async (req: Request, res: Response): Promise<void> => {
+  const { houseId, imageId } = param<{ houseId: number; imageId: number }>(req);
+  const image = await propertyService.updateHouseImage(houseId, imageId, req.body as UpdateImageInput);
+  ApiResponse.success(res, { image }, 'Cập nhật ảnh nhà thành công.', 200);
 };
 
 export const deleteHouseImage = async (req: Request, res: Response): Promise<void> => {
@@ -135,6 +215,13 @@ export const updateRoom = async (req: Request, res: Response): Promise<void> => 
   ApiResponse.success(res, { room }, 'Cập nhật phòng thành công.', 200);
 };
 
+export const updateRoomStatus = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const { roomId } = param<{ roomId: number }>(req);
+  const room = await propertyService.updateRoomStatus(auth.userId, roomId, req.body as UpdateRoomStatusInput, getRequestContext(req));
+  ApiResponse.success(res, { room }, 'Cập nhật trạng thái phòng thành công.', 200);
+};
+
 export const deleteRoom = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
   const { roomId } = param<{ roomId: number }>(req);
@@ -153,6 +240,12 @@ export const setRoomPrimaryImage = async (req: Request, res: Response): Promise<
   const { roomId, imageId } = param<{ roomId: number; imageId: number }>(req);
   await propertyService.setRoomPrimaryImage(roomId, imageId);
   ApiResponse.success(res, null, 'Đã đặt ảnh đại diện cho phòng.', 200);
+};
+
+export const updateRoomImage = async (req: Request, res: Response): Promise<void> => {
+  const { roomId, imageId } = param<{ roomId: number; imageId: number }>(req);
+  const image = await propertyService.updateRoomImage(roomId, imageId, req.body as UpdateImageInput);
+  ApiResponse.success(res, { image }, 'Cập nhật ảnh phòng thành công.', 200);
 };
 
 export const deleteRoomImage = async (req: Request, res: Response): Promise<void> => {
@@ -203,6 +296,18 @@ export const listRoomServices = async (req: Request, res: Response): Promise<voi
   const { roomId } = param<{ roomId: number }>(req);
   const services = await propertyService.listRoomServices(roomId);
   ApiResponse.success(res, { services }, 'Lấy dịch vụ áp dụng cho phòng thành công.', 200);
+};
+
+export const replaceRoomServices = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const { roomId } = param<{ roomId: number }>(req);
+  const services = await propertyService.replaceRoomServices(
+    auth.userId,
+    roomId,
+    req.body as ReplaceRoomServicesInput,
+    getRequestContext(req),
+  );
+  ApiResponse.success(res, { services }, 'Cập nhật danh sách dịch vụ của phòng thành công.', 200);
 };
 
 export const assignRoomService = async (req: Request, res: Response): Promise<void> => {
@@ -300,8 +405,15 @@ export const updateHouseStaffAssignment = async (req: Request, res: Response): P
 
 export const revokeHouseStaffAssignment = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
-  const { houseId, userId, assignmentId } = param<{ houseId: number; userId: number; assignmentId: number }>(req);
-  const assignment = await staffService.removeStaffFromHouse(auth.userId, houseId, userId, assignmentId, getRequestContext(req));
+  const { houseId, assignmentId } = param<{ houseId: number; assignmentId: number }>(req);
+  const assignment = await staffService.removeStaffFromHouse(auth.userId, houseId, assignmentId, getRequestContext(req));
+  ApiResponse.success(res, { assignment }, 'Đã gỡ phân công nhân viên.', 200);
+};
+
+export const revokeHouseStaffAssignmentById = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const { houseId, userRoleId } = param<{ houseId: number; userRoleId: number }>(req);
+  const assignment = await staffService.removeStaffFromHouse(auth.userId, houseId, userRoleId, getRequestContext(req));
   ApiResponse.success(res, { assignment }, 'Đã gỡ phân công nhân viên.', 200);
 };
 

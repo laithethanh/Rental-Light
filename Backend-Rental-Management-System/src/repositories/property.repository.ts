@@ -1,4 +1,4 @@
-import { Op, type Transaction } from 'sequelize';
+import { Op, literal, type Transaction } from 'sequelize';
 import {
   Amenity,
   House,
@@ -47,10 +47,15 @@ export type ServiceInstance = ModelInstance<ServiceAttributes, ServiceCreationAt
 export const listHouses = async (
   landlordId: number,
   query: ListHousesQuery,
+  accessibleHouseIds: number[] = [],
 ): Promise<PageResult<HouseInstance>> => {
+  const ownershipCondition = accessibleHouseIds.length > 0
+    ? { [Op.or]: [{ landlordId }, { id: { [Op.in]: accessibleHouseIds } }] }
+    : { landlordId };
+
   const result = await House.findAndCountAll({
     where: {
-      landlordId,
+      ...ownershipCondition,
       ...(query.listingStatus === undefined ? {} : { listingStatus: query.listingStatus }),
       ...(query.provinceCode === undefined ? {} : { provinceCode: query.provinceCode }),
       ...(query.search === undefined || query.search === ''
@@ -74,6 +79,25 @@ export const listPendingHouses = async (query: Pick<ListHousesQuery, 'page' | 'l
         : { [Op.or]: [{ name: { [Op.like]: `%${query.search}%` } }, { address: { [Op.like]: `%${query.search}%` } }] }),
     },
     order: [['updatedAt', 'ASC'], ['id', 'ASC']],
+    limit: query.limit,
+    offset: (query.page - 1) * query.limit,
+  });
+  return { rows: result.rows as unknown as HouseInstance[], total: result.count };
+};
+
+export const listAllHouses = async (query: ListHousesQuery) => {
+  const result = await House.findAndCountAll({
+    where: {
+      ...(query.listingStatus === undefined ? {} : { listingStatus: query.listingStatus }),
+      ...(query.provinceCode === undefined ? {} : { provinceCode: query.provinceCode }),
+      ...(query.search === undefined || query.search === ''
+        ? {}
+        : { [Op.or]: [{ name: { [Op.like]: `%${query.search}%` } }, { address: { [Op.like]: `%${query.search}%` } }] }),
+    },
+    order: [
+      [literal('COALESCE(reviewedAt, createdAt)'), 'DESC'],
+      ['id', 'DESC'],
+    ],
     limit: query.limit,
     offset: (query.page - 1) * query.limit,
   });
@@ -191,6 +215,20 @@ export const updateRoomVersioned = async (
   const [affected] = await Room.update(
     { ...input, version: version + 1 },
     { where: { id: roomId, version }, ...(transaction === undefined ? {} : { transaction }) },
+  );
+  return affected;
+};
+
+export const updateRoomStatusIf = async (
+  roomId: number,
+  fromStatus: string,
+  toStatus: string,
+  version: number,
+  transaction: Transaction,
+): Promise<number> => {
+  const [affected] = await Room.update(
+    { status: toStatus as RoomAttributes['status'], version: version + 1 },
+    { where: { id: roomId, status: fromStatus as RoomAttributes['status'], version }, transaction },
   );
   return affected;
 };
@@ -332,8 +370,8 @@ export const findEffectiveServicePrice = async (
 export const listPriceHistory = (serviceId: number) =>
   ServicePriceHistory.findAll({ where: { serviceId }, order: [['effectiveFrom', 'DESC'], ['id', 'DESC']] });
 
-export const listRoomServices = (roomId: number) =>
-  RoomService.findAll({ where: { roomId }, order: [['serviceId', 'ASC']] });
+export const listRoomServices = (roomId: number, transaction?: Transaction) =>
+  RoomService.findAll({ where: { roomId }, order: [['serviceId', 'ASC']], ...(transaction === undefined ? {} : { transaction }) });
 
 export const getServicesByIds = (serviceIds: number[], transaction?: Transaction) =>
   Service.findAll({
@@ -352,4 +390,13 @@ export const updateRoomService = async (roomId: number, serviceId: number, input
 
 export const deleteRoomService = (roomId: number, serviceId: number, transaction?: Transaction) =>
   RoomService.destroy({ where: { roomId, serviceId }, ...(transaction === undefined ? {} : { transaction }) });
+
+export const deleteRoomServicesExcept = (roomId: number, keepServiceIds: number[], transaction: Transaction) =>
+  RoomService.destroy({
+    where: {
+      roomId,
+      ...(keepServiceIds.length > 0 ? { serviceId: { [Op.notIn]: keepServiceIds } } : {}),
+    },
+    transaction,
+  });
 

@@ -12,6 +12,7 @@ import {
   assignStaffSchema,
   houseIdParamSchema,
   listStaffQuerySchema,
+  staffAssignmentByIdParamSchema,
   staffAssignmentParamSchema,
   updateStaffAssignmentSchema,
 } from '../validators/property.validator';
@@ -24,16 +25,18 @@ const selfScope = async (req: Request): Promise<ResourceScope> => {
   return { houseId: null, ownerUserIds: [userId], subjectUserIds: [userId] };
 };
 
-const houseOwnerScope = async (req: Request): Promise<ResourceScope> => {
+// Staff management is owner-only: a house-scoped grant (house_manager) must not
+// be able to add/remove staff, so resolve with houseId = null.
+const houseStrictOwnerScope = async (req: Request): Promise<ResourceScope> => {
   const houseId = Number(req.params.houseId);
   const scope = await getResourceScope(req, 'house', houseId);
   if (scope === null) throw appError('HOUSE_NOT_FOUND');
-  return { ...scope, subjectUserIds: [] };
+  return { houseId: null, ownerUserIds: scope.ownerUserIds, subjectUserIds: [] };
 };
 
-const requireStaffManage = requirePermission(PERMISSION_CODES.STAFF_MANAGE, { resolveScope: houseOwnerScope });
+const requireStaffManage = requirePermission(PERMISSION_CODES.STAFF_MANAGE, { resolveScope: houseStrictOwnerScope });
 const requireStaffManageSelf = requirePermission(PERMISSION_CODES.STAFF_MANAGE, { resolveScope: selfScope });
-const requireStaffHouseLandlordActive = requireLandlordActive(houseOwnerScope);
+const requireStaffHouseLandlordActive = requireLandlordActive(houseStrictOwnerScope);
 
 router.get('/landlord/staff/roles', authenticate, requireStaffManageSelf, controller.listAssignableStaffRoles);
 router.get(
@@ -63,6 +66,15 @@ router.patch(
   requireStaffHouseLandlordActive,
   validateBody(updateStaffAssignmentSchema),
   controller.updateHouseStaffAssignment,
+);
+router.delete(
+  '/landlord/houses/:houseId/staff/assignments/:userRoleId',
+  authenticate,
+  adminWriteRateLimiter,
+  validateParams(staffAssignmentByIdParamSchema),
+  requireStaffManage,
+  requireStaffHouseLandlordActive,
+  controller.revokeHouseStaffAssignmentById,
 );
 router.delete(
   '/landlord/houses/:houseId/staff/:userId/assignments/:assignmentId',

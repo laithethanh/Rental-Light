@@ -6,6 +6,7 @@ import { clearAccessCache } from '../../services/rbac.service';
 import { hashPassword } from '../../services/password.service';
 import { resetDatabase } from '../helpers/database';
 import {
+  createBankAccount,
   createContract,
   createHouse,
   createRoleAssignment,
@@ -17,6 +18,7 @@ import {
   insertRow,
   nextSequence,
   toE164Phone,
+  updateRow,
 } from '../helpers/factories';
 import { bearer, createApiClient, loginAs } from '../helpers/http';
 
@@ -384,7 +386,12 @@ describe('House API', () => {
     const created = await landlord.agent
       .post('/api/landlord/houses')
       .set('Authorization', bearer(landlord.accessToken))
-      .send(makeHouseBody({ slug: 'house-review-approved' }))
+      .send(makeHouseBody({
+        slug: 'house-review-approved',
+        latitude: 10.762622,
+        longitude: 106.660172,
+        allowDirectPayment: false,
+      }))
       .expect(201);
     const houseId = Number(created.body.data.house.id);
 
@@ -1228,5 +1235,355 @@ describe('Room service assignment API', () => {
       .send({})
       .expect(400);
     expectError(noChanges, 'VALIDATION_ERROR');
+  });
+});
+
+describe('House payment settings API', () => {
+  it('updates payment settings, validates modes, bank ownership and pending review state', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const other = await makeAccount('landlord_manager');
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const bankId = await createBankAccount(sequelize, landlord.userId);
+    const foreignBankId = await createBankAccount(sequelize, other.userId);
+
+    const updated = await landlord.agent
+      .patch(`/api/landlord/houses/${houseId}/payment-settings`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ allowPlatformPayment: false, defaultBankAccountId: bankId })
+      .expect(200);
+    expect(updated.body.data.house).toMatchObject({
+      allowDirectPayment: true,
+      allowPlatformPayment: false,
+      defaultBankAccountId: bankId,
+    });
+
+    const bothOff = await landlord.agent
+      .patch(`/api/landlord/houses/${houseId}/payment-settings`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ allowDirectPayment: false, allowPlatformPayment: false })
+      .expect(400);
+    expectError(bothOff, 'VALIDATION_ERROR');
+
+    const empty = await landlord.agent
+      .patch(`/api/landlord/houses/${houseId}/payment-settings`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({})
+      .expect(400);
+    expectError(empty, 'VALIDATION_ERROR');
+
+    const foreignBank = await landlord.agent
+      .patch(`/api/landlord/houses/${houseId}/payment-settings`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ defaultBankAccountId: foreignBankId })
+      .expect(422);
+    expectError(foreignBank, 'HOUSE_BANK_ACCOUNT_NOT_OWNED');
+
+    const pendingHouseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
+    const pending = await landlord.agent
+      .patch(`/api/landlord/houses/${pendingHouseId}/payment-settings`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ allowPlatformPayment: false })
+      .expect(409);
+    expectError(pending, 'STATE_CONFLICT');
+
+    const notOwner = await other.agent
+      .patch(`/api/landlord/houses/${houseId}/payment-settings`)
+      .set('Authorization', bearer(other.accessToken))
+      .send({ allowPlatformPayment: true })
+      .expect(403);
+    expectError(notOwner, 'FORBIDDEN');
+  });
+});
+
+describe('Room status API', () => {
+  it('toggles available/maintenance status with optimistic versioning and locks other states', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const roomId = await createRoom(sequelize, houseId);
+
+    const toMaintenance = await landlord.agent
+      .patch(`/api/landlord/rooms/${roomId}/status`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ status: 'maintenance', version: 0 })
+      .expect(200);
+    expect(toMaintenance.body.data.room).toMatchObject({ status: 'maintenance', version: 1 });
+
+    const stale = await landlord.agent
+      .patch(`/api/landlord/rooms/${roomId}/status`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ status: 'available', version: 0 })
+      .expect(409);
+    expectError(stale, 'VERSION_CONFLICT');
+
+    const backToAvailable = await landlord.agent
+      .patch(`/api/landlord/rooms/${roomId}/status`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ status: 'available', version: 1 })
+      .expect(200);
+    expect(backToAvailable.body.data.room).toMatchObject({ status: 'available', version: 2 });
+
+    const invalidStatus = await landlord.agent
+      .patch(`/api/landlord/rooms/${roomId}/status`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ status: 'full', version: 2 })
+      .expect(400);
+    expectError(invalidStatus, 'VALIDATION_ERROR');
+
+    const reservedRoomId = await createRoom(sequelize, houseId, { status: 'reserved' });
+    const locked = await landlord.agent
+      .patch(`/api/landlord/rooms/${reservedRoomId}/status`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ status: 'available', version: 0 })
+      .expect(409);
+    expectError(locked, 'ROOM_STATUS_LOCKED');
+
+    const missing = await landlord.agent
+      .patch('/api/landlord/rooms/987654321/status')
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ status: 'available', version: 0 })
+      .expect(404);
+    expectError(missing, 'ROOM_NOT_FOUND');
+  });
+});
+
+describe('Image update API', () => {
+  it('patches house and room image sort order and primary flag', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const houseMediaA = await makeMedia(landlord.userId, 'house');
+    const houseMediaB = await makeMedia(landlord.userId, 'house');
+
+    const firstHouseImage = await landlord.agent
+      .post(`/api/landlord/houses/${houseId}/images`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ mediaId: houseMediaA, isPrimary: true })
+      .expect(201);
+    const firstHouseImageId = Number(firstHouseImage.body.data.image.id);
+    const secondHouseImage = await landlord.agent
+      .post(`/api/landlord/houses/${houseId}/images`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ mediaId: houseMediaB })
+      .expect(201);
+    const secondHouseImageId = Number(secondHouseImage.body.data.image.id);
+
+    const patchedHouseImage = await landlord.agent
+      .patch(`/api/landlord/houses/${houseId}/images/${secondHouseImageId}`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ sortOrder: 5, isPrimary: true })
+      .expect(200);
+    expect(patchedHouseImage.body.data.image).toMatchObject({
+      id: secondHouseImageId,
+      sortOrder: 5,
+      isPrimary: true,
+    });
+
+    const houseDetail = await landlord.agent
+      .get(`/api/landlord/houses/${houseId}`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .expect(200);
+    const primaryHouseImages = houseDetail.body.data.images.filter((image: { isPrimary: boolean }) => image.isPrimary);
+    expect(primaryHouseImages).toHaveLength(1);
+    expect(primaryHouseImages[0].id).toBe(secondHouseImageId);
+    expect(houseDetail.body.data.images.find((image: { id: number }) => image.id === firstHouseImageId)).toMatchObject({
+      isPrimary: false,
+    });
+
+    const emptyPatch = await landlord.agent
+      .patch(`/api/landlord/houses/${houseId}/images/${secondHouseImageId}`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({})
+      .expect(400);
+    expectError(emptyPatch, 'VALIDATION_ERROR');
+
+    const missingImage = await landlord.agent
+      .patch(`/api/landlord/houses/${houseId}/images/987654321`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ sortOrder: 1 })
+      .expect(404);
+    expectError(missingImage, 'IMAGE_NOT_FOUND');
+
+    const roomId = await createRoom(sequelize, houseId);
+    const roomMedia = await makeMedia(landlord.userId, 'room');
+    const roomImage = await landlord.agent
+      .post(`/api/landlord/rooms/${roomId}/images`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ mediaId: roomMedia })
+      .expect(201);
+    const roomImageId = Number(roomImage.body.data.images.id);
+
+    const patchedRoomImage = await landlord.agent
+      .patch(`/api/landlord/rooms/${roomId}/images/${roomImageId}`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ sortOrder: 3, isPrimary: true })
+      .expect(200);
+    expect(patchedRoomImage.body.data.image).toMatchObject({
+      id: roomImageId,
+      sortOrder: 3,
+      isPrimary: true,
+    });
+
+    const missingRoomImage = await landlord.agent
+      .patch(`/api/landlord/rooms/987654321/images/${roomImageId}`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ sortOrder: 4 })
+      .expect(404);
+    expectError(missingRoomImage, 'ROOM_NOT_FOUND');
+  });
+});
+
+describe('Room service replacement API', () => {
+  it('replaces the full room service list and validates the payload', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const other = await makeAccount('landlord_manager');
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const otherHouseId = await createHouse(sequelize, other.userId);
+    const roomId = await createRoom(sequelize, houseId);
+    const serviceA = await createService(sequelize, houseId, { price: '3500' });
+    const serviceB = await createService(sequelize, houseId, { price: '2000' });
+    const foreignService = await createService(sequelize, otherHouseId);
+    const inactiveService = await createService(sequelize, houseId);
+    await updateRow(sequelize, 'services', inactiveService, { isActive: false });
+
+    const replaced = await landlord.agent
+      .put(`/api/landlord/rooms/${roomId}/services`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({
+        services: [
+          { serviceId: serviceA, quantity: '2.5', customPrice: '3000' },
+          { serviceId: serviceB },
+        ],
+      })
+      .expect(200);
+    expect(replaced.body.data.services).toHaveLength(2);
+    const replacedIds = replaced.body.data.services.map((item: { serviceId: number }) => item.serviceId);
+    expect(replacedIds.sort()).toEqual([serviceA, serviceB].sort());
+    const replacedA = replaced.body.data.services.find((item: { serviceId: number }) => item.serviceId === serviceA);
+    expect(Number(replacedA.quantity)).toBeCloseTo(2.5);
+    expect(Number(replacedA.customPrice)).toBeCloseTo(3000);
+
+    const trimmed = await landlord.agent
+      .put(`/api/landlord/rooms/${roomId}/services`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ services: [{ serviceId: serviceB }] })
+      .expect(200);
+    expect(trimmed.body.data.services).toHaveLength(1);
+    expect(trimmed.body.data.services[0]).toMatchObject({ serviceId: serviceB });
+
+    const duplicate = await landlord.agent
+      .put(`/api/landlord/rooms/${roomId}/services`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ services: [{ serviceId: serviceA }, { serviceId: serviceA }] })
+      .expect(400);
+    expectError(duplicate, 'VALIDATION_ERROR');
+
+    const foreign = await landlord.agent
+      .put(`/api/landlord/rooms/${roomId}/services`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ services: [{ serviceId: foreignService }] })
+      .expect(404);
+    expectError(foreign, 'SERVICE_NOT_FOUND');
+
+    const inactive = await landlord.agent
+      .put(`/api/landlord/rooms/${roomId}/services`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ services: [{ serviceId: inactiveService }] })
+      .expect(404);
+    expectError(inactive, 'SERVICE_NOT_FOUND');
+
+    const cleared = await landlord.agent
+      .put(`/api/landlord/rooms/${roomId}/services`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ services: [] })
+      .expect(200);
+    expect(cleared.body.data.services).toEqual([]);
+  });
+});
+
+describe('Admin house queue and moderation shortcuts', () => {
+  it('lists the admin queue with filters and exposes approve/reject/hide shortcuts', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const admin = await makeAccount('admin');
+    const tenant = await makeAccount('tenant');
+
+    const pendingHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
+    const publishedHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
+    await createHouse(sequelize, landlord.userId, { listingStatus: 'draft' });
+
+    const queue = await admin.agent
+      .get('/api/admin/houses')
+      .query({ listingStatus: 'pending_review', page: 1, limit: 10 })
+      .set('Authorization', bearer(admin.accessToken))
+      .expect(200);
+    const queueIds = queue.body.data.map((house: { id: number }) => house.id);
+    expect(queueIds).toContain(pendingHouse);
+    expect(queueIds).not.toContain(publishedHouse);
+
+    const noAdmin = await tenant.agent
+      .get('/api/admin/houses')
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(403);
+    expectError(noAdmin, 'FORBIDDEN');
+
+    const approved = await admin.agent
+      .post(`/api/admin/houses/${pendingHouse}/approve`)
+      .set('Authorization', bearer(admin.accessToken))
+      .expect(200);
+    expect(approved.body.data.house).toMatchObject({ listingStatus: 'published', reviewedBy: admin.userId });
+
+    const hidden = await admin.agent
+      .post(`/api/admin/houses/${publishedHouse}/hide`)
+      .set('Authorization', bearer(admin.accessToken))
+      .send({ reason: 'Thông tin không chính xác' })
+      .expect(200);
+    expect(hidden.body.data.house.listingStatus).toBe('hidden');
+
+    const rejectTarget = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
+    const missingReason = await admin.agent
+      .post(`/api/admin/houses/${rejectTarget}/reject`)
+      .set('Authorization', bearer(admin.accessToken))
+      .send({})
+      .expect(400);
+    expectError(missingReason, 'VALIDATION_ERROR');
+
+    const rejected = await admin.agent
+      .post(`/api/admin/houses/${rejectTarget}/reject`)
+      .set('Authorization', bearer(admin.accessToken))
+      .send({ rejectReason: 'Thiếu giấy tờ pháp lý' })
+      .expect(200);
+    expect(rejected.body.data.house).toMatchObject({
+      listingStatus: 'rejected',
+      rejectReason: 'Thiếu giấy tờ pháp lý',
+    });
+
+    const hideWrongState = await admin.agent
+      .post(`/api/admin/houses/${rejectTarget}/hide`)
+      .set('Authorization', bearer(admin.accessToken))
+      .send({})
+      .expect(409);
+    expectError(hideWrongState, 'LISTING_INVALID_STATE');
+  });
+
+  it('exposes landlord submit/hide/unhide aliases and enforces state transitions', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const publishedHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
+    const draftHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'draft' });
+
+    const hidden = await landlord.agent
+      .post(`/api/landlord/houses/${publishedHouse}/hide`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .expect(200);
+    expect(hidden.body.data.house.listingStatus).toBe('hidden');
+
+    const unhidden = await landlord.agent
+      .post(`/api/landlord/houses/${publishedHouse}/unhide`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .expect(200);
+    expect(unhidden.body.data.house.listingStatus).toBe('published');
+
+    const notSubmittable = await landlord.agent
+      .post(`/api/landlord/houses/${draftHouse}/submit`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .expect(422);
+    expectError(notSubmittable, 'LISTING_NOT_SUBMITTABLE');
   });
 });

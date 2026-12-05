@@ -64,3 +64,9 @@ export const listAssignableStaffRoles = () =>
     order: [['id', 'ASC']],
   });
 
+export const findStaffAssignmentById = (houseId: number, assignmentId: number) =>
+  UserRole.findOne({
+    where: { id: assignmentId, houseId, scopeType: 'house', revokedAt: null },
+    attributes: ['id', 'userId', 'roleId', 'scopeType', 'houseId', 'grantedBy', 'grantedAt', 'expiresAt', 'revokedAt'],
+  });
+

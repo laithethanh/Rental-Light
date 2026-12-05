@@ -5,6 +5,7 @@ import { appConfig } from './config/appConfig';
 import { closeDatabase, connectDatabase } from './config/database';
 import { closeRedis, connectRedis } from './config/redis';
 import { startMediaCleanup, stopMediaCleanup } from './services/media/media.cleanup';
+import { startViewCountJob, stopViewCountJob } from './services/viewCount.service';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -12,6 +13,7 @@ const startServer = async (): Promise<void> => {
   await connectDatabase();
   await connectRedis();
   startMediaCleanup();
+  startViewCountJob();
 
   const app = createApp();
   const server: Server = app.listen(appConfig.port, () => {
@@ -27,6 +29,7 @@ const startServer = async (): Promise<void> => {
 
     isShuttingDown = true;
     stopMediaCleanup();
+    stopViewCountJob();
     console.log(`[server] ${signal} received, shutting down gracefully...`);
 
     const forceExit = setTimeout(() => {

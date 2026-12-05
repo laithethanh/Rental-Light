@@ -641,6 +641,16 @@ export const env = {
         max: 60,
       }),
       adminWriteMax: readInteger('ADMIN_WRITE_RATE_MAX', 30, { min: 1, max: 1000 }),
+      publicReadWindowMinutes: readInteger('PUBLIC_READ_RATE_WINDOW_MINUTES', 1, {
+        min: 1,
+        max: 60,
+      }),
+      publicReadMax: readInteger('PUBLIC_READ_RATE_MAX', 120, { min: 1, max: 2000 }),
+      favoriteWriteWindowMinutes: readInteger('FAVORITE_WRITE_RATE_WINDOW_MINUTES', 1, {
+        min: 1,
+        max: 60,
+      }),
+      favoriteWriteMax: readInteger('FAVORITE_WRITE_RATE_MAX', 30, { min: 1, max: 500 }),
       accountChangeWindowMinutes: readInteger(
         'ACCOUNT_CHANGE_RATE_WINDOW_MINUTES',
         10,
@@ -731,6 +741,19 @@ export const env = {
     deleteRetryMinutes: readInteger('MEDIA_DELETE_RETRY_MINUTES', 60, {
       min: 5,
       max: 1440,
+    }),
+  },
+  public: {
+    webBaseUrl: readString('PUBLIC_WEB_BASE_URL', 'http://localhost:3000').replace(/\/+$/, ''),
+    includePartiallyRented: readBoolean('PUBLIC_INCLUDE_PARTIALLY_RENTED', false),
+    cacheTtlSeconds: readInteger('PUBLIC_CACHE_TTL_SECONDS', 60, { min: 1, max: 3600 }),
+    searchMaxLimit: readInteger('PUBLIC_SEARCH_MAX_LIMIT', 50, { min: 1, max: 100 }),
+  },
+  viewCount: {
+    flushIntervalMs: readInteger('VIEW_COUNT_FLUSH_INTERVAL_MS', 60_000, { min: 10_000 }),
+    dedupeTtlSeconds: readInteger('VIEW_COUNT_DEDUPE_TTL_SECONDS', 1800, {
+      min: 60,
+      max: 86_400,
     }),
   },
   db: {

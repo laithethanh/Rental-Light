@@ -70,6 +70,14 @@ export const reviewHouseSchema = z.object({
   }
 });
 
+export const rejectHouseSchema = z.object({
+  rejectReason: z.string().trim().min(1).max(500),
+});
+
+export const adminHideHouseSchema = z.object({
+  reason: z.string().trim().max(500).nullable().optional(),
+});
+
 export const updateHouseSchema = z.object({
   name: houseFields.name.optional(),
   slug: houseFields.slug.optional(),
