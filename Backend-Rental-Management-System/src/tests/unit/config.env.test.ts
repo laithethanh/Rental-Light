@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('dotenv', () => ({ default: { config: () => ({ parsed: {} }) } }));
+
 const PRODUCTION_ENV: Record<string, string> = {
   NODE_ENV: 'production',
   REDIS_URL: 'redis://127.0.0.1:6379/0',
@@ -38,7 +40,7 @@ const loadEnv = async (overrides: Record<string, string | undefined> = {}) => {
   vi.unstubAllEnvs();
 
   for (const [key, value] of Object.entries({ ...PRODUCTION_ENV, ...overrides })) {
-    vi.stubEnv(key, value ?? '');
+    vi.stubEnv(key, value);
   }
 
   return import('../../config/env.js');
@@ -46,6 +48,7 @@ const loadEnv = async (overrides: Record<string, string | undefined> = {}) => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 describe('Env config - production guards', () => {
@@ -170,6 +173,46 @@ describe('Env config - production guards', () => {
     await expect(loadEnv({ DB_HOST: '   ' })).rejects.toThrow(/DB_HOST must not be empty/);
     await expect(loadEnv({ DB_USER: '   ' })).rejects.toThrow(/DB_USER must not be empty/);
   });
+
+  it('báo lỗi khi biến bắt buộc bị thiếu hoàn toàn', async () => {
+    await expect(loadEnv({ DB_HOST: undefined })).rejects.toThrow(
+      /Missing required environment variable: DB_HOST/,
+    );
+  });
+
+  it('bắt buộc REDIS_URL ở production', async () => {
+    await expect(loadEnv({ REDIS_URL: '' })).rejects.toThrow(/REDIS_URL is required/);
+    await expect(loadEnv({ REDIS_URL: undefined })).rejects.toThrow(/REDIS_URL is required/);
+  });
+
+  it('từ chối REDIS_KEY_PREFIX có ký tự lạ', async () => {
+    await expect(loadEnv({ REDIS_KEY_PREFIX: 'bad prefix' })).rejects.toThrow(
+      /REDIS_KEY_PREFIX may only contain/,
+    );
+  });
+
+  it('cảnh báo khi TRUST_PROXY=0 ở production', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { env } = await loadEnv({ TRUST_PROXY: '0' });
+
+    expect(env.trustProxy).toBe(false);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('TRUST_PROXY=0 in production'));
+  });
+
+  it('bắt buộc khóa mã hóa định danh ở production', async () => {
+    await expect(loadEnv({ ID_CARD_ENCRYPTION_KEYS: '' })).rejects.toThrow(
+      /Missing required environment variable: ID_CARD_ENCRYPTION_KEYS/,
+    );
+    await expect(loadEnv({ ID_CARD_ENCRYPTION_KEYS: undefined })).rejects.toThrow(
+      /Missing required environment variable: ID_CARD_ENCRYPTION_KEYS/,
+    );
+  });
+
+  it('bắt buộc bật ClamAV ở production', async () => {
+    await expect(loadEnv({ CLAMAV_ENABLED: 'false' })).rejects.toThrow(
+      /CLAMAV_ENABLED must be true/,
+    );
+  });
 });
 
 describe('Env config - development defaults', () => {
@@ -263,5 +306,116 @@ describe('Env config - development defaults', () => {
     expect(env.auth.password.minLength).toBe(10);
     expect(env.auth.password.maxLength).toBe(64);
     expect(env.auth.argon2.timeCost).toBe(3);
+  });
+
+  it('dùng fallback khi enum rỗng', async () => {
+    const { env } = await loadDevelopment({ SMS_PROVIDER: '', EMAIL_PROVIDER: '' });
+
+    expect(env.sms.provider).toBe('console');
+    expect(env.email.provider).toBe('console');
+  });
+
+  it('dùng fallback khi keyring và secret rỗng', async () => {
+    const { env } = await loadDevelopment({
+      ID_CARD_ENCRYPTION_KEYS: '',
+      BANK_ACCOUNT_ENCRYPTION_KEYS: '',
+      ID_CARD_HMAC_KEY: '',
+      BANK_ACCOUNT_HMAC_KEY: '',
+      ID_CARD_ACTIVE_KEY_ID: '',
+      BANK_ACCOUNT_ACTIVE_KEY_ID: '',
+    });
+
+    expect(env.security.idCard.activeKeyId).toBe('v1');
+    expect(env.security.bankAccount.activeKeyId).toBe('v1');
+  });
+
+  it('từ chối keyring không có khóa', async () => {
+    await expect(loadDevelopment({ ID_CARD_ENCRYPTION_KEYS: ' , ' })).rejects.toThrow(
+      /must contain at least one key/,
+    );
+  });
+
+  it('từ chối keyring sai định dạng', async () => {
+    await expect(loadDevelopment({ ID_CARD_ENCRYPTION_KEYS: 'v1' })).rejects.toThrow(
+      /entries must have the form/,
+    );
+    await expect(loadDevelopment({ ID_CARD_ENCRYPTION_KEYS: 'v1:' })).rejects.toThrow(
+      /entries must have the form/,
+    );
+  });
+
+  it('từ chối keyring có id sai', async () => {
+    await expect(
+      loadDevelopment({
+        ID_CARD_ENCRYPTION_KEYS: 'bad:bSz+FQliS5ap/0xMg7tjsJnipCcWXzgCKY9dL5PqwMw=',
+      }),
+    ).rejects.toThrow(/must match v<number>/);
+  });
+
+  it('từ chối keyring không đủ 32 byte', async () => {
+    await expect(loadDevelopment({ ID_CARD_ENCRYPTION_KEYS: 'v1:short' })).rejects.toThrow(
+      /must decode to exactly 32 bytes/,
+    );
+  });
+
+  it('từ chối active key id không tồn tại', async () => {
+    await expect(loadDevelopment({ ID_CARD_ACTIVE_KEY_ID: 'v9' })).rejects.toThrow(
+      /references unknown key id/,
+    );
+  });
+
+  it('từ chối hmac key không đủ 32 byte', async () => {
+    await expect(loadDevelopment({ ID_CARD_HMAC_KEY: 'short' })).rejects.toThrow(
+      /must decode to exactly 32 bytes/,
+    );
+  });
+
+  it('dùng mysql khi dialect không hỗ trợ', async () => {
+    const { env } = await loadDevelopment({ DB_DIALECT: 'postgres' });
+
+    expect(env.db.dialect).toBe('mysql');
+  });
+
+  it('cảnh báo khi thiếu khóa mã hóa ở dev', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await loadDevelopment({ BANK_ACCOUNT_HMAC_KEY: '' });
+    await loadDevelopment({ BANK_ACCOUNT_HMAC_KEY: undefined });
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Field encryption keys'));
+  });
+
+  it('không cảnh báo Cloudinary khi cấu hình đầy đủ', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { env } = await loadDevelopment({
+      CLOUDINARY_CLOUD_NAME: 'rms-cloud',
+      CLOUDINARY_API_KEY: 'key',
+      CLOUDINARY_API_SECRET: 'secret',
+    });
+
+    expect(env.cloudinary.configured).toBe(true);
+    expect(warnSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining('Cloudinary is partially configured'),
+    );
+  });
+
+  it('từ chối giới hạn upload không nhất quán', async () => {
+    await expect(
+      loadDevelopment({ UPLOAD_MAX_STORED_BYTES: '100', UPLOAD_MAX_INPUT_BYTES: '50' }),
+    ).rejects.toThrow(/UPLOAD_MAX_STORED_BYTES must be less/);
+    await expect(
+      loadDevelopment({
+        UPLOAD_MAX_STORED_BYTES: '50',
+        UPLOAD_MAX_INPUT_BYTES: '200',
+        UPLOAD_MAX_IMAGE_BYTES: '100',
+      }),
+    ).rejects.toThrow(/UPLOAD_MAX_IMAGE_BYTES must be less/);
+    await expect(
+      loadDevelopment({
+        UPLOAD_MAX_STORED_BYTES: '50',
+        UPLOAD_MAX_INPUT_BYTES: '200',
+        UPLOAD_MAX_IMAGE_BYTES: '40',
+        UPLOAD_MAX_DOCUMENT_BYTES: '100',
+      }),
+    ).rejects.toThrow(/UPLOAD_MAX_DOCUMENT_BYTES must be less/);
   });
 });

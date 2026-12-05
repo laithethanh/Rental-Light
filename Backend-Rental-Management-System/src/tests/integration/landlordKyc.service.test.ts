@@ -41,6 +41,7 @@ import {
   updateRow,
 } from '../helpers/factories';
 import { createTestOtp, getTestOtp } from '../helpers/otp';
+import type { UpsertIdentityInput } from '../../validators/identity.validator';
 
 const context = { userAgent: 'vitest-agent/1.0', ipAddress: '10.6.6.6' };
 const PASSWORD = 'Secret123!';
@@ -606,6 +607,62 @@ describe('identity service extras', () => {
       'delete_pending',
     ]);
   });
+
+  it('reads a legacy plaintext id card number', async () => {
+    const userId = await createUser(sequelize);
+    await insertRow(sequelize, 'user_identities', {
+      userId,
+      idCardNumber: '079203001234',
+      idCardHash: null,
+    });
+
+    const identity = await getMyIdentity(userId);
+
+    expect(identity.idCardNumberMasked).toBe('*********234');
+    expect(identity.idCardNumberLast3).toBe('234');
+    expect(identity.isComplete).toBe(false);
+  });
+
+  const identityFieldChanges: Array<Partial<UpsertIdentityInput>> = [
+    { idCardIssuedDate: '2020-01-02' },
+    { idCardIssuedPlace: 'Ha Noi' },
+    { dateOfBirth: '1990-05-06' },
+    { gender: 'male' },
+    { hometown: 'Hai Phong' },
+    { permanentAddress: '123 Duong ABC' },
+  ];
+
+  it.each(identityFieldChanges)(
+    'resets an approved profile when identity changes: %o',
+    async (patch) => {
+      const userId = await createApprovedLandlord();
+      const identity = await getMyIdentity(userId);
+
+      await upsertMyIdentity(
+        userId,
+        {
+          idCardNumber: '079203001234',
+          idCardFrontMediaId: identity.idCardFrontMediaId as number,
+          idCardBackMediaId: identity.idCardBackMediaId as number,
+          idCardIssuedDate: identity.idCardIssuedDate,
+          idCardIssuedPlace: identity.idCardIssuedPlace,
+          dateOfBirth: identity.dateOfBirth,
+          gender: identity.gender,
+          hometown: identity.hometown,
+          permanentAddress: identity.permanentAddress,
+          ...patch,
+        },
+        context,
+      );
+
+      const profile = await rawRow<{ kycStatus: string }>(
+        'SELECT kycStatus FROM landlord_profiles WHERE userId = ?',
+        [userId],
+      );
+
+      expect(profile?.kycStatus).toBe('pending');
+    },
+  );
 });
 
 describe('landlord application service extras', () => {
