@@ -98,7 +98,7 @@ const requireRoomLandlordActive = requireLandlordActive(roomScope);
 const requireServiceLandlordActive = requireLandlordActive(serviceScope);
 const requireHouseOwnerLandlordActive = requireLandlordActive(houseStrictOwnerScope);
 
-router.get('/landlord/houses', authenticate, requirePermission(PERMISSION_CODES.HOUSE_VIEW, { resolveScope: selfScope }), validateQuery(listHousesQuerySchema), controller.listHouses);
+router.get('/landlord/houses', authenticate, requirePermission(PERMISSION_CODES.HOUSE_VIEW, { resolveScope: selfScope, allowAnyScope: true }), validateQuery(listHousesQuerySchema), controller.listHouses);
 router.post('/landlord/houses', authenticate, adminWriteRateLimiter, requireHouseCreate, requireSelfLandlordActive, validateBody(createHouseSchema), controller.createHouse);
 router.get('/landlord/houses/:houseId', authenticate, validateParams(houseIdParamSchema), requireHouseView, controller.getHouse);
 router.patch('/landlord/houses/:houseId', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseUpdate, requireHouseLandlordActive, validateBody(updateHouseSchema), controller.updateHouse);

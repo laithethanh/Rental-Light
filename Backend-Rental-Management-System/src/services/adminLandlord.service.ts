@@ -17,6 +17,7 @@ import { buildMediaUrlWithExpiry } from './media/cloudinary.client';
 import { recordActivity } from './activityLog.service';
 import { createNotification } from './notification.service';
 import { invalidateUserAccessCache } from './rbac.service';
+import { bumpPublicCatalogCache } from './publicCatalogCache.service';
 import { ensureRoleAssignmentInTransaction } from './roleAssignment.service';
 import { getIdentityRow, toIdentityView } from './identity.service';
 import type { RequestContext } from './session.service';
@@ -539,6 +540,14 @@ export const rejectLandlordApplication = async (
       { where: { userId }, transaction },
     );
 
+    await House.update(
+      { listingStatus: 'hidden', hiddenByAdmin: false, hiddenReason: null },
+      {
+        where: { landlordId: userId, listingStatus: 'published' },
+        transaction,
+      },
+    );
+
     await notifyDecision(
       userId,
       'Hồ sơ chủ trọ bị từ chối',
@@ -561,6 +570,7 @@ export const rejectLandlordApplication = async (
     );
   });
 
+  void bumpPublicCatalogCache();
   return getLandlordApplicationDetail(userId);
 };
 
@@ -591,7 +601,7 @@ export const suspendLandlord = async (
     // advertised immediately. Reinstatement intentionally does not republish:
     // listings remain hidden until they are explicitly reviewed/published again.
     const [hiddenPublishedHouseCount] = await House.update(
-      { listingStatus: 'hidden' },
+      { listingStatus: 'hidden', hiddenByAdmin: false, hiddenReason: null },
       {
         where: { landlordId: userId, listingStatus: 'published' },
         transaction,
@@ -625,6 +635,7 @@ export const suspendLandlord = async (
   });
 
   await invalidateUserAccessCache(userId);
+  void bumpPublicCatalogCache();
 
   return getLandlordApplicationDetail(userId);
 };

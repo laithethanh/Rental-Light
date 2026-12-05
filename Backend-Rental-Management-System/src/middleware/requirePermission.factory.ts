@@ -14,6 +14,11 @@ export interface RequirePermissionOptions {
    * Bắt buộc khi route có thể được cấp quyền bởi scope `self` hoặc `house`.
    */
   resolveScope?: (req: Request) => Promise<ResourceScope>;
+  /**
+   * Chỉ kiểm tra sự tồn tại của quyền, bỏ qua kiểm tra phạm vi. Chỉ dùng cho các
+   * endpoint danh sách mà kết quả sẽ được lọc theo phạm vi ở tầng truy vấn.
+   */
+  allowAnyScope?: boolean;
 }
 
 export type RequirePermission = (
@@ -46,7 +51,7 @@ export const createRequirePermission = (
         const hasPlatformGrant = grants.some((grant) => grant.scopeType === 'platform');
         let scope: ResourceScope | undefined;
 
-        if (!hasPlatformGrant) {
+        if (options.allowAnyScope !== true && !hasPlatformGrant) {
           if (options.resolveScope === undefined) {
             throw appError('FORBIDDEN', {
               details: { permission: code, reason: 'missing_scope_resolver' },
@@ -56,7 +61,7 @@ export const createRequirePermission = (
           scope = await options.resolveScope(req);
         }
 
-        if (!isPermissionGranted(grants, access.userId, scope)) {
+        if (options.allowAnyScope !== true && !isPermissionGranted(grants, access.userId, scope)) {
           throw appError('FORBIDDEN', { details: { permission: code } });
         }
 

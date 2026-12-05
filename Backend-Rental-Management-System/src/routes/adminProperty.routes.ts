@@ -69,5 +69,13 @@ router.post(
   validateBody(adminHideHouseSchema),
   controller.adminHideHouse,
 );
+router.post(
+  '/admin/houses/:houseId/restore',
+  authenticate,
+  adminWriteRateLimiter,
+  validateParams(houseIdParamSchema),
+  requireHouseReview,
+  controller.adminRestoreHouse,
+);
 
 export default router;

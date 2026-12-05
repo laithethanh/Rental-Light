@@ -17,8 +17,16 @@ import type { PublicSearchQuery } from '../validators/public.validator';
 
 const asBoolean = (value: number | boolean): boolean => value === true || value === 1;
 
+const toDbDateTime = (value: Date | string): string => {
+  const date =
+    value instanceof Date
+      ? value
+      : new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value.replace(' ', 'T')}Z`);
+  return date.toISOString().slice(0, 19).replace('T', ' ');
+};
+
 const cursorOf = (row: PublicHouseRow): string =>
-  Buffer.from(`${new Date(row.sortAt).toISOString()}|${row.id}`).toString('base64url');
+  Buffer.from(`${toDbDateTime(row.sortAt)}|${row.id}`).toString('base64url');
 
 const parseCursor = (cursor: string): { cursorAt: string; cursorId: number } => {
   const decoded = Buffer.from(cursor, 'base64url').toString('utf8');
@@ -33,7 +41,7 @@ const parseCursor = (cursor: string): { cursorAt: string; cursorId: number } => 
     });
   }
 
-  return { cursorAt: at, cursorId: id };
+  return { cursorAt: toDbDateTime(at), cursorId: id };
 };
 
 type ImageRow = { id: number; mediaId: number; isPrimary: boolean; sortOrder: number };

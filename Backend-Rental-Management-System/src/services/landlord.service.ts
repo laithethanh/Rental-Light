@@ -1,7 +1,7 @@
 import { withTransactionRetry } from '../utils/transaction';
 import { assertUserActive } from '../utils/userStatus';
 import { appError } from '../utils/AppError';
-import { LandlordProfile, type LandlordKycStatus } from '../models';
+import { House, LandlordProfile, type LandlordKycStatus } from '../models';
 import type {
   SubmitLandlordApplicationInput,
   UpdateLandlordProfileInput,
@@ -13,6 +13,7 @@ import {
   type IdentityView,
 } from './identity.service';
 import { createNotification } from './notification.service';
+import { bumpPublicCatalogCache } from './publicCatalogCache.service';
 import type { RequestContext } from './session.service';
 import { getAuthenticatedUser } from './user.service';
 
@@ -202,6 +203,10 @@ export const updateMyLandlordProfile = async (
       throw appError('LANDLORD_APPLICATION_NOT_FOUND');
     }
 
+    if (existing.kycStatus === 'suspended') {
+      throw appError('LANDLORD_SUSPENDED');
+    }
+
     const changes: { displayName?: string; taxCode?: string | null } = {};
 
     if (input.displayName !== undefined) {
@@ -212,7 +217,44 @@ export const updateMyLandlordProfile = async (
       changes.taxCode = input.taxCode === null ? null : input.taxCode.trim() || null;
     }
 
-    await LandlordProfile.update(changes, { where: { userId }, transaction });
+    const profileChanged =
+      (changes.displayName !== undefined && changes.displayName !== existing.displayName) ||
+      (changes.taxCode !== undefined && changes.taxCode !== existing.taxCode);
+
+    if (existing.kycStatus === 'approved' && profileChanged) {
+      await LandlordProfile.update(
+        {
+          ...changes,
+          kycStatus: 'pending',
+          reviewedBy: null,
+          reviewedAt: null,
+          rejectReason: null,
+        },
+        { where: { userId }, transaction },
+      );
+
+      await House.update(
+        { listingStatus: 'hidden', hiddenByAdmin: false, hiddenReason: null },
+        {
+          where: { landlordId: userId, listingStatus: 'published' },
+          transaction,
+        },
+      );
+
+      await createNotification(
+        {
+          userId,
+          title: 'Hồ sơ chủ trọ cần duyệt lại',
+          message:
+            'Thông tin hồ sơ chủ trọ vừa thay đổi nên hồ sơ được đưa về trạng thái chờ duyệt và tin đăng đã tạm ẩn.',
+          relatedType: 'landlord_profile',
+          relatedId: userId,
+        },
+        transaction,
+      );
+    } else {
+      await LandlordProfile.update(changes, { where: { userId }, transaction });
+    }
 
     await recordActivity(
       {
@@ -237,6 +279,8 @@ export const updateMyLandlordProfile = async (
 
     return updated;
   });
+
+  void bumpPublicCatalogCache();
 
   return toLandlordProfileView(profile);
 };

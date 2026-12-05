@@ -46,13 +46,19 @@ export const getOrSetPublicCache = async <T>(
   const version = await getPublicCatalogVersion();
   const fullKey = redisKey(`public:cache:v${version}:${key}`);
 
+  let cached: string | null = null;
   try {
-    const cached = await redis.get(fullKey);
-    if (cached !== null) {
-      return JSON.parse(cached) as T;
-    }
+    cached = await redis.get(fullKey);
   } catch {
     return load();
+  }
+
+  if (cached !== null) {
+    try {
+      return JSON.parse(cached) as T;
+    } catch {
+      await redis.del(fullKey).catch(() => undefined);
+    }
   }
 
   const value = await load();

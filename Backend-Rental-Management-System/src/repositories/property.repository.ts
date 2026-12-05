@@ -1,4 +1,5 @@
-import { Op, literal, type Transaction } from 'sequelize';
+import { Op, QueryTypes, literal, type Transaction } from 'sequelize';
+import { sequelize } from '../config/database';
 import {
   Amenity,
   House,
@@ -43,6 +44,23 @@ export interface PageResult<T> {
 export type HouseInstance = ModelInstance<HouseAttributes, HouseCreationAttributes>;
 export type RoomInstance = ModelInstance<RoomAttributes, RoomCreationAttributes>;
 export type ServiceInstance = ModelInstance<ServiceAttributes, ServiceCreationAttributes>;
+
+export const listAccessibleHouseIds = async (userId: number): Promise<number[]> => {
+  const rows = await sequelize.query<{ houseId: number }>(
+    `SELECT DISTINCT ur.houseId
+       FROM user_roles ur
+       JOIN role_permissions rp ON rp.roleId = ur.roleId
+       JOIN permissions p ON p.id = rp.permissionId AND p.code = 'HOUSE_VIEW' AND p.isActive = TRUE
+      WHERE ur.userId = :userId
+        AND ur.scopeType = 'house'
+        AND ur.houseId IS NOT NULL
+        AND ur.revokedAt IS NULL
+        AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())`,
+    { replacements: { userId }, type: QueryTypes.SELECT },
+  );
+
+  return rows.map((row) => Number(row.houseId));
+};
 
 export const listHouses = async (
   landlordId: number,
@@ -120,7 +138,7 @@ export const updateHouseStatusIf = async (
   houseId: number,
   fromStatuses: HouseListingStatus[],
   toStatus: HouseListingStatus,
-  extra: Partial<Pick<HouseAttributes, 'rejectReason' | 'reviewedBy' | 'reviewedAt'>>,
+  extra: Partial<Pick<HouseAttributes, 'rejectReason' | 'reviewedBy' | 'reviewedAt' | 'hiddenByAdmin' | 'hiddenReason'>>,
   transaction: Transaction,
 ): Promise<number> => {
   const [affected] = await House.update(

@@ -285,7 +285,7 @@ describe('House API', () => {
     expectError(response, 'HOUSE_DELETE_BLOCKED');
   });
 
-  it('blocks every write for a suspended landlord and keeps published status when staff edit', async () => {
+  it('blocks every write for a suspended landlord and requires re-review for staff edits', async () => {
     const landlord = await makeAccount('landlord_manager');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
     await sequelize.query('UPDATE landlord_profiles SET kycStatus = ? WHERE userId = ?', {
@@ -326,8 +326,8 @@ describe('House API', () => {
       .patch(`/api/landlord/houses/${houseId}`)
       .set('Authorization', bearer(manager.accessToken))
       .send({ name: 'Nhân viên cập nhật' })
-      .expect(200);
-    expect(staffEdit.body.data.house).toMatchObject({ name: 'Nhân viên cập nhật', listingStatus: 'published' });
+      .expect(403);
+    expectError(staffEdit, 'FORBIDDEN');
 
     const staffDelete = await manager.agent
       .delete(`/api/landlord/houses/${houseId}`)
@@ -1561,6 +1561,46 @@ describe('Admin house queue and moderation shortcuts', () => {
       .send({})
       .expect(409);
     expectError(hideWrongState, 'LISTING_INVALID_STATE');
+  });
+
+  it('prevents landlords from republishing an admin-hidden listing', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const admin = await makeAccount('admin');
+    const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
+
+    await admin.agent
+      .post(`/api/admin/houses/${houseId}/hide`)
+      .set('Authorization', bearer(admin.accessToken))
+      .send({ reason: 'Thông tin không chính xác' })
+      .expect(200);
+
+    const blocked = await landlord.agent
+      .post(`/api/landlord/houses/${houseId}/unhide`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .expect(409);
+    expectError(blocked, 'LISTING_INVALID_STATE');
+
+    const restored = await admin.agent
+      .post(`/api/admin/houses/${houseId}/restore`)
+      .set('Authorization', bearer(admin.accessToken))
+      .expect(200);
+    expect(restored.body.data.house).toMatchObject({ listingStatus: 'published', hiddenByAdmin: false });
+  });
+
+  it('does not approve a pending listing while the landlord is suspended', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const admin = await makeAccount('admin');
+    const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
+
+    await sequelize.query('UPDATE landlord_profiles SET kycStatus = ? WHERE userId = ?', {
+      replacements: ['suspended', landlord.userId],
+    });
+
+    const blocked = await admin.agent
+      .post(`/api/admin/houses/${houseId}/approve`)
+      .set('Authorization', bearer(admin.accessToken))
+      .expect(403);
+    expectError(blocked, 'LANDLORD_KYC_REQUIRED');
   });
 
   it('exposes landlord submit/hide/unhide aliases and enforces state transitions', async () => {

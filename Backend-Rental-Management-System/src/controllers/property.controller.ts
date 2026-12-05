@@ -34,7 +34,7 @@ const param = <T extends Record<string, number>>(req: Request): T => req.params 
 export const listHouses = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
   const query = req.validatedQuery as ListHousesQuery;
-  const result = await propertyService.listLandlordHouses(auth.userId, query);
+  const result = await propertyService.listLandlordHousesForActor(auth.userId, query);
   ApiResponse.paginated(res, result.houses, query.page, query.limit, result.total, 'Lấy danh sách nhà thành công.');
 };
 
@@ -163,6 +163,13 @@ export const adminHideHouse = async (req: Request, res: Response): Promise<void>
   ApiResponse.success(res, { house }, 'Đã ẩn nhà.', 200);
 };
 
+export const adminRestoreHouse = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const { houseId } = param<{ houseId: number }>(req);
+  const house = await propertyService.restoreHouseByAdmin(auth.userId, houseId, getRequestContext(req));
+  ApiResponse.success(res, { house }, 'Đã bỏ ẩn nhà.', 200);
+};
+
 export const addHouseImage = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
   const { houseId } = param<{ houseId: number }>(req);
@@ -171,20 +178,23 @@ export const addHouseImage = async (req: Request, res: Response): Promise<void> 
 };
 
 export const setHousePrimaryImage = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
   const { houseId, imageId } = param<{ houseId: number; imageId: number }>(req);
-  await propertyService.setHousePrimaryImage(houseId, imageId);
+  await propertyService.setHousePrimaryImage(houseId, imageId, auth.userId);
   ApiResponse.success(res, null, 'Đã đặt ảnh đại diện cho nhà.', 200);
 };
 
 export const updateHouseImage = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
   const { houseId, imageId } = param<{ houseId: number; imageId: number }>(req);
-  const image = await propertyService.updateHouseImage(houseId, imageId, req.body as UpdateImageInput);
+  const image = await propertyService.updateHouseImage(houseId, imageId, req.body as UpdateImageInput, auth.userId);
   ApiResponse.success(res, { image }, 'Cập nhật ảnh nhà thành công.', 200);
 };
 
 export const deleteHouseImage = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
   const { houseId, imageId } = param<{ houseId: number; imageId: number }>(req);
-  await propertyService.removeHouseImage(houseId, imageId);
+  await propertyService.removeHouseImage(houseId, imageId, auth.userId);
   res.status(204).end();
 };
 

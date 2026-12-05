@@ -3,14 +3,16 @@ import { Op } from 'sequelize';
 
 const mocks = vi.hoisted(() => ({
   roleFindAll: vi.fn(),
-  userFindAll: vi.fn(),
-  userRoleFindAndCountAll: vi.fn(),
+  sequelizeQuery: vi.fn(),
 }));
 
 vi.mock('../../models', () => ({
   Role: { findAll: mocks.roleFindAll },
-  User: { findAll: mocks.userFindAll },
-  UserRole: { findAndCountAll: mocks.userRoleFindAndCountAll },
+  UserRole: {},
+}));
+
+vi.mock('../../config/database', () => ({
+  sequelize: { query: mocks.sequelizeQuery },
 }));
 
 import { listAssignableStaffRoles, listHouseStaff } from '../../repositories/staff.repository';
@@ -26,48 +28,53 @@ const role = (id: number, name: string) => ({
   ),
 });
 
-const user = (id: number) => ({
-  get: vi.fn((field: string | { plain: true }) =>
-    typeof field === 'string' ? id : { id, fullName: `User ${id}` },
-  ),
-});
-
-const assignment = (values: Record<string, unknown>) => ({
-  get: vi.fn(() => values),
-});
-
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset());
   mocks.roleFindAll.mockResolvedValue([]);
-  mocks.userFindAll.mockResolvedValue([]);
-  mocks.userRoleFindAndCountAll.mockResolvedValue({ rows: [], count: 0 });
+  mocks.sequelizeQuery.mockResolvedValue([{ total: 0 }]);
 });
 
 describe('staff repository', () => {
-  it('stops early when there are no assignable roles or no matching users', async () => {
-    await expect(listHouseStaff(5, query)).resolves.toEqual({ rows: [], total: 0 });
-    expect(mocks.userFindAll).not.toHaveBeenCalled();
-    expect(mocks.userRoleFindAndCountAll).not.toHaveBeenCalled();
+  it('returns an empty page when no assignments exist', async () => {
+    mocks.sequelizeQuery
+      .mockResolvedValueOnce([{ total: 0 }])
+      .mockResolvedValueOnce([]);
 
-    mocks.roleFindAll.mockResolvedValueOnce([role(1, 'house_manager')]);
     await expect(listHouseStaff(5, query)).resolves.toEqual({ rows: [], total: 0 });
-    expect(mocks.userRoleFindAndCountAll).not.toHaveBeenCalled();
+    expect(mocks.sequelizeQuery).toHaveBeenCalledTimes(2);
+    expect(mocks.sequelizeQuery).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('COUNT(*)'),
+      expect.objectContaining({
+        replacements: expect.objectContaining({ houseId: 5, limit: 10, offset: 0 }),
+      }),
+    );
   });
 
   it('filters by role, status and search, then resolves related users and roles', async () => {
-    const manager = role(1, 'house_manager');
-    const caretaker = role(2, 'house_caretaker');
-    const firstUser = user(7);
-    const secondUser = user(8);
-    mocks.roleFindAll.mockResolvedValueOnce([manager, caretaker]);
-    mocks.userFindAll.mockResolvedValueOnce([firstUser, secondUser]);
-    mocks.userRoleFindAndCountAll.mockResolvedValueOnce({
-      count: 2,
-      rows: [
-        assignment({ id: 11, userId: 7, roleId: 1, grantedBy: 3 }),
-        assignment({ id: 12, userId: 999, roleId: 999, grantedBy: 3 }),
-      ],
-    });
+    mocks.sequelizeQuery
+      .mockResolvedValueOnce([{ total: 1 }])
+      .mockResolvedValueOnce([
+        {
+          id: 11,
+          userId: 7,
+          roleId: 1,
+          scopeType: 'house',
+          houseId: 5,
+          grantedBy: 3,
+          grantedAt: new Date('2024-01-01T00:00:00Z'),
+          expiresAt: null,
+          u_id: 7,
+          fullName: 'Alice',
+          phone: '0900000000',
+          email: null,
+          avatarMediaId: null,
+          status: 'active',
+          u_createdAt: new Date('2023-01-01T00:00:00Z'),
+          role_name: 'house_manager',
+          role_displayName: 'Quản lý nhà',
+        },
+      ]);
 
     const result = await listHouseStaff(5, {
       ...query,
@@ -77,55 +84,59 @@ describe('staff repository', () => {
     });
 
     expect(result).toEqual({
-      total: 2,
+      total: 1,
       rows: [
-        expect.objectContaining({
+        {
           id: 11,
-          user: { id: 7, fullName: 'User 7' },
-          role: { id: 1, name: 'house_manager', displayName: 'house_manager' },
-        }),
-        expect.objectContaining({ id: 12, user: null, role: null }),
+          userId: 7,
+          roleId: 1,
+          scopeType: 'house',
+          houseId: 5,
+          grantedBy: 3,
+          grantedAt: new Date('2024-01-01T00:00:00Z'),
+          expiresAt: null,
+          user: {
+            id: 7,
+            fullName: 'Alice',
+            phone: '0900000000',
+            email: null,
+            avatarMediaId: null,
+            status: 'active',
+            createdAt: new Date('2023-01-01T00:00:00Z'),
+          },
+          role: { id: 1, name: 'house_manager', displayName: 'Quản lý nhà' },
+        },
       ],
     });
 
-    expect(mocks.roleFindAll).toHaveBeenCalledWith({
-      where: { name: 'house_manager', scopeType: 'house' },
-      attributes: ['id', 'name', 'displayName'],
-    });
-    expect(mocks.userFindAll).toHaveBeenCalledWith({
-      where: {
-        status: 'active',
-        [Op.or]: [
-          { fullName: { [Op.like]: '%alice%' } },
-          { phone: { [Op.like]: '%alice%' } },
-          { email: { [Op.like]: '%alice%' } },
-        ],
-      },
-      attributes: ['id', 'fullName', 'phone', 'email', 'avatarMediaId', 'status', 'createdAt'],
-    });
-    expect(mocks.userRoleFindAndCountAll).toHaveBeenCalledWith(
+    expect(mocks.sequelizeQuery).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('COUNT(*)'),
       expect.objectContaining({
-        where: expect.objectContaining({ houseId: 5, scopeType: 'house' }),
-        limit: 10,
-        offset: 0,
+        replacements: expect.objectContaining({
+          houseId: 5,
+          roleNames: ['house_manager'],
+          status: 'active',
+          search: '%alice%',
+        }),
       }),
     );
   });
 
   it('uses all assignable house roles when no role filter is provided and handles empty search', async () => {
-    mocks.roleFindAll.mockResolvedValueOnce([role(1, 'house_manager')]);
-    mocks.userFindAll.mockResolvedValueOnce([user(7)]);
-    mocks.userRoleFindAndCountAll.mockResolvedValueOnce({ count: 0, rows: [] });
+    mocks.sequelizeQuery
+      .mockResolvedValueOnce([{ total: 0 }])
+      .mockResolvedValueOnce([]);
 
     await listHouseStaff(5, { ...query, search: '' });
 
-    expect(mocks.roleFindAll).toHaveBeenCalledWith({
-      where: { name: { [Op.in]: expect.any(Array) }, scopeType: 'house' },
-      attributes: ['id', 'name', 'displayName'],
-    });
-    expect(mocks.userFindAll).toHaveBeenCalledWith(
-      expect.objectContaining({ where: {} }),
+    const firstCall = mocks.sequelizeQuery.mock.calls[0] as [string, { replacements: Record<string, unknown> }];
+    expect(firstCall[0]).toContain('COUNT(*)');
+    expect(firstCall[1].replacements.roleNames).toEqual(
+      expect.arrayContaining(['house_manager', 'house_caretaker', 'house_accountant']),
     );
+    expect(firstCall[1].replacements).not.toHaveProperty('search');
+    expect(firstCall[1].replacements).not.toHaveProperty('status');
   });
 
   it('returns the allowed staff roles in id order', async () => {

@@ -100,6 +100,17 @@ const toView = async (row: BankAccountRow): Promise<BankAccountView> => ({
   updatedAt: row.updatedAt,
 });
 
+const assertOwnedAccountExists = async (userId: number, accountId: number): Promise<void> => {
+  const row = (await BankAccount.findOne({
+    where: { id: accountId, ownerType: 'landlord', userId },
+    attributes: ['id'],
+  })) as { id: number } | null;
+
+  if (row === null) {
+    throw appError('BANK_ACCOUNT_NOT_FOUND');
+  }
+};
+
 const findOwnedAccount = async (
   userId: number,
   accountId: number,
@@ -261,6 +272,7 @@ export const createMyBankAccount = async (
   const values = validateBankFields(input);
   const identity = buildAccountIdentity(values);
 
+  await assertLandlordApproved(userId);
   await assertBankChangeOtp(userId, input.otpCode);
 
   let created: BankAccountRow;
@@ -381,6 +393,8 @@ export const updateMyBankAccount = async (
   input: UpdateBankAccountInput,
   context: RequestContext,
 ): Promise<BankAccountView> => {
+  await assertLandlordApproved(userId);
+  await assertOwnedAccountExists(userId, accountId);
   await assertBankChangeOtp(userId, input.otpCode);
 
   const mediaToDelete: number[] = [];
@@ -582,6 +596,8 @@ export const setDefaultBankAccount = async (
   otpCode: string,
   context: RequestContext,
 ): Promise<BankAccountView> => {
+  await assertLandlordApproved(userId);
+  await assertOwnedAccountExists(userId, accountId);
   await assertBankChangeOtp(userId, otpCode);
 
   const updated = await withTransactionRetry(async (transaction) => {
@@ -661,6 +677,8 @@ export const deactivateMyBankAccount = async (
   otpCode: string,
   context: RequestContext,
 ): Promise<BankAccountView> => {
+  await assertLandlordApproved(userId);
+  await assertOwnedAccountExists(userId, accountId);
   await assertBankChangeOtp(userId, otpCode);
 
   const updated = await withTransactionRetry(async (transaction) => {

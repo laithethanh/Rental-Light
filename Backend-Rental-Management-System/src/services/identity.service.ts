@@ -1,6 +1,7 @@
 import { Op, UniqueConstraintError } from 'sequelize';
 import { idCardCipher } from '../config/fieldEncryption';
 import {
+  House,
   LandlordProfile,
   MediaAsset,
   UserIdentity,
@@ -22,6 +23,7 @@ import { recordActivity } from './activityLog.service';
 import { attachMedia } from './media/mediaAttachment.service';
 import { queueMediaDeletion } from './media/media.service';
 import { createNotification } from './notification.service';
+import { bumpPublicCatalogCache } from './publicCatalogCache.service';
 import type { RequestContext } from './session.service';
 import { getAuthenticatedUser } from './user.service';
 
@@ -258,6 +260,14 @@ export const upsertMyIdentity = async (
           { where: { userId }, transaction },
         );
 
+        await House.update(
+          { listingStatus: 'hidden', hiddenByAdmin: false, hiddenReason: null },
+          {
+            where: { landlordId: userId, listingStatus: 'published' },
+            transaction,
+          },
+        );
+
         await createNotification(
           {
             userId,
@@ -323,6 +333,8 @@ export const upsertMyIdentity = async (
 
     throw error;
   });
+
+  void bumpPublicCatalogCache();
 
   for (const mediaId of mediaToDelete) {
     await queueMediaDeletion(mediaId);

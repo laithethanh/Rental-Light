@@ -80,6 +80,8 @@ export interface HouseAttributes extends Timestamps, SoftDeletable {
   curfewInfo: string | null;
   listingStatus: HouseListingStatus;
   rejectReason: string | null;
+  hiddenByAdmin: boolean;
+  hiddenReason: string | null;
   reviewedBy: number | null;
   reviewedAt: Date | null;
   viewCount: number;
@@ -93,6 +95,8 @@ export type HouseCreationAttributes = CreationOf<
   | 'id'
   | 'listingStatus'
   | 'viewCount'
+  | 'hiddenByAdmin'
+  | 'hiddenReason'
   | 'allowDirectPayment'
   | 'allowPlatformPayment'
   | 'createdAt'
@@ -126,6 +130,8 @@ export const House = defineModel<HouseAttributes, HouseCreationAttributes>(
       defaultValue: 'draft',
     },
     rejectReason: { type: DataTypes.STRING(500), allowNull: true },
+    hiddenByAdmin: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    hiddenReason: { type: DataTypes.STRING(500), allowNull: true },
     reviewedBy: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     reviewedAt: { type: DataTypes.DATE, allowNull: true },
     viewCount: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },

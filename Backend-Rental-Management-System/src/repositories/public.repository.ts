@@ -147,8 +147,8 @@ export const searchPublicHouses = async (
   ];
 
   if (input.q !== undefined && input.q !== '') {
-    conditions.push('(h.name LIKE :q OR h.address LIKE :q)');
-    replacements.q = `%${input.q}%`;
+    conditions.push("(h.name LIKE :q ESCAPE '!' OR h.address LIKE :q ESCAPE '!')");
+    replacements.q = `%${input.q.replace(/[!%_]/g, '!$&')}%`;
   }
   if (input.provinceCode !== undefined) {
     conditions.push('h.provinceCode = :provinceCode');

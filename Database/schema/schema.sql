@@ -339,6 +339,8 @@ CREATE TABLE houses (
     curfewInfo            VARCHAR(255) NULL COMMENT 'Giờ giấc ra vào',
     listingStatus         ENUM('draft','pending_review','published','hidden','rejected') NOT NULL DEFAULT 'draft',
     rejectReason          VARCHAR(500) NULL,
+    hiddenByAdmin         BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'Quản trị viên ẩn nhà; chủ trọ không được tự hiển thị lại',
+    hiddenReason          VARCHAR(500) NULL COMMENT 'Lý do quản trị viên ẩn nhà',
     reviewedBy            BIGINT UNSIGNED NULL,
     reviewedAt            DATETIME NULL,
     viewCount             INT UNSIGNED NOT NULL DEFAULT 0,
