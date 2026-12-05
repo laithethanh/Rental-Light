@@ -247,6 +247,34 @@ export const favoriteWriteRateLimiter = createRateLimiter({
   keyScope: 'user-ip',
 });
 
+export const notificationReadRateLimiter = createRateLimiter({
+  prefix: 'me:notifications:read',
+  windowMinutes: 1,
+  maxRequests: 120,
+  keyScope: 'user-ip',
+});
+
+export const notificationWriteRateLimiter = createRateLimiter({
+  prefix: 'me:notifications:write',
+  windowMinutes: 1,
+  maxRequests: 60,
+  keyScope: 'user-ip',
+});
+
+export const rentalRequestReadRateLimiter = createRateLimiter({
+  prefix: 'rental-requests:read',
+  windowMinutes: 1,
+  maxRequests: 120,
+  keyScope: 'user-ip',
+});
+
+export const rentalRequestWriteRateLimiter = createRateLimiter({
+  prefix: 'rental-requests:write',
+  windowMinutes: 1,
+  maxRequests: 30,
+  keyScope: 'user-ip',
+});
+
 // Bảo vệ các thao tác thay đổi dữ liệu định danh / tài khoản nhận tiền:
 // chống dò mật khẩu hiện tại và spam thay đổi payout.
 export const accountChangeRateLimiter = createRateLimiter({

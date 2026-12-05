@@ -10,4 +10,8 @@ export class ConsoleSmsProvider implements SmsProvider {
   ): Promise<void> {
     console.info(`[sms:console] OTP for ${phone} [${purpose}] (${ttlSeconds}s): ${code}`);
   }
+
+  async sendMessage(phone: string, content: string): Promise<void> {
+    console.info(`[sms:console] Message for ${phone}: ${content}`);
+  }
 }

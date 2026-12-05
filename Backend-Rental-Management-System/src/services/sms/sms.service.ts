@@ -34,3 +34,6 @@ export const sendOtpSms = (
   ttlSeconds: number,
   purpose: OtpPurpose = 'register',
 ): Promise<void> => getSmsProvider().sendOtp(phone, code, ttlSeconds, purpose);
+
+export const sendNotificationSms = (phone: string, content: string): Promise<void> =>
+  getSmsProvider().sendMessage(phone, content);

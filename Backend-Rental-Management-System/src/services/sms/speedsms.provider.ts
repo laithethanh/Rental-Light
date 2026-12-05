@@ -104,4 +104,59 @@ export class SpeedSmsProvider implements SmsProvider {
       throw new Error('SpeedSMS rejected the request');
     }
   }
+
+  async sendMessage(phone: string, content: string): Promise<void> {
+    const payload = {
+      to: [toVietnameseLocalPhone(phone)],
+      content,
+      sms_type: this.options.smsType,
+      ...(this.options.sender !== '' ? { sender: this.options.sender } : {}),
+    };
+    const authorization = Buffer.from(`${this.options.accessToken}:`).toString('base64');
+    const endpoint = `${this.options.apiUrl.replace(/\/$/, '')}/sms/send`;
+
+    let response: Response;
+
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${authorization}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      logger.error('external_provider_failure', {
+        provider: 'speedsms',
+        operation: 'send_message',
+        reason: 'network_error',
+      });
+      throw new Error('SpeedSMS request failed');
+    }
+
+    if (!response.ok) {
+      logger.error('external_provider_failure', {
+        provider: 'speedsms',
+        operation: 'send_message',
+        reason: 'http_error',
+        httpStatus: response.status,
+      });
+      throw new Error(`SpeedSMS returned HTTP ${response.status}`);
+    }
+
+    const result = (await response.json().catch(() => null)) as
+      | { status?: unknown }
+      | null;
+
+    if (result === null || result.status !== 'success') {
+      logger.error('external_provider_failure', {
+        provider: 'speedsms',
+        operation: 'send_message',
+        reason: 'provider_rejected',
+      });
+      throw new Error('SpeedSMS rejected the request');
+    }
+  }
 }

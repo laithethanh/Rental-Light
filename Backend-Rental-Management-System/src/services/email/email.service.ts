@@ -33,3 +33,9 @@ export const sendOtpEmail = (
   ttlSeconds: number,
   purpose: OtpPurpose = 'register',
 ): Promise<void> => getEmailProvider().sendOtp(to, code, ttlSeconds, purpose);
+
+export const sendNotificationEmail = (
+  to: string,
+  subject: string,
+  text: string,
+): Promise<void> => getEmailProvider().sendMessage(to, subject, text);

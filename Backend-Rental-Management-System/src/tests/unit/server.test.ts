@@ -30,6 +30,18 @@ vi.mock('../../services/media/media.cleanup', () => ({
   startMediaCleanup: vi.fn(),
   stopMediaCleanup: vi.fn(),
 }));
+vi.mock('../../services/viewCount.service', () => ({
+  startViewCountJob: vi.fn(),
+  stopViewCountJob: vi.fn(),
+}));
+vi.mock('../../services/rentalRequest.service', () => ({
+  startRentalRequestExpiryJob: vi.fn(),
+  stopRentalRequestExpiryJob: vi.fn(),
+}));
+vi.mock('../../jobs/notificationDelivery.worker', () => ({
+  startNotificationDeliveryWorker: vi.fn(),
+  stopNotificationDeliveryWorker: vi.fn(),
+}));
 
 type SignalHandler = (signal: NodeJS.Signals) => void;
 

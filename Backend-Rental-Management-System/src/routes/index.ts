@@ -9,14 +9,18 @@ import landlordRoutes from './landlord.routes';
 import landlordPropertyRoutes from './landlordProperty.routes';
 import landlordStaffRoutes from './landlordStaff.routes';
 import meRoutes from './me.routes';
+import notificationRoutes from './notification.routes';
 import publicRoutes from './public.routes';
+import rentalRequestRoutes from './rentalRequest.routes';
 import uploadsRoutes from './uploads.routes';
 
 const router = Router();
 
 router.use(authRoutes);
 router.use(meRoutes);
+router.use(notificationRoutes);
 router.use(favoriteRoutes);
+router.use(rentalRequestRoutes);
 router.use(publicRoutes);
 router.use(landlordRoutes);
 router.use(landlordPropertyRoutes);

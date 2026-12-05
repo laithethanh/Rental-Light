@@ -4,7 +4,15 @@ import { createApp } from './app';
 import { appConfig } from './config/appConfig';
 import { closeDatabase, connectDatabase } from './config/database';
 import { closeRedis, connectRedis } from './config/redis';
+import {
+  startNotificationDeliveryWorker,
+  stopNotificationDeliveryWorker,
+} from './jobs/notificationDelivery.worker';
 import { startMediaCleanup, stopMediaCleanup } from './services/media/media.cleanup';
+import {
+  startRentalRequestExpiryJob,
+  stopRentalRequestExpiryJob,
+} from './services/rentalRequest.service';
 import { startViewCountJob, stopViewCountJob } from './services/viewCount.service';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -14,6 +22,8 @@ const startServer = async (): Promise<void> => {
   await connectRedis();
   startMediaCleanup();
   startViewCountJob();
+  startRentalRequestExpiryJob();
+  startNotificationDeliveryWorker();
 
   const app = createApp();
   const server: Server = app.listen(appConfig.port, () => {
@@ -30,6 +40,8 @@ const startServer = async (): Promise<void> => {
     isShuttingDown = true;
     stopMediaCleanup();
     stopViewCountJob();
+    stopRentalRequestExpiryJob();
+    stopNotificationDeliveryWorker();
     console.log(`[server] ${signal} received, shutting down gracefully...`);
 
     const forceExit = setTimeout(() => {
