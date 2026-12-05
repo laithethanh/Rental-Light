@@ -143,6 +143,7 @@ export const searchPublicHouses = async (
   const conditions: string[] = [
     "h.listingStatus = 'published'",
     'h.deletedAt IS NULL',
+    "EXISTS (SELECT 1 FROM users u WHERE u.id = h.landlordId AND u.status = 'active' AND u.deletedAt IS NULL)",
     `EXISTS (SELECT 1 FROM rooms r WHERE r.houseId = h.id AND ${predicate}${filters.sql})`,
   ];
 
@@ -204,6 +205,7 @@ export const getPublicHouseBySlug = async (
        FROM houses h
        JOIN users u ON u.id = h.landlordId
       WHERE h.slug = :slug AND h.listingStatus = 'published' AND h.deletedAt IS NULL
+        AND u.status = 'active' AND u.deletedAt IS NULL
       LIMIT 1`,
     { replacements: { slug }, type: QueryTypes.SELECT },
   );
@@ -226,6 +228,7 @@ export const getPublicRoomsByHouse = async (
        JOIN houses h ON h.id = r.houseId
        JOIN users u ON u.id = h.landlordId
       WHERE r.houseId = :houseId AND h.listingStatus = 'published' AND h.deletedAt IS NULL
+        AND u.status = 'active' AND u.deletedAt IS NULL
         AND ${roomPublicPredicate('r', includePartiallyRented)}
       ORDER BY r.priceRoom ASC, r.id ASC`,
     { replacements: { houseId }, type: QueryTypes.SELECT },
@@ -246,6 +249,7 @@ export const getPublicRoomById = async (
        JOIN houses h ON h.id = r.houseId
        JOIN users u ON u.id = h.landlordId
       WHERE r.id = :roomId AND h.listingStatus = 'published' AND h.deletedAt IS NULL
+        AND u.status = 'active' AND u.deletedAt IS NULL
         AND ${roomPublicPredicate('r', includePartiallyRented)}
       LIMIT 1`,
     { replacements: { roomId }, type: QueryTypes.SELECT },
@@ -368,6 +372,7 @@ export const listFavoriteRooms = async (
        JOIN houses h ON h.id = r.houseId
        JOIN users u ON u.id = h.landlordId
       WHERE f.userId = :userId AND h.listingStatus = 'published' AND h.deletedAt IS NULL
+        AND u.status = 'active' AND u.deletedAt IS NULL
         AND ${roomPublicPredicate('r', includePartiallyRented)}
       ORDER BY f.createdAt DESC, r.id DESC`,
     { replacements: { userId }, type: QueryTypes.SELECT },
@@ -375,9 +380,12 @@ export const listFavoriteRooms = async (
 
 export const listSitemapHouses = async () =>
   sequelize.query<{ slug: string; updatedAt: Date | string }>(
-    `SELECT slug, updatedAt FROM houses
-      WHERE listingStatus = 'published' AND deletedAt IS NULL
-      ORDER BY updatedAt DESC`,
+    `SELECT h.slug, h.updatedAt
+       FROM houses h
+       JOIN users u ON u.id = h.landlordId
+      WHERE h.listingStatus = 'published' AND h.deletedAt IS NULL
+        AND u.status = 'active' AND u.deletedAt IS NULL
+      ORDER BY h.updatedAt DESC`,
     { type: QueryTypes.SELECT },
   );
 
@@ -386,7 +394,9 @@ export const listSitemapRooms = async (includePartiallyRented: boolean) =>
     `SELECT r.id, r.updatedAt
        FROM rooms r
        JOIN houses h ON h.id = r.houseId
+       JOIN users u ON u.id = h.landlordId
       WHERE h.listingStatus = 'published' AND h.deletedAt IS NULL
+        AND u.status = 'active' AND u.deletedAt IS NULL
         AND ${roomPublicPredicate('r', includePartiallyRented)}
       ORDER BY r.updatedAt DESC`,
     { type: QueryTypes.SELECT },

@@ -267,6 +267,81 @@ describe('Public catalog API', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it('hides published listings when the landlord account is locked', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const houseId = await createHouse(sequelize, landlord.userId, {
+      name: 'Nhà Chủ Đã Khóa',
+      slug: 'locked-landlord-house',
+      listingStatus: 'published',
+    });
+    const roomId = await createRoom(sequelize, houseId, { roomNumber: 'L-101' });
+
+    await sequelize.query('UPDATE users SET status = ? WHERE id = ?', {
+      replacements: ['locked', landlord.userId],
+    });
+
+    const search = await createApiClient()
+      .get('/api/public/houses')
+      .query({ q: 'Chủ Đã Khóa' })
+      .expect(200);
+    expect(search.body.data.items).toHaveLength(0);
+
+    const detail = await createApiClient()
+      .get('/api/public/houses/locked-landlord-house')
+      .expect(404);
+    expectError(detail, 'HOUSE_NOT_FOUND');
+
+    const roomDetail = await createApiClient()
+      .get(`/api/public/rooms/${roomId}`)
+      .expect(404);
+    expectError(roomDetail, 'ROOM_NOT_FOUND');
+
+    const sitemap = await createApiClient()
+      .get('/api/public/sitemap')
+      .expect(200);
+    const houseUrls = sitemap.body.data.houses.map((item: { url: string }) => item.url);
+    const roomUrls = sitemap.body.data.rooms.map((item: { url: string }) => item.url);
+    expect(houseUrls.some((url: string) => url.endsWith('/houses/locked-landlord-house'))).toBe(false);
+    expect(roomUrls.some((url: string) => url.endsWith(`/rooms/${roomId}`))).toBe(false);
+  });
+
+  it('blocks favorites for locked accounts using a previously issued token', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const tenant = await makeAccount('tenant');
+    const houseId = await createHouse(sequelize, landlord.userId, {
+      slug: 'locked-tenant-house',
+      listingStatus: 'published',
+    });
+    const roomId = await createRoom(sequelize, houseId, { roomNumber: 'LT-101' });
+
+    await tenant.agent
+      .put(`/api/me/favorites/${roomId}`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(200);
+
+    await sequelize.query('UPDATE users SET status = ? WHERE id = ?', {
+      replacements: ['locked', tenant.userId],
+    });
+
+    const list = await tenant.agent
+      .get('/api/me/favorites')
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(403);
+    expectError(list, 'ACCOUNT_NOT_ACTIVE');
+
+    const add = await tenant.agent
+      .put(`/api/me/favorites/${roomId}`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(403);
+    expectError(add, 'ACCOUNT_NOT_ACTIVE');
+
+    const remove = await tenant.agent
+      .delete(`/api/me/favorites/${roomId}`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(403);
+    expectError(remove, 'ACCOUNT_NOT_ACTIVE');
+  });
+
   it('builds a sitemap from published houses and bookable rooms only', async () => {
     const landlord = await makeAccount('landlord_manager');
     const visibleHouse = await createHouse(sequelize, landlord.userId, {

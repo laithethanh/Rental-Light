@@ -92,14 +92,80 @@ const validateBankAccount = async (userId: number, accountId: number | null | un
   if (account === null) throw appError('HOUSE_BANK_ACCOUNT_NOT_OWNED');
 };
 
-const assertHouseContentEditable = (house: repository.HouseInstance, actorId?: number): void => {
+type ContentMutation = { requiresReview: boolean };
+
+const assertHouseContentEditable = (house: repository.HouseInstance, actorId?: number): ContentMutation => {
   if (house.hiddenByAdmin) {
     throw appError('FORBIDDEN', { details: { reason: 'house_hidden_by_admin' } });
+  }
+
+  if (house.listingStatus === 'pending_review') {
+    throw appError('STATE_CONFLICT', { message: 'Nhà đang chờ duyệt nên chưa thể chỉnh sửa.' });
   }
 
   if (actorId !== undefined && actorId !== house.landlordId && house.listingStatus === 'published') {
     throw appError('FORBIDDEN', { details: { reason: 'published_listing_requires_review' } });
   }
+
+  return { requiresReview: house.listingStatus === 'published' || house.listingStatus === 'hidden' };
+};
+
+const resetHouseForReviewIfNeeded = async (
+  house: repository.HouseInstance,
+  mutation: ContentMutation,
+  transaction: import('sequelize').Transaction,
+): Promise<void> => {
+  if (!mutation.requiresReview) return;
+  await house.update({ listingStatus: 'draft' }, { transaction });
+};
+
+const assertHouseReadyForReview = async (
+  house: repository.HouseInstance,
+  transaction: import('sequelize').Transaction,
+): Promise<void> => {
+  const [primaryImage, listedRoomsCount] = await Promise.all([
+    HouseImage.findOne({ where: { houseId: house.id, isPrimary: true }, transaction }),
+    Room.count({ where: { houseId: house.id, isListed: true }, transaction }),
+  ]);
+  const hasValidBankAccount =
+    house.defaultBankAccountId === null
+      ? false
+      : (await BankAccount.findOne({
+          where: {
+            id: house.defaultBankAccountId,
+            ownerType: 'landlord',
+            userId: house.landlordId,
+            isActive: true,
+          },
+          transaction,
+        })) !== null;
+
+  const missing: string[] = [];
+  if (!house.description?.trim()) missing.push('description');
+  if (!house.address?.trim()) missing.push('address');
+  if (house.latitude === null || house.longitude === null) missing.push('coordinates');
+  if (primaryImage === null) missing.push('primaryImage');
+  if (listedRoomsCount === 0) missing.push('listedRoom');
+  if (!house.allowDirectPayment && !house.allowPlatformPayment) missing.push('paymentMode');
+  if (house.allowDirectPayment && !hasValidBankAccount) missing.push('defaultBankAccountId');
+
+  if (missing.length > 0) {
+    throw appError('LISTING_NOT_SUBMITTABLE', { details: { missing } });
+  }
+};
+
+const loadRoomForContentMutation = async (
+  roomId: number,
+  actorId: number | undefined,
+  transaction: import('sequelize').Transaction,
+): Promise<repository.RoomInstance> => {
+  const room = await repository.getRoom(roomId, transaction);
+  if (room === null) throw appError('ROOM_NOT_FOUND');
+  const house = await repository.getHouse(room.houseId, transaction);
+  if (house === null) throw appError('HOUSE_NOT_FOUND');
+  const mutation = assertHouseContentEditable(house, actorId);
+  await resetHouseForReviewIfNeeded(house, mutation, transaction);
+  return room;
 };
 
 const toImages = async <T extends { id: number; mediaId: number; isPrimary: boolean; sortOrder: number }>(images: T[]) => {
@@ -170,8 +236,7 @@ export const updateHouse = async (
     const updated = await withTransactionRetry(async (transaction) => {
       const house = await repository.getHouseForUpdate(houseId, transaction);
       if (house === null) throw appError('HOUSE_NOT_FOUND');
-      if (house.listingStatus === 'pending_review') throw appError('STATE_CONFLICT', { message: 'Nhà đang chờ duyệt nên chưa thể chỉnh sửa.' });
-      assertHouseContentEditable(house, actorId);
+      const mutation = assertHouseContentEditable(house, actorId);
       const isOwner = actorId === house.landlordId;
       const touchesPayment = input.allowDirectPayment !== undefined ||
         input.allowPlatformPayment !== undefined ||
@@ -184,9 +249,7 @@ export const updateHouse = async (
       await validateBankAccount(house.landlordId, input.defaultBankAccountId, transaction);
 
       const oldData = { name: house.name, slug: house.slug, listingStatus: house.listingStatus };
-      const nextStatus = isOwner && (house.listingStatus === 'published' || house.listingStatus === 'hidden')
-        ? 'draft'
-        : house.listingStatus;
+      const nextStatus = mutation.requiresReview ? 'draft' : house.listingStatus;
       await house.update({ ...input, listingStatus: nextStatus }, { transaction });
       await recordActivity({
         userId: actorId,
@@ -229,6 +292,13 @@ export const updateHousePaymentSettings = async (
       await validateBankAccount(house.landlordId, input.defaultBankAccountId, transaction);
     }
 
+    const nextAccountId = input.defaultBankAccountId !== undefined
+      ? input.defaultBankAccountId
+      : house.defaultBankAccountId;
+    if (house.listingStatus === 'published' && nextDirect && nextAccountId === null) {
+      throw appError('LISTING_NOT_SUBMITTABLE', { details: { missing: ['defaultBankAccountId'] } });
+    }
+
     const oldData = {
       allowDirectPayment: house.allowDirectPayment,
       allowPlatformPayment: house.allowPlatformPayment,
@@ -254,6 +324,7 @@ export const updateHousePaymentSettings = async (
 
     return house;
   });
+  void bumpPublicCatalogCache();
   return plain<Record<string, unknown>>(updated);
 };
 
@@ -336,35 +407,7 @@ export const submitHouseForReview = async (actorId: number, houseId: number, con
     if (house.hiddenByAdmin) throw appError('LISTING_INVALID_STATE', { details: { reason: 'house_hidden_by_admin' } });
     if (house.listingStatus !== 'draft' && house.listingStatus !== 'rejected') throw appError('LISTING_INVALID_STATE');
 
-    const [primaryImage, listedRoomsCount] = await Promise.all([
-      HouseImage.findOne({ where: { houseId, isPrimary: true }, transaction }),
-      Room.count({ where: { houseId, isListed: true }, transaction }),
-    ]);
-    const hasValidBankAccount =
-      house.defaultBankAccountId === null
-        ? false
-        : (await BankAccount.findOne({
-            where: {
-              id: house.defaultBankAccountId,
-              ownerType: 'landlord',
-              userId: house.landlordId,
-              isActive: true,
-            },
-            transaction,
-          })) !== null;
-
-    const missing: string[] = [];
-    if (!house.description?.trim()) missing.push('description');
-    if (!house.address?.trim()) missing.push('address');
-    if (house.latitude === null || house.longitude === null) missing.push('coordinates');
-    if (primaryImage === null) missing.push('primaryImage');
-    if (listedRoomsCount === 0) missing.push('listedRoom');
-    if (!house.allowDirectPayment && !house.allowPlatformPayment) missing.push('paymentMode');
-    if (house.allowDirectPayment && !hasValidBankAccount) missing.push('defaultBankAccountId');
-
-    if (missing.length > 0) {
-      throw appError('LISTING_NOT_SUBMITTABLE', { details: { missing } });
-    }
+    await assertHouseReadyForReview(house, transaction);
 
     const previousStatus = house.listingStatus;
     const affected = await repository.updateHouseStatusIf(
@@ -468,6 +511,7 @@ export const reviewHouse = async (
       ) {
         throw appError('LANDLORD_KYC_REQUIRED');
       }
+      await assertHouseReadyForReview(current, transaction);
     }
     const nextStatus = input.decision === 'approve' ? 'published' : 'rejected';
     const previous = current.listingStatus;
@@ -632,7 +676,8 @@ export const addHouseImage = async (
   const image = await withTransactionRetry(async (transaction) => {
     const house = await repository.getHouse(houseId, transaction);
     if (house === null) throw appError('HOUSE_NOT_FOUND');
-    assertHouseContentEditable(house, actorId);
+    const mutation = assertHouseContentEditable(house, actorId);
+    await resetHouseForReviewIfNeeded(house, mutation, transaction);
     const duplicate = await HouseImage.findOne({ where: { houseId, mediaId: input.mediaId }, transaction });
     if (duplicate !== null) throw appError('DUPLICATE_RESOURCE');
     return attachMedia({
@@ -656,7 +701,8 @@ export const setHousePrimaryImage = async (houseId: number, imageId: number, act
   await withTransactionRetry(async (transaction) => {
     const house = await repository.getHouse(houseId, transaction);
     if (house === null) throw appError('HOUSE_NOT_FOUND');
-    assertHouseContentEditable(house, actorId);
+    const mutation = assertHouseContentEditable(house, actorId);
+    await resetHouseForReviewIfNeeded(house, mutation, transaction);
     const image = await repository.findHouseImage(houseId, imageId, transaction);
     if (image === null) throw appError('IMAGE_NOT_FOUND');
     await repository.clearHousePrimaryImage(houseId, transaction);
@@ -669,7 +715,8 @@ export const updateHouseImage = async (houseId: number, imageId: number, input: 
   await withTransactionRetry(async (transaction) => {
     const house = await repository.getHouse(houseId, transaction);
     if (house === null) throw appError('HOUSE_NOT_FOUND');
-    assertHouseContentEditable(house, actorId);
+    const mutation = assertHouseContentEditable(house, actorId);
+    await resetHouseForReviewIfNeeded(house, mutation, transaction);
     const image = await repository.findHouseImage(houseId, imageId, transaction);
     if (image === null) throw appError('IMAGE_NOT_FOUND');
     if (input.isPrimary === true) await repository.clearHousePrimaryImage(houseId, transaction);
@@ -689,7 +736,8 @@ export const removeHouseImage = async (houseId: number, imageId: number, actorId
   await withTransactionRetry(async (transaction) => {
     const house = await repository.getHouse(houseId, transaction);
     if (house === null) throw appError('HOUSE_NOT_FOUND');
-    assertHouseContentEditable(house, actorId);
+    const mutation = assertHouseContentEditable(house, actorId);
+    await resetHouseForReviewIfNeeded(house, mutation, transaction);
     const image = await repository.findHouseImage(houseId, imageId, transaction);
     if (image === null) throw appError('IMAGE_NOT_FOUND');
     const imageRow = image as unknown as ModelInstance<HouseImageAttributes, HouseImageCreationAttributes>;
@@ -711,7 +759,10 @@ export const listHouseRooms = (houseId: number, query: ListRoomsQuery) => reposi
 export const createRoom = async (actorId: number, houseId: number, input: CreateRoomInput, context: RequestContext) => {
   try {
     const room = await withTransactionRetry(async (transaction) => {
-      if (await repository.getHouse(houseId, transaction) === null) throw appError('HOUSE_NOT_FOUND');
+      const house = await repository.getHouse(houseId, transaction);
+      if (house === null) throw appError('HOUSE_NOT_FOUND');
+      const mutation = assertHouseContentEditable(house, actorId);
+      await resetHouseForReviewIfNeeded(house, mutation, transaction);
       const created = await Room.create({ ...input, houseId }, { transaction }) as unknown as ModelInstance<RoomAttributes, RoomCreationAttributes>;
       await recordActivity({ userId: actorId, actionType: 'room.create', entityType: 'room', entityId: created.id, description: `Tạo phòng ${created.roomNumber}.`, newData: { houseId, roomNumber: created.roomNumber }, context }, { transaction });
       return created;
@@ -747,6 +798,10 @@ export const updateRoom = async (actorId: number, roomId: number, input: UpdateR
     const updated = await withTransactionRetry(async (transaction) => {
       const room = await repository.getRoom(roomId, transaction);
       if (room === null) throw appError('ROOM_NOT_FOUND');
+      const house = await repository.getHouse(room.houseId, transaction);
+      if (house === null) throw appError('HOUSE_NOT_FOUND');
+      const mutation = assertHouseContentEditable(house, actorId);
+      await resetHouseForReviewIfNeeded(house, mutation, transaction);
       if (input.maxPeople !== undefined && input.maxPeople < room.currentPeople) throw appError('ROOM_CAPACITY_INVALID');
       const { version, ...changes } = input;
       const affected = await repository.updateRoomVersioned(roomId, version, changes, transaction);
@@ -807,6 +862,10 @@ export const deleteRoom = async (actorId: number, roomId: number, context: Reque
   await withTransactionRetry(async (transaction) => {
     const room = await repository.getRoomForUpdate(roomId, transaction);
     if (room === null) throw appError('ROOM_NOT_FOUND');
+    const house = await repository.getHouse(room.houseId, transaction);
+    if (house === null) throw appError('HOUSE_NOT_FOUND');
+    const mutation = assertHouseContentEditable(house, actorId);
+    await resetHouseForReviewIfNeeded(house, mutation, transaction);
     if (room.currentPeople > 0 || room.status !== 'available') throw appError('ROOM_DELETE_BLOCKED');
     const [activeContracts, activeDeposits, pendingRentalRequests] = await Promise.all([
       Contract.count({ where: { roomId, status: { [Op.in]: ['draft', 'pending_signature', 'active'] } }, transaction }),
@@ -839,7 +898,7 @@ export const deleteRoom = async (actorId: number, roomId: number, context: Reque
 
 export const addRoomImage = async (actorId: number, roomId: number, input: { mediaId: number; isPrimary: boolean; sortOrder: number }) => {
   await withTransactionRetry(async (transaction) => {
-    if (await repository.getRoom(roomId, transaction) === null) throw appError('ROOM_NOT_FOUND');
+    await loadRoomForContentMutation(roomId, actorId, transaction);
     const duplicate = await RoomImage.findOne({ where: { roomId, mediaId: input.mediaId }, transaction });
     if (duplicate !== null) throw appError('DUPLICATE_RESOURCE');
     await attachMedia({ mediaId: input.mediaId, actorId, purpose: 'room', transaction, attach: async () => {
@@ -852,8 +911,9 @@ export const addRoomImage = async (actorId: number, roomId: number, input: { med
   return images.find((image) => image.mediaId === input.mediaId) ?? { mediaId: input.mediaId };
 };
 
-export const setRoomPrimaryImage = async (roomId: number, imageId: number) => {
+export const setRoomPrimaryImage = async (roomId: number, imageId: number, actorId?: number) => {
   await withTransactionRetry(async (transaction) => {
+    await loadRoomForContentMutation(roomId, actorId, transaction);
     const image = await repository.findRoomImage(roomId, imageId, transaction);
     if (image === null) throw appError('IMAGE_NOT_FOUND');
     await repository.clearRoomPrimaryImage(roomId, transaction);
@@ -862,8 +922,9 @@ export const setRoomPrimaryImage = async (roomId: number, imageId: number) => {
   void bumpPublicCatalogCache();
 };
 
-export const updateRoomImage = async (roomId: number, imageId: number, input: UpdateImageInput) => {
+export const updateRoomImage = async (roomId: number, imageId: number, input: UpdateImageInput, actorId?: number) => {
   await withTransactionRetry(async (transaction) => {
+    await loadRoomForContentMutation(roomId, actorId, transaction);
     const image = await repository.findRoomImage(roomId, imageId, transaction);
     if (image === null) throw appError('IMAGE_NOT_FOUND');
     if (input.isPrimary === true) await repository.clearRoomPrimaryImage(roomId, transaction);
@@ -877,9 +938,10 @@ export const updateRoomImage = async (roomId: number, imageId: number, input: Up
   return images.find((image) => Number(image.id) === imageId) ?? null;
 };
 
-export const removeRoomImage = async (roomId: number, imageId: number): Promise<void> => {
+export const removeRoomImage = async (roomId: number, imageId: number, actorId?: number): Promise<void> => {
   let mediaId: number | null = null;
   await withTransactionRetry(async (transaction) => {
+    await loadRoomForContentMutation(roomId, actorId, transaction);
     const image = await repository.findRoomImage(roomId, imageId, transaction);
     if (image === null) throw appError('IMAGE_NOT_FOUND');
     const attachedMediaId = (image as unknown as ModelInstance<RoomImageAttributes, RoomImageCreationAttributes>).mediaId;
@@ -895,9 +957,9 @@ export const removeRoomImage = async (roomId: number, imageId: number): Promise<
   void bumpPublicCatalogCache();
 };
 
-export const replaceRoomAmenities = async (roomId: number, amenityIds: number[]) => {
+export const replaceRoomAmenities = async (roomId: number, amenityIds: number[], actorId?: number) => {
   await withTransactionRetry(async (transaction) => {
-    if (await repository.getRoom(roomId, transaction) === null) throw appError('ROOM_NOT_FOUND');
+    await loadRoomForContentMutation(roomId, actorId, transaction);
     const uniqueIds = [...new Set(amenityIds)];
     const amenities = await repository.findAmenitiesByIds(uniqueIds, transaction);
     if (amenities.length !== uniqueIds.length) throw appError('AMENITY_NOT_FOUND');
@@ -1086,8 +1148,7 @@ export const replaceRoomServices = async (
   context: RequestContext,
 ) => {
   await withTransactionRetry(async (transaction) => {
-    const room = await repository.getRoom(roomId, transaction);
-    if (room === null) throw appError('ROOM_NOT_FOUND');
+    const room = await loadRoomForContentMutation(roomId, actorId, transaction);
     const serviceIds = input.services.map((item) => item.serviceId);
     const services = serviceIds.length === 0
       ? []
@@ -1128,11 +1189,10 @@ export const replaceRoomServices = async (
   return listRoomServices(roomId);
 };
 
-export const assignRoomService = async (roomId: number, input: { serviceId: number; quantity: string; customPrice?: string | null }) => {
+export const assignRoomService = async (roomId: number, input: { serviceId: number; quantity: string; customPrice?: string | null }, actorId?: number) => {
   try {
     const result = await withTransactionRetry(async (transaction) => {
-      const room = await repository.getRoom(roomId, transaction);
-      if (room === null) throw appError('ROOM_NOT_FOUND');
+      const room = await loadRoomForContentMutation(roomId, actorId, transaction);
       const service = await repository.getService(input.serviceId, transaction);
       if (service === null || service.houseId !== room.houseId || !service.isActive) throw appError('SERVICE_NOT_FOUND');
       if (!isPositiveFiniteDecimal(input.quantity)) throw appError('ROOM_SERVICE_QUANTITY_INVALID');
@@ -1152,8 +1212,9 @@ export const assignRoomService = async (roomId: number, input: { serviceId: numb
   }
 };
 
-export const updateAssignedRoomService = async (roomId: number, serviceId: number, input: { quantity?: string; customPrice?: string | null }) => {
+export const updateAssignedRoomService = async (roomId: number, serviceId: number, input: { quantity?: string; customPrice?: string | null }, actorId?: number) => {
   const result = await withTransactionRetry(async (transaction) => {
+    await loadRoomForContentMutation(roomId, actorId, transaction);
     const existing = await repository.getRoomService(roomId, serviceId, transaction);
     if (existing === null) throw appError('SERVICE_NOT_FOUND');
     if (input.quantity !== undefined && !isPositiveFiniteDecimal(input.quantity)) throw appError('ROOM_SERVICE_QUANTITY_INVALID');
@@ -1164,10 +1225,11 @@ export const updateAssignedRoomService = async (roomId: number, serviceId: numbe
   return result;
 };
 
-export const removeAssignedRoomService = async (roomId: number, serviceId: number): Promise<void> => {
-  const existing = await repository.getRoomService(roomId, serviceId);
-  if (existing === null) throw appError('SERVICE_NOT_FOUND');
+export const removeAssignedRoomService = async (roomId: number, serviceId: number, actorId?: number): Promise<void> => {
   await withTransactionRetry(async (transaction) => {
+    await loadRoomForContentMutation(roomId, actorId, transaction);
+    const existing = await repository.getRoomService(roomId, serviceId, transaction);
+    if (existing === null) throw appError('SERVICE_NOT_FOUND');
     await repository.deleteRoomService(roomId, serviceId, transaction);
   });
   void bumpPublicCatalogCache();

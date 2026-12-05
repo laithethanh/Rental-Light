@@ -22,6 +22,7 @@ import type {
   ServiceCreationAttributes,
 } from '../models';
 import type { ModelInstance } from '../models/types';
+import { PERMISSION_CODES } from '../constants/rbac';
 import type {
   CreateHouseInput,
   CreateRoomAssetInput,
@@ -50,13 +51,13 @@ export const listAccessibleHouseIds = async (userId: number): Promise<number[]> 
     `SELECT DISTINCT ur.houseId
        FROM user_roles ur
        JOIN role_permissions rp ON rp.roleId = ur.roleId
-       JOIN permissions p ON p.id = rp.permissionId AND p.code = 'HOUSE_VIEW' AND p.isActive = TRUE
+       JOIN permissions p ON p.id = rp.permissionId AND p.code = :permissionCode AND p.isActive = TRUE
       WHERE ur.userId = :userId
         AND ur.scopeType = 'house'
         AND ur.houseId IS NOT NULL
         AND ur.revokedAt IS NULL
         AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())`,
-    { replacements: { userId }, type: QueryTypes.SELECT },
+    { replacements: { userId, permissionCode: PERMISSION_CODES.HOUSE_VIEW }, type: QueryTypes.SELECT },
   );
 
   return rows.map((row) => Number(row.houseId));

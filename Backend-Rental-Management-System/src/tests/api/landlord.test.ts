@@ -230,6 +230,36 @@ describe('landlord onboarding API', () => {
     expect(response.body.code).toBe('FORBIDDEN');
   });
 
+  it('rejects a tax code already used by another landlord', async () => {
+    const firstUserId = await makeUser('0914000007');
+    await insertRow(sequelize, 'landlord_profiles', {
+      userId: firstUserId,
+      displayName: 'Chủ trọ thứ nhất',
+      taxCode: '1234567890',
+      kycStatus: 'approved',
+    });
+
+    const phone = '0914000008';
+    const userId = await makeUser(phone);
+    const front = await createMedia(userId);
+    const back = await createMedia(userId);
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    await agent
+      .put('/api/me/identity')
+      .set('Authorization', bearer(accessToken))
+      .send({ idCardNumber: '079203001236', idCardFrontMediaId: front, idCardBackMediaId: back })
+      .expect(200);
+
+    const response = await agent
+      .post('/api/landlord/applications')
+      .set('Authorization', bearer(accessToken))
+      .send({ displayName: 'Chủ trọ thứ hai', taxCode: '1234567890' })
+      .expect(409);
+
+    expect(response.body.code).toBe('DUPLICATE_RESOURCE');
+  });
+
   it('suspends an approved landlord and blocks bank account writes', async () => {
     const phone = '0914000005';
     const userId = await makeUser(phone);

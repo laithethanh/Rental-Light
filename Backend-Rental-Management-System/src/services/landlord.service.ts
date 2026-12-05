@@ -1,6 +1,8 @@
+import { UniqueConstraintError } from 'sequelize';
 import { withTransactionRetry } from '../utils/transaction';
 import { assertUserActive } from '../utils/userStatus';
 import { appError } from '../utils/AppError';
+import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { House, LandlordProfile, type LandlordKycStatus } from '../models';
 import type {
   SubmitLandlordApplicationInput,
@@ -16,6 +18,11 @@ import { createNotification } from './notification.service';
 import { bumpPublicCatalogCache } from './publicCatalogCache.service';
 import type { RequestContext } from './session.service';
 import { getAuthenticatedUser } from './user.service';
+
+const rethrowMappedUniqueError = (error: unknown): never => {
+  if (error instanceof UniqueConstraintError) throw mapUniqueConstraintError(error);
+  throw error;
+};
 
 export interface LandlordProfileView {
   userId: number;
@@ -177,7 +184,7 @@ export const submitLandlordApplication = async (
     })) as unknown as LandlordProfileRow;
 
     return created;
-  });
+  }).catch(rethrowMappedUniqueError);
 
   return toLandlordProfileView(profile);
 };
@@ -278,7 +285,7 @@ export const updateMyLandlordProfile = async (
     })) as unknown as LandlordProfileRow;
 
     return updated;
-  });
+  }).catch(rethrowMappedUniqueError);
 
   void bumpPublicCatalogCache();
 

@@ -99,6 +99,7 @@ CREATE TABLE landlord_profiles (
     commissionPercent  DECIMAL(5,2) NULL COMMENT 'NULL = dùng app_settings.defaultCommissionPercent',
     createdAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updatedAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_landlord_tax_code (taxCode),
     KEY idx_landlord_kyc (kycStatus),
     CONSTRAINT chk_landlord_commission CHECK (commissionPercent IS NULL OR commissionPercent BETWEEN 0 AND 100),
     FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT,

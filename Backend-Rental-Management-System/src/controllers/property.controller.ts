@@ -247,27 +247,31 @@ export const addRoomImage = async (req: Request, res: Response): Promise<void> =
 };
 
 export const setRoomPrimaryImage = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
   const { roomId, imageId } = param<{ roomId: number; imageId: number }>(req);
-  await propertyService.setRoomPrimaryImage(roomId, imageId);
+  await propertyService.setRoomPrimaryImage(roomId, imageId, auth.userId);
   ApiResponse.success(res, null, 'Đã đặt ảnh đại diện cho phòng.', 200);
 };
 
 export const updateRoomImage = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
   const { roomId, imageId } = param<{ roomId: number; imageId: number }>(req);
-  const image = await propertyService.updateRoomImage(roomId, imageId, req.body as UpdateImageInput);
+  const image = await propertyService.updateRoomImage(roomId, imageId, req.body as UpdateImageInput, auth.userId);
   ApiResponse.success(res, { image }, 'Cập nhật ảnh phòng thành công.', 200);
 };
 
 export const deleteRoomImage = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
   const { roomId, imageId } = param<{ roomId: number; imageId: number }>(req);
-  await propertyService.removeRoomImage(roomId, imageId);
+  await propertyService.removeRoomImage(roomId, imageId, auth.userId);
   res.status(204).end();
 };
 
 export const replaceRoomAmenities = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
   const { roomId } = param<{ roomId: number }>(req);
   const { amenityIds } = req.body as { amenityIds: number[] };
-  const amenities = await propertyService.replaceRoomAmenities(roomId, amenityIds);
+  const amenities = await propertyService.replaceRoomAmenities(roomId, amenityIds, auth.userId);
   ApiResponse.success(res, { amenities }, 'Cập nhật tiện ích phòng thành công.', 200);
 };
 
@@ -321,20 +325,23 @@ export const replaceRoomServices = async (req: Request, res: Response): Promise<
 };
 
 export const assignRoomService = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
   const { roomId } = param<{ roomId: number }>(req);
-  const service = await propertyService.assignRoomService(roomId, req.body as { serviceId: number; quantity: string; customPrice?: string | null });
+  const service = await propertyService.assignRoomService(roomId, req.body as { serviceId: number; quantity: string; customPrice?: string | null }, auth.userId);
   ApiResponse.success(res, { service }, 'Gán dịch vụ cho phòng thành công.', 201);
 };
 
 export const updateAssignedRoomService = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
   const { roomId, serviceId } = param<{ roomId: number; serviceId: number }>(req);
-  const service = await propertyService.updateAssignedRoomService(roomId, serviceId, req.body as { quantity?: string; customPrice?: string | null });
+  const service = await propertyService.updateAssignedRoomService(roomId, serviceId, req.body as { quantity?: string; customPrice?: string | null }, auth.userId);
   ApiResponse.success(res, { service }, 'Cập nhật dịch vụ phòng thành công.', 200);
 };
 
 export const removeAssignedRoomService = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
   const { roomId, serviceId } = param<{ roomId: number; serviceId: number }>(req);
-  await propertyService.removeAssignedRoomService(roomId, serviceId);
+  await propertyService.removeAssignedRoomService(roomId, serviceId, auth.userId);
   res.status(204).end();
 };
 

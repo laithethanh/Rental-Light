@@ -343,6 +343,71 @@ describe('House API', () => {
     expectError(staffVisibility, 'FORBIDDEN');
   });
 
+  it('freezes content changes while a listing is pending review', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
+    const mediaId = await makeMedia(landlord.userId, 'house');
+
+    const houseEdit = await landlord.agent
+      .patch(`/api/landlord/houses/${houseId}`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ name: 'Không được sửa khi chờ duyệt' })
+      .expect(409);
+    expectError(houseEdit, 'STATE_CONFLICT');
+
+    const imageCreate = await landlord.agent
+      .post(`/api/landlord/houses/${houseId}/images`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ mediaId, isPrimary: true })
+      .expect(409);
+    expectError(imageCreate, 'STATE_CONFLICT');
+
+    const roomCreate = await landlord.agent
+      .post(`/api/landlord/houses/${houseId}/rooms`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ roomNumber: 'PENDING-101', priceRoom: '3000000' })
+      .expect(409);
+    expectError(roomCreate, 'STATE_CONFLICT');
+
+    const detail = await landlord.agent
+      .get(`/api/landlord/houses/${houseId}`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .expect(200);
+    expect(detail.body.data.house.listingStatus).toBe('pending_review');
+  });
+
+  it('returns a published listing to draft when its content changes', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
+
+    const updated = await landlord.agent
+      .patch(`/api/landlord/houses/${houseId}`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ name: 'Tên nhà đã đổi' })
+      .expect(200);
+
+    expect(updated.body.data.house).toMatchObject({
+      name: 'Tên nhà đã đổi',
+      listingStatus: 'draft',
+    });
+  });
+
+  it('lets house staff list the houses assigned to them', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const assignedHouseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
+    const otherHouseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
+    const manager = await makeAccount('house_manager', { houseId: assignedHouseId });
+
+    const list = await manager.agent
+      .get('/api/landlord/houses')
+      .set('Authorization', bearer(manager.accessToken))
+      .expect(200);
+
+    const ids = list.body.data.map((house: { id: number }) => Number(house.id));
+    expect(ids).toContain(assignedHouseId);
+    expect(ids).not.toContain(otherHouseId);
+  });
+
   it('allows reusing a house slug and room number after a soft delete', async () => {
     const landlord = await makeAccount('landlord_manager');
     const houseId = await createHouse(sequelize, landlord.userId, { slug: 'reusable-slug' });
@@ -1278,6 +1343,17 @@ describe('House payment settings API', () => {
       .expect(422);
     expectError(foreignBank, 'HOUSE_BANK_ACCOUNT_NOT_OWNED');
 
+    const noBankHouseId = await createHouse(sequelize, landlord.userId, {
+      listingStatus: 'published',
+      allowDirectPayment: true,
+    });
+    const noBank = await landlord.agent
+      .patch(`/api/landlord/houses/${noBankHouseId}/payment-settings`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ allowDirectPayment: true })
+      .expect(422);
+    expectError(noBank, 'LISTING_NOT_SUBMITTABLE');
+
     const pendingHouseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
     const pending = await landlord.agent
       .patch(`/api/landlord/houses/${pendingHouseId}/payment-settings`)
@@ -1505,7 +1581,23 @@ describe('Admin house queue and moderation shortcuts', () => {
     const admin = await makeAccount('admin');
     const tenant = await makeAccount('tenant');
 
-    const pendingHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
+    const pendingHouse = await createHouse(sequelize, landlord.userId, {
+      listingStatus: 'pending_review',
+      allowDirectPayment: false,
+    });
+    await updateRow(sequelize, 'houses', pendingHouse, {
+      description: 'Nhà đã sẵn sàng để duyệt.',
+      latitude: '10.7769000',
+      longitude: '106.7009000',
+    });
+    const pendingMedia = await makeMedia(landlord.userId, 'house');
+    await insertRow(sequelize, 'house_images', {
+      houseId: pendingHouse,
+      mediaId: pendingMedia,
+      isPrimary: true,
+      sortOrder: 0,
+    });
+    await createRoom(sequelize, pendingHouse);
     const publishedHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
     await createHouse(sequelize, landlord.userId, { listingStatus: 'draft' });
 
