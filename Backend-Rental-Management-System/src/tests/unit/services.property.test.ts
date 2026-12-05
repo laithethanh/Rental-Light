@@ -30,6 +30,8 @@ const mocks = vi.hoisted(() => ({
   serviceCount: vi.fn(),
   priceHistoryCreate: vi.fn(),
   priceHistoryFindOne: vi.fn(),
+  landlordProfileFindByPk: vi.fn(),
+  createNotification: vi.fn(),
   mediaUpdate: vi.fn(),
   userRoleCount: vi.fn(),
   contractCount: vi.fn(),
@@ -37,6 +39,7 @@ const mocks = vi.hoisted(() => ({
   rentalRequestCount: vi.fn(),
   listHouses: vi.fn(),
   listPendingHouses: vi.fn(),
+  listAllHouses: vi.fn(),
   getHouse: vi.fn(),
   getHouseForUpdate: vi.fn(),
   updateHouseStatusIf: vi.fn(),
@@ -117,12 +120,14 @@ vi.mock('../../models', () => ({
     create: mocks.priceHistoryCreate,
     findOne: mocks.priceHistoryFindOne,
   },
+  LandlordProfile: { findByPk: mocks.landlordProfileFindByPk },
   UserRole: { count: mocks.userRoleCount },
 }));
 
 vi.mock('../../repositories/property.repository', () => ({
   listHouses: mocks.listHouses,
   listPendingHouses: mocks.listPendingHouses,
+  listAllHouses: mocks.listAllHouses,
   getHouse: mocks.getHouse,
   getHouseForUpdate: mocks.getHouseForUpdate,
   updateHouseStatusIf: mocks.updateHouseStatusIf,
@@ -170,6 +175,7 @@ vi.mock('../../services/media/media.service', () => ({
   resolveMediaUrls: mocks.resolveMediaUrls,
 }));
 vi.mock('../../services/activityLog.service', () => ({ recordActivity: mocks.recordActivity }));
+vi.mock('../../services/notification.service', () => ({ createNotification: mocks.createNotification }));
 
 import {
   addHouseImage,
@@ -179,18 +185,30 @@ import {
   createHouse,
   createHouseService,
   createRoom,
+  createRoomAsset,
   deactivateHouseService,
   deleteHouse,
   deleteRoom,
+  deleteRoomAsset,
   getHouseDetail,
+  getHouseService,
   getRoomDetail,
+  hideHouseByAdmin,
+  listAllHousesForAdmin,
+  listHouseAmenities,
+  listHouseServices,
+  listPendingHousesForReview,
+  listRoomAssets,
   listRoomServices,
+  listServicePriceHistory,
   removeHouseImage,
   removeRoomImage,
   removeAssignedRoomService,
   replaceRoomAmenities,
   replaceRoomServices,
+  restoreHouseByAdmin,
   reviewHouse,
+  setHousePrimaryImage,
   setHouseVisibility,
   setRoomPrimaryImage,
   submitHouseForReview,
@@ -200,6 +218,7 @@ import {
   updateHousePaymentSettings,
   updateHouseService,
   updateRoom,
+  updateRoomAsset,
   updateRoomImage,
   updateRoomStatus,
 } from '../../services/property.service';
@@ -315,6 +334,10 @@ beforeEach(() => {
   mocks.resolveMediaUrls.mockResolvedValue(new Map());
   mocks.recordActivity.mockResolvedValue(undefined);
   mocks.queueMediaDeletion.mockResolvedValue(undefined);
+  mocks.createNotification.mockResolvedValue(undefined);
+  mocks.landlordProfileFindByPk.mockResolvedValue({ kycStatus: 'approved' });
+  mocks.listPendingHouses.mockResolvedValue({ rows: [], total: 0 });
+  mocks.listAllHouses.mockResolvedValue({ rows: [], total: 0 });
 });
 
 describe('property service house lifecycle', () => {
@@ -888,5 +911,475 @@ describe('property service payment settings, room status and bulk updates', () =
     mocks.getRoomService.mockResolvedValueOnce(existing);
     await replaceRoomServices(7, 5, { services: [{ serviceId: 9, quantity: '3' }] } as never, context);
     expect(existing.update).toHaveBeenCalledWith({ quantity: '3', customPrice: null }, { transaction: tx });
+  });
+});
+
+describe('property service house guards and admin moderation', () => {
+  it('guards hidden houses, non-owner payment edits, draft edits and slug conflicts', async () => {
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ hiddenByAdmin: true }));
+    await expect(updateHouse(7, 3, { name: 'x' } as never, context)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ landlordId: 99 }));
+    await expect(updateHouse(7, 3, { allowDirectPayment: false } as never, context)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+
+    const draft = makeHouse();
+    mocks.getHouseForUpdate.mockResolvedValueOnce(draft);
+    await updateHouse(7, 3, { name: 'draft edit' } as never, context);
+    expect(draft.update).toHaveBeenCalledWith(
+      { name: 'draft edit', listingStatus: 'draft' },
+      { transaction: tx },
+    );
+
+    const duplicate = makeHouse();
+    duplicate.update.mockRejectedValueOnce(uniqueError({ slug: 'dup' }));
+    mocks.getHouseForUpdate.mockResolvedValueOnce(duplicate);
+    await expect(updateHouse(7, 3, { slug: 'dup' } as never, context)).rejects.toMatchObject({
+      code: 'HOUSE_SLUG_TAKEN',
+    });
+  });
+
+  it('rejects published payment settings without a bank account and handles absent account input', async () => {
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({
+      listingStatus: 'published',
+      allowDirectPayment: true,
+      allowPlatformPayment: true,
+      defaultBankAccountId: null,
+    }));
+    await expect(updateHousePaymentSettings(7, 3, { allowPlatformPayment: false } as never, context))
+      .rejects.toMatchObject({ code: 'LISTING_NOT_SUBMITTABLE' });
+
+    const house = makeHouse();
+    mocks.getHouseForUpdate.mockResolvedValueOnce(house);
+    await updateHousePaymentSettings(7, 3, { allowPlatformPayment: false } as never, context);
+    expect(house.update).toHaveBeenCalledWith({ allowPlatformPayment: false }, { transaction: tx });
+    expect(mocks.recordActivity).toHaveBeenCalledWith(expect.objectContaining({
+      newData: { allowDirectPayment: true, allowPlatformPayment: false, defaultBankAccountId: undefined },
+    }), { transaction: tx });
+  });
+
+  it('covers submit readiness gaps, compare-and-set misses and missing reloads', async () => {
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ hiddenByAdmin: true }));
+    await expect(submitHouseForReview(7, 3, context)).rejects.toMatchObject({ code: 'LISTING_INVALID_STATE' });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ address: '' }));
+    await expect(submitHouseForReview(7, 3, context)).rejects.toMatchObject({
+      code: 'LISTING_NOT_SUBMITTABLE',
+      details: { missing: expect.arrayContaining(['address']) },
+    });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({
+      allowDirectPayment: false,
+      allowPlatformPayment: false,
+    }));
+    await expect(submitHouseForReview(7, 3, context)).rejects.toMatchObject({
+      code: 'LISTING_NOT_SUBMITTABLE',
+      details: { missing: expect.arrayContaining(['paymentMode']) },
+    });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse());
+    mocks.houseImageFindOne.mockResolvedValueOnce({ id: 1 });
+    mocks.roomCount.mockResolvedValueOnce(1);
+    mocks.updateHouseStatusIf.mockResolvedValueOnce(0);
+    await expect(submitHouseForReview(7, 3, context)).rejects.toMatchObject({ code: 'LISTING_INVALID_STATE' });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse());
+    mocks.houseImageFindOne.mockResolvedValueOnce({ id: 1 });
+    mocks.roomCount.mockResolvedValueOnce(1);
+    mocks.getHouse.mockResolvedValueOnce(null);
+    await expect(submitHouseForReview(7, 3, context)).rejects.toMatchObject({ code: 'HOUSE_NOT_FOUND' });
+  });
+
+  it('toggles visibility in both directions and reports compare-and-set/reload failures', async () => {
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'hidden' }));
+    await setHouseVisibility(7, 3, 'published', context);
+    expect(mocks.updateHouseStatusIf).toHaveBeenLastCalledWith(
+      3,
+      ['hidden'],
+      'published',
+      { hiddenByAdmin: false, hiddenReason: null },
+      tx,
+    );
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'published' }));
+    await setHouseVisibility(7, 3, 'hidden', context);
+    expect(mocks.updateHouseStatusIf).toHaveBeenLastCalledWith(
+      3,
+      ['published'],
+      'hidden',
+      { hiddenByAdmin: false, hiddenReason: null },
+      tx,
+    );
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'hidden', hiddenByAdmin: true }));
+    await expect(setHouseVisibility(7, 3, 'published', context)).rejects.toMatchObject({
+      code: 'LISTING_INVALID_STATE',
+    });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'hidden' }));
+    mocks.updateHouseStatusIf.mockResolvedValueOnce(0);
+    await expect(setHouseVisibility(7, 3, 'published', context)).rejects.toMatchObject({
+      code: 'LISTING_INVALID_STATE',
+    });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'hidden' }));
+    mocks.getHouse.mockResolvedValueOnce(null);
+    await expect(setHouseVisibility(7, 3, 'published', context)).rejects.toMatchObject({ code: 'HOUSE_NOT_FOUND' });
+  });
+
+  it('lists pending and all houses for admins', async () => {
+    const pending = makeHouse({ listingStatus: 'pending_review' });
+    mocks.listPendingHouses.mockResolvedValueOnce({ rows: [pending], total: 1 });
+    await expect(listPendingHousesForReview({ page: 1, limit: 10 } as never)).resolves.toEqual({
+      houses: [expect.objectContaining({ id: 3 })],
+      total: 1,
+    });
+
+    const all = makeHouse({ listingStatus: 'published' });
+    mocks.listAllHouses.mockResolvedValueOnce({ rows: [all], total: 1 });
+    await expect(listAllHousesForAdmin({ page: 1, limit: 10 } as never)).resolves.toEqual({
+      houses: [expect.objectContaining({ id: 3 })],
+      total: 1,
+    });
+  });
+
+  it('approves and rejects pending houses while notifying the landlord', async () => {
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'pending_review' }));
+    mocks.landlordProfileFindByPk.mockResolvedValueOnce({ kycStatus: 'approved' });
+    mocks.houseImageFindOne.mockResolvedValueOnce({ id: 1 });
+    mocks.roomCount.mockResolvedValueOnce(1);
+    await reviewHouse(8, 3, { decision: 'approve' }, context);
+    expect(mocks.updateHouseStatusIf).toHaveBeenCalledWith(
+      3,
+      ['pending_review'],
+      'published',
+      expect.objectContaining({ reviewedBy: 8, rejectReason: null }),
+      tx,
+    );
+    expect(mocks.createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Tin đăng đã được duyệt', relatedId: 3 }),
+      tx,
+    );
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'pending_review' }));
+    await reviewHouse(8, 3, { decision: 'reject', rejectReason: 'bad' }, context);
+    expect(mocks.updateHouseStatusIf).toHaveBeenCalledWith(
+      3,
+      ['pending_review'],
+      'rejected',
+      expect.objectContaining({ reviewedBy: 8, rejectReason: 'bad' }),
+      tx,
+    );
+    expect(mocks.createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Tin đăng bị từ chối' }),
+      tx,
+    );
+  });
+
+  it('requires approved KYC, detects review races and missing reloads', async () => {
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'pending_review' }));
+    mocks.landlordProfileFindByPk.mockResolvedValueOnce(null);
+    await expect(reviewHouse(8, 3, { decision: 'approve' }, context)).rejects.toMatchObject({
+      code: 'LANDLORD_KYC_REQUIRED',
+    });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'pending_review' }));
+    mocks.landlordProfileFindByPk.mockResolvedValueOnce({ kycStatus: 'pending' });
+    await expect(reviewHouse(8, 3, { decision: 'approve' }, context)).rejects.toMatchObject({
+      code: 'LANDLORD_KYC_REQUIRED',
+    });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'pending_review' }));
+    mocks.landlordProfileFindByPk.mockResolvedValueOnce({ kycStatus: 'approved' });
+    mocks.houseImageFindOne.mockResolvedValueOnce({ id: 1 });
+    mocks.roomCount.mockResolvedValueOnce(1);
+    mocks.updateHouseStatusIf.mockResolvedValueOnce(0);
+    await expect(reviewHouse(8, 3, { decision: 'approve' }, context)).rejects.toMatchObject({
+      code: 'LISTING_INVALID_STATE',
+    });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'pending_review' }));
+    mocks.getHouse.mockResolvedValueOnce(null);
+    await expect(reviewHouse(8, 3, { decision: 'reject', rejectReason: 'bad' }, context)).rejects.toMatchObject({
+      code: 'HOUSE_NOT_FOUND',
+    });
+  });
+
+  it('hides a published house by admin with and without a reason', async () => {
+    mocks.getHouseForUpdate.mockResolvedValueOnce(null);
+    await expect(hideHouseByAdmin(8, 3, null, context)).rejects.toMatchObject({ code: 'HOUSE_NOT_FOUND' });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'draft' }));
+    await expect(hideHouseByAdmin(8, 3, null, context)).rejects.toMatchObject({ code: 'LISTING_INVALID_STATE' });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'published' }));
+    await hideHouseByAdmin(8, 3, null, context);
+    expect(mocks.createNotification).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Tin đăng đã bị ẩn' }),
+      tx,
+    );
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'published' }));
+    await hideHouseByAdmin(8, 3, 'spam', context);
+    expect(mocks.createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('spam') }),
+      tx,
+    );
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'published' }));
+    mocks.updateHouseStatusIf.mockResolvedValueOnce(0);
+    await expect(hideHouseByAdmin(8, 3, null, context)).rejects.toMatchObject({ code: 'LISTING_INVALID_STATE' });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'published' }));
+    mocks.getHouse.mockResolvedValueOnce(null);
+    await expect(hideHouseByAdmin(8, 3, null, context)).rejects.toMatchObject({ code: 'HOUSE_NOT_FOUND' });
+  });
+
+  it('restores admin-hidden houses based on KYC state', async () => {
+    mocks.getHouseForUpdate.mockResolvedValueOnce(null);
+    await expect(restoreHouseByAdmin(8, 3, context)).rejects.toMatchObject({ code: 'HOUSE_NOT_FOUND' });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'hidden', hiddenByAdmin: false }));
+    await expect(restoreHouseByAdmin(8, 3, context)).rejects.toMatchObject({ code: 'LISTING_INVALID_STATE' });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'hidden', hiddenByAdmin: true }));
+    mocks.landlordProfileFindByPk.mockResolvedValueOnce({ kycStatus: 'approved' });
+    await restoreHouseByAdmin(8, 3, context);
+    expect(mocks.updateHouseStatusIf).toHaveBeenLastCalledWith(
+      3,
+      ['hidden'],
+      'published',
+      { hiddenByAdmin: false, hiddenReason: null },
+      tx,
+    );
+    expect(mocks.createNotification).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('hiển thị lại') }),
+      tx,
+    );
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'hidden', hiddenByAdmin: true }));
+    mocks.landlordProfileFindByPk.mockResolvedValueOnce({ kycStatus: 'pending' });
+    await restoreHouseByAdmin(8, 3, context);
+    expect(mocks.updateHouseStatusIf).toHaveBeenLastCalledWith(
+      3,
+      ['hidden'],
+      'pending_review',
+      { hiddenByAdmin: false, hiddenReason: null },
+      tx,
+    );
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'hidden', hiddenByAdmin: true }));
+    mocks.landlordProfileFindByPk.mockResolvedValueOnce(null);
+    await restoreHouseByAdmin(8, 3, context);
+    expect(mocks.updateHouseStatusIf).toHaveBeenLastCalledWith(
+      3,
+      ['hidden'],
+      'pending_review',
+      { hiddenByAdmin: false, hiddenReason: null },
+      tx,
+    );
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'hidden', hiddenByAdmin: true }));
+    mocks.landlordProfileFindByPk.mockResolvedValueOnce({ kycStatus: 'approved' });
+    mocks.updateHouseStatusIf.mockResolvedValueOnce(0);
+    await expect(restoreHouseByAdmin(8, 3, context)).rejects.toMatchObject({ code: 'LISTING_INVALID_STATE' });
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'hidden', hiddenByAdmin: true }));
+    mocks.landlordProfileFindByPk.mockResolvedValueOnce({ kycStatus: 'approved' });
+    mocks.getHouse.mockResolvedValueOnce(null);
+    await expect(restoreHouseByAdmin(8, 3, context)).rejects.toMatchObject({ code: 'HOUSE_NOT_FOUND' });
+  });
+});
+
+describe('property service house image guards', () => {
+  it('sets a house primary image, guarding missing houses and images', async () => {
+    mocks.getHouse.mockResolvedValueOnce(null);
+    await expect(setHousePrimaryImage(3, 10)).rejects.toMatchObject({ code: 'HOUSE_NOT_FOUND' });
+
+    await expect(setHousePrimaryImage(3, 10)).rejects.toMatchObject({ code: 'IMAGE_NOT_FOUND' });
+
+    const image = model({ id: 10, mediaId: 15, isPrimary: false });
+    mocks.findHouseImage.mockResolvedValueOnce(image);
+    await setHousePrimaryImage(3, 10, 7);
+    expect(mocks.clearHousePrimaryImage).toHaveBeenCalledWith(3, tx);
+    expect(image.update).toHaveBeenCalledWith({ isPrimary: true }, { transaction: tx });
+  });
+
+  it('guards house updates/removals for missing houses and images', async () => {
+    mocks.getHouse.mockResolvedValueOnce(null);
+    await expect(updateHouseImage(3, 10, { sortOrder: 1 } as never)).rejects.toMatchObject({
+      code: 'HOUSE_NOT_FOUND',
+    });
+
+    const image = model({ id: 10, mediaId: 15, isPrimary: false, sortOrder: 0 });
+    mocks.findHouseImage.mockResolvedValueOnce(image);
+    mocks.listHouseImages.mockResolvedValueOnce([]);
+    await expect(updateHouseImage(3, 10, { sortOrder: 1 } as never)).resolves.toBeNull();
+    expect(image.update).toHaveBeenCalledWith({ sortOrder: 1 }, { transaction: tx });
+
+    mocks.getHouse.mockResolvedValueOnce(null);
+    await expect(removeHouseImage(3, 10)).rejects.toMatchObject({ code: 'HOUSE_NOT_FOUND' });
+  });
+});
+
+describe('property service room guards and catalog reads', () => {
+  it('checks missing houses and duplicate room numbers during updates', async () => {
+    mocks.getRoom.mockResolvedValueOnce(makeRoom());
+    mocks.getHouse.mockResolvedValueOnce(null);
+    await expect(updateRoom(7, 5, { version: 2, roomNumber: 'A-102' } as never, context)).rejects.toMatchObject({
+      code: 'HOUSE_NOT_FOUND',
+    });
+
+    mocks.getRoom.mockResolvedValueOnce(makeRoom());
+    mocks.getHouse.mockResolvedValueOnce(makeHouse());
+    mocks.updateRoomVersioned.mockRejectedValueOnce(uniqueError({ roomNumber: 'A-102' }));
+    await expect(updateRoom(7, 5, { version: 2, roomNumber: 'A-102' } as never, context)).rejects.toMatchObject({
+      code: 'ROOM_NUMBER_TAKEN',
+    });
+  });
+
+  it('blocks room deletion when a pending rental request exists and reports missing houses', async () => {
+    mocks.getRoomForUpdate.mockResolvedValueOnce(makeRoom());
+    mocks.getHouse.mockResolvedValueOnce(null);
+    await expect(deleteRoom(7, 5, context)).rejects.toMatchObject({ code: 'HOUSE_NOT_FOUND' });
+
+    mocks.getRoomForUpdate.mockResolvedValueOnce(makeRoom());
+    mocks.contractCount.mockResolvedValueOnce(0);
+    mocks.depositCount.mockResolvedValueOnce(0);
+    mocks.rentalRequestCount.mockResolvedValueOnce(1);
+    await expect(deleteRoom(7, 5, context)).rejects.toMatchObject({ code: 'ROOM_DELETE_BLOCKED' });
+  });
+
+  it('reports a missing room after a successful status compare-and-set', async () => {
+    mocks.getRoomForUpdate.mockResolvedValueOnce(makeRoom({ status: 'available', version: 2 }));
+    mocks.getRoom.mockResolvedValueOnce(null);
+    await expect(updateRoomStatus(7, 5, { status: 'maintenance', version: 2 } as never, context)).rejects.toMatchObject({
+      code: 'ROOM_NOT_FOUND',
+    });
+  });
+
+  it('lists amenities and assets and guards missing houses/rooms/assets', async () => {
+    mocks.getHouse.mockResolvedValueOnce(null);
+    await expect(listHouseAmenities(3, { page: 1, limit: 10 })).rejects.toMatchObject({ code: 'HOUSE_NOT_FOUND' });
+    mocks.listAmenities.mockResolvedValueOnce({ rows: [{ id: 1 }], total: 1 });
+    await expect(listHouseAmenities(3, { page: 1, limit: 10 })).resolves.toEqual({
+      amenities: [{ id: 1 }],
+      total: 1,
+    });
+
+    mocks.getRoom.mockResolvedValueOnce(null);
+    await expect(listRoomAssets(5)).rejects.toMatchObject({ code: 'ROOM_NOT_FOUND' });
+    mocks.listRoomAssets.mockResolvedValueOnce([{ id: 1 }]);
+    await expect(listRoomAssets(5)).resolves.toEqual([{ id: 1 }]);
+
+    mocks.getRoom.mockResolvedValueOnce(null);
+    await expect(createRoomAsset(5, { name: 'desk' } as never)).rejects.toMatchObject({ code: 'ROOM_NOT_FOUND' });
+    mocks.insertRoomAsset.mockResolvedValueOnce({ id: 2 });
+    await expect(createRoomAsset(5, { name: 'desk' } as never)).resolves.toEqual({ id: 2 });
+
+    await expect(updateRoomAsset(5, 1, { quantity: 2 } as never)).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
+    mocks.findRoomAsset.mockResolvedValueOnce({ id: 1 }).mockResolvedValueOnce({ id: 1, quantity: 2 });
+    await expect(updateRoomAsset(5, 1, { quantity: 2 } as never)).resolves.toEqual({ id: 1, quantity: 2 });
+
+    await expect(deleteRoomAsset(5, 1)).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
+    mocks.findRoomAsset.mockResolvedValueOnce({ id: 1 });
+    await deleteRoomAsset(5, 1);
+    expect(mocks.deleteRoomAsset).toHaveBeenCalledWith(5, 1);
+  });
+});
+
+describe('property service service catalog guards', () => {
+  it('creates a service with an initial price history', async () => {
+    await createHouseService(7, 3, { name: 'Water', unit: 'm3', price: '100' } as never, context);
+    expect(mocks.serviceCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Water', unit: 'm3', price: '100', houseId: 3 }),
+      { transaction: tx },
+    );
+    expect(mocks.priceHistoryCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ serviceId: 9, price: '100', changedBy: 7 }),
+      { transaction: tx },
+    );
+  });
+
+  it('gets a service detail and guards missing services and price history', async () => {
+    mocks.getService.mockResolvedValueOnce(null);
+    await expect(getHouseService(9)).rejects.toMatchObject({ code: 'SERVICE_NOT_FOUND' });
+    await expect(getHouseService(9)).resolves.toMatchObject({ id: 9, name: 'Water' });
+
+    mocks.getService.mockResolvedValueOnce(null);
+    await expect(listServicePriceHistory(9)).rejects.toMatchObject({ code: 'SERVICE_NOT_FOUND' });
+    mocks.listPriceHistory.mockResolvedValueOnce([{ price: '100.00' }]);
+    await expect(listServicePriceHistory(9)).resolves.toEqual([{ price: '100.00' }]);
+
+    mocks.listServices.mockResolvedValueOnce({ rows: [{ id: 9 }], total: 1 });
+    await expect(listHouseServices(3, { page: 1, limit: 10 } as never)).resolves.toEqual({
+      rows: [{ id: 9 }],
+      total: 1,
+    });
+  });
+
+  it('rejects negative amounts and maps service/price-history unique conflicts', async () => {
+    await expect(updateHouseService(7, 9, { price: '-1' } as never, context)).rejects.toMatchObject({
+      code: 'AMOUNT_INVALID',
+    });
+
+    const historyConflict = makeService();
+    mocks.getService.mockResolvedValueOnce(historyConflict);
+    mocks.priceHistoryCreate.mockRejectedValueOnce(uniqueError({ price_history: 'dup' }));
+    await expect(updateHouseService(7, 9, { price: '200.00' } as never, context)).rejects.toMatchObject({
+      code: 'SERVICE_PRICE_DATE_TAKEN',
+    });
+
+    const nameConflict = makeService();
+    nameConflict.update.mockRejectedValueOnce(uniqueError({ name: 'dup' }));
+    mocks.getService.mockResolvedValueOnce(nameConflict);
+    await expect(updateHouseService(7, 9, { name: 'dup' } as never, context)).rejects.toMatchObject({
+      code: 'SERVICE_NAME_TAKEN',
+    });
+  });
+
+  it('stops deactivation when the active compare-and-set misses', async () => {
+    mocks.updateServiceActiveIf.mockResolvedValueOnce(0);
+    await deactivateHouseService(7, 9, context);
+    expect(mocks.recordActivity).not.toHaveBeenCalled();
+  });
+
+  it('adds a historical price and updates the current price when it is the latest', async () => {
+    const service = makeService();
+    mocks.getService.mockResolvedValueOnce(service);
+    mocks.priceHistoryFindOne.mockResolvedValueOnce(null);
+    await addServicePrice(7, 9, { price: '120.00', effectiveFrom: '2000-01-01' } as never, context);
+    expect(service.update).toHaveBeenCalledWith({ price: '120.00' }, { transaction: tx });
+
+    mocks.priceHistoryCreate.mockRejectedValueOnce(uniqueError({ price_history: 'dup' }));
+    await expect(addServicePrice(7, 9, { price: '120.00', effectiveFrom: '2000-01-01' } as never, context))
+      .rejects.toMatchObject({ code: 'SERVICE_PRICE_DATE_TAKEN' });
+  });
+
+  it('maps duplicate room-service assignments', async () => {
+    mocks.saveRoomService.mockRejectedValueOnce(uniqueError({ roomId: 5, serviceId: 9 }));
+    await expect(assignRoomService(5, { serviceId: 9, quantity: '1' })).rejects.toMatchObject({
+      code: 'DUPLICATE_RESOURCE',
+    });
+  });
+});
+
+describe('property service room image transitions', () => {
+  it('patches only the sort order and returns null when the hydrated row is absent', async () => {
+    const image = model({ id: 20, mediaId: 25, isPrimary: false, sortOrder: 0 });
+    mocks.findRoomImage.mockResolvedValueOnce(image);
+    mocks.listRoomImages.mockResolvedValueOnce([]);
+    await expect(updateRoomImage(5, 20, { sortOrder: 1 } as never)).resolves.toBeNull();
+    expect(mocks.clearRoomPrimaryImage).not.toHaveBeenCalled();
+    expect(image.update).toHaveBeenCalledWith({ sortOrder: 1 }, { transaction: tx });
+  });
+
+  it('removes a primary room image without promoting a replacement', async () => {
+    const primary = model({ id: 41, mediaId: 32, isPrimary: true });
+    mocks.findRoomImage.mockResolvedValueOnce(primary);
+    mocks.roomImageFindOne.mockResolvedValueOnce(null);
+    await removeRoomImage(5, 41);
+    expect(mocks.queueMediaDeletion).toHaveBeenCalledWith(32);
   });
 });

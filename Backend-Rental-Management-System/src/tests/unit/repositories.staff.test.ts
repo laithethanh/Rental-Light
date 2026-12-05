@@ -3,19 +3,20 @@ import { Op } from 'sequelize';
 
 const mocks = vi.hoisted(() => ({
   roleFindAll: vi.fn(),
+  userRoleFindOne: vi.fn(),
   sequelizeQuery: vi.fn(),
 }));
 
 vi.mock('../../models', () => ({
   Role: { findAll: mocks.roleFindAll },
-  UserRole: {},
+  UserRole: { findOne: mocks.userRoleFindOne },
 }));
 
 vi.mock('../../config/database', () => ({
   sequelize: { query: mocks.sequelizeQuery },
 }));
 
-import { listAssignableStaffRoles, listHouseStaff } from '../../repositories/staff.repository';
+import { findStaffAssignmentById, listAssignableStaffRoles, listHouseStaff } from '../../repositories/staff.repository';
 
 const query = {
   page: 1,
@@ -31,6 +32,7 @@ const role = (id: number, name: string) => ({
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset());
   mocks.roleFindAll.mockResolvedValue([]);
+  mocks.userRoleFindOne.mockResolvedValue(null);
   mocks.sequelizeQuery.mockResolvedValue([{ total: 0 }]);
 });
 
@@ -148,6 +150,35 @@ describe('staff repository', () => {
       where: { name: { [Op.in]: expect.any(Array) }, scopeType: 'house' },
       attributes: ['id', 'name', 'displayName', 'description'],
       order: [['id', 'ASC']],
+    });
+  });
+
+  it('falls back to a zero total when the count query returns no rows', async () => {
+    mocks.sequelizeQuery
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+
+    await expect(listHouseStaff(5, query)).resolves.toEqual({ rows: [], total: 0 });
+  });
+
+  it('looks up a staff assignment scoped to its house', async () => {
+    const row = { id: 10, userId: 7, roleId: 2, houseId: 5, revokedAt: null };
+    mocks.userRoleFindOne.mockResolvedValueOnce(row);
+
+    await expect(findStaffAssignmentById(5, 10)).resolves.toBe(row);
+    expect(mocks.userRoleFindOne).toHaveBeenCalledWith({
+      where: { id: 10, houseId: 5, scopeType: 'house', revokedAt: null },
+      attributes: [
+        'id',
+        'userId',
+        'roleId',
+        'scopeType',
+        'houseId',
+        'grantedBy',
+        'grantedAt',
+        'expiresAt',
+        'revokedAt',
+      ],
     });
   });
 });

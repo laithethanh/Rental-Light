@@ -44,6 +44,8 @@ const mocks = vi.hoisted(() => ({
   serviceUpdate: vi.fn(),
   priceHistoryFindAll: vi.fn(),
   priceHistoryCreate: vi.fn(),
+  priceHistoryFindOne: vi.fn(),
+  sequelizeQuery: vi.fn(),
 }));
 
 vi.mock('../../models', () => ({
@@ -108,7 +110,12 @@ vi.mock('../../models', () => ({
   ServicePriceHistory: {
     findAll: mocks.priceHistoryFindAll,
     create: mocks.priceHistoryCreate,
+    findOne: mocks.priceHistoryFindOne,
   },
+}));
+
+vi.mock('../../config/database', () => ({
+  sequelize: { query: mocks.sequelizeQuery },
 }));
 
 import * as repository from '../../repositories/property.repository';
@@ -130,6 +137,8 @@ beforeEach(() => {
   mocks.amenityFindAndCountAll.mockResolvedValue({ rows: [], count: 0 });
   mocks.roomAmenityFindAll.mockResolvedValue([]);
   mocks.amenityFindAll.mockResolvedValue([]);
+  mocks.priceHistoryFindOne.mockResolvedValue(null);
+  mocks.sequelizeQuery.mockResolvedValue([]);
 });
 
 describe('property repository query construction', () => {
@@ -304,5 +313,75 @@ describe('property repository transaction options', () => {
       { where: { roomId: 3, serviceId: 6 } },
       { where: { roomId: 3, serviceId: 6 }, transaction },
     ]);
+  });
+});
+
+describe('property repository admin queue and price lookups', () => {
+  it('builds admin house filters only when supplied', async () => {
+    await repository.listAllHouses({ page: 1, limit: 10 });
+    expect(mocks.houseFindAndCountAll.mock.calls[0]?.[0].where).toEqual({});
+
+    await repository.listAllHouses({
+      page: 2,
+      limit: 5,
+      listingStatus: 'hidden',
+      provinceCode: '79',
+      search: 'central',
+    });
+    const where = mocks.houseFindAndCountAll.mock.calls[1]?.[0].where as Record<string, unknown>;
+    expect(where.listingStatus).toBe('hidden');
+    expect(where.provinceCode).toBe('79');
+    expect(Object.getOwnPropertySymbols(where).length).toBeGreaterThan(0);
+  });
+
+  it('forwards optional transactions for room-image deletion and room-service listing', async () => {
+    await repository.deleteRoomImage(3, 4);
+    await repository.deleteRoomImage(3, 4, transaction);
+    expect(mocks.roomImageDestroy.mock.calls.map(([options]) => options)).toEqual([
+      { where: { id: 4, roomId: 3 } },
+      { where: { id: 4, roomId: 3 }, transaction },
+    ]);
+
+    await repository.listRoomServices(5);
+    await repository.listRoomServices(5, transaction);
+    expect(mocks.roomServiceFindAll.mock.calls.map(([options]) => options)).toEqual([
+      { where: { roomId: 5 }, order: [['serviceId', 'ASC']] },
+      { where: { roomId: 5 }, order: [['serviceId', 'ASC']], transaction },
+    ]);
+  });
+
+  it('resolves effective prices from history, service fallback and missing services', async () => {
+    mocks.priceHistoryFindOne.mockResolvedValueOnce({ price: '100.00' });
+    await expect(repository.findEffectiveServicePrice(9, '2026-01-01')).resolves.toBe('100.00');
+    expect(mocks.serviceFindByPk).not.toHaveBeenCalled();
+
+    mocks.priceHistoryFindOne.mockResolvedValueOnce(null);
+    mocks.serviceFindByPk.mockResolvedValueOnce({ price: '55.00' });
+    await expect(repository.findEffectiveServicePrice(9, '2026-01-01')).resolves.toBe('55.00');
+
+    mocks.priceHistoryFindOne.mockResolvedValueOnce(null);
+    mocks.serviceFindByPk.mockResolvedValueOnce(null);
+    await expect(repository.findEffectiveServicePrice(9, '2026-01-01')).resolves.toBeNull();
+
+    mocks.priceHistoryFindOne.mockResolvedValueOnce(null);
+    mocks.serviceFindByPk.mockResolvedValueOnce({ price: '1.00' });
+    await expect(repository.findEffectiveServicePrice(9, '2026-01-01', transaction)).resolves.toBe('1.00');
+    expect(mocks.priceHistoryFindOne.mock.calls.at(-1)?.[0].transaction).toBe(transaction);
+    expect(mocks.serviceFindByPk.mock.calls.at(-1)?.[1]).toEqual({
+      attributes: ['price'],
+      transaction,
+    });
+  });
+
+  it('maps accessible house ids from the RBAC query', async () => {
+    mocks.sequelizeQuery.mockResolvedValueOnce([{ houseId: '3' }, { houseId: 4 }]);
+
+    await expect(repository.listAccessibleHouseIds(7)).resolves.toEqual([3, 4]);
+    expect(mocks.sequelizeQuery).toHaveBeenCalledWith(
+      expect.stringContaining('SELECT DISTINCT ur.houseId'),
+      expect.objectContaining({
+        replacements: { userId: 7, permissionCode: expect.any(String) },
+      }),
+    );
   });
 });

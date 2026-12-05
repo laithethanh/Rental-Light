@@ -286,4 +286,66 @@ describe('staff service', () => {
     await removeStaffFromHouse(1, 3, 10, context);
     expect(mocks.revokeRoleAssignment).toHaveBeenCalledWith(1, 7, 10, context);
   });
+
+  it('returns a null avatar when an avatar media id has no resolvable URL', async () => {
+    mocks.houseFindByPk.mockResolvedValueOnce({ id: 3 });
+    mocks.listHouseStaff.mockResolvedValueOnce({
+      total: 1,
+      rows: [
+        {
+          id: 12,
+          roleId: 2,
+          scopeType: 'house',
+          houseId: 3,
+          user: {
+            id: 9,
+            fullName: 'Carol',
+            phone: '0900000009',
+            email: null,
+            avatarMediaId: 15,
+            status: 'active',
+            createdAt: new Date('2026-01-03T00:00:00.000Z'),
+          },
+          role: { name: 'house_accountant', displayName: 'Kế toán' },
+        },
+      ],
+    });
+    mocks.resolveMediaUrls.mockResolvedValueOnce(new Map());
+
+    const result = await listStaffForHouse(3, { page: 1, limit: 10 } as never);
+
+    expect(result.staff[0]?.user.avatar).toBeNull();
+  });
+
+  it('passes an explicit staff expiration through to role assignment', async () => {
+    const expiresAt = new Date(Date.now() + 86_400_000);
+
+    await addStaffToHouse(actor, 3, { userId: 7, roleId: 2, expiresAt } as never, context);
+
+    expect(mocks.assignRole).toHaveBeenCalledWith(
+      actor,
+      { userId: 7, roleId: 2, houseId: 3, expiresAt },
+      context,
+    );
+  });
+
+  it('reports an assignment that vanishes between validation and locking', async () => {
+    mocks.userRoleFindOne
+      .mockResolvedValueOnce(assignment)
+      .mockResolvedValueOnce(null);
+
+    await expect(updateStaffAssignment(1, 3, 7, 10, null, context)).rejects.toMatchObject({
+      code: 'ROLE_ASSIGNMENT_NOT_FOUND',
+    });
+    expect(mocks.invalidateUserAccessCache).not.toHaveBeenCalled();
+  });
+
+  it('rejects removing an assignment whose role no longer exists', async () => {
+    mocks.findStaffAssignmentById.mockResolvedValueOnce(assignment);
+    mocks.roleFindByPk.mockResolvedValueOnce(null);
+
+    await expect(removeStaffFromHouse(1, 3, 10, context)).rejects.toMatchObject({
+      code: 'ROLE_ASSIGNMENT_NOT_FOUND',
+    });
+  });
 });

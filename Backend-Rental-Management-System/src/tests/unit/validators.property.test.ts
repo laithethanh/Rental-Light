@@ -78,6 +78,8 @@ describe('property validators', () => {
     expect(updateHouseSchema.safeParse({ ...base, latitude: null, longitude: 106 }).success).toBe(false);
     expect(updateHouseSchema.safeParse({ ...base, latitude: null, longitude: null }).success).toBe(true);
     expect(updateHouseSchema.safeParse({ ...base, latitude: 10, longitude: 106 }).success).toBe(true);
+    expect(updateHouseSchema.safeParse({ ...base, longitude: 106 }).success).toBe(false);
+    expect(updateHouseSchema.safeParse({ ...base, latitude: 10, longitude: null }).success).toBe(false);
     expect(updateHouseSchema.safeParse({ name: '   ' }).success).toBe(false);
   });
 
@@ -112,6 +114,13 @@ describe('property validators', () => {
   it('only permits assignable house staff role IDs and valid staff IDs structurally', () => {
     expect(assignStaffSchema.safeParse({ userId: 2, roleId: 3, expiresAt: null }).success).toBe(true);
     expect(assignStaffSchema.safeParse({ userId: 0, roleId: 3 }).success).toBe(false);
+  });
+
+  it('requires exactly one user identity and exactly one role selector for staff assignment', () => {
+    expect(assignStaffSchema.safeParse({ roleId: 3 }).success).toBe(false);
+    expect(assignStaffSchema.safeParse({ userId: 2, phone: '0900000000', roleId: 3 }).success).toBe(false);
+    expect(assignStaffSchema.safeParse({ userId: 2 }).success).toBe(false);
+    expect(assignStaffSchema.safeParse({ userId: 2, roleId: 3, roleName: 'house_manager' }).success).toBe(false);
   });
 
   it('accepts only explicit visibility transitions', () => {
