@@ -14,6 +14,10 @@ import {
   stopDepositExpiryJob,
 } from './services/deposit.service';
 import {
+  startContractExpiryJob,
+  stopContractExpiryJob,
+} from './services/contract.service';
+import {
   startPaymentReminderJob,
   stopPaymentReminderJob,
 } from './services/payment.service';
@@ -32,6 +36,7 @@ const startServer = async (): Promise<void> => {
   startViewCountJob();
   startRentalRequestExpiryJob();
   startDepositExpiryJob();
+  startContractExpiryJob();
   startPaymentReminderJob();
   startNotificationDeliveryWorker();
 
@@ -52,6 +57,7 @@ const startServer = async (): Promise<void> => {
     stopViewCountJob();
     stopRentalRequestExpiryJob();
     stopDepositExpiryJob();
+    stopContractExpiryJob();
     stopPaymentReminderJob();
     stopNotificationDeliveryWorker();
     console.log(`[server] ${signal} received, shutting down gracefully...`);

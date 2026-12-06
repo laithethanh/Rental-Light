@@ -289,6 +289,20 @@ export const depositWriteRateLimiter = createRateLimiter({
   keyScope: 'user-ip',
 });
 
+export const contractReadRateLimiter = createRateLimiter({
+  prefix: 'contracts:read',
+  windowMinutes: 1,
+  maxRequests: 120,
+  keyScope: 'user-ip',
+});
+
+export const contractWriteRateLimiter = createRateLimiter({
+  prefix: 'contracts:write',
+  windowMinutes: 1,
+  maxRequests: 30,
+  keyScope: 'user-ip',
+});
+
 export const paymentReadRateLimiter = createRateLimiter({
   prefix: 'payments:read',
   windowMinutes: 1,

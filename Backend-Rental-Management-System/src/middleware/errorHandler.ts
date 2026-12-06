@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { ForeignKeyConstraintError } from 'sequelize';
 import { ZodError } from 'zod';
 import { ERROR_CODES } from '../constants/errorCodes';
 import { AppError } from '../utils/AppError';
@@ -78,6 +79,16 @@ export const errorHandler = (
       code: 'VALIDATION_ERROR',
       message: ERROR_CODES.VALIDATION_ERROR.message,
       details: formatZodIssues(error),
+      requestId,
+    });
+    return;
+  }
+
+  if (error instanceof ForeignKeyConstraintError) {
+    res.status(ERROR_CODES.CONFLICT.http).json({
+      success: false,
+      code: 'CONFLICT',
+      message: 'Dữ liệu tham chiếu không tồn tại hoặc đang được sử dụng.',
       requestId,
     });
     return;

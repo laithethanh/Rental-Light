@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
+import { ForeignKeyConstraintError } from 'sequelize';
 import { z } from 'zod';
 import { errorHandler } from '../../middleware/errorHandler';
 import { AppError, appError } from '../../utils/AppError';
@@ -95,6 +96,16 @@ describe('Error handler', () => {
       code: 'VALIDATION_ERROR',
       details: [{ path: 'name', message: expect.any(String) }],
     });
+  });
+
+  it('trả 409 khi vi phạm khóa ngoại', () => {
+    const error = Object.create(
+      ForeignKeyConstraintError.prototype,
+    ) as ForeignKeyConstraintError;
+    const res = run(error, createResponse());
+
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({ success: false, code: 'CONFLICT' });
   });
 
   it('trả 500 và ghi log cho lỗi không xác định', () => {

@@ -24,5 +24,8 @@ const datePart = (date: Date): string => {
  * Mã nghi���p v���- ng���_n, d���- �`��c vA� cA3 th��� �`��c to cho khA?ch.
  * V�� d���!: DEP250101A7K2M9. KhA'ng dA1ng I/O/0/1 �`��� trA�nh nh���m lA�n.
  */
-export const generateBusinessCode = (prefix: 'DEP' | 'PAY', now = new Date()): string =>
+export const generateBusinessCode = (
+  prefix: 'DEP' | 'PAY' | 'CON',
+  now = new Date(),
+): string =>
   `${prefix}${datePart(now)}${randomSuffix()}`;

@@ -47,6 +47,26 @@ export const mapUniqueConstraintError = (error: UniqueConstraintError) => {
     return appError('DEPOSIT_CODE_TAKEN');
   }
 
+  if (matches(compact, ['contractcode'])) {
+    return appError('CONTRACT_CODE_TAKEN');
+  }
+
+  if (matches(compact, ['uqcontractoneopenperroom', 'contractopenkey'])) {
+    return appError('CONTRACT_ROOM_HAS_OPEN_CONTRACT');
+  }
+
+  if (matches(compact, ['uqonerepresentative', 'contractoccupantrepkey'])) {
+    return appError('OCCUPANT_REPRESENTATIVE_CONFLICT');
+  }
+
+  if (matches(compact, ['uqhandover', 'handovercontracttype'])) {
+    return appError('HANDOVER_ALREADY_EXISTS');
+  }
+
+  if (matches(compact, ['uqrentchange', 'rentchangecontracteffective'])) {
+    return appError('RENT_CHANGE_DATE_TAKEN');
+  }
+
   if (matches(compact, ['paymentcode'])) {
     return appError('PAYMENT_CODE_TAKEN');
   }
