@@ -21,7 +21,7 @@ INSERT INTO amenities (name, icon) VALUES
     ('Camera an ninh', 'camera');
 
 -- =====================================================================
--- SEED RBAC: 6 ROLES + 30 PERMISSIONS + ROLE-PERMISSION MAPPINGS
+-- SEED RBAC: 6 ROLES + 48 PERMISSIONS + ROLE-PERMISSION MAPPINGS
 -- =====================================================================
 INSERT INTO roles (id, name, displayName, description, isSystem, scopeType) VALUES
 (1, 'admin',             'Quản trị hệ thống', 'Toàn quyền hệ thống, duyệt KYC, quản lý tài khoản, xem mọi dữ liệu tài chính', TRUE, 'platform'),
@@ -77,7 +77,10 @@ INSERT INTO permissions (id, code, module, action, description) VALUES
 (42, 'system:report_view',          'system', 'report_view', 'Xem báo cáo hệ thống'),
 (43, 'system:log_view',             'system', 'log_view', 'Xem nhật ký hệ thống'),
 (44, 'system:settings',             'system', 'settings', 'Cài đặt hệ thống'),
-(45, 'role:view',                    'role', 'view',    'Xem vai trò và quyền');
+(45, 'role:view',                    'role', 'view',    'Xem vai trò và quyền'),
+(46, 'move_out:create',              'move_out', 'create', 'Gửi/hủy yêu cầu trả phòng'),
+(47, 'move_out:handle',              'move_out', 'handle', 'Duyệt/từ chối yêu cầu trả phòng'),
+(48, 'settlement:manage',            'settlement', 'manage', 'Lập và hoàn tất quyết toán trả phòng');
 
 -- Gán quyền theo TÊN role và MÃ permission (không hard-code id)
 INSERT INTO role_permissions (roleId, permissionId)
@@ -311,6 +314,20 @@ SELECT r.id, p.id FROM (
     SELECT 'house_accountant' AS rn, 'payment:view' AS pc
     UNION ALL
     SELECT 'house_accountant' AS rn, 'payment:confirm' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'move_out:create' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'move_out:handle' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'settlement:manage' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'move_out:handle' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'settlement:manage' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'move_out:handle' AS pc
+    UNION ALL
+    SELECT 'house_accountant' AS rn, 'settlement:manage' AS pc
 ) m
 JOIN roles r ON r.name = m.rn
 JOIN permissions p ON p.code = m.pc;

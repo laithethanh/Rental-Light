@@ -879,7 +879,7 @@ CREATE TABLE payments (
     amount                DECIMAL(15,2) NOT NULL,
     collectionMode        ENUM('direct','platform') NOT NULL
                           COMMENT 'direct=trả thẳng cho chủ trọ; platform=chuyển qua hệ thống',
-    method                ENUM('cash','bank_transfer','momo','zalopay','vnpay') NOT NULL DEFAULT 'bank_transfer',
+    method                ENUM('cash','bank_transfer','momo','zalopay','vnpay','deposit_offset') NOT NULL DEFAULT 'bank_transfer',
     receiverBankAccountId BIGINT UNSIGNED NULL COMMENT 'TK nhận tiền (chủ trọ hoặc nền tảng)',
     gatewayProvider       VARCHAR(30) NULL,
     gatewayTxnId          VARCHAR(100) NULL,
@@ -1052,6 +1052,7 @@ CREATE TABLE contract_settlements (
     otherDeduction   DECIMAL(15,2) NOT NULL DEFAULT 0,
     refundAmount     DECIMAL(15,2) NOT NULL DEFAULT 0 COMMENT 'Hoàn lại cho người thuê',
     amountDue        DECIMAL(15,2) NOT NULL DEFAULT 0 COMMENT 'Người thuê còn phải trả thêm',
+    debtDueDate      DATE NULL,
     status           ENUM('draft','confirmed','completed') NOT NULL DEFAULT 'draft',
     settledBy        BIGINT UNSIGNED NULL,
     settledAt        DATETIME NULL,

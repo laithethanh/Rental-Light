@@ -35,7 +35,14 @@ export type MeterReadingType = (typeof METER_READING_TYPES)[number];
 export const PAYMENT_COLLECTION_MODES = ['direct', 'platform'] as const;
 export type PaymentCollectionMode = (typeof PAYMENT_COLLECTION_MODES)[number];
 
-export const PAYMENT_METHODS = ['cash', 'bank_transfer', 'momo', 'zalopay', 'vnpay'] as const;
+export const PAYMENT_METHODS = [
+  'cash',
+  'bank_transfer',
+  'momo',
+  'zalopay',
+  'vnpay',
+  'deposit_offset',
+] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export const PAYMENT_STATUSES = [
@@ -565,6 +572,7 @@ export interface ContractSettlementAttributes extends Timestamps {
   otherDeduction: string;
   refundAmount: string;
   amountDue: string;
+  debtDueDate: string | null;
   status: SettlementStatus;
   settledBy: number | null;
   settledAt: Date | null;
@@ -601,6 +609,7 @@ export const ContractSettlement = defineModel<
     otherDeduction: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
     refundAmount: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
     amountDue: { type: DataTypes.DECIMAL(15, 2), allowNull: false, defaultValue: 0 },
+    debtDueDate: { type: DataTypes.DATEONLY, allowNull: true },
     status: {
       type: DataTypes.ENUM(...SETTLEMENT_STATUSES),
       allowNull: false,

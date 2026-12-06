@@ -1,5 +1,10 @@
 import Decimal from 'decimal.js';
-import { Op, QueryTypes, UniqueConstraintError } from 'sequelize';
+import {
+  Op,
+  QueryTypes,
+  UniqueConstraintError,
+  type Transaction,
+} from 'sequelize';
 import {
   Bill,
   BillDetail,
@@ -1227,6 +1232,7 @@ export const createAdhocBill = async (
   contractId: number,
   input: CreateAdhocBillInput,
   context: RequestContext,
+  existingTransaction?: Transaction,
 ): Promise<number> => {
   const today = todayInVietnam();
   const periodStart = input.periodStart ?? today;
@@ -1247,7 +1253,7 @@ export const createAdhocBill = async (
     });
   }
 
-  return withTransactionRetry(async (transaction) => {
+  const run = async (transaction: Transaction): Promise<number> => {
     const contract = (await Contract.findByPk(contractId, {
       attributes: ['id', 'roomId', 'landlordId', 'tenantId', 'status'],
       transaction,
@@ -1407,5 +1413,9 @@ export const createAdhocBill = async (
     );
 
     return createdId;
-  });
+  };
+
+  return existingTransaction !== undefined
+    ? run(existingTransaction)
+    : withTransactionRetry(run);
 };

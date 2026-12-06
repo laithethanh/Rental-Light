@@ -75,7 +75,7 @@ const EXPIRY_INTERVAL_MS = 5 * 60 * 1000;
 const EXPIRY_BATCH_SIZE = 200;
 const OPEN_CONTRACT_STATUSES = ['draft', 'pending_signature', 'active'] as const;
 const ACTIVE_DEPOSIT_STATUSES = ['pending', 'held'] as const;
-const REFUNDABLE_STATUSES = ['held', 'forfeited'] as const;
+const REFUNDABLE_STATUSES = ['held', 'converted', 'forfeited'] as const;
 
 const encodeCursor = (createdAt: Date, id: number): string =>
   Buffer.from(`${createdAt.toISOString()}|${id}`).toString('base64url');

@@ -1040,7 +1040,7 @@ export const createPayment = async (
 
       assertModeAllowed(target, input.collectionMode);
 
-      if (input.method === 'cash') {
+      if (input.method === 'cash' || input.method === 'deposit_offset') {
         throw appError('PAYMENT_METHOD_INVALID');
       }
 
