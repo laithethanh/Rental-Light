@@ -1,6 +1,7 @@
 import { Op, Transaction, UniqueConstraintError } from 'sequelize';
 import { env } from '../config/env';
 import {
+  AppSetting,
   Bill,
   Contract,
   Deposit,
@@ -27,6 +28,7 @@ import * as repository from '../repositories/payment.repository';
 import type { ModelInstance } from '../models/types';
 import { appError } from '../utils/AppError';
 import { generateBusinessCode } from '../utils/businessCode';
+import { getVietnamTimeParts } from '../utils/dateTime';
 import { formatMoney, moneyEquals, toMoney } from '../utils/money';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { withTransactionRetry } from '../utils/transaction';
@@ -37,8 +39,11 @@ import { recordActivity } from './activityLog.service';
 import { notify, notifyHouseMembers } from './notification.service';
 import type { RequestContext } from './session.service';
 import type {
+  BillPaymentsQuery,
+  CashBillPaymentInput,
   CreateCashPaymentInput,
   CreatePaymentInput,
+  ReceivablesQuery,
   RejectPaymentInput,
 } from '../validators/payment.validator';
 
@@ -52,7 +57,28 @@ type PaymentInstance = ModelInstance<PaymentAttributes, PaymentCreationAttribute
 const REMINDER_INTERVAL_MS = 5 * 60 * 1000;
 const REMINDER_THRESHOLD_MS = 2 * 60 * 60 * 1000;
 const REMINDER_BATCH_SIZE = 200;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const OPEN_BILL_STATUSES = ['unpaid', 'partial', 'overdue'] as const;
+
+const pad = (value: number): string => String(value).padStart(2, '0');
+
+const dateOnlyInVietnam = (value: Date | string): string => {
+  const date = value instanceof Date ? value : new Date(value);
+  const parts = getVietnamTimeParts(date);
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
+};
+
+const todayInVietnam = (): string => dateOnlyInVietnam(new Date());
+
+const addDaysToDateOnly = (value: string, days: number): string =>
+  new Date(Date.parse(`${value}T00:00:00Z`) + days * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+
+const daysBetween = (from: string, to: string): number =>
+  Math.floor(
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS,
+  );
 
 const encodeCursor = (createdAt: Date, id: number): string =>
   Buffer.from(`${createdAt.toISOString()}|${id}`).toString('base64url');
@@ -92,50 +118,175 @@ const proofUrlOf = async (mediaId: number | null): Promise<string | null> => {
   return buildMediaUrl(media as unknown as Parameters<typeof buildMediaUrl>[0]);
 };
 
-const toView = async (row: repository.PaymentRow) => ({
-  id: row.id,
-  paymentCode: row.paymentCode,
-  amount: formatMoney(row.amount),
-  status: row.status,
-  collectionMode: row.collectionMode,
-  method: row.method,
-  transferContent: row.transferContent,
-  targetType: row.depositId !== null ? 'deposit' : 'bill',
-  depositId: row.depositId,
-  billId: row.billId,
-  deposit:
-    row.depositId === null
-      ? null
-      : { id: row.depositId, depositCode: row.depositCode },
-  bill: row.billId === null ? null : { id: row.billId, billCode: row.billCode },
-  room:
-    row.roomNumber === null
-      ? null
-      : {
-          roomNumber: row.roomNumber,
-          houseId: row.houseId,
-          house:
-            row.houseId === null
-              ? null
-              : {
-                  id: row.houseId,
-                  name: row.houseName,
-                  slug: row.houseSlug,
-                  address: row.houseAddress,
-                },
-        },
-  payer: { id: row.payerId, fullName: row.payerName, phone: row.payerPhone },
-  landlordId: row.landlordId,
-  receiverBankAccountId: row.receiverBankAccountId,
-  proofImageMediaId: row.proofImageMediaId,
-  proofImageUrl: await proofUrlOf(row.proofImageMediaId),
-  confirmedBy: row.confirmedBy,
-  confirmedAt: row.confirmedAt,
-  rejectReason: row.rejectReason,
-  paidAt: row.paidAt,
-  createdAt: row.createdAt,
-  updatedAt: row.updatedAt,
+const toAllocationView = (allocation: repository.PaymentAllocationRow) => ({
+  id: allocation.id,
+  paymentId: allocation.paymentId,
+  billId: allocation.billId,
+  billCode: allocation.billCode,
+  billStatus: allocation.billStatus,
+  periodStart: dateOnlyInVietnam(allocation.periodStart),
+  periodEnd: dateOnlyInVietnam(allocation.periodEnd),
+  dueDate: dateOnlyInVietnam(allocation.dueDate),
+  amount: formatMoney(allocation.amount),
+  billTotalAmount: formatMoney(allocation.totalAmount),
+  billPaidAmount: formatMoney(allocation.paidAmount),
 });
+
+const legacyAllocationOf = (
+  row: repository.PaymentRow,
+): repository.PaymentAllocationRow[] => {
+  if (
+    row.billId === null ||
+    row.billCode === null ||
+    row.legacyBillStatus === null ||
+    row.legacyPeriodStart === null ||
+    row.legacyPeriodEnd === null ||
+    row.legacyDueDate === null ||
+    row.legacyTotalAmount === null ||
+    row.legacyPaidAmount === null
+  ) {
+    return [];
+  }
+
+  return [
+    {
+      id: null,
+      paymentId: row.id,
+      billId: row.billId,
+      amount: row.amount,
+      createdAt: row.createdAt,
+      billCode: row.billCode,
+      billStatus: row.legacyBillStatus,
+      periodStart: row.legacyPeriodStart,
+      periodEnd: row.legacyPeriodEnd,
+      dueDate: row.legacyDueDate,
+      totalAmount: row.legacyTotalAmount,
+      paidAmount: row.legacyPaidAmount,
+    },
+  ];
+};
+
+const toView = (
+  row: repository.PaymentRow,
+  allocations: repository.PaymentAllocationRow[],
+  proofImageUrl: string | null,
+) => {
+  const allocationViews = allocations.map(toAllocationView);
+  const primaryBillId = row.billId ?? allocationViews[0]?.billId ?? null;
+  const primaryBillCode =
+    row.billId !== null ? row.billCode : (allocationViews[0]?.billCode ?? null);
+
+  return {
+    id: row.id,
+    paymentCode: row.paymentCode,
+    amount: formatMoney(row.amount),
+    status: row.status,
+    collectionMode: row.collectionMode,
+    method: row.method,
+    transferContent: row.transferContent,
+    targetType: row.depositId !== null ? 'deposit' : 'bill',
+    depositId: row.depositId,
+    billId: primaryBillId,
+    deposit:
+      row.depositId === null
+        ? null
+        : { id: row.depositId, depositCode: row.depositCode },
+    bill:
+      primaryBillId === null
+        ? null
+        : { id: primaryBillId, billCode: primaryBillCode },
+    allocations: allocationViews,
+    room:
+      row.roomNumber === null
+        ? null
+        : {
+            roomNumber: row.roomNumber,
+            houseId: row.houseId,
+            house:
+              row.houseId === null
+                ? null
+                : {
+                    id: row.houseId,
+                    name: row.houseName,
+                    slug: row.houseSlug,
+                    address: row.houseAddress,
+                  },
+          },
+    payer: { id: row.payerId, fullName: row.payerName, phone: row.payerPhone },
+    landlordId: row.landlordId,
+    receiverBankAccountId: row.receiverBankAccountId,
+    proofImageMediaId: row.proofImageMediaId,
+    proofImageUrl,
+    confirmedBy: row.confirmedBy,
+    confirmedAt: row.confirmedAt,
+    rejectReason: row.rejectReason,
+    paidAt: row.paidAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+};
+
+const proofUrlsForRows = async (
+  rows: repository.PaymentRow[],
+): Promise<Map<number, string>> => {
+  const mediaIds = [
+    ...new Set(
+      rows
+        .map((row) => row.proofImageMediaId)
+        .filter((id): id is number => id !== null),
+    ),
+  ];
+
+  if (!env.cloudinary.configured || mediaIds.length === 0) {
+    return new Map();
+  }
+
+  const mediaRows = (await MediaAsset.findAll({
+    where: { id: { [Op.in]: mediaIds } },
+  })) as unknown as (Parameters<typeof buildMediaUrl>[0] & { id: number })[];
+
+  return new Map(
+    mediaRows.map((media) => [media.id, buildMediaUrl(media)]),
+  );
+};
+
+const allocationsForRow = (
+  row: repository.PaymentRow,
+  grouped: Map<number, repository.PaymentAllocationRow[]>,
+): repository.PaymentAllocationRow[] => {
+  const allocations = grouped.get(row.id);
+
+  return allocations !== undefined && allocations.length > 0
+    ? allocations
+    : legacyAllocationOf(row);
+};
+
+const toViews = async (rows: repository.PaymentRow[]) => {
+  const [allocationRows, proofUrls] = await Promise.all([
+    repository.listAllocationsForPayments(rows.map((row) => row.id)),
+    proofUrlsForRows(rows),
+  ]);
+
+  const grouped = new Map<number, repository.PaymentAllocationRow[]>();
+
+  for (const allocation of allocationRows) {
+    const list = grouped.get(allocation.paymentId);
+
+    if (list === undefined) {
+      grouped.set(allocation.paymentId, [allocation]);
+    } else {
+      list.push(allocation);
+    }
+  }
+
+  return rows.map((row) =>
+    toView(
+      row,
+      allocationsForRow(row, grouped),
+      proofUrls.get(row.proofImageMediaId ?? -1) ?? null,
+    ),
+  );
+};
 
 const loadPaymentView = async (paymentId: number) => {
   const row = await repository.findPaymentRow(paymentId);
@@ -144,7 +295,13 @@ const loadPaymentView = async (paymentId: number) => {
     throw appError('PAYMENT_NOT_FOUND');
   }
 
-  return toView(row);
+  const allocations = await repository.listAllocationsForPayment(row.id);
+
+  return toView(
+    row,
+    allocations.length > 0 ? allocations : legacyAllocationOf(row),
+    await proofUrlOf(row.proofImageMediaId),
+  );
 };
 
 const isIdempotencyKeyConflict = (error: UniqueConstraintError): boolean => {
@@ -158,17 +315,89 @@ const isIdempotencyKeyConflict = (error: UniqueConstraintError): boolean => {
   return fingerprint.includes('uqpaymentidempotency') || fingerprint.includes('idempotencykey');
 };
 
-const sameTarget = (
-  payment: PaymentInstance,
+interface AllocationInput {
+  billId: number;
+  amount: string;
+}
+
+type NormalizedPaymentTarget =
+  | { kind: 'deposit'; depositId: number }
+  | { kind: 'bill'; allocations: AllocationInput[] };
+
+const normalizePaymentTarget = (
   input: CreatePaymentInput,
-): boolean =>
-  input.depositId !== undefined
-    ? payment.depositId === input.depositId
-    : payment.billId === input.billId;
+): NormalizedPaymentTarget => {
+  if (input.depositId !== undefined) {
+    return { kind: 'deposit', depositId: input.depositId };
+  }
+
+  const allocations =
+    input.allocations !== undefined
+      ? input.allocations
+      : [{ billId: input.billId as number, amount: input.amount }];
+
+  return {
+    kind: 'bill',
+    allocations: allocations
+      .map((allocation) => ({
+        billId: allocation.billId,
+        amount: formatMoney(allocation.amount),
+      }))
+      .sort((left, right) => left.billId - right.billId),
+  };
+};
+
+const sameTarget = async (
+  payment: PaymentInstance,
+  target: NormalizedPaymentTarget,
+): Promise<boolean> => {
+  if (target.kind === 'deposit') {
+    return payment.depositId === target.depositId && payment.billId === null;
+  }
+
+  if (payment.depositId !== null) {
+    return false;
+  }
+
+  if (payment.billId !== null) {
+    return (
+      target.allocations.length === 1 &&
+      target.allocations[0]?.billId === payment.billId &&
+      moneyEquals(target.allocations[0]?.amount ?? '0', payment.amount)
+    );
+  }
+
+  const existing = await repository.listAllocationsForPayment(payment.id);
+
+  return (
+    existing.length === target.allocations.length &&
+    target.allocations.every(
+      (allocation, index) =>
+        existing[index]?.billId === allocation.billId &&
+        moneyEquals(existing[index]?.amount ?? '0', allocation.amount),
+    )
+  );
+};
+
+const normalizeIdempotencyKey = (rawIdempotencyKey: string): string => {
+  const idempotencyKey = rawIdempotencyKey.trim();
+
+  if (idempotencyKey.length === 0) {
+    throw appError('IDEMPOTENCY_KEY_REQUIRED');
+  }
+
+  if (idempotencyKey.length > 64) {
+    throw appError('VALIDATION_ERROR', {
+      details: [{ path: 'Idempotency-Key', message: 'Khóa tối đa 64 ký tự.' }],
+    });
+  }
+
+  return idempotencyKey;
+};
 
 const findReplay = async (
   actorId: number,
-  input: CreatePaymentInput,
+  target: NormalizedPaymentTarget,
   idempotencyKey: string,
 ) => {
   const existing = (await Payment.findOne({
@@ -179,7 +408,56 @@ const findReplay = async (
     return null;
   }
 
-  if (existing.payerId !== actorId || !sameTarget(existing, input)) {
+  const actorOwnsPayment =
+    existing.payerId === actorId || existing.confirmedBy === actorId;
+
+  if (!actorOwnsPayment || !(await sameTarget(existing, target))) {
+    throw appError('IDEMPOTENCY_KEY_REUSED');
+  }
+
+  return loadPaymentView(existing.id);
+};
+
+const sameCashTarget = async (
+  payment: PaymentInstance,
+  input: CreateCashPaymentInput,
+): Promise<boolean> => {
+  if (input.depositId !== undefined) {
+    return payment.depositId === input.depositId && payment.billId === null;
+  }
+
+  if (payment.depositId !== null) {
+    return false;
+  }
+
+  if (payment.billId !== null) {
+    return payment.billId === input.billId;
+  }
+
+  const allocations = await repository.listAllocationsForPayment(payment.id);
+
+  return (
+    allocations.length === 1 && allocations[0]?.billId === input.billId
+  );
+};
+
+const findCashReplay = async (
+  actorId: number,
+  input: CreateCashPaymentInput,
+  idempotencyKey: string,
+) => {
+  const existing = (await Payment.findOne({
+    where: { idempotencyKey },
+  })) as PaymentInstance | null;
+
+  if (existing === null) {
+    return null;
+  }
+
+  const actorOwnsPayment =
+    existing.payerId === actorId || existing.confirmedBy === actorId;
+
+  if (!actorOwnsPayment || !(await sameCashTarget(existing, input))) {
     throw appError('IDEMPOTENCY_KEY_REUSED');
   }
 
@@ -197,10 +475,9 @@ interface DepositTarget {
   transferContent: string;
 }
 
-interface BillTarget {
+interface BillAllocationTarget {
   kind: 'bill';
-  bill: BillInstance;
-  contract: ContractInstance;
+  allocations: { bill: BillInstance; amount: string }[];
   room: RoomInstance;
   house: HouseInstance;
   payerId: number;
@@ -209,7 +486,10 @@ interface BillTarget {
   transferContent: string;
 }
 
-type Target = DepositTarget | BillTarget;
+type Target = DepositTarget | BillAllocationTarget;
+
+const isOpenBillStatus = (status: string): boolean =>
+  OPEN_BILL_STATUSES.includes(status as (typeof OPEN_BILL_STATUSES)[number]);
 
 const roomAndHouseOf = async (
   roomId: number,
@@ -225,7 +505,14 @@ const roomAndHouseOf = async (
   }
 
   const house = (await House.findByPk(room.houseId, {
-    attributes: ['id', 'name', 'landlordId', 'defaultBankAccountId', 'allowDirectPayment'],
+    attributes: [
+      'id',
+      'name',
+      'landlordId',
+      'defaultBankAccountId',
+      'allowDirectPayment',
+      'allowPlatformPayment',
+    ],
     transaction,
   })) as HouseInstance | null;
 
@@ -275,58 +562,174 @@ const loadDepositTarget = async (
   };
 };
 
-const loadBillTarget = async (
-  billId: number,
+const loadBillAllocationTarget = async (
+  allocations: AllocationInput[],
   transaction: Transaction,
-): Promise<BillTarget> => {
-  const bill = (await Bill.findByPk(billId, {
-    transaction,
-    lock: Transaction.LOCK.UPDATE,
-  })) as BillInstance | null;
+  options: { validateBalance: boolean },
+): Promise<BillAllocationTarget> => {
+  if (allocations.length === 0) {
+    throw appError('PAYMENT_TARGET_INVALID');
+  }
 
-  if (bill === null) {
+  const requestedAmounts = new Map<number, string>();
+
+  for (const allocation of allocations) {
+    if (requestedAmounts.has(allocation.billId)) {
+      throw appError('ALLOCATION_DUPLICATE');
+    }
+
+    requestedAmounts.set(allocation.billId, formatMoney(allocation.amount));
+  }
+
+  const billIds = [...requestedAmounts.keys()];
+  const bills = (await Bill.findAll({
+    where: { id: { [Op.in]: billIds } },
+    order: [['id', 'ASC']],
+    lock: transaction.LOCK.UPDATE,
+    transaction,
+  })) as unknown as BillInstance[];
+
+  if (bills.length !== billIds.length) {
     throw appError('BILL_NOT_FOUND');
   }
 
-  if (!OPEN_BILL_STATUSES.includes(bill.status as (typeof OPEN_BILL_STATUSES)[number])) {
-    throw appError('BILL_INVALID_STATE');
+  const contractIds = [...new Set(bills.map((bill) => bill.contractId))];
+
+  if (contractIds.length !== 1) {
+    throw appError('PAYMENT_TARGET_INVALID');
   }
 
-  const contract = (await Contract.findByPk(bill.contractId, {
+  const contracts = (await Contract.findAll({
+    where: { id: { [Op.in]: contractIds } },
     attributes: ['id', 'roomId', 'tenantId', 'landlordId', 'status'],
     transaction,
-  })) as ContractInstance | null;
+  })) as unknown as ContractInstance[];
+  const contractById = new Map(contracts.map((contract) => [contract.id, contract]));
+  const ownerCache = new Map<
+    number,
+    { room: RoomInstance; house: HouseInstance }
+  >();
 
-  if (contract === null) {
-    throw appError('CONTRACT_NOT_FOUND');
+  let house: HouseInstance | undefined;
+  let room: RoomInstance | undefined;
+  let payerId: number | undefined;
+  let landlordId: number | undefined;
+  let total = toMoney('0');
+  const resolved: { bill: BillInstance; amount: string }[] = [];
+  const billCodes: string[] = [];
+
+  for (const billId of [...requestedAmounts.keys()].sort((left, right) => left - right)) {
+    const amount = requestedAmounts.get(billId) as string;
+    const bill = bills.find((candidate) => candidate.id === billId);
+
+    if (bill === undefined) {
+      throw appError('BILL_NOT_FOUND');
+    }
+
+    if (bill.status === 'canceled') {
+      throw appError('BILL_CANCELED');
+    }
+
+    if (bill.status === 'paid') {
+      throw appError('BILL_ALREADY_PAID');
+    }
+
+    if (!isOpenBillStatus(bill.status)) {
+      throw appError('BILL_INVALID_STATE');
+    }
+
+    const contract = contractById.get(bill.contractId);
+
+    if (contract === undefined) {
+      throw appError('CONTRACT_NOT_FOUND');
+    }
+
+    if (toMoney(amount).lessThanOrEqualTo(0)) {
+      throw appError('ALLOCATION_AMOUNT_INVALID');
+    }
+
+    if (options.validateBalance) {
+      const remaining = toMoney(bill.totalAmount).minus(toMoney(bill.paidAmount));
+
+      if (toMoney(amount).greaterThan(remaining)) {
+        throw appError('PAYMENT_EXCEEDS_BALANCE');
+      }
+    }
+
+    const cachedOwner = ownerCache.get(contract.roomId);
+    const resolvedOwner =
+      cachedOwner ?? (await roomAndHouseOf(contract.roomId, transaction));
+
+    if (cachedOwner === undefined) {
+      ownerCache.set(contract.roomId, resolvedOwner);
+    }
+
+    if (payerId === undefined) {
+      payerId = contract.tenantId;
+    } else if (payerId !== contract.tenantId) {
+      throw appError('PAYMENT_TARGET_INVALID');
+    }
+
+    if (landlordId === undefined) {
+      landlordId = bill.landlordId;
+    } else if (landlordId !== bill.landlordId) {
+      throw appError('PAYMENT_TARGET_INVALID');
+    }
+
+    if (house === undefined || room === undefined) {
+      house = resolvedOwner.house;
+      room = resolvedOwner.room;
+    } else if (house.id !== resolvedOwner.house.id) {
+      throw appError('PAYMENT_TARGET_INVALID');
+    }
+
+    resolved.push({ bill, amount });
+    billCodes.push(bill.billCode);
+    total = total.plus(toMoney(amount));
   }
 
-  const { room, house } = await roomAndHouseOf(contract.roomId, transaction);
-  const remaining = toMoney(bill.totalAmount).minus(toMoney(bill.paidAmount));
+  if (
+    house === undefined ||
+    room === undefined ||
+    payerId === undefined ||
+    landlordId === undefined
+  ) {
+    throw appError('PAYMENT_TARGET_INVALID');
+  }
+
+  const sortedCodes = [...billCodes].sort();
+  const transferContent =
+    sortedCodes.length === 1
+      ? `TT ${sortedCodes[0]}`
+      : `TT ${sortedCodes[0]} +${sortedCodes.length - 1}`;
 
   return {
     kind: 'bill',
-    bill,
-    contract,
+    allocations: resolved,
     room,
     house,
-    payerId: contract.tenantId,
-    landlordId: bill.landlordId,
-    amount: remaining.toFixed(2),
-    transferContent: `TT ${bill.billCode}`,
+    payerId,
+    landlordId,
+    amount: total.toFixed(2),
+    transferContent,
   };
 };
 
 const loadTarget = async (
-  input: { depositId?: number; billId?: number },
+  target: NormalizedPaymentTarget,
   transaction: Transaction,
+  options: { validateBalance: boolean },
 ): Promise<Target> =>
-  input.depositId !== undefined
-    ? loadDepositTarget(input.depositId, transaction)
-    : loadBillTarget(input.billId as number, transaction);
+  target.kind === 'deposit'
+    ? loadDepositTarget(target.depositId, transaction)
+    : loadBillAllocationTarget(target.allocations, transaction, options);
 
 const assertModeAllowed = (target: Target, collectionMode: 'direct' | 'platform'): void => {
   if (collectionMode === 'platform') {
+    if (!target.house.allowPlatformPayment) {
+      throw appError('PAYMENT_MODE_NOT_ALLOWED');
+    }
+
     throw appError('HOUSE_PLATFORM_PAYMENT_DISABLED');
   }
 
@@ -343,8 +746,8 @@ const assertPaymentAmount = (target: Target, amount: string): void => {
     return;
   }
 
-  if (toMoney(amount).greaterThan(toMoney(target.amount))) {
-    throw appError('PAYMENT_EXCEEDS_BALANCE');
+  if (!moneyEquals(target.amount, amount)) {
+    throw appError('PAYMENT_ALLOCATION_INVALID');
   }
 };
 
@@ -364,7 +767,7 @@ const insertPayment = async (input: {
   return (await Payment.create(
     {
       paymentCode: generateBusinessCode('PAY', now),
-      billId: input.target.kind === 'bill' ? input.target.bill.id : null,
+      billId: null,
       depositId: input.target.kind === 'deposit' ? input.target.deposit.id : null,
       payerId: input.target.payerId,
       landlordId: input.target.landlordId,
@@ -388,37 +791,225 @@ const insertPayment = async (input: {
   )) as PaymentInstance;
 };
 
-const applyBillAllocation = async (
-  payment: PaymentInstance,
-  bill: BillInstance,
-  transaction: Transaction,
+const markPaymentSuccess = async (
+  paymentId: number,
+  actorId: number,
   paidAt: Date,
+  transaction: Transaction,
 ): Promise<void> => {
-  const amount = formatMoney(payment.amount);
+  const [affected] = await Payment.update(
+    {
+      status: 'success',
+      confirmedBy: actorId,
+      confirmedAt: paidAt,
+      paidAt,
+      rejectReason: null,
+    },
+    {
+      where: { id: paymentId, status: 'pending' },
+      transaction,
+    },
+  );
 
-  const existing = await PaymentAllocation.findOne({
-    where: { paymentId: payment.id, billId: bill.id },
-    transaction,
-  });
+  if (affected !== 1) {
+    throw appError('PAYMENT_INVALID_STATE');
+  }
+};
 
-  if (existing === null) {
+const createAllocations = async (
+  paymentId: number,
+  allocations: { bill: BillInstance; amount: string }[],
+  transaction: Transaction,
+): Promise<void> => {
+  for (const allocation of allocations) {
     await PaymentAllocation.create(
-      { paymentId: payment.id, billId: bill.id, amount },
+      {
+        paymentId,
+        billId: allocation.bill.id,
+        amount: formatMoney(allocation.amount),
+      },
       { transaction },
     );
   }
+};
 
-  const paid = toMoney(bill.paidAmount).plus(toMoney(amount));
-  const isPaid = paid.greaterThanOrEqualTo(toMoney(bill.totalAmount));
+const loadPaymentAllocations = async (
+  payment: PaymentInstance,
+  transaction: Transaction,
+): Promise<AllocationInput[]> => {
+  const rows = (await PaymentAllocation.findAll({
+    where: { paymentId: payment.id },
+    attributes: ['billId', 'amount'],
+    order: [['billId', 'ASC']],
+    transaction,
+  })) as unknown as { billId: number; amount: string }[];
 
-  await bill.update(
-    {
-      paidAmount: paid.toFixed(2),
-      status: isPaid ? 'paid' : 'partial',
-      paidAt: isPaid ? paidAt : null,
-    },
-    { transaction },
+  if (rows.length > 0) {
+    return rows.map((row) => ({
+      billId: row.billId,
+      amount: formatMoney(row.amount),
+    }));
+  }
+
+  if (payment.billId !== null) {
+    return [{ billId: payment.billId, amount: formatMoney(payment.amount) }];
+  }
+
+  throw appError('PAYMENT_TARGET_INVALID');
+};
+
+const lockBillRowsForConfirmation = async (
+  allocations: AllocationInput[],
+  transaction: Transaction,
+): Promise<void> => {
+  const billIds = [...new Set(allocations.map((allocation) => allocation.billId))].sort(
+    (left, right) => left - right,
   );
+
+  if (billIds.length === 0) {
+    return;
+  }
+
+  await Bill.findAll({
+    where: { id: { [Op.in]: billIds } },
+    attributes: ['id'],
+    order: [['id', 'ASC']],
+    lock: transaction.LOCK.UPDATE,
+    transaction,
+  });
+};
+
+export const applySuccessfulPayment = async (
+  payment: PaymentInstance,
+  allocations: AllocationInput[],
+  transaction: Transaction,
+  paidAt: Date,
+): Promise<void> => {
+  if (payment.status === 'success') {
+    return;
+  }
+
+  if (payment.status !== 'pending' && payment.status !== 'awaiting_confirmation') {
+    throw appError('PAYMENT_INVALID_STATE');
+  }
+
+  if (allocations.length === 0) {
+    throw appError('PAYMENT_TARGET_INVALID');
+  }
+
+  const requested = new Map<number, string>();
+
+  for (const allocation of allocations) {
+    if (requested.has(allocation.billId)) {
+      throw appError('ALLOCATION_DUPLICATE');
+    }
+
+    requested.set(allocation.billId, formatMoney(allocation.amount));
+  }
+
+  const billIds = [...requested.keys()].sort((left, right) => left - right);
+  const bills = (await Bill.findAll({
+    where: { id: { [Op.in]: billIds } },
+    order: [['id', 'ASC']],
+    lock: transaction.LOCK.UPDATE,
+    transaction,
+  })) as unknown as BillInstance[];
+
+  if (bills.length !== billIds.length) {
+    throw appError('BILL_NOT_FOUND');
+  }
+
+  const billById = new Map(bills.map((bill) => [bill.id, bill]));
+
+  const current = (await Payment.findByPk(payment.id, {
+    attributes: ['id', 'status'],
+    lock: transaction.LOCK.UPDATE,
+    transaction,
+  })) as PaymentInstance | null;
+
+  if (current === null) {
+    throw appError('PAYMENT_NOT_FOUND');
+  }
+
+  if (current.status === 'success') {
+    return;
+  }
+
+  if (current.status !== 'pending' && current.status !== 'awaiting_confirmation') {
+    throw appError('PAYMENT_INVALID_STATE');
+  }
+
+  let total = toMoney('0');
+
+  for (const billId of billIds) {
+    const amount = requested.get(billId) as string;
+    const bill = billById.get(billId) as BillInstance;
+
+    if (bill.status === 'canceled') {
+      throw appError('BILL_CANCELED');
+    }
+
+    if (bill.status === 'paid') {
+      throw appError('BILL_ALREADY_PAID');
+    }
+
+    if (!isOpenBillStatus(bill.status)) {
+      throw appError('BILL_INVALID_STATE');
+    }
+
+    const remaining = toMoney(bill.totalAmount).minus(toMoney(bill.paidAmount));
+
+    if (toMoney(amount).greaterThan(remaining)) {
+      throw appError('PAYMENT_EXCEEDS_BALANCE');
+    }
+
+    total = total.plus(toMoney(amount));
+  }
+
+  if (!moneyEquals(total, payment.amount)) {
+    throw appError('PAYMENT_ALLOCATION_INVALID');
+  }
+
+  const existingRows = (await PaymentAllocation.findAll({
+    where: { paymentId: payment.id, billId: { [Op.in]: billIds } },
+    attributes: ['billId', 'amount'],
+    transaction,
+  })) as unknown as { billId: number; amount: string }[];
+  const existingByBill = new Map(
+    existingRows.map((row) => [row.billId, row.amount]),
+  );
+
+  for (const billId of billIds) {
+    const amount = requested.get(billId) as string;
+    const bill = billById.get(billId) as BillInstance;
+    const existingAmount = existingByBill.get(billId);
+
+    if (existingAmount === undefined) {
+      await PaymentAllocation.create(
+        { paymentId: payment.id, billId, amount: formatMoney(amount) },
+        { transaction },
+      );
+    } else if (!moneyEquals(existingAmount, amount)) {
+      throw appError('PAYMENT_ALLOCATION_INVALID');
+    }
+
+    const paid = toMoney(bill.paidAmount).plus(toMoney(amount));
+    const isPaid = paid.greaterThanOrEqualTo(toMoney(bill.totalAmount));
+    const nextStatus = isPaid
+      ? 'paid'
+      : bill.status === 'overdue'
+        ? 'overdue'
+        : 'partial';
+
+    await bill.update(
+      {
+        paidAmount: paid.toFixed(2),
+        status: nextStatus,
+        paidAt: isPaid ? (bill.paidAt ?? paidAt) : bill.paidAt,
+      },
+      { transaction },
+    );
+  }
 };
 
 export const createPayment = async (
@@ -427,19 +1018,9 @@ export const createPayment = async (
   rawIdempotencyKey: string,
   context: RequestContext,
 ) => {
-  const idempotencyKey = rawIdempotencyKey.trim();
-
-  if (idempotencyKey.length === 0) {
-    throw appError('IDEMPOTENCY_KEY_REQUIRED');
-  }
-
-  if (idempotencyKey.length > 64) {
-    throw appError('VALIDATION_ERROR', {
-      details: [{ path: 'Idempotency-Key', message: 'Khóa tối đa 64 ký tự.' }],
-    });
-  }
-
-  const replay = await findReplay(actorId, input, idempotencyKey);
+  const idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
+  const normalized = normalizePaymentTarget(input);
+  const replay = await findReplay(actorId, normalized, idempotencyKey);
 
   if (replay !== null) {
     return { payment: replay, replayed: true };
@@ -449,7 +1030,9 @@ export const createPayment = async (
 
   try {
     paymentId = await withTransactionRetry(async (transaction) => {
-      const target = await loadTarget(input, transaction);
+      const target = await loadTarget(normalized, transaction, {
+        validateBalance: true,
+      });
 
       if (target.payerId !== actorId) {
         throw appError('PAYMENT_PAYER_INVALID');
@@ -478,6 +1061,10 @@ export const createPayment = async (
         status: 'awaiting_confirmation',
         transaction,
       });
+
+      if (target.kind === 'bill') {
+        await createAllocations(payment.id, target.allocations, transaction);
+      }
 
       await attachMedia({
         mediaId: input.proofImageMediaId,
@@ -514,7 +1101,12 @@ export const createPayment = async (
           newData: {
             paymentCode: payment.paymentCode,
             depositId: payment.depositId,
-            billId: payment.billId,
+            billIds:
+              normalized.kind === 'bill'
+                ? normalized.allocations.map((allocation) => allocation.billId)
+                : [],
+            allocations:
+              normalized.kind === 'bill' ? normalized.allocations : [],
             method: input.method,
             status: 'awaiting_confirmation',
           },
@@ -533,7 +1125,10 @@ export const createPayment = async (
         })) as PaymentInstance | null;
 
         if (existing !== null) {
-          if (existing.payerId !== actorId || !sameTarget(existing, input)) {
+          const actorOwnsPayment =
+            existing.payerId === actorId || existing.confirmedBy === actorId;
+
+          if (!actorOwnsPayment || !(await sameTarget(existing, normalized))) {
             throw appError('IDEMPOTENCY_KEY_REUSED');
           }
 
@@ -567,7 +1162,7 @@ export const listMyPayments = async (
   const last = items[items.length - 1];
 
   return {
-    items: await Promise.all(items.map(toView)),
+    items: await toViews(items),
     nextCursor:
       hasMore && last !== undefined ? encodeCursor(last.createdAt, last.id) : null,
   };
@@ -588,7 +1183,7 @@ export const listHousePayments = async (
   const last = items[items.length - 1];
 
   return {
-    items: await Promise.all(items.map(toView)),
+    items: await toViews(items),
     nextCursor:
       hasMore && last !== undefined ? encodeCursor(last.createdAt, last.id) : null,
   };
@@ -602,44 +1197,28 @@ export const confirmPayment = async (
   context: RequestContext,
 ) => {
   await withTransactionRetry(async (transaction) => {
-    const payment = (await Payment.findByPk(paymentId, {
+    const snapshot = (await Payment.findByPk(paymentId, {
       transaction,
-      lock: Transaction.LOCK.UPDATE,
     })) as PaymentInstance | null;
 
-    if (payment === null) {
+    if (snapshot === null) {
       throw appError('PAYMENT_NOT_FOUND');
     }
 
-    if (payment.status === 'success') {
+    if (snapshot.status === 'success') {
       return;
     }
 
-    if (payment.status !== 'awaiting_confirmation') {
+    if (snapshot.status !== 'awaiting_confirmation') {
       throw appError('PAYMENT_INVALID_STATE');
     }
 
     const confirmedAt = new Date();
-    const [updated] = await Payment.update(
-      {
-        status: 'success',
-        confirmedBy: actorId,
-        confirmedAt,
-        paidAt: confirmedAt,
-        rejectReason: null,
-      },
-      {
-        where: { id: payment.id, status: 'awaiting_confirmation' },
-        transaction,
-      },
-    );
+    let allocations: AllocationInput[] = [];
+    let deposit: DepositInstance | null = null;
 
-    if (updated !== 1) {
-      throw appError('PAYMENT_INVALID_STATE');
-    }
-
-    if (payment.depositId !== null) {
-      const deposit = (await Deposit.findByPk(payment.depositId, {
+    if (snapshot.depositId !== null) {
+      deposit = (await Deposit.findByPk(snapshot.depositId, {
         transaction,
         lock: Transaction.LOCK.UPDATE,
       })) as DepositInstance | null;
@@ -663,31 +1242,54 @@ export const confirmPayment = async (
       if (deposit.expiredAt.getTime() <= confirmedAt.getTime()) {
         throw appError('DEPOSIT_EXPIRED');
       }
-
-      await deposit.update({ status: 'held' }, { transaction });
-    } else if (payment.billId !== null) {
-      const bill = (await Bill.findByPk(payment.billId, {
-        transaction,
-        lock: Transaction.LOCK.UPDATE,
-      })) as BillInstance | null;
-
-      if (bill === null) {
-        throw appError('BILL_NOT_FOUND');
-      }
-
-      if (!OPEN_BILL_STATUSES.includes(bill.status as (typeof OPEN_BILL_STATUSES)[number])) {
-        throw appError('BILL_INVALID_STATE');
-      }
-
-      if (toMoney(payment.amount).greaterThan(
-        toMoney(bill.totalAmount).minus(toMoney(bill.paidAmount)),
-      )) {
-        throw appError('PAYMENT_EXCEEDS_BALANCE');
-      }
-
-      await applyBillAllocation(payment, bill, transaction, confirmedAt);
     } else {
-      throw appError('PAYMENT_TARGET_INVALID');
+      allocations = await loadPaymentAllocations(snapshot, transaction);
+      await lockBillRowsForConfirmation(allocations, transaction);
+    }
+
+    const payment = (await Payment.findByPk(paymentId, {
+      transaction,
+      lock: Transaction.LOCK.UPDATE,
+    })) as PaymentInstance | null;
+
+    if (payment === null) {
+      throw appError('PAYMENT_NOT_FOUND');
+    }
+
+    if (payment.status === 'success') {
+      return;
+    }
+
+    if (payment.status !== 'awaiting_confirmation') {
+      throw appError('PAYMENT_INVALID_STATE');
+    }
+
+    if (payment.depositId !== snapshot.depositId) {
+      throw appError('PAYMENT_INVALID_STATE');
+    }
+
+    if (deposit !== null) {
+      await deposit.update({ status: 'held' }, { transaction });
+    } else {
+      await applySuccessfulPayment(payment, allocations, transaction, confirmedAt);
+    }
+
+    const [updated] = await Payment.update(
+      {
+        status: 'success',
+        confirmedBy: actorId,
+        confirmedAt,
+        paidAt: confirmedAt,
+        rejectReason: null,
+      },
+      {
+        where: { id: payment.id, status: 'awaiting_confirmation' },
+        transaction,
+      },
+    );
+
+    if (updated !== 1) {
+      throw appError('PAYMENT_INVALID_STATE');
     }
 
     await notify(
@@ -712,7 +1314,8 @@ export const confirmPayment = async (
         newData: {
           status: 'success',
           depositId: payment.depositId,
-          billId: payment.billId,
+          billIds: allocations.map((allocation) => allocation.billId),
+          allocations,
         },
         context,
       },
@@ -845,82 +1448,371 @@ export const createCashPayment = async (
   actorId: number,
   houseId: number,
   input: CreateCashPaymentInput,
+  rawIdempotencyKey: string,
   context: RequestContext,
 ) => {
-  const paymentId = await withTransactionRetry(async (transaction) => {
-    const target = await loadTarget(input, transaction);
+  const idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
+  const replay = await findCashReplay(actorId, input, idempotencyKey);
 
-    if (target.house.id !== houseId) {
-      throw appError(target.kind === 'deposit' ? 'DEPOSIT_NOT_FOUND' : 'BILL_NOT_FOUND');
-    }
+  if (replay !== null) {
+    return { payment: replay, replayed: true };
+  }
 
-    assertModeAllowed(target, 'direct');
-    assertPaymentAmount(target, target.amount);
+  let paymentId: number;
 
-    if (toMoney(target.amount).lessThanOrEqualTo(0)) {
-      throw appError('PAYMENT_AMOUNT_INVALID');
-    }
+  try {
+    paymentId = await withTransactionRetry(async (transaction) => {
+      let target: Target;
 
-    let payment: PaymentInstance;
+      if (input.depositId !== undefined) {
+        target = await loadDepositTarget(input.depositId, transaction);
+      } else {
+        const billId = input.billId as number;
+        const bill = (await Bill.findByPk(billId, {
+          transaction,
+          lock: Transaction.LOCK.UPDATE,
+        })) as BillInstance | null;
 
-    try {
-      payment = await insertPayment({
+        if (bill === null) {
+          throw appError('BILL_NOT_FOUND');
+        }
+
+        const remaining = toMoney(bill.totalAmount)
+          .minus(toMoney(bill.paidAmount))
+          .toFixed(2);
+
+        target = await loadBillAllocationTarget(
+          [{ billId, amount: remaining }],
+          transaction,
+          { validateBalance: true },
+        );
+      }
+
+      if (target.house.id !== houseId) {
+        throw appError(target.kind === 'deposit' ? 'DEPOSIT_NOT_FOUND' : 'BILL_NOT_FOUND');
+      }
+
+      assertModeAllowed(target, 'direct');
+      assertPaymentAmount(target, target.amount);
+
+      if (toMoney(target.amount).lessThanOrEqualTo(0)) {
+        throw appError('PAYMENT_AMOUNT_INVALID');
+      }
+
+      const paidAt = new Date();
+      const payment = await insertPayment({
         target,
         actorId,
         amount: target.amount,
         method: 'cash',
         collectionMode: 'direct',
-        idempotencyKey: generateBusinessCode('PAY', new Date()),
+        idempotencyKey,
         transferContent: target.transferContent,
-        status: 'success',
+        status: 'pending',
         transaction,
       });
-    } catch (error) {
-      if (error instanceof UniqueConstraintError) {
-        throw mapUniqueConstraintError(error);
+
+      if (target.kind === 'deposit') {
+        await target.deposit.update({ status: 'held' }, { transaction });
+      } else {
+        await createAllocations(payment.id, target.allocations, transaction);
+        await applySuccessfulPayment(
+          payment,
+          target.allocations.map((allocation) => ({
+            billId: allocation.bill.id,
+            amount: allocation.amount,
+          })),
+          transaction,
+          paidAt,
+        );
       }
-      throw error;
-    }
 
-    if (target.kind === 'deposit') {
-      await target.deposit.update({ status: 'held' }, { transaction });
-    } else {
-      await applyBillAllocation(payment, target.bill, transaction, new Date());
-    }
+      await markPaymentSuccess(payment.id, actorId, paidAt, transaction);
 
-    await notify(
-      target.payerId,
-      'payment',
-      'Đã nhận thanh toán tiền mặt',
-      `Chủ trọ đã ghi nhận thanh toán tiền mặt ${formatMoney(target.amount)}.`,
-      'payment',
-      payment.id,
-      ['in_app', 'push'],
-      { transaction },
-    );
+      await notify(
+        target.payerId,
+        'payment',
+        'Đã nhận thanh toán tiền mặt',
+        `Chủ trọ đã ghi nhận thanh toán tiền mặt ${formatMoney(target.amount)}.`,
+        'payment',
+        payment.id,
+        ['in_app', 'push'],
+        { transaction },
+      );
 
-    await recordActivity(
-      {
-        userId: actorId,
-        actionType: 'payment.cash',
-        entityType: 'payment',
-        entityId: payment.id,
-        description: `Ghi nhận thanh toán tiền mặt ${formatMoney(target.amount)}.`,
-        newData: {
-          paymentCode: payment.paymentCode,
-          depositId: payment.depositId,
-          billId: payment.billId,
-          status: 'success',
+      await recordActivity(
+        {
+          userId: actorId,
+          actionType: 'payment.cash',
+          entityType: 'payment',
+          entityId: payment.id,
+          description: `Ghi nhận thanh toán tiền mặt ${formatMoney(target.amount)}.`,
+          newData: {
+            paymentCode: payment.paymentCode,
+            depositId: payment.depositId,
+            billIds:
+              target.kind === 'bill'
+                ? target.allocations.map((allocation) => allocation.bill.id)
+                : [],
+            status: 'success',
+          },
+          context,
         },
-        context,
-      },
-      { transaction },
-    );
+        { transaction },
+      );
 
-    return payment.id;
+      return payment.id;
+    });
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) {
+      if (isIdempotencyKeyConflict(error)) {
+        const existing = (await Payment.findOne({
+          where: { idempotencyKey },
+        })) as PaymentInstance | null;
+
+        if (existing !== null) {
+          const actorOwnsPayment =
+            existing.payerId === actorId || existing.confirmedBy === actorId;
+
+          if (!actorOwnsPayment || !(await sameCashTarget(existing, input))) {
+            throw appError('IDEMPOTENCY_KEY_REUSED');
+          }
+
+          return { payment: await loadPaymentView(existing.id), replayed: true };
+        }
+
+        throw appError('IDEMPOTENCY_IN_PROGRESS');
+      }
+
+      throw mapUniqueConstraintError(error);
+    }
+
+    throw error;
+  }
+
+  return { payment: await loadPaymentView(paymentId), replayed: false };
+};
+
+export const createBillCashPayment = async (
+  actorId: number,
+  billId: number,
+  input: CashBillPaymentInput,
+  rawIdempotencyKey: string,
+  context: RequestContext,
+) => {
+  const idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
+  const normalized: NormalizedPaymentTarget = {
+    kind: 'bill',
+    allocations: [{ billId, amount: formatMoney(input.amount) }],
+  };
+  const replay = await findReplay(actorId, normalized, idempotencyKey);
+
+  if (replay !== null) {
+    return { payment: replay, replayed: true };
+  }
+
+  let paymentId: number;
+
+  try {
+    paymentId = await withTransactionRetry(async (transaction) => {
+      const target = await loadBillAllocationTarget(
+        normalized.allocations,
+        transaction,
+        { validateBalance: true },
+      );
+
+      assertModeAllowed(target, 'direct');
+
+      const paidAt = new Date();
+      const payment = await insertPayment({
+        target,
+        actorId,
+        amount: input.amount,
+        method: 'cash',
+        collectionMode: 'direct',
+        idempotencyKey,
+        transferContent: target.transferContent,
+        status: 'pending',
+        transaction,
+      });
+
+      await createAllocations(payment.id, target.allocations, transaction);
+      await applySuccessfulPayment(payment, target.allocations.map(
+        (allocation) => ({
+          billId: allocation.bill.id,
+          amount: allocation.amount,
+        }),
+      ), transaction, paidAt);
+
+      await markPaymentSuccess(payment.id, actorId, paidAt, transaction);
+
+      await notify(
+        target.payerId,
+        'payment',
+        'Đã nhận thanh toán tiền mặt',
+        `Chủ trọ đã ghi nhận thanh toán tiền mặt ${formatMoney(input.amount)} cho hóa đơn ${target.transferContent}.`,
+        'payment',
+        payment.id,
+        ['in_app', 'push'],
+        { transaction },
+      );
+
+      await recordActivity(
+        {
+          userId: actorId,
+          actionType: 'payment.cash',
+          entityType: 'payment',
+          entityId: payment.id,
+          description: `Thu tiền mặt ${formatMoney(input.amount)} cho hóa đơn ${target.transferContent}.`,
+          newData: {
+            paymentCode: payment.paymentCode,
+            billIds: target.allocations.map((allocation) => allocation.bill.id),
+            note: input.note ?? null,
+            status: 'success',
+          },
+          context,
+        },
+        { transaction },
+      );
+
+      return payment.id;
+    });
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) {
+      if (isIdempotencyKeyConflict(error)) {
+        const existing = (await Payment.findOne({
+          where: { idempotencyKey },
+        })) as PaymentInstance | null;
+
+        if (existing !== null) {
+          const actorOwnsPayment =
+            existing.payerId === actorId || existing.confirmedBy === actorId;
+
+          if (!actorOwnsPayment || !(await sameTarget(existing, normalized))) {
+            throw appError('IDEMPOTENCY_KEY_REUSED');
+          }
+
+          return { payment: await loadPaymentView(existing.id), replayed: true };
+        }
+
+        throw appError('IDEMPOTENCY_IN_PROGRESS');
+      }
+
+      throw mapUniqueConstraintError(error);
+    }
+
+    throw error;
+  }
+
+  return { payment: await loadPaymentView(paymentId), replayed: false };
+};
+
+export const listBillPayments = async (
+  billId: number,
+  query: BillPaymentsQuery,
+) => {
+  const offset = (query.page - 1) * query.limit;
+  const { rows, total } = await repository.listPaymentsForBill(billId, {
+    limit: query.limit,
+    offset,
+    status: query.status,
   });
 
-  return loadPaymentView(paymentId);
+  return {
+    items: await toViews(rows),
+    page: query.page,
+    limit: query.limit,
+    total,
+  };
+};
+
+export const getPaymentReceipt = async (paymentId: number) => {
+  const payment = await loadPaymentView(paymentId);
+
+  if (payment.status !== 'success' && payment.status !== 'refunded') {
+    throw appError('PAYMENT_RECEIPT_UNAVAILABLE');
+  }
+
+  return {
+    receipt: {
+      paymentCode: payment.paymentCode,
+      status: payment.status,
+      amount: payment.amount,
+      method: payment.method,
+      collectionMode: payment.collectionMode,
+      transferContent: payment.transferContent,
+      paidAt: payment.paidAt,
+      confirmedAt: payment.confirmedAt,
+      createdAt: payment.createdAt,
+      payer: payment.payer,
+      room: payment.room,
+      deposit: payment.deposit,
+      billId: payment.billId,
+      bill: payment.bill,
+      allocations: payment.allocations,
+    },
+  };
+};
+
+export const listHouseReceivables = async (
+  houseId: number,
+  query: ReceivablesQuery,
+) => {
+  const asOf = todayInVietnam();
+  const settings = (await AppSetting.findByPk(1, {
+    attributes: ['lateFeeGraceDays'],
+  })) as unknown as { lateFeeGraceDays: number } | null;
+  const graceDays = Math.max(0, Number(settings?.lateFeeGraceDays ?? 0));
+  const overdueBefore = addDaysToDateOnly(asOf, -graceDays);
+  const offset = (query.page - 1) * query.limit;
+  const [rows, total, summary] = await Promise.all([
+    repository.listReceivablesForHouse(houseId, overdueBefore, {
+      limit: query.limit,
+      offset,
+    }),
+    repository.countReceivableContracts(houseId),
+    repository.sumReceivablesForHouse(houseId, overdueBefore),
+  ]);
+
+  const items = rows.map((row) => {
+    const due = toMoney(row.totalDue);
+    const overdue = toMoney(row.overdueDue);
+
+    const overdueDays =
+      row.oldestOverdueDueDate === null
+        ? 0
+        : Math.max(
+            0,
+            daysBetween(dateOnlyInVietnam(row.oldestOverdueDueDate), asOf),
+          );
+
+    return {
+      contractId: row.contractId,
+      contractCode: row.contractCode,
+      roomId: row.roomId,
+      roomNumber: row.roomNumber,
+      tenant: {
+        id: row.tenantId,
+        fullName: row.tenantFullName,
+        phone: row.tenantPhone,
+      },
+      billCount: Number(row.billCount),
+      totalDue: formatMoney(due),
+      overdueDue: formatMoney(overdue),
+      overdueDays,
+    };
+  });
+
+  return {
+    houseId,
+    asOf,
+    contractCount: total,
+    page: query.page,
+    limit: query.limit,
+    totalDue: formatMoney(toMoney(summary.totalDue)),
+    overdueDue: formatMoney(toMoney(summary.overdueDue)),
+    items,
+  };
 };
 
 export const remindStalePayments = async (now = new Date()): Promise<number> => {

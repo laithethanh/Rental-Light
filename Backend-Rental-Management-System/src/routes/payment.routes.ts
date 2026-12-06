@@ -4,6 +4,7 @@ import * as controller from '../controllers/payment.controller';
 import { requireActiveUser } from '../middleware/activeUser.middleware';
 import { authenticate } from '../middleware/auth.middleware';
 import {
+  billReadRateLimiter,
   paymentReadRateLimiter,
   paymentWriteRateLimiter,
 } from '../middleware/rateLimit.middleware';
@@ -17,12 +18,19 @@ import { getResourceScope } from '../services/resourceScope.service';
 import type { ResourceScope } from '../types/rbac';
 import { appError } from '../utils/AppError';
 import {
+  billParamSchema,
+  houseParamSchema,
+} from '../validators/billing.validator';
+import {
+  billPaymentsQuerySchema,
+  cashBillPaymentSchema,
   createCashPaymentSchema,
   createPaymentSchema,
   housePaymentParamSchema,
   listHousePaymentsQuerySchema,
   listMyPaymentsQuerySchema,
   paymentIdParamSchema,
+  receivablesQuerySchema,
   rejectPaymentSchema,
 } from '../validators/payment.validator';
 
@@ -55,6 +63,17 @@ const paymentScope = async (req: Request): Promise<ResourceScope> => {
   return scope;
 };
 
+const billScope = async (req: Request): Promise<ResourceScope> => {
+  const billId = Number(req.params.billId);
+  const scope = await getResourceScope(req, 'bill', billId);
+
+  if (scope === null) {
+    throw appError('BILL_NOT_FOUND');
+  }
+
+  return scope;
+};
+
 const requireCreate = requirePermission(PERMISSION_CODES.PAYMENT_CREATE, {
   resolveScope: selfScope,
 });
@@ -75,6 +94,15 @@ const requireConfirmHouse = requirePermission(PERMISSION_CODES.PAYMENT_CONFIRM, 
 });
 const requireCancel = requirePermission(PERMISSION_CODES.PAYMENT_CREATE, {
   resolveScope: paymentScope,
+});
+const requireViewBill = requirePermission(PERMISSION_CODES.PAYMENT_VIEW, {
+  resolveScope: billScope,
+});
+const requireConfirmBill = requirePermission(PERMISSION_CODES.PAYMENT_CONFIRM, {
+  resolveScope: billScope,
+});
+const requireBillViewHouse = requirePermission(PERMISSION_CODES.BILL_VIEW, {
+  resolveScope: houseScope,
 });
 
 router.post(
@@ -117,6 +145,49 @@ router.post(
   requireConfirmHouse,
   validateBody(createCashPaymentSchema),
   controller.createCashPayment,
+);
+
+router.post(
+  '/bills/:billId/cash-payments',
+  authenticate,
+  requireActiveUser,
+  paymentWriteRateLimiter,
+  validateParams(billParamSchema),
+  requireConfirmBill,
+  validateBody(cashBillPaymentSchema),
+  controller.createBillCashPayment,
+);
+
+router.get(
+  '/bills/:billId/payments',
+  authenticate,
+  requireActiveUser,
+  paymentReadRateLimiter,
+  validateParams(billParamSchema),
+  requireViewBill,
+  validateQuery(billPaymentsQuerySchema),
+  controller.listBillPayments,
+);
+
+router.get(
+  '/houses/:houseId/receivables',
+  authenticate,
+  requireActiveUser,
+  billReadRateLimiter,
+  validateParams(houseParamSchema),
+  requireBillViewHouse,
+  validateQuery(receivablesQuerySchema),
+  controller.listHouseReceivables,
+);
+
+router.get(
+  '/payments/:paymentId/receipt',
+  authenticate,
+  requireActiveUser,
+  paymentReadRateLimiter,
+  validateParams(paymentIdParamSchema),
+  requireViewDetail,
+  controller.getPaymentReceipt,
 );
 
 router.get(

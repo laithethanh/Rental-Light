@@ -566,6 +566,7 @@ describe('Deposit hold and direct payment API', () => {
     const cashDenied = await landlord.agent
       .post(`/api/houses/${directDisabledHouseId}/payments/cash`)
       .set('Authorization', bearer(landlord.accessToken))
+      .set('Idempotency-Key', `idem-cash-house-${nextSequence()}`)
       .send({ depositId: directDisabledDepositId })
       .expect(422);
 

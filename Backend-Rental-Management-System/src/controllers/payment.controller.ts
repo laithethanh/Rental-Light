@@ -5,10 +5,13 @@ import { ApiResponse } from '../utils/ApiResponse';
 import { appError } from '../utils/AppError';
 import { getRequestContext } from '../utils/requestContext';
 import type {
+  billPaymentsQuerySchema,
+  cashBillPaymentSchema,
   createCashPaymentSchema,
   createPaymentSchema,
   listHousePaymentsQuerySchema,
   listMyPaymentsQuerySchema,
+  receivablesQuerySchema,
   rejectPaymentSchema,
 } from '../validators/payment.validator';
 
@@ -110,12 +113,93 @@ export const cancelPayment = async (req: Request, res: Response): Promise<void> 
 export const createCashPayment = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
   const body = req.body as z.infer<typeof createCashPaymentSchema>;
-  const payment = await paymentService.createCashPayment(
+  const idempotencyKey = req.header('Idempotency-Key');
+
+  if (idempotencyKey === undefined || idempotencyKey.trim() === '') {
+    throw appError('IDEMPOTENCY_KEY_REQUIRED');
+  }
+
+  const result = await paymentService.createCashPayment(
     auth.userId,
     numberParam(req, 'houseId'),
     body,
+    idempotencyKey,
     getRequestContext(req),
   );
 
-  ApiResponse.success(res, { payment }, 'Đã ghi nhận thanh toán tiền mặt.', 201);
+  ApiResponse.success(
+    res,
+    { payment: result.payment },
+    result.replayed
+      ? 'Yêu cầu đã được xử lý trước đó.'
+      : 'Đã ghi nhận thanh toán tiền mặt.',
+    result.replayed ? 200 : 201,
+  );
+};
+
+export const createBillCashPayment = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const auth = requireAuth(req);
+  const body = req.body as z.infer<typeof cashBillPaymentSchema>;
+  const idempotencyKey = req.header('Idempotency-Key');
+
+  if (idempotencyKey === undefined || idempotencyKey.trim() === '') {
+    throw appError('IDEMPOTENCY_KEY_REQUIRED');
+  }
+
+  const result = await paymentService.createBillCashPayment(
+    auth.userId,
+    numberParam(req, 'billId'),
+    body,
+    idempotencyKey,
+    getRequestContext(req),
+  );
+
+  ApiResponse.success(
+    res,
+    { payment: result.payment },
+    result.replayed
+      ? 'Yêu cầu đã được xử lý trước đó.'
+      : 'Đã ghi nhận thanh toán tiền mặt.',
+    result.replayed ? 200 : 201,
+  );
+};
+
+export const listBillPayments = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const query = req.validatedQuery as z.infer<typeof billPaymentsQuerySchema>;
+  const result = await paymentService.listBillPayments(
+    numberParam(req, 'billId'),
+    query,
+  );
+
+  ApiResponse.success(res, result, 'Lấy danh sách thanh toán thành công.', 200);
+};
+
+export const getPaymentReceipt = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const receipt = await paymentService.getPaymentReceipt(
+    numberParam(req, 'paymentId'),
+  );
+
+  ApiResponse.success(res, receipt, 'Lấy biên lai thanh toán thành công.', 200);
+};
+
+export const listHouseReceivables = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const query = req.validatedQuery as z.infer<typeof receivablesQuerySchema>;
+  const result = await paymentService.listHouseReceivables(
+    numberParam(req, 'houseId'),
+    query,
+  );
+
+  ApiResponse.success(res, result, 'Lấy công nợ của nhà thành công.', 200);
 };

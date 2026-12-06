@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { Op, UniqueConstraintError } from 'sequelize';
+import { Op, QueryTypes, UniqueConstraintError } from 'sequelize';
 import {
   Bill,
   BillDetail,
@@ -1107,6 +1107,24 @@ export const cancelBill = async (
 
     if (toMoney(bill.paidAmount).greaterThan(0)) {
       throw appError('BILL_HAS_PAYMENTS');
+    }
+
+    const pendingPayments = await sequelize.query<{ total: number | string }>(
+      `SELECT COUNT(DISTINCT p.id) AS total
+         FROM payments p
+         LEFT JOIN payment_allocations pa
+           ON pa.paymentId = p.id AND pa.billId = :billId
+        WHERE p.status IN ('pending', 'awaiting_confirmation')
+          AND (p.billId = :billId OR pa.id IS NOT NULL)`,
+      {
+        replacements: { billId },
+        type: QueryTypes.SELECT,
+        transaction,
+      },
+    );
+
+    if (Number(pendingPayments[0]?.total ?? 0) > 0) {
+      throw appError('BILL_HAS_PENDING_PAYMENTS');
     }
 
     if (bill.status !== 'draft' && bill.status !== 'unpaid') {

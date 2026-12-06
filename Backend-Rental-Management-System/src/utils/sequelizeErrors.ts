@@ -79,6 +79,10 @@ export const mapUniqueConstraintError = (error: UniqueConstraintError) => {
     return appError('BILL_CODE_TAKEN');
   }
 
+  if (matches(compact, ['uqallocpaymentbill', 'allocpaymentbill'])) {
+    return appError('ALLOCATION_DUPLICATE');
+  }
+
   if (matches(compact, ['paymentcode'])) {
     return appError('PAYMENT_CODE_TAKEN');
   }
