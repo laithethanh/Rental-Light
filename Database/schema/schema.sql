@@ -335,7 +335,7 @@ CREATE TABLE houses (
     latitude              DECIMAL(10,7) NULL,
     longitude             DECIMAL(10,7) NULL,
     description           TEXT NULL,
-    rules                 TEXT NULL COMMENT 'Ná»™i quy',
+    rules                 TEXT NULL COMMENT 'Nội quy',
     parkingInfo           VARCHAR(255) NULL,
     curfewInfo            VARCHAR(255) NULL COMMENT 'Giờ giấc ra vào',
     listingStatus         ENUM('draft','pending_review','published','hidden','rejected') NOT NULL DEFAULT 'draft',
@@ -1088,17 +1088,20 @@ CREATE TABLE maintenance_requests (
     estimatedCost DECIMAL(15,2) NULL,
     actualCost    DECIMAL(15,2) NULL,
     costBearer    ENUM('landlord','tenant','none') NOT NULL DEFAULT 'none',
+    chargeBillId  BIGINT UNSIGNED NULL COMMENT 'Hóa đơn adhoc đã lập cho chi phí người thuê chịu; NULL nếu chưa lập',
     resolvedAt    DATETIME NULL,
     createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updatedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_mr_room (roomId, status),
     KEY idx_mr_tenant (tenantId, status),
     KEY idx_mr_assigned (assignedTo, status),
+    UNIQUE KEY uq_mr_charge_bill (chargeBillId),
     CONSTRAINT chk_mr_cost CHECK ((estimatedCost IS NULL OR estimatedCost >= 0) AND (actualCost IS NULL OR actualCost >= 0)),
     FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE RESTRICT,
     FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE SET NULL,
     FOREIGN KEY (tenantId) REFERENCES users(id) ON DELETE RESTRICT,
-    FOREIGN KEY (assignedTo) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (assignedTo) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (chargeBillId) REFERENCES bills(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE maintenance_images (

@@ -27,6 +27,10 @@ import {
   stopRentalRequestExpiryJob,
 } from './services/rentalRequest.service';
 import { startViewCountJob, stopViewCountJob } from './services/viewCount.service';
+import {
+  startMaintenanceReminderJob,
+  stopMaintenanceReminderJob,
+} from './services/maintenanceJobs.service';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -40,6 +44,7 @@ const startServer = async (): Promise<void> => {
   startContractExpiryJob();
   startPaymentReminderJob();
   startBillingJobs();
+  startMaintenanceReminderJob();
   startNotificationDeliveryWorker();
 
   const app = createApp();
@@ -62,6 +67,7 @@ const startServer = async (): Promise<void> => {
     stopContractExpiryJob();
     stopPaymentReminderJob();
     stopBillingJobs();
+    stopMaintenanceReminderJob();
     stopNotificationDeliveryWorker();
     console.log(`[server] ${signal} received, shutting down gracefully...`);
 

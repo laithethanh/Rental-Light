@@ -345,6 +345,20 @@ export const billWriteRateLimiter = createRateLimiter({
   keyScope: 'user-ip',
 });
 
+export const maintenanceReadRateLimiter = createRateLimiter({
+  prefix: 'maintenance-requests:read',
+  windowMinutes: 1,
+  maxRequests: 120,
+  keyScope: 'user-ip',
+});
+
+export const maintenanceWriteRateLimiter = createRateLimiter({
+  prefix: 'maintenance-requests:write',
+  windowMinutes: 1,
+  maxRequests: 30,
+  keyScope: 'user-ip',
+});
+
 // Bảo vệ các thao tác thay đổi dữ liệu định danh / tài khoản nhận tiền:
 // chống dò mật khẩu hiện tại và spam thay đổi payout.
 export const accountChangeRateLimiter = createRateLimiter({

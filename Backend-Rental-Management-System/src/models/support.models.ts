@@ -69,12 +69,13 @@ export interface MaintenanceRequestAttributes extends Timestamps {
   estimatedCost: string | null;
   actualCost: string | null;
   costBearer: MaintenanceCostBearer;
+  chargeBillId: number | null;
   resolvedAt: Date | null;
 }
 
 export type MaintenanceRequestCreationAttributes = CreationOf<
   MaintenanceRequestAttributes,
-  'id' | 'priority' | 'status' | 'costBearer' | 'createdAt' | 'updatedAt'
+  'id' | 'priority' | 'status' | 'costBearer' | 'chargeBillId' | 'createdAt' | 'updatedAt'
 >;
 
 export const MaintenanceRequest = defineModel<
@@ -109,6 +110,7 @@ export const MaintenanceRequest = defineModel<
       allowNull: false,
       defaultValue: 'none',
     },
+    chargeBillId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     resolvedAt: { type: DataTypes.DATE, allowNull: true },
     createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
     updatedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },

@@ -401,6 +401,7 @@ User.hasMany(MaintenanceRequest, {
   as: 'assignedMaintenanceRequests',
 });
 MaintenanceRequest.belongsTo(User, { foreignKey: 'assignedTo', as: 'assignee' });
+MaintenanceRequest.belongsTo(Bill, { foreignKey: 'chargeBillId', as: 'chargeBill' });
 
 MaintenanceRequest.hasMany(MaintenanceImage, { foreignKey: 'requestId', as: 'images' });
 MaintenanceImage.belongsTo(MaintenanceRequest, { foreignKey: 'requestId', as: 'request' });
