@@ -8,6 +8,7 @@ import {
   startNotificationDeliveryWorker,
   stopNotificationDeliveryWorker,
 } from './jobs/notificationDelivery.worker';
+import { startBillingJobs, stopBillingJobs } from './services/billingJobs.service';
 import { startMediaCleanup, stopMediaCleanup } from './services/media/media.cleanup';
 import {
   startDepositExpiryJob,
@@ -38,6 +39,7 @@ const startServer = async (): Promise<void> => {
   startDepositExpiryJob();
   startContractExpiryJob();
   startPaymentReminderJob();
+  startBillingJobs();
   startNotificationDeliveryWorker();
 
   const app = createApp();
@@ -59,6 +61,7 @@ const startServer = async (): Promise<void> => {
     stopDepositExpiryJob();
     stopContractExpiryJob();
     stopPaymentReminderJob();
+    stopBillingJobs();
     stopNotificationDeliveryWorker();
     console.log(`[server] ${signal} received, shutting down gracefully...`);
 

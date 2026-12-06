@@ -67,6 +67,18 @@ export const mapUniqueConstraintError = (error: UniqueConstraintError) => {
     return appError('RENT_CHANGE_DATE_TAKEN');
   }
 
+  if (matches(compact, ['uqusageperiod', 'usageperiod'])) {
+    return appError('METER_READING_DUPLICATE');
+  }
+
+  if (matches(compact, ['uqbillperiod', 'billperiod'])) {
+    return appError('BILL_PERIOD_EXISTS');
+  }
+
+  if (matches(compact, ['billcode'])) {
+    return appError('BILL_CODE_TAKEN');
+  }
+
   if (matches(compact, ['paymentcode'])) {
     return appError('PAYMENT_CODE_TAKEN');
   }

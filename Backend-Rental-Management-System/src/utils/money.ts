@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 
-export const MONEY_REGEX = /^\d+(\.\d{1,2})?$/;
+export const MONEY_REGEX = /^\d{1,13}(\.\d{1,2})?$/;
 
 export const toMoney = (value: string | number | Decimal): Decimal => new Decimal(value);
 

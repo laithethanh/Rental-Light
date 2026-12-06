@@ -780,7 +780,7 @@ CREATE TABLE bills (
     totalAmount     DECIMAL(15,2) NOT NULL DEFAULT 0,
     paidAmount      DECIMAL(15,2) NOT NULL DEFAULT 0,
     status          ENUM('draft','unpaid','partial','paid','overdue','canceled') NOT NULL DEFAULT 'draft',
-    sequenceNumber  TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Cho phép nhiều hóa đơn adhoc cùng ngày (vd tiền sửa chữa + tiền phạt)',
+    sequenceNumber  SMALLINT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Cho phép nhiều hóa đơn adhoc cùng ngày (vd tiền sửa chữa + tiền phạt)',
     dueDate         DATE NOT NULL,
     issuedAt        DATETIME NULL,
     paidAt          DATETIME NULL,

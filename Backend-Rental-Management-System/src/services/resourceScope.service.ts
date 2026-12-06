@@ -2,6 +2,7 @@ import type { Request } from 'express';
 import {
   Bill,
   Contract,
+  ContractOccupant,
   ContractSettlement,
   Conversation,
   Deposit,
@@ -19,6 +20,7 @@ import {
   Service,
 } from '../models';
 import type { ResourceScope } from '../types/rbac';
+import { getVietnamTimeParts } from '../utils/dateTime';
 
 export const RESOURCE_TYPES = [
   'house',
@@ -69,6 +71,34 @@ const scopeFromRoom = async (roomId: number): Promise<ResourceScope | null> => {
   return scopeFromHouse(room.houseId);
 };
 
+const dateOnly = (value: Date): string => {
+  const { year, month, day } = getVietnamTimeParts(value);
+  return `${year}-${`${month}`.padStart(2, '0')}-${`${day}`.padStart(2, '0')}`;
+};
+
+const occupantUserIds = async (
+  contractId: number,
+  rangeStart: string,
+  rangeEnd: string,
+): Promise<number[]> => {
+  const occupants = (await ContractOccupant.findAll({
+    where: { contractId },
+    attributes: ['userId', 'moveInDate', 'moveOutDate'],
+  })) as unknown as Array<{
+    userId: number;
+    moveInDate: string | null;
+    moveOutDate: string | null;
+  }>;
+
+  return occupants
+    .filter(
+      (occupant) =>
+        (occupant.moveInDate === null || occupant.moveInDate <= rangeEnd) &&
+        (occupant.moveOutDate === null || occupant.moveOutDate >= rangeStart),
+    )
+    .map((occupant) => occupant.userId);
+};
+
 const scopeFromContract = async (contractId: number): Promise<ResourceScope | null> => {
   const contract = (await Contract.findByPk(contractId, {
     attributes: ['id', 'roomId', 'landlordId', 'tenantId'],
@@ -91,17 +121,26 @@ const scopeFromContract = async (contractId: number): Promise<ResourceScope | nu
     return null;
   }
 
+  const today = dateOnly(new Date());
+  const occupants = await occupantUserIds(contract.id, today, today);
+
   return {
     houseId: room.houseId,
     ownerUserIds: [contract.landlordId],
-    subjectUserIds: [contract.tenantId],
+    subjectUserIds: [...new Set([contract.tenantId, ...occupants])],
   };
 };
 
 const scopeFromBill = async (billId: number): Promise<ResourceScope | null> => {
   const bill = (await Bill.findByPk(billId, {
-    attributes: ['id', 'contractId', 'landlordId'],
-  })) as { id: number; contractId: number; landlordId: number } | null;
+    attributes: ['id', 'contractId', 'landlordId', 'periodStart', 'periodEnd'],
+  })) as {
+    id: number;
+    contractId: number;
+    landlordId: number;
+    periodStart: string;
+    periodEnd: string;
+  } | null;
 
   if (bill === null) {
     return null;
@@ -113,9 +152,16 @@ const scopeFromBill = async (billId: number): Promise<ResourceScope | null> => {
     return null;
   }
 
+  const occupants = await occupantUserIds(
+    bill.contractId,
+    bill.periodStart,
+    bill.periodEnd,
+  );
+
   return {
     ...contractScope,
     ownerUserIds: [bill.landlordId, ...contractScope.ownerUserIds],
+    subjectUserIds: [...new Set([...contractScope.subjectUserIds, ...occupants])],
   };
 };
 

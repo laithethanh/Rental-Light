@@ -152,7 +152,7 @@ export const Bill = defineModel<BillAttributes, BillCreationAttributes>(
       defaultValue: 'draft',
     },
     sequenceNumber: {
-      type: DataTypes.TINYINT.UNSIGNED,
+      type: DataTypes.SMALLINT.UNSIGNED,
       allowNull: false,
       defaultValue: 1,
     },
