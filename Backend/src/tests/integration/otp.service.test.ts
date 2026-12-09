@@ -224,6 +224,44 @@ describe('sendOtp', () => {
     expect(logged).not.toContain('access-token-value');
     errorSpy.mockRestore();
   });
+
+  it('does not charge the daily quota or cooldown when delivery fails', async () => {
+    const count = env.auth.otp.maxSendsPerTargetPerDay;
+
+    for (let index = 0; index < count - 1; index += 1) {
+      await createTestOtp({
+        target: '0901234567',
+        channel: 'sms',
+        purpose: OTP_PURPOSE_REGISTER,
+        userId: 50_000 + index,
+        preserveAdmissionState: true,
+      });
+    }
+
+    mocks.sendOtpSms.mockRejectedValueOnce(new Error('gateway down'));
+
+    await expect(
+      sendOtp({
+        purpose: OTP_PURPOSE_REGISTER,
+        channel: 'sms',
+        target: '0901234567',
+        userId: 60_000,
+      }),
+    ).rejects.toMatchObject({ code: 'OTP_DELIVERY_FAILED' });
+
+    // The failed send must free its cooldown and daily slot so an immediate retry
+    // succeeds instead of hitting OTP_RESEND_TOO_SOON / OTP_SEND_LIMIT_EXCEEDED.
+    mocks.sendOtpSms.mockResolvedValueOnce(undefined);
+
+    await expect(
+      sendOtp({
+        purpose: OTP_PURPOSE_REGISTER,
+        channel: 'sms',
+        target: '0901234567',
+        userId: 60_000,
+      }),
+    ).resolves.toMatchObject({ channel: 'sms' });
+  });
 });
 
 describe('sendRegistrationOtp', () => {

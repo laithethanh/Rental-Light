@@ -26,7 +26,7 @@ export interface OtpChallengeScope {
 }
 
 export type OtpAdmissionResult =
-  | { accepted: true }
+  | { accepted: true; cooldownUntilMs: number }
   | { accepted: false; reason: 'cooldown' | 'daily_limit'; retryAfterSeconds: number };
 
 const OTP_DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -95,7 +95,30 @@ if KEYS[5] ~= '' then
   redis.call('EXPIRE', KEYS[5], indexTtlSeconds)
 end
 
-return {1, 0, 0}
+return {1, 0, 0, nowMs + cooldownMs}
+`;
+
+// Rolls back a successful admission when the provider fails to deliver the code:
+// removes the daily quota entry and the cooldown so the failed attempt does not
+// count against the user. Guarded by the challenge id so it never deletes a
+// newer challenge/cooldown that replaced this one in the meantime.
+const ROLLBACK_SEND_SCRIPT = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+local challenge = cjson.decode(raw)
+if challenge.id ~= ARGV[1] then return 0 end
+local expectedCooldownUntil = tonumber(ARGV[2])
+local cooldown = tonumber(redis.call('GET', KEYS[2]) or '0')
+if expectedCooldownUntil > 0 and cooldown == expectedCooldownUntil then
+  redis.call('DEL', KEYS[2])
+end
+redis.call('DEL', KEYS[1])
+redis.call('ZREM', KEYS[3], ARGV[1])
+redis.call('SREM', KEYS[4], KEYS[1])
+if KEYS[5] ~= '' then
+  redis.call('SREM', KEYS[5], KEYS[1])
+end
+return 1
 `;
 
 const INCREMENT_ATTEMPT_SCRIPT = `
@@ -247,11 +270,14 @@ export const saveOtpChallenge = async (
     challenge.id,
     keys.challenge,
     String(OTP_INDEX_TTL_SECONDS),
-  )) as [number, number, number];
+  )) as [number, number, number, number];
 
   if (Number(result[0]) === 1) {
     // The script writes the challenge key into both lookup indexes.
-    return { accepted: true };
+    return {
+      accepted: true,
+      cooldownUntilMs: Number(result[3]) || Date.now() + env.auth.otp.resendCooldownSeconds * 1000,
+    };
   }
 
   return {
@@ -372,6 +398,32 @@ export const removeOtpChallenge = async (challenge: OtpChallenge): Promise<void>
     await redis.del(key);
     await removeFromIndexes(challenge);
   }
+};
+
+/**
+ * Reverts the daily quota entry and cooldown written when the challenge was
+ * admitted, used when delivery fails so the failed send is not counted.
+ */
+export const rollbackOtpChallenge = async (
+  challenge: OtpChallenge,
+  cooldownUntilMs: number,
+): Promise<boolean> => {
+  const keys = keysFor(challenge);
+  const result = Number(
+    await redis.eval(
+      ROLLBACK_SEND_SCRIPT,
+      5,
+      keys.challenge,
+      keys.cooldown,
+      keys.daily,
+      keys.targetIndex,
+      keys.userIndex ?? '',
+      challenge.id,
+      String(cooldownUntilMs),
+    ),
+  );
+
+  return result === 1;
 };
 
 const removeIndexedChallenges = async (indexKey: string): Promise<void> => {

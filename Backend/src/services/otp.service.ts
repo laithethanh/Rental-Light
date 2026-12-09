@@ -16,7 +16,7 @@ import {
   getOtpChallenge,
   incrementOtpFailedAttempt,
   releaseOtpChallengeReservation,
-  removeOtpChallenge,
+  rollbackOtpChallenge,
   reserveOtpChallenge,
   saveOtpChallenge,
   type OtpChallenge,
@@ -157,7 +157,14 @@ export const sendOtp = async (input: SendOtpInput): Promise<SendOtpResult> => {
   try {
     await deliverOtp(input.channel, input.target, code, input.purpose);
   } catch {
-    await removeOtpChallenge(otpRecord);
+    try {
+      await rollbackOtpChallenge(otpRecord, admission.cooldownUntilMs);
+    } catch {
+      logger.error('otp_delivery_rollback_failed', {
+        channel: input.channel,
+        purpose: input.purpose,
+      });
+    }
     logger.error('otp_delivery_failed', {
       channel: input.channel,
       purpose: input.purpose,

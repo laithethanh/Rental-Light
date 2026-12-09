@@ -210,6 +210,9 @@ export const createSqlConnection = async (
   options: ConnectionOptions,
 ): Promise<Connection> =>
   createConnection({
+    // Test MySQL containers use caching_sha2_password without TLS; allow the
+    // mysql2 client to fetch the server public key over the local Docker network.
+    allowPublicKeyRetrieval: true,
     ...options,
     charset: 'utf8mb4',
     multipleStatements: false,
