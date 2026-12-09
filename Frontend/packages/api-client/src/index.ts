@@ -3,6 +3,27 @@ export type { ApiClient, CreateApiClientOptions } from "./client";
 export { ApiError, toApiError } from "./errors";
 export type { ApiErrorOptions } from "./errors";
 export {
+  createAuthApi,
+  extractValidationIssues,
+  getApiErrorMessage,
+} from "./auth";
+export type {
+  AuthApi,
+  AuthOtpChannel,
+  AuthTokens,
+  AuthUser,
+  LoginPayload,
+  LoginResult,
+  PasswordResetOtpResult,
+  RegisterTenantPayload,
+  RegisteredTenant,
+  RegistrationOtpResult,
+  RequestPasswordResetPayload,
+  RequestRegistrationOtpPayload,
+  ResetPasswordPayload,
+  ValidationIssue,
+} from "./auth";
+export {
   authStore,
   clearAuth,
   getAccessToken,

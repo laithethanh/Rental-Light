@@ -10,7 +10,11 @@ export const metadata: Metadata = {
 export default function ResetPasswordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ identifier?: string | string[] }>;
+  searchParams: Promise<{
+    identifier?: string | string[];
+    expiresIn?: string | string[];
+    resendAfter?: string | string[];
+  }>;
 }) {
   return (
     <Suspense fallback={<ResetPasswordSkeleton />}>
@@ -19,15 +23,33 @@ export default function ResetPasswordPage({
   );
 }
 
+const readParam = (value: string | string[] | undefined): string =>
+  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+
+const readSeconds = (value: string | string[] | undefined, fallback: number): number => {
+  const parsed = Number.parseInt(readParam(value), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
+
 async function ResetPasswordContent({
   searchParams,
 }: {
-  searchParams: Promise<{ identifier?: string | string[] }>;
+  searchParams: Promise<{
+    identifier?: string | string[];
+    expiresIn?: string | string[];
+    resendAfter?: string | string[];
+  }>;
 }) {
-  const { identifier } = await searchParams;
-  const value = Array.isArray(identifier) ? (identifier[0] ?? "") : (identifier ?? "");
+  const params = await searchParams;
+  const identifier = readParam(params.identifier);
 
-  return <ResetPasswordForm identifier={value} />;
+  return (
+    <ResetPasswordForm
+      identifier={identifier}
+      expiresIn={readSeconds(params.expiresIn, 300)}
+      resendAfter={readSeconds(params.resendAfter, 60)}
+    />
+  );
 }
 
 function ResetPasswordSkeleton() {

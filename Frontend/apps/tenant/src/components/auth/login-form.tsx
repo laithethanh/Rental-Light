@@ -5,14 +5,23 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, type LoginInput } from "@repo/contracts";
-import { ArrowRight, CheckCircle2, Lock, ShieldCheck, UserRound } from "lucide-react";
+import { ApiError, clearAuth, setAccessToken } from "@repo/api-client";
+import { AlertCircle, ArrowRight, CheckCircle2, Lock, ShieldCheck, UserRound } from "lucide-react";
 import { PasswordField, TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
+import { extractValidationIssues, getApiErrorMessage, login } from "@/lib/auth-api";
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const LOGIN_FIELDS = ["identifier", "password"] as const;
+
+type LoginFieldName = (typeof LOGIN_FIELDS)[number];
+
+const isLoginField = (value: string): value is LoginFieldName =>
+  (LOGIN_FIELDS as readonly string[]).includes(value);
 
 export function LoginForm() {
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const [formError, setFormError] = useState<string | undefined>();
+  const [fullName, setFullName] = useState("");
   const form = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
     defaultValues: { identifier: "", password: "" },
@@ -20,10 +29,32 @@ export function LoginForm() {
   });
   const { errors } = form.formState;
 
-  const onSubmit = form.handleSubmit(async () => {
+  const onSubmit = form.handleSubmit(async (values) => {
+    setFormError(undefined);
     setStatus("loading");
-    await sleep(1300);
-    setStatus("success");
+
+    try {
+      const result = await login({
+        identifier: values.identifier,
+        password: values.password,
+      });
+
+      setAccessToken(result.tokens.accessToken);
+      setFullName(result.user.fullName);
+      setStatus("success");
+    } catch (error) {
+      setStatus("idle");
+
+      if (error instanceof ApiError) {
+        for (const issue of extractValidationIssues(error)) {
+          if (isLoginField(issue.path)) {
+            form.setError(issue.path, { message: issue.message });
+          }
+        }
+      }
+
+      setFormError(getApiErrorMessage(error));
+    }
   });
 
   if (status === "success") {
@@ -35,11 +66,16 @@ export function LoginForm() {
         </div>
         <h1 className="mt-6 text-2xl font-extrabold tracking-tight">Đăng nhập thành công</h1>
         <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">
-          Chào mừng trở lại! Đây là bản xem trước giao diện cho người thuê.
+          Chào mừng trở lại{fullName ? `, ${fullName}` : ""}! Bạn đã đăng nhập vào tài khoản người
+          thuê.
         </p>
         <button
           type="button"
-          onClick={() => setStatus("idle")}
+          onClick={() => {
+            clearAuth();
+            setStatus("idle");
+            setFullName("");
+          }}
           className="mt-7 inline-flex h-10 items-center justify-center rounded-xl border border-border bg-card px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
         >
           Đăng nhập tài khoản khác
@@ -60,6 +96,16 @@ export function LoginForm() {
       </header>
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
+        {formError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-sm font-medium text-destructive"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
+            <span>{formError}</span>
+          </div>
+        ) : null}
+
         <TextField
           id="identifier"
           label="Số điện thoại hoặc email"

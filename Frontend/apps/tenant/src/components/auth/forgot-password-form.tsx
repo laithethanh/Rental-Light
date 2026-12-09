@@ -6,15 +6,16 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { forgotPasswordSchema, type ForgotPasswordInput } from "@repo/contracts";
-import { ArrowLeft, ArrowRight, ShieldCheck, UserRound } from "lucide-react";
+import { ApiError } from "@repo/api-client";
+import { AlertCircle, ArrowLeft, ArrowRight, ShieldCheck, UserRound } from "lucide-react";
 import { TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+import { extractValidationIssues, getApiErrorMessage, requestPasswordReset } from "@/lib/auth-api";
 
 export function ForgotPasswordForm() {
   const router = useRouter();
   const [status, setStatus] = useState<"idle" | "loading">("idle");
+  const [formError, setFormError] = useState<string | undefined>();
   const form = useForm<ForgotPasswordInput>({
     resolver: zodResolver(forgotPasswordSchema),
     defaultValues: { identifier: "" },
@@ -23,9 +24,30 @@ export function ForgotPasswordForm() {
   const { errors } = form.formState;
 
   const onSubmit = form.handleSubmit(async (values) => {
+    setFormError(undefined);
     setStatus("loading");
-    await sleep(1100);
-    router.push(`/reset-password?identifier=${encodeURIComponent(values.identifier)}`);
+
+    try {
+      const result = await requestPasswordReset({ identifier: values.identifier });
+      const params = new URLSearchParams({
+        identifier: values.identifier,
+        expiresIn: String(result.expiresIn),
+        resendAfter: String(result.resendAfter),
+      });
+      router.push(`/reset-password?${params.toString()}`);
+    } catch (error) {
+      setStatus("idle");
+
+      if (error instanceof ApiError) {
+        for (const issue of extractValidationIssues(error)) {
+          if (issue.path === "identifier") {
+            form.setError("identifier", { message: issue.message });
+          }
+        }
+      }
+
+      setFormError(getApiErrorMessage(error));
+    }
   });
 
   return (
@@ -40,6 +62,16 @@ export function ForgotPasswordForm() {
       </header>
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
+        {formError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-sm font-medium text-destructive"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
+            <span>{formError}</span>
+          </div>
+        ) : null}
+
         <TextField
           id="identifier"
           label="Số điện thoại hoặc email"

@@ -6,6 +6,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -24,7 +25,14 @@ import { PasswordField, TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
 import { cn } from "@/lib/utils";
 import { tenantRegisterSchema } from "@repo/contracts";
+import { ApiError } from "@repo/api-client";
 import { maskTarget, passwordScore, passwordScoreMeta, type OtpChannel } from "@/lib/validation";
+import {
+  extractValidationIssues,
+  getApiErrorMessage,
+  registerTenant,
+  requestRegistrationOtp,
+} from "@/lib/auth-api";
 
 const registerFormSchema = tenantRegisterSchema.and(
   z.object({
@@ -36,7 +44,35 @@ const registerFormSchema = tenantRegisterSchema.and(
 
 type RegisterValues = z.infer<typeof registerFormSchema>;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const REGISTER_FIELDS = [
+  "fullName",
+  "phone",
+  "email",
+  "password",
+  "confirmPassword",
+  "acceptTerms",
+] as const;
+
+type RegisterFieldName = (typeof REGISTER_FIELDS)[number];
+
+const isRegisterField = (value: string): value is RegisterFieldName =>
+  (REGISTER_FIELDS as readonly string[]).includes(value);
+
+const OTP_ERROR_CODES = new Set(["OTP_INVALID", "OTP_EXPIRED", "OTP_TOO_MANY_ATTEMPTS"]);
+
+function FormErrorBanner({ message }: { message?: string }) {
+  if (!message) return null;
+
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-sm font-medium text-destructive"
+    >
+      <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
+      <span>{message}</span>
+    </div>
+  );
+}
 
 function StepBadge({
   index,
@@ -79,6 +115,9 @@ export function RegisterForm() {
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [otp, setOtp] = useState("");
   const [otpError, setOtpError] = useState<string | undefined>();
+  const [formError, setFormError] = useState<string | undefined>();
+  const [targetMasked, setTargetMasked] = useState("");
+  const [expiresIn, setExpiresIn] = useState(300);
   const [seconds, setSeconds] = useState(0);
   const [sendingOtp, setSendingOtp] = useState(false);
 
@@ -108,32 +147,83 @@ export function RegisterForm() {
     return () => clearTimeout(timer);
   }, [seconds]);
 
+  const applyServerIssues = (error: unknown, targetField: "phone" | "email") => {
+    let matched = false;
+
+    if (error instanceof ApiError) {
+      if (error.code === "PHONE_ALREADY_REGISTERED") {
+        form.setError("phone", { message: error.message });
+        matched = true;
+      } else if (error.code === "EMAIL_ALREADY_REGISTERED") {
+        form.setError("email", { message: error.message });
+        matched = true;
+      } else {
+        for (const issue of extractValidationIssues(error)) {
+          const field = issue.path === "target" ? targetField : issue.path;
+
+          if (isRegisterField(field)) {
+            form.setError(field, { message: issue.message });
+            matched = true;
+          }
+        }
+      }
+    }
+
+    if (!matched) {
+      setFormError(getApiErrorMessage(error));
+    }
+  };
+
+  const sendOtp = async (values: RegisterValues) => {
+    const channel = values.otpChannel;
+    const target = channel === "sms" ? values.phone : values.email;
+
+    const result = await requestRegistrationOtp({ channel, target });
+
+    setTargetMasked(result.targetMasked);
+    setExpiresIn(result.expiresIn);
+    setSeconds(result.resendAfter);
+    setOtp("");
+    setOtpError(undefined);
+  };
+
   const handleContinue = async () => {
-    const valid = await form.trigger([
-      "fullName",
-      "phone",
-      "email",
-      "password",
-      "confirmPassword",
-      "acceptTerms",
-    ]);
+    setFormError(undefined);
+
+    const valid = await form.trigger([...REGISTER_FIELDS]);
     if (!valid) return;
 
+    const values = form.getValues();
+    const targetField = values.otpChannel === "sms" ? "phone" : "email";
+
     setSendingOtp(true);
-    await sleep(900);
-    setSendingOtp(false);
-    setSeconds(60);
-    setStep(2);
+    try {
+      await sendOtp(values);
+      setStep(2);
+    } catch (error) {
+      applyServerIssues(error, targetField);
+    } finally {
+      setSendingOtp(false);
+    }
   };
 
   const handleResend = async () => {
     if (seconds > 0 || sendingOtp) return;
+
+    setFormError(undefined);
+    const values = form.getValues();
+
     setSendingOtp(true);
-    await sleep(900);
-    setSendingOtp(false);
-    setSeconds(60);
-    setOtp("");
-    setOtpError(undefined);
+    try {
+      await sendOtp(values);
+    } catch (error) {
+      if (error instanceof ApiError && error.retryAfterSeconds !== undefined) {
+        setSeconds(error.retryAfterSeconds);
+      }
+      setFormError(getApiErrorMessage(error));
+    } finally {
+      setSendingOtp(false);
+    }
   };
 
   const handleVerify = async () => {
@@ -141,10 +231,42 @@ export function RegisterForm() {
       setOtpError("Vui lòng nhập đủ 6 chữ số xác thực.");
       return;
     }
+
     setOtpError(undefined);
+    setFormError(undefined);
     setStatus("loading");
-    await sleep(1400);
-    setStatus("success");
+
+    const values = form.getValues();
+    const targetField = values.otpChannel === "sms" ? "phone" : "email";
+
+    try {
+      await registerTenant({
+        fullName: values.fullName,
+        phone: values.phone,
+        email: values.email,
+        password: values.password,
+        confirmPassword: values.confirmPassword,
+        otpCode: otp,
+        otpChannel: values.otpChannel,
+      });
+      setStatus("success");
+    } catch (error) {
+      setStatus("idle");
+
+      if (error instanceof ApiError && OTP_ERROR_CODES.has(error.code ?? "")) {
+        setOtpError(error.message);
+        return;
+      }
+
+      if (
+        error instanceof ApiError &&
+        (error.code === "PHONE_ALREADY_REGISTERED" || error.code === "EMAIL_ALREADY_REGISTERED")
+      ) {
+        setStep(1);
+      }
+
+      applyServerIssues(error, targetField);
+    }
   };
 
   if (status === "success") {
@@ -171,8 +293,9 @@ export function RegisterForm() {
     );
   }
 
-  const target = channel === "sms" ? form.getValues("phone") : form.getValues("email");
-  const maskedTarget = maskTarget(channel as OtpChannel, target);
+  const fallbackTarget = channel === "sms" ? form.getValues("phone") : form.getValues("email");
+  const maskedTarget = targetMasked || maskTarget(channel as OtpChannel, fallbackTarget);
+  const expiresInMinutes = Math.max(1, Math.round(expiresIn / 60));
 
   return (
     <div>
@@ -206,6 +329,8 @@ export function RegisterForm() {
             }}
             className="space-y-4"
           >
+            <FormErrorBanner message={formError} />
+
             <TextField
               id="fullName"
               label="Họ và tên"
@@ -384,6 +509,8 @@ export function RegisterForm() {
             }}
             className="space-y-5"
           >
+            <FormErrorBanner message={formError} />
+
             <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/40 p-4">
               <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <KeyRound className="size-[18px]" strokeWidth={1.9} />
@@ -393,7 +520,8 @@ export function RegisterForm() {
                 <p className="mt-0.5 leading-relaxed text-muted-foreground">
                   Gửi tới{" "}
                   <span className="font-semibold text-foreground">{maskedTarget}</span> qua{" "}
-                  {channel === "sms" ? "SMS" : "email"}. Mã có hiệu lực trong 5 phút.
+                  {channel === "sms" ? "SMS" : "email"}. Mã có hiệu lực trong{" "}
+                  {expiresInMinutes} phút.
                 </p>
               </div>
             </div>

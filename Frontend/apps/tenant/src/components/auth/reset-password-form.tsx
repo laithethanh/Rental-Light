@@ -14,6 +14,7 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
+  AlertCircle,
   CheckCircle2,
   KeyRound,
   Lock,
@@ -27,21 +28,44 @@ import { PasswordField } from "./form-field";
 import { SubmitButton } from "./submit-button";
 import { cn } from "@/lib/utils";
 import { passwordScoreMeta } from "@/lib/validation";
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+import { ApiError } from "@repo/api-client";
+import {
+  extractValidationIssues,
+  getApiErrorMessage,
+  requestPasswordReset,
+  resetPassword,
+} from "@/lib/auth-api";
 
 interface ResetPasswordFormProps {
   identifier: string;
+  expiresIn?: number;
+  resendAfter?: number;
 }
 
-export function ResetPasswordForm({ identifier }: ResetPasswordFormProps) {
+const RESET_FIELDS = ["identifier", "otpCode", "newPassword", "confirmNewPassword"] as const;
+
+type ResetFieldName = (typeof RESET_FIELDS)[number];
+
+const isResetField = (value: string): value is ResetFieldName =>
+  (RESET_FIELDS as readonly string[]).includes(value);
+
+const OTP_ERROR_CODES = new Set(["OTP_INVALID", "OTP_EXPIRED", "OTP_TOO_MANY_ATTEMPTS"]);
+
+export function ResetPasswordForm({
+  identifier,
+  expiresIn = 300,
+  resendAfter = 60,
+}: ResetPasswordFormProps) {
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [otp, setOtp] = useState("");
-  const [seconds, setSeconds] = useState(60);
+  const [formError, setFormError] = useState<string | undefined>();
+  const [seconds, setSeconds] = useState(resendAfter);
+  const [otpExpiresIn, setOtpExpiresIn] = useState(expiresIn);
   const [sendingOtp, setSendingOtp] = useState(false);
 
   const channel = detectIdentifierType(identifier) === "email" ? "email" : "sms";
   const maskedTarget = maskTarget(channel, identifier);
+  const expiresInMinutes = Math.max(1, Math.round(otpExpiresIn / 60));
 
   const form = useForm<ResetPasswordInput>({
     resolver: zodResolver(resetPasswordSchema),
@@ -67,18 +91,61 @@ export function ResetPasswordForm({ identifier }: ResetPasswordFormProps) {
 
   const handleResend = async () => {
     if (seconds > 0 || sendingOtp) return;
+
+    setFormError(undefined);
     setSendingOtp(true);
-    await sleep(900);
-    setSendingOtp(false);
-    setSeconds(60);
-    setOtp("");
-    form.setValue("otpCode", "", { shouldValidate: false });
+
+    try {
+      const result = await requestPasswordReset({ identifier });
+      setOtpExpiresIn(result.expiresIn);
+      setSeconds(result.resendAfter);
+      setOtp("");
+      form.setValue("otpCode", "", { shouldValidate: false });
+      form.clearErrors("otpCode");
+    } catch (error) {
+      if (error instanceof ApiError && error.retryAfterSeconds !== undefined) {
+        setSeconds(error.retryAfterSeconds);
+      }
+      setFormError(getApiErrorMessage(error));
+    } finally {
+      setSendingOtp(false);
+    }
   };
 
-  const onSubmit = form.handleSubmit(async () => {
+  const onSubmit = form.handleSubmit(async (values) => {
+    setFormError(undefined);
     setStatus("loading");
-    await sleep(1400);
-    setStatus("success");
+
+    try {
+      await resetPassword({
+        identifier: values.identifier,
+        otpCode: values.otpCode,
+        newPassword: values.newPassword,
+        confirmNewPassword: values.confirmNewPassword,
+      });
+      setStatus("success");
+    } catch (error) {
+      setStatus("idle");
+
+      if (error instanceof ApiError) {
+        if (OTP_ERROR_CODES.has(error.code ?? "")) {
+          form.setError("otpCode", { message: error.message });
+          return;
+        }
+
+        let matched = false;
+        for (const issue of extractValidationIssues(error)) {
+          if (isResetField(issue.path)) {
+            form.setError(issue.path, { message: issue.message });
+            matched = true;
+          }
+        }
+
+        if (matched) return;
+      }
+
+      setFormError(getApiErrorMessage(error));
+    }
   });
 
   if (identifier.trim().length === 0) {
@@ -136,6 +203,16 @@ export function ResetPasswordForm({ identifier }: ResetPasswordFormProps) {
       </header>
 
       <form onSubmit={onSubmit} noValidate className="space-y-5">
+        {formError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-sm font-medium text-destructive"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
+            <span>{formError}</span>
+          </div>
+        ) : null}
+
         <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/40 p-4">
           <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
             <KeyRound className="size-4.5" strokeWidth={1.9} />
@@ -152,7 +229,7 @@ export function ResetPasswordForm({ identifier }: ResetPasswordFormProps) {
                 )}
                 {channel === "sms" ? "SMS" : "email"}
               </span>
-              . Mã có hiệu lực trong 5 phút.
+              . Mã có hiệu lực trong {expiresInMinutes} phút.
             </p>
           </div>
         </div>
