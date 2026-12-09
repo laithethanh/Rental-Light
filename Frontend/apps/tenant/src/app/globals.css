@@ -1,26 +1,137 @@
 @import "tailwindcss";
+@import "@repo/ui/styles.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Tenant semantic tokens (light)
+ * Xanh dương (#2563EB) chỉ dành cho hành động / liên kết.
+ * Trạng thái dùng --status-* (định nghĩa ở @repo/ui).
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f8fafc;
+  --foreground: #0f172a;
+
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --primary-hover: #1d4ed8;
+  --link: #2563eb;
+
+  --secondary: #eff6ff;
+  --secondary-foreground: #1e3a8a;
+  --secondary-hover: #dbeafe;
+
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
+
+  --accent: #eff6ff;
+  --accent-foreground: #1e3a8a;
+
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+
+  --border: #e2e8f0;
+  --input: #8492a6;
+  --ring: #3b82f6;
+
+  --sidebar: #172554;
+  --sidebar-foreground: #ffffff;
+}
+
+/*
+ * Tenant semantic tokens (dark)
+ */
+.dark {
+  --background: #0b1220;
+  --foreground: #e2e8f0;
+
+  --card: #111b2e;
+  --card-foreground: #e2e8f0;
+  --popover: #111b2e;
+  --popover-foreground: #e2e8f0;
+
+  --primary: #60a5fa;
+  --primary-foreground: #0b1220;
+  --primary-hover: #93c5fd;
+  --link: #60a5fa;
+
+  --secondary: #172554;
+  --secondary-foreground: #bfdbfe;
+  --secondary-hover: #1e3a8a;
+
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+
+  --accent: #172554;
+  --accent-foreground: #bfdbfe;
+
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+
+  --border: #24324f;
+  --input: #64748b;
+  --ring: #60a5fa;
+
+  --sidebar: #172554;
+  --sidebar-foreground: #ffffff;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-link: var(--link);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary-hover: var(--secondary-hover);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+
+  --color-status-green-bg: var(--status-green-bg);
+  --color-status-green-fg: var(--status-green-fg);
+  --color-status-indigo-bg: var(--status-indigo-bg);
+  --color-status-indigo-fg: var(--status-indigo-fg);
+  --color-status-yellow-bg: var(--status-yellow-bg);
+  --color-status-yellow-fg: var(--status-yellow-fg);
+  --color-status-red-bg: var(--status-red-bg);
+  --color-status-red-fg: var(--status-red-fg);
+  --color-status-gray-bg: var(--status-gray-bg);
+  --color-status-gray-fg: var(--status-gray-fg);
+  --color-success-solid: var(--success-solid);
+
+  --font-sans: var(--font-be-vietnam-pro);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-be-vietnam-pro), ui-sans-serif, system-ui, sans-serif;
 }

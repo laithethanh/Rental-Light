@@ -1,0 +1,37 @@
+/*
+ * @repo/ui — shared color tokens (light / dark)
+ * Bảng màu tenant: status tách riêng khỏi primary (xanh dương chỉ cho hành động).
+ * Chỉ chứa token giống nhau mọi app; semantic (primary, background...) do từng app khai báo.
+ */
+
+:root {
+  --success-solid: #15803d;
+
+  --status-green-bg: #dcfce7;
+  --status-green-fg: #166534;
+  --status-indigo-bg: #e0e7ff;
+  --status-indigo-fg: #3730a3;
+  --status-yellow-bg: #fef3c7;
+  --status-yellow-fg: #92400e;
+  --status-red-bg: #fee2e2;
+  --status-red-fg: #991b1b;
+  --status-gray-bg: #f1f5f9;
+  --status-gray-fg: #334155;
+
+  --radius: 0.5rem;
+}
+
+.dark {
+  --success-solid: #15803d;
+
+  --status-green-bg: #14532d;
+  --status-green-fg: #86efac;
+  --status-indigo-bg: #312e81;
+  --status-indigo-fg: #a5b4fc;
+  --status-yellow-bg: #78350f;
+  --status-yellow-fg: #fcd34d;
+  --status-red-bg: #7f1d1d;
+  --status-red-fg: #fca5a5;
+  --status-gray-bg: #1e293b;
+  --status-gray-fg: #cbd5e1;
+}
