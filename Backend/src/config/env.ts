@@ -186,7 +186,12 @@ if (!/^[a-zA-Z0-9:_-]+$/.test(redisKeyPrefix)) {
 }
 
 const appName = readString('APP_NAME', 'Rental Management System');
-const corsOrigin = readString('CORS_ORIGIN', '*');
+const corsOriginList = readString('CORS_ORIGIN', '*')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter((origin) => origin !== '');
+const corsOrigin =
+  corsOriginList.length <= 1 ? (corsOriginList[0] ?? '*') : corsOriginList;
 const corsCredentials = readBoolean('CORS_CREDENTIALS', true);
 const passwordMinLength = readInteger('PASSWORD_MIN_LENGTH', 8, { min: 8, max: 128 });
 const passwordMaxLength = readInteger('PASSWORD_MAX_LENGTH', 128, { min: 8, max: 128 });
@@ -230,7 +235,7 @@ if (isProduction && refreshCookieSameSite === 'none') {
   throw new Error('REFRESH_COOKIE_SAME_SITE must be "strict" or "lax" in production');
 }
 
-if (isProduction && corsCredentials && corsOrigin === '*') {
+if (isProduction && corsCredentials && corsOriginList.includes('*')) {
   throw new Error('CORS_ORIGIN must not be "*" when CORS_CREDENTIALS is true in production');
 }
 
