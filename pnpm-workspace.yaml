@@ -1,0 +1,10 @@
+packages:
+  - "Frontend/apps/*"
+  - "Frontend/packages/*"
+
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - "@tailwindcss/oxide"
+  - "@parcel/watcher"
+  - unrs-resolver

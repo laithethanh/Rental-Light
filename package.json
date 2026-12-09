@@ -1,0 +1,14 @@
+{
+  "name": "rental-management-system",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "scripts": {
+    "dev:admin": "pnpm --filter @repo/admin dev",
+    "dev:landlord": "pnpm --filter @repo/landlord dev",
+    "dev:tenant": "pnpm --filter @repo/tenant dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint"
+  }
+}

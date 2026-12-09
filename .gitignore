@@ -1,2 +1,26 @@
 .codegraph/
 .opencode/
+
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build outputs
+dist/
+build/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+
+# env / local
+.env
+.env.*
+!.env.example
+*.local
+
+# logs / OS
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
