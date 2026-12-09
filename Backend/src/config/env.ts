@@ -475,7 +475,7 @@ export const env = {
       }),
       maxSendsPerTargetPerDay: readInteger('OTP_MAX_SENDS_PER_TARGET_PER_DAY', 5, {
         min: 1,
-        max: 50,
+        max: 5000,
       }),
     },
     accessToken: {

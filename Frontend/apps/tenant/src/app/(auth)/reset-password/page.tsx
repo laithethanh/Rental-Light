@@ -14,6 +14,7 @@ export default function ResetPasswordPage({
     identifier?: string | string[];
     expiresIn?: string | string[];
     resendAfter?: string | string[];
+    sentAt?: string | string[];
   }>;
 }) {
   return (
@@ -31,6 +32,11 @@ const readSeconds = (value: string | string[] | undefined, fallback: number): nu
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 };
 
+const readTimestamp = (value: string | string[] | undefined): number | undefined => {
+  const parsed = Number.parseInt(readParam(value), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+};
+
 async function ResetPasswordContent({
   searchParams,
 }: {
@@ -38,6 +44,7 @@ async function ResetPasswordContent({
     identifier?: string | string[];
     expiresIn?: string | string[];
     resendAfter?: string | string[];
+    sentAt?: string | string[];
   }>;
 }) {
   const params = await searchParams;
@@ -48,6 +55,7 @@ async function ResetPasswordContent({
       identifier={identifier}
       expiresIn={readSeconds(params.expiresIn, 300)}
       resendAfter={readSeconds(params.resendAfter, 60)}
+      sentAt={readTimestamp(params.sentAt)}
     />
   );
 }

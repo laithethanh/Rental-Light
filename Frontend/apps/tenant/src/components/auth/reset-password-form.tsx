@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -32,6 +32,7 @@ import {
   type TurnstileWidgetHandle,
 } from "./turnstile-widget";
 import { cn } from "@/lib/utils";
+import { useCountdown } from "@repo/ui";
 import { passwordScoreMeta } from "@/lib/validation";
 import { ApiError } from "@repo/api-client";
 import {
@@ -45,6 +46,7 @@ interface ResetPasswordFormProps {
   identifier: string;
   expiresIn?: number;
   resendAfter?: number;
+  sentAt?: number;
 }
 
 const RESET_FIELDS = ["identifier", "otpCode", "newPassword", "confirmNewPassword"] as const;
@@ -60,15 +62,20 @@ export function ResetPasswordForm({
   identifier,
   expiresIn = 300,
   resendAfter = 60,
+  sentAt,
 }: ResetPasswordFormProps) {
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [otp, setOtp] = useState("");
   const [formError, setFormError] = useState<string | undefined>();
-  const [seconds, setSeconds] = useState(resendAfter);
+  const { secondsLeft, restart: restartResendCountdown } = useCountdown(resendAfter, {
+    startedAt: sentAt,
+  });
   const [otpExpiresIn, setOtpExpiresIn] = useState(expiresIn);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+  const resendingRef = useRef(false);
+  const submittingRef = useRef(false);
 
   const channel = detectIdentifierType(identifier) === "email" ? "email" : "sms";
   const maskedTarget = maskTarget(channel, identifier);
@@ -90,77 +97,98 @@ export function ResetPasswordForm({
   const score = passwordScore(password);
   const scoreMeta = passwordScoreMeta[score];
 
-  useEffect(() => {
-    if (seconds <= 0) return;
-    const timer = setTimeout(() => setSeconds((value) => value - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [seconds]);
-
   const handleResend = async () => {
-    if (seconds > 0 || sendingOtp) return;
-
-    setFormError(undefined);
-
-    if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
-      setFormError("Vui lòng hoàn tất xác thực captcha để gửi lại mã.");
-      return;
-    }
-
-    setSendingOtp(true);
+    if (secondsLeft > 0 || resendingRef.current) return;
+    resendingRef.current = true;
 
     try {
-      const result = await requestPasswordReset({ identifier, turnstileToken: turnstileToken ?? "" });
-      setOtpExpiresIn(result.expiresIn);
-      setSeconds(result.resendAfter);
-      setOtp("");
-      form.setValue("otpCode", "", { shouldValidate: false });
-      form.clearErrors("otpCode");
-    } catch (error) {
-      if (error instanceof ApiError && error.retryAfterSeconds !== undefined) {
-        setSeconds(error.retryAfterSeconds);
+      setFormError(undefined);
+
+      if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
+        setFormError("Vui lòng hoàn tất xác thực captcha để gửi lại mã.");
+        return;
       }
-      setFormError(getApiErrorMessage(error));
+
+      setSendingOtp(true);
+
+      try {
+        const result = await requestPasswordReset({
+          identifier,
+          turnstileToken: turnstileToken ?? "",
+        });
+        const sentAtMs = Date.now();
+        setOtpExpiresIn(result.expiresIn);
+        restartResendCountdown(result.resendAfter);
+        setOtp("");
+        form.setValue("otpCode", "", { shouldValidate: false });
+        form.clearErrors("otpCode");
+
+        const url = new URL(window.location.href);
+        url.searchParams.set("sentAt", String(sentAtMs));
+        url.searchParams.set("expiresIn", String(result.expiresIn));
+        url.searchParams.set("resendAfter", String(result.resendAfter));
+        window.history.replaceState(null, "", url.toString());
+      } catch (error) {
+        if (error instanceof ApiError && error.retryAfterSeconds !== undefined) {
+          restartResendCountdown(error.retryAfterSeconds);
+        }
+        setFormError(getApiErrorMessage(error));
+      } finally {
+        setSendingOtp(false);
+        turnstileRef.current?.reset();
+      }
     } finally {
-      setSendingOtp(false);
-      turnstileRef.current?.reset();
+      resendingRef.current = false;
     }
   };
 
-  const onSubmit = form.handleSubmit(async (values) => {
-    setFormError(undefined);
-    setStatus("loading");
+  const submit = async (values: ResetPasswordInput) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
 
     try {
-      await resetPassword({
-        identifier: values.identifier,
-        otpCode: values.otpCode,
-        newPassword: values.newPassword,
-        confirmNewPassword: values.confirmNewPassword,
-      });
-      setStatus("success");
-    } catch (error) {
-      setStatus("idle");
+      setFormError(undefined);
+      setStatus("loading");
 
-      if (error instanceof ApiError) {
-        if (OTP_ERROR_CODES.has(error.code ?? "")) {
-          form.setError("otpCode", { message: error.message });
-          return;
-        }
+      try {
+        await resetPassword({
+          identifier: values.identifier,
+          otpCode: values.otpCode,
+          newPassword: values.newPassword,
+          confirmNewPassword: values.confirmNewPassword,
+        });
+        setStatus("success");
+      } catch (error) {
+        setStatus("idle");
 
-        let matched = false;
-        for (const issue of extractValidationIssues(error)) {
-          if (isResetField(issue.path)) {
-            form.setError(issue.path, { message: issue.message });
-            matched = true;
+        if (error instanceof ApiError) {
+          if (OTP_ERROR_CODES.has(error.code ?? "")) {
+            form.setError("otpCode", { message: error.message });
+            return;
           }
+
+          let matched = false;
+          for (const issue of extractValidationIssues(error)) {
+            if (isResetField(issue.path)) {
+              form.setError(issue.path, { message: issue.message });
+              matched = true;
+            }
+          }
+
+          if (matched) return;
         }
 
-        if (matched) return;
+        setFormError(getApiErrorMessage(error));
       }
-
-      setFormError(getApiErrorMessage(error));
+    } finally {
+      submittingRef.current = false;
     }
-  });
+  };
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void form.handleSubmit(submit)(event);
+  };
 
   if (identifier.trim().length === 0) {
     return (
@@ -249,11 +277,11 @@ export function ResetPasswordForm({
             <button
               type="button"
               onClick={() => void handleResend()}
-              disabled={seconds > 0 || sendingOtp}
+              disabled={secondsLeft > 0 || sendingOtp}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary transition-colors hover:text-primary-hover disabled:cursor-not-allowed disabled:text-muted-foreground"
             >
               <RefreshCw className={cn("size-3.5", sendingOtp && "animate-spin")} />
-              {seconds > 0 ? `Gửi lại sau ${seconds}s` : "Gửi lại mã"}
+              {secondsLeft > 0 ? `Gửi lại sau ${secondsLeft}s` : "Gửi lại mã"}
             </button>
           </div>
           <OtpField

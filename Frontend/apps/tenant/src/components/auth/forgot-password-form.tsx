@@ -24,6 +24,7 @@ export function ForgotPasswordForm() {
   const [formError, setFormError] = useState<string | undefined>();
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+  const submittingRef = useRef(false);
   const form = useForm<ForgotPasswordInput>({
     resolver: zodResolver(forgotPasswordSchema),
     defaultValues: { identifier: "" },
@@ -32,39 +33,51 @@ export function ForgotPasswordForm() {
   const { errors } = form.formState;
 
   const submit = async (values: ForgotPasswordInput) => {
-    setFormError(undefined);
-
-    if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
-      setFormError("Vui lòng hoàn tất xác thực captcha.");
-      return;
-    }
-
-    setStatus("loading");
+    if (submittingRef.current) return;
+    submittingRef.current = true;
 
     try {
-      const result = await requestPasswordReset({
-        identifier: values.identifier,
-        turnstileToken: turnstileToken ?? "",
-      });
-      const params = new URLSearchParams({
-        identifier: values.identifier,
-        expiresIn: String(result.expiresIn),
-        resendAfter: String(result.resendAfter),
-      });
-      router.push(`/reset-password?${params.toString()}`);
-    } catch (error) {
-      setStatus("idle");
-      turnstileRef.current?.reset();
+      setFormError(undefined);
 
-      if (error instanceof ApiError) {
-        for (const issue of extractValidationIssues(error)) {
-          if (issue.path === "identifier") {
-            form.setError("identifier", { message: issue.message });
-          }
-        }
+      if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
+        setFormError("Vui lòng hoàn tất xác thực captcha.");
+        return;
       }
 
-      setFormError(getApiErrorMessage(error));
+      setStatus("loading");
+
+      try {
+        const result = await requestPasswordReset({
+          identifier: values.identifier,
+          turnstileToken: turnstileToken ?? "",
+        });
+        const params = new URLSearchParams({
+          identifier: values.identifier,
+          expiresIn: String(result.expiresIn),
+          resendAfter: String(result.resendAfter),
+          sentAt: String(Date.now()),
+        });
+
+        router.push(`/reset-password?${params.toString()}`);
+      } catch (error) {
+        if (error instanceof ApiError) {
+          for (const issue of extractValidationIssues(error)) {
+            if (issue.path === "identifier") {
+              form.setError("identifier", { message: issue.message });
+            }
+          }
+        }
+
+        setFormError(getApiErrorMessage(error));
+      } finally {
+        // Trả form về trạng thái nghỉ và làm mới captcha trước khi rời trang,
+        // tránh việc quay lại vẫn thấy nút bị kẹt ở "Đang gửi mã".
+        setStatus("idle");
+        setTurnstileToken(null);
+        turnstileRef.current?.reset();
+      }
+    } finally {
+      submittingRef.current = false;
     }
   };
 

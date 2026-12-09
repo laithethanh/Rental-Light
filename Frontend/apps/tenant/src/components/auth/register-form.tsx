@@ -58,6 +58,7 @@ export function RegisterForm() {
   const [sendingOtp, setSendingOtp] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+  const submittingRef = useRef(false);
 
   const form = useForm<RegisterValues>({
     resolver: zodResolver(registerFormSchema),
@@ -107,59 +108,99 @@ export function RegisterForm() {
   };
 
   const handleContinue = async () => {
-    setFormError(undefined);
+    if (submittingRef.current) return;
+    submittingRef.current = true;
 
-    const valid = await form.trigger([...REGISTER_FIELDS]);
-    if (!valid) return;
-
-    const values = form.getValues();
-
-    const canReusePendingOtp =
-      pending !== null &&
-      pending.fullName === values.fullName &&
-      pending.phone === values.phone &&
-      pending.email === values.email &&
-      pending.password === values.password &&
-      pending.otpChannel === values.otpChannel &&
-      Date.now() - pending.sentAt < pending.expiresIn * 1000;
-
-    if (canReusePendingOtp) {
-      router.push("/register/verify");
-      return;
-    }
-
-    if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
-      setFormError("Vui lòng hoàn tất xác thực captcha.");
-      return;
-    }
-
-    setSendingOtp(true);
     try {
-      const result = await requestRegistrationOtp({
-        channel: values.otpChannel,
-        phone: values.phone,
-        email: values.email,
-        turnstileToken: turnstileToken ?? "",
-      });
+      setFormError(undefined);
 
-      setPending({
-        fullName: values.fullName,
-        phone: values.phone,
-        email: values.email,
-        password: values.password,
-        otpChannel: values.otpChannel,
-        targetMasked: result.targetMasked,
-        expiresIn: result.expiresIn,
-        resendAfter: result.resendAfter,
-        sentAt: Date.now(),
-      });
+      const valid = await form.trigger([...REGISTER_FIELDS]);
+      if (!valid) return;
 
-      router.push("/register/verify");
-    } catch (error) {
-      applyServerIssues(error, values.otpChannel === "sms" ? "phone" : "email");
-      turnstileRef.current?.reset();
+      const values = form.getValues();
+
+      // OTP gắn với số điện thoại/email, không gắn với họ tên hay mật khẩu.
+      const otpTargetMatches =
+        pending !== null &&
+        pending.phone === values.phone &&
+        pending.email === values.email &&
+        pending.otpChannel === values.otpChannel;
+
+      const elapsedMs =
+        pending !== null ? Date.now() - pending.sentAt : Number.POSITIVE_INFINITY;
+
+      // Chỉ tái sử dụng OTP khi còn hiệu lực VÀ vẫn đang trong thời gian chờ gửi lại.
+      // Hết thời gian chờ thì gửi OTP mới để bộ đếm luôn bắt đầu lại rõ ràng.
+      const canReusePendingOtp =
+        otpTargetMatches &&
+        pending !== null &&
+        elapsedMs < pending.expiresIn * 1000 &&
+        elapsedMs < pending.resendAfter * 1000;
+
+      if (canReusePendingOtp && pending !== null) {
+        // Giữ OTP đang hiệu lực nhưng cập nhật họ tên/mật khẩu người dùng vừa sửa.
+        setPending({
+          ...pending,
+          fullName: values.fullName,
+          password: values.password,
+        });
+        router.push("/register/verify");
+        return;
+      }
+
+      if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
+        setFormError("Vui lòng hoàn tất xác thực captcha.");
+        return;
+      }
+
+      setSendingOtp(true);
+      try {
+        const result = await requestRegistrationOtp({
+          channel: values.otpChannel,
+          phone: values.phone,
+          email: values.email,
+          turnstileToken: turnstileToken ?? "",
+        });
+
+        setPending({
+          fullName: values.fullName,
+          phone: values.phone,
+          email: values.email,
+          password: values.password,
+          otpChannel: values.otpChannel,
+          targetMasked: result.targetMasked,
+          expiresIn: result.expiresIn,
+          resendAfter: result.resendAfter,
+          sentAt: Date.now(),
+        });
+
+        router.push("/register/verify");
+      } catch (error) {
+        // Server vẫn còn cooldown (lệch đồng hồ): OTP cũ vẫn dùng được, vào trang
+        // xác thực để hiển thị nốt thời gian chờ thay vì báo lỗi khó hiểu.
+        if (
+          error instanceof ApiError &&
+          error.code === "OTP_RESEND_TOO_SOON" &&
+          otpTargetMatches &&
+          pending !== null
+        ) {
+          setPending({
+            ...pending,
+            fullName: values.fullName,
+            password: values.password,
+          });
+          router.push("/register/verify");
+          return;
+        }
+
+        applyServerIssues(error, values.otpChannel === "sms" ? "phone" : "email");
+      } finally {
+        setSendingOtp(false);
+        setTurnstileToken(null);
+        turnstileRef.current?.reset();
+      }
     } finally {
-      setSendingOtp(false);
+      submittingRef.current = false;
     }
   };
 

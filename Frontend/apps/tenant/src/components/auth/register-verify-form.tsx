@@ -20,6 +20,7 @@ import {
   isTurnstileEnabled,
   type TurnstileWidgetHandle,
 } from "./turnstile-widget";
+import { useCountdown } from "@repo/ui";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@repo/api-client";
 import {
@@ -41,10 +42,15 @@ export function RegisterVerifyForm() {
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [completed, setCompleted] = useState(false);
   const [registeredName, setRegisteredName] = useState("");
-  const [seconds, setSeconds] = useState(pending?.resendAfter ?? 0);
+  const { secondsLeft, restart: restartResendCountdown } = useCountdown(
+    pending?.resendAfter ?? 0,
+    { startedAt: pending?.sentAt },
+  );
   const [sendingOtp, setSendingOtp] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+  const resendingRef = useRef(false);
+  const verifyingRef = useRef(false);
 
   useEffect(() => {
     if (!completed && pending === null) {
@@ -52,94 +58,99 @@ export function RegisterVerifyForm() {
     }
   }, [completed, pending, router]);
 
-  useEffect(() => {
-    if (seconds <= 0) return;
-    const timer = setTimeout(() => setSeconds((value) => value - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [seconds]);
-
   const handleResend = async () => {
-    if (pending === null || seconds > 0 || sendingOtp) return;
-
-    setFormError(undefined);
-
-    if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
-      setFormError("Vui lòng hoàn tất xác thực captcha để gửi lại mã.");
-      return;
-    }
-
-    setSendingOtp(true);
+    if (pending === null || secondsLeft > 0 || resendingRef.current) return;
+    resendingRef.current = true;
 
     try {
-      const result = await requestRegistrationOtp({
-        channel: pending.otpChannel,
-        phone: pending.phone,
-        email: pending.email,
-        turnstileToken: turnstileToken ?? "",
-      });
+      setFormError(undefined);
 
-      setPending({
-        ...pending,
-        targetMasked: result.targetMasked,
-        expiresIn: result.expiresIn,
-        resendAfter: result.resendAfter,
-        sentAt: Date.now(),
-      });
-      setSeconds(result.resendAfter);
-      setOtp("");
-      setOtpError(undefined);
-    } catch (error) {
-      if (error instanceof ApiError && error.retryAfterSeconds !== undefined) {
-        setSeconds(error.retryAfterSeconds);
+      if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
+        setFormError("Vui lòng hoàn tất xác thực captcha để gửi lại mã.");
+        return;
       }
-      setFormError(getApiErrorMessage(error));
+
+      setSendingOtp(true);
+
+      try {
+        const result = await requestRegistrationOtp({
+          channel: pending.otpChannel,
+          phone: pending.phone,
+          email: pending.email,
+          turnstileToken: turnstileToken ?? "",
+        });
+
+        setPending({
+          ...pending,
+          targetMasked: result.targetMasked,
+          expiresIn: result.expiresIn,
+          resendAfter: result.resendAfter,
+          sentAt: Date.now(),
+        });
+        restartResendCountdown(result.resendAfter);
+        setOtp("");
+        setOtpError(undefined);
+      } catch (error) {
+        if (error instanceof ApiError && error.retryAfterSeconds !== undefined) {
+          restartResendCountdown(error.retryAfterSeconds);
+        }
+        setFormError(getApiErrorMessage(error));
+      } finally {
+        setSendingOtp(false);
+        turnstileRef.current?.reset();
+      }
     } finally {
-      setSendingOtp(false);
-      turnstileRef.current?.reset();
+      resendingRef.current = false;
     }
   };
 
   const handleVerify = async () => {
-    if (pending === null) return;
-
-    if (otp.length !== 6) {
-      setOtpError("Vui lòng nhập đủ 6 chữ số xác thực.");
-      return;
-    }
-
-    setOtpError(undefined);
-    setFormError(undefined);
-    setStatus("loading");
-
-    const current = pending;
+    if (pending === null || verifyingRef.current) return;
+    verifyingRef.current = true;
 
     try {
-      await registerTenant({
-        fullName: current.fullName,
-        phone: current.phone,
-        email: current.email,
-        password: current.password,
-        confirmPassword: current.password,
-        otpCode: otp,
-        otpChannel: current.otpChannel,
-      });
-
-      setRegisteredName(current.fullName);
-      setStatus("success");
-      setCompleted(true);
-      clearPending();
-    } catch (error) {
-      setStatus("idle");
-
-      if (error instanceof ApiError && OTP_ERROR_CODES.has(error.code ?? "")) {
-        if (error.code === "OTP_TOO_MANY_ATTEMPTS" || error.code === "OTP_EXPIRED") {
-          setPending({ ...current, sentAt: 0 });
-        }
-        setOtpError(error.message);
+      if (otp.length !== 6) {
+        setOtpError("Vui lòng nhập đủ 6 chữ số xác thực.");
         return;
       }
 
-      setFormError(getApiErrorMessage(error));
+      setOtpError(undefined);
+      setFormError(undefined);
+      setStatus("loading");
+
+      const current = pending;
+
+      try {
+        await registerTenant({
+          fullName: current.fullName,
+          phone: current.phone,
+          email: current.email,
+          password: current.password,
+          confirmPassword: current.password,
+          otpCode: otp,
+          otpChannel: current.otpChannel,
+        });
+
+        setRegisteredName(current.fullName);
+        setStatus("success");
+        setCompleted(true);
+        clearPending();
+      } catch (error) {
+        setStatus("idle");
+
+        if (error instanceof ApiError && OTP_ERROR_CODES.has(error.code ?? "")) {
+          if (error.code === "OTP_TOO_MANY_ATTEMPTS" || error.code === "OTP_EXPIRED") {
+            setPending({ ...current, sentAt: 0 });
+            restartResendCountdown(0);
+          }
+          setOtpError(error.message);
+          return;
+        }
+
+        setFormError(getApiErrorMessage(error));
+      }
+    } finally {
+      verifyingRef.current = false;
     }
   };
 
@@ -246,11 +257,11 @@ export function RegisterVerifyForm() {
             <button
               type="button"
               onClick={() => void handleResend()}
-              disabled={seconds > 0 || sendingOtp}
+              disabled={secondsLeft > 0 || sendingOtp}
               className="inline-flex items-center gap-1.5 font-semibold text-primary transition-colors hover:text-primary-hover disabled:cursor-not-allowed disabled:text-muted-foreground"
             >
               <RefreshCw className={cn("size-3.5", sendingOtp && "animate-spin")} />
-              {seconds > 0 ? `Gửi lại sau ${formatRetryAfter(seconds)}` : "Gửi lại mã"}
+              {secondsLeft > 0 ? `Gửi lại sau ${formatRetryAfter(secondsLeft)}` : "Gửi lại mã"}
             </button>
           </div>
 
