@@ -2,18 +2,17 @@ import type { Metadata } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 const beVietnamPro = Be_Vietnam_Pro({
   subsets: ["vietnamese", "latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
   variable: "--font-be-vietnam-pro",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "NhàTrọ",
-  description: "Nền tảng thuê trọ",
+  title: "NhàTrọ — Thuê trọ nhẹ nhàng",
+  description: "Nền tảng thuê trọ dành cho người thuê: tìm phòng, hợp đồng và thanh toán minh bạch.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -30,9 +29,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           enableSystem
           disableTransitionOnChange
         >
-          <div className="fixed top-3 right-3 z-50">
-            <ThemeToggle />
-          </div>
           {children}
         </ThemeProvider>
       </body>

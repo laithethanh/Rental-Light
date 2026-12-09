@@ -190,3 +190,109 @@
     @apply font-sans;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Auth experience — decorative motion & textures
+ * ------------------------------------------------------------------------- */
+@keyframes auth-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -26px, 0) scale(1.05);
+  }
+}
+
+@keyframes auth-float-alt {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(22px, 18px, 0) scale(1.08);
+  }
+}
+
+@keyframes auth-pan {
+  0% {
+    transform: translate3d(-3%, 0, 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(3%, 0, 0) scale(1.12);
+  }
+}
+
+@keyframes auth-shimmer {
+  0% {
+    transform: translateX(-130%) skewX(-12deg);
+  }
+  100% {
+    transform: translateX(130%) skewX(-12deg);
+  }
+}
+
+@keyframes auth-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes auth-ping {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.55;
+  }
+  80%,
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.animate-auth-float {
+  animation: auth-float 11s ease-in-out infinite;
+}
+.animate-auth-float-alt {
+  animation: auth-float-alt 15s ease-in-out infinite;
+}
+.animate-auth-pan {
+  animation: auth-pan 26s ease-in-out infinite alternate;
+}
+.animate-auth-pop {
+  animation: auth-pop 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.animate-auth-ping {
+  animation: auth-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.auth-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 46px 46px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 25% 15%, #000 25%, transparent 78%);
+  mask-image: radial-gradient(ellipse 75% 65% at 25% 15%, #000 25%, transparent 78%);
+}
+
+.auth-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-auth-float,
+  .animate-auth-float-alt,
+  .animate-auth-pan,
+  .animate-auth-ping {
+    animation: none !important;
+  }
+}

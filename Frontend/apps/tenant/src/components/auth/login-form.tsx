@@ -1,0 +1,142 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { ArrowRight, CheckCircle2, Lock, ShieldCheck, UserRound } from "lucide-react";
+import { PasswordField, TextField } from "./form-field";
+import { SubmitButton } from "./submit-button";
+import { isValidIdentifier } from "@/lib/validation";
+
+const loginSchema = z.object({
+  identifier: z
+    .string()
+    .trim()
+    .min(1, "Vui lòng nhập số điện thoại hoặc email.")
+    .refine(isValidIdentifier, "Số điện thoại hoặc email không hợp lệ."),
+  password: z.string().min(1, "Vui lòng nhập mật khẩu."),
+});
+
+type LoginValues = z.infer<typeof loginSchema>;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function LoginForm() {
+  const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const form = useForm<LoginValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { identifier: "", password: "" },
+    mode: "onTouched",
+  });
+  const { errors } = form.formState;
+
+  const onSubmit = form.handleSubmit(async () => {
+    setStatus("loading");
+    await sleep(1300);
+    setStatus("success");
+  });
+
+  if (status === "success") {
+    return (
+      <div className="animate-auth-pop text-center">
+        <div className="relative mx-auto grid size-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+          <span className="animate-auth-ping absolute inset-0 rounded-full bg-emerald-500/30" />
+          <CheckCircle2 className="relative size-9" strokeWidth={1.8} />
+        </div>
+        <h1 className="mt-6 text-2xl font-extrabold tracking-tight">Đăng nhập thành công</h1>
+        <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">
+          Chào mừng trở lại! Đây là bản xem trước giao diện cho người thuê.
+        </p>
+        <button
+          type="button"
+          onClick={() => setStatus("idle")}
+          className="mt-7 inline-flex h-10 items-center justify-center rounded-xl border border-border bg-card px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+        >
+          Đăng nhập tài khoản khác
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="animate-in fade-in slide-in-from-bottom-3 duration-500">
+      <header className="mb-8">
+        <h1 className="text-[26px] font-extrabold leading-tight tracking-tight sm:text-[28px]">
+          Chào mừng trở lại
+        </h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          Đăng nhập để tiếp tục quản lý việc thuê trọ của bạn.
+        </p>
+      </header>
+
+      <form onSubmit={onSubmit} noValidate className="space-y-4">
+        <TextField
+          id="identifier"
+          label="Số điện thoại hoặc email"
+          icon={UserRound}
+          placeholder="0912 345 678 hoặc ban@email.com"
+          autoComplete="username"
+          error={errors.identifier?.message}
+          {...form.register("identifier")}
+        />
+
+        <PasswordField
+          id="password"
+          label="Mật khẩu"
+          icon={Lock}
+          placeholder="Nhập mật khẩu"
+          autoComplete="current-password"
+          error={errors.password?.message}
+          action={
+            <Link
+              href="/forgot-password"
+              className="text-xs font-semibold text-primary transition-colors hover:text-primary-hover hover:underline"
+            >
+              Quên mật khẩu?
+            </Link>
+          }
+          {...form.register("password")}
+        />
+
+        <div className="pt-1">
+          <SubmitButton type="submit" loading={status === "loading"}>
+            {status === "loading" ? (
+              "Đang đăng nhập…"
+            ) : (
+              <>
+                Đăng nhập
+                <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+              </>
+            )}
+          </SubmitButton>
+        </div>
+      </form>
+
+      <div className="relative my-6">
+        <div className="absolute inset-0 flex items-center">
+          <span className="w-full border-t border-border" />
+        </div>
+        <div className="relative flex justify-center text-xs">
+          <span className="bg-background px-3 text-muted-foreground">hoặc</span>
+        </div>
+      </div>
+
+      <p className="text-center text-sm text-muted-foreground">
+        Chưa có tài khoản?{" "}
+        <Link
+          href="/register"
+          className="font-semibold text-primary transition-colors hover:text-primary-hover hover:underline"
+        >
+          Đăng ký ngay
+        </Link>
+      </p>
+
+      <div className="mt-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+        <ShieldCheck className="size-4 text-emerald-600 dark:text-emerald-400" strokeWidth={1.9} />
+        Thông tin của bạn được bảo mật an toàn.
+      </div>
+    </div>
+  );
+}
