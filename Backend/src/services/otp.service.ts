@@ -49,7 +49,8 @@ export interface SendOtpResult {
 
 export interface SendRegistrationOtpInput {
   channel: 'sms' | 'email';
-  target: string;
+  phone: string;
+  email: string;
 }
 
 export type SendRegistrationOtpResult = SendOtpResult;
@@ -175,12 +176,23 @@ export const sendOtp = async (input: SendOtpInput): Promise<SendOtpResult> => {
 export const sendRegistrationOtp = async (
   input: SendRegistrationOtpInput,
 ): Promise<SendRegistrationOtpResult> => {
-  await assertTargetAvailable(input.channel, input.target);
+  const [existingPhone, existingEmail] = await Promise.all([
+    User.findOne({ where: { phone: input.phone } }),
+    User.findOne({ where: { email: input.email } }),
+  ]);
+
+  if (existingPhone !== null) {
+    throw appError('PHONE_ALREADY_REGISTERED');
+  }
+
+  if (existingEmail !== null) {
+    throw appError('EMAIL_ALREADY_REGISTERED');
+  }
 
   return sendOtp({
     purpose: OTP_PURPOSE_REGISTER,
     channel: input.channel,
-    target: input.target,
+    target: input.channel === 'sms' ? input.phone : input.email,
     userId: null,
   });
 };

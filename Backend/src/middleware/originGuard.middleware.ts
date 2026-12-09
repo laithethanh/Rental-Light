@@ -5,9 +5,15 @@ import { appError } from '../utils/AppError';
 /**
  * Chặn request cross-site đến các endpoint xác thực bằng cookie (refresh).
  * - `Sec-Fetch-Site: cross-site` luôn bị chặn.
- * - Nếu có header Origin thì phải trùng CORS_ORIGIN đã cấu hình.
+ * - Nếu có header Origin thì phải trùng một trong các CORS_ORIGIN đã cấu hình.
  * - Request không kèm Origin (API client, same-origin navigation) được cho qua.
+ *
+ * `CORS_ORIGIN` có thể chứa nhiều origin (phân tách bằng dấu phẩy), khi đó `env.corsOrigin`
+ * là một mảng. Phải chuẩn hoá về danh sách trước khi so sánh.
  */
+const getAllowedOrigins = (): readonly string[] =>
+  Array.isArray(env.corsOrigin) ? env.corsOrigin : [env.corsOrigin];
+
 export const requireTrustedOrigin = (
   req: Request,
   _res: Response,
@@ -20,17 +26,19 @@ export const requireTrustedOrigin = (
 
   const origin = req.get('origin');
 
-  if (origin === undefined || env.corsOrigin === '*') {
+  if (origin === undefined) {
     next();
     return;
   }
 
-  if (origin !== env.corsOrigin) {
-    next(appError('FORBIDDEN'));
+  const allowedOrigins = getAllowedOrigins();
+
+  if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+    next();
     return;
   }
 
-  next();
+  next(appError('FORBIDDEN'));
 };
 
 /**

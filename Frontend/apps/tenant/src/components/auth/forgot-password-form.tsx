@@ -2,20 +2,28 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { forgotPasswordSchema, type ForgotPasswordInput } from "@repo/contracts";
 import { ApiError } from "@repo/api-client";
-import { AlertCircle, ArrowLeft, ArrowRight, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, ShieldCheck, UserRound } from "lucide-react";
 import { TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
+import { FormErrorBanner } from "./form-error-banner";
+import {
+  TurnstileWidget,
+  isTurnstileEnabled,
+  type TurnstileWidgetHandle,
+} from "./turnstile-widget";
 import { extractValidationIssues, getApiErrorMessage, requestPasswordReset } from "@/lib/auth-api";
 
 export function ForgotPasswordForm() {
   const router = useRouter();
   const [status, setStatus] = useState<"idle" | "loading">("idle");
   const [formError, setFormError] = useState<string | undefined>();
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const form = useForm<ForgotPasswordInput>({
     resolver: zodResolver(forgotPasswordSchema),
     defaultValues: { identifier: "" },
@@ -23,12 +31,21 @@ export function ForgotPasswordForm() {
   });
   const { errors } = form.formState;
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const submit = async (values: ForgotPasswordInput) => {
     setFormError(undefined);
+
+    if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
+      setFormError("Vui lòng hoàn tất xác thực captcha.");
+      return;
+    }
+
     setStatus("loading");
 
     try {
-      const result = await requestPasswordReset({ identifier: values.identifier });
+      const result = await requestPasswordReset({
+        identifier: values.identifier,
+        turnstileToken: turnstileToken ?? "",
+      });
       const params = new URLSearchParams({
         identifier: values.identifier,
         expiresIn: String(result.expiresIn),
@@ -37,6 +54,7 @@ export function ForgotPasswordForm() {
       router.push(`/reset-password?${params.toString()}`);
     } catch (error) {
       setStatus("idle");
+      turnstileRef.current?.reset();
 
       if (error instanceof ApiError) {
         for (const issue of extractValidationIssues(error)) {
@@ -48,7 +66,12 @@ export function ForgotPasswordForm() {
 
       setFormError(getApiErrorMessage(error));
     }
-  });
+  };
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void form.handleSubmit(submit)(event);
+  };
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-3 duration-500">
@@ -62,15 +85,7 @@ export function ForgotPasswordForm() {
       </header>
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
-        {formError ? (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-sm font-medium text-destructive"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
-            <span>{formError}</span>
-          </div>
-        ) : null}
+        <FormErrorBanner message={formError} />
 
         <TextField
           id="identifier"
@@ -80,6 +95,12 @@ export function ForgotPasswordForm() {
           autoComplete="username"
           error={errors.identifier?.message}
           {...form.register("identifier")}
+        />
+
+        <TurnstileWidget
+          ref={turnstileRef}
+          onToken={setTurnstileToken}
+          onError={() => setFormError("Không tải được captcha, vui lòng tải lại trang.")}
         />
 
         <div className="pt-1">

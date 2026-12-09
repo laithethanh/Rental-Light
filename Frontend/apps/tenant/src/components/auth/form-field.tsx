@@ -28,6 +28,7 @@ function FieldChrome({ id, label, error, hint, children, action }: FieldChromePr
       <div className="flex items-center justify-between">
         <label htmlFor={id} className="text-sm font-semibold text-foreground">
           {label}
+          <span aria-hidden className="ml-0.5 text-destructive">*</span>
         </label>
         {action}
       </div>

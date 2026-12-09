@@ -1,14 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, type LoginInput } from "@repo/contracts";
 import { ApiError, clearAuth, setAccessToken } from "@repo/api-client";
-import { AlertCircle, ArrowRight, CheckCircle2, Lock, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, CheckCircle2, Lock, ShieldCheck, UserRound } from "lucide-react";
 import { PasswordField, TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
+import { FormErrorBanner } from "./form-error-banner";
+import {
+  TurnstileWidget,
+  isTurnstileEnabled,
+  type TurnstileWidgetHandle,
+} from "./turnstile-widget";
 import { extractValidationIssues, getApiErrorMessage, login } from "@/lib/auth-api";
 
 const LOGIN_FIELDS = ["identifier", "password"] as const;
@@ -22,6 +28,8 @@ export function LoginForm() {
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [formError, setFormError] = useState<string | undefined>();
   const [fullName, setFullName] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const form = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
     defaultValues: { identifier: "", password: "" },
@@ -29,14 +37,21 @@ export function LoginForm() {
   });
   const { errors } = form.formState;
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const submit = async (values: LoginInput) => {
     setFormError(undefined);
+
+    if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
+      setFormError("Vui lòng hoàn tất xác thực captcha.");
+      return;
+    }
+
     setStatus("loading");
 
     try {
       const result = await login({
         identifier: values.identifier,
         password: values.password,
+        turnstileToken: turnstileToken ?? "",
       });
 
       setAccessToken(result.tokens.accessToken);
@@ -44,6 +59,7 @@ export function LoginForm() {
       setStatus("success");
     } catch (error) {
       setStatus("idle");
+      turnstileRef.current?.reset();
 
       if (error instanceof ApiError) {
         for (const issue of extractValidationIssues(error)) {
@@ -55,7 +71,12 @@ export function LoginForm() {
 
       setFormError(getApiErrorMessage(error));
     }
-  });
+  };
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void form.handleSubmit(submit)(event);
+  };
 
   if (status === "success") {
     return (
@@ -96,15 +117,7 @@ export function LoginForm() {
       </header>
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
-        {formError ? (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-sm font-medium text-destructive"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
-            <span>{formError}</span>
-          </div>
-        ) : null}
+        <FormErrorBanner message={formError} />
 
         <TextField
           id="identifier"
@@ -132,6 +145,12 @@ export function LoginForm() {
             </Link>
           }
           {...form.register("password")}
+        />
+
+        <TurnstileWidget
+          ref={turnstileRef}
+          onToken={setTurnstileToken}
+          onError={() => setFormError("Không tải được captcha, vui lòng tải lại trang.")}
         />
 
         <div className="pt-1">

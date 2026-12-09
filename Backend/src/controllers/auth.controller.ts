@@ -64,6 +64,8 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 export const login = async (req: Request, res: Response): Promise<void> => {
   const payload = req.body as LoginInput;
 
+  await verifyTurnstileToken(payload.turnstileToken, req.ip);
+
   const result = await loginUser(payload, getRequestContext(req));
 
   setRefreshCookie(

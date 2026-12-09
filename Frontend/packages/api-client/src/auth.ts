@@ -26,6 +26,7 @@ export interface AuthTokens {
 export interface LoginPayload {
   identifier: string;
   password: string;
+  turnstileToken?: string;
 }
 
 export interface LoginResult {
@@ -36,7 +37,9 @@ export interface LoginResult {
 
 export interface RequestRegistrationOtpPayload {
   channel: AuthOtpChannel;
-  target: string;
+  phone: string;
+  email: string;
+  turnstileToken?: string;
 }
 
 export interface RegistrationOtpResult {
@@ -63,6 +66,7 @@ export interface RegisteredTenant {
 
 export interface RequestPasswordResetPayload {
   identifier: string;
+  turnstileToken?: string;
 }
 
 export interface PasswordResetOtpResult {
@@ -91,17 +95,27 @@ export interface AuthApi {
 
 export function createAuthApi(client: ApiClient): AuthApi {
   return {
-    login: (payload) => client.post<LoginResult>("/auth/login", payload),
+    login: (payload) =>
+      client.post<LoginResult>("/auth/login", {
+        identifier: payload.identifier,
+        password: payload.password,
+        turnstileToken: payload.turnstileToken ?? "",
+      }),
     requestRegistrationOtp: (payload) =>
       client.post<RegistrationOtpResult>("/auth/otp/request", {
         purpose: "register",
         channel: payload.channel,
-        target: payload.target,
+        phone: payload.phone,
+        email: payload.email,
+        turnstileToken: payload.turnstileToken ?? "",
       }),
     registerTenant: (payload) =>
       client.post<RegisteredTenant>("/auth/register", payload),
     requestPasswordReset: (payload) =>
-      client.post<PasswordResetOtpResult>("/auth/password/forgot", payload),
+      client.post<PasswordResetOtpResult>("/auth/password/forgot", {
+        identifier: payload.identifier,
+        turnstileToken: payload.turnstileToken ?? "",
+      }),
     resetPassword: (payload) =>
       client.post<null>("/auth/password/reset", payload),
   };
@@ -137,12 +151,35 @@ export function extractValidationIssues(error: unknown): ValidationIssue[] {
   });
 }
 
+export function formatRetryAfter(seconds: number): string {
+  const total = Math.max(1, Math.ceil(seconds));
+
+  if (total < 60) {
+    return `${total} giây`;
+  }
+
+  const minutes = Math.ceil(total / 60);
+
+  if (minutes < 60) {
+    return `${minutes} phút`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+
+  return remainingMinutes === 0 ? `${hours} giờ` : `${hours} giờ ${remainingMinutes} phút`;
+}
+
 export function getApiErrorMessage(
   error: unknown,
   fallback = "Đã xảy ra lỗi, vui lòng thử lại.",
 ): string {
-  if (error instanceof ApiError && error.message.trim() !== "") {
-    return error.message;
+  if (error instanceof ApiError) {
+    const message = error.message.trim() !== "" ? error.message : fallback;
+
+    return error.retryAfterSeconds === undefined
+      ? message
+      : `${message} Vui lòng thử lại sau ${formatRetryAfter(error.retryAfterSeconds)}.`;
   }
 
   if (error instanceof Error && error.message.trim() !== "") {

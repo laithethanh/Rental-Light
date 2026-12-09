@@ -227,11 +227,15 @@ describe('sendOtp', () => {
 });
 
 describe('sendRegistrationOtp', () => {
-  it('rejects an already registered phone', async () => {
+  it('rejects an already registered phone even when requesting via email', async () => {
     await createUser(sequelize, { phone: '0901234567' });
 
     await expect(
-      sendRegistrationOtp({ channel: 'sms', target: '0901234567' }),
+      sendRegistrationOtp({
+        channel: 'email',
+        phone: '0901234567',
+        email: 'free@example.com',
+      }),
     ).rejects.toMatchObject({ code: 'PHONE_ALREADY_REGISTERED' });
 
     expect(await getTestOtp({
@@ -242,11 +246,15 @@ describe('sendRegistrationOtp', () => {
     })).toBeNull();
   });
 
-  it('rejects an already registered email', async () => {
+  it('rejects an already registered email even when requesting via sms', async () => {
     await createUser(sequelize, { email: 'taken@example.com' });
 
     await expect(
-      sendRegistrationOtp({ channel: 'email', target: 'taken@example.com' }),
+      sendRegistrationOtp({
+        channel: 'sms',
+        phone: '0909999999',
+        email: 'taken@example.com',
+      }),
     ).rejects.toMatchObject({ code: 'EMAIL_ALREADY_REGISTERED' });
   });
 });

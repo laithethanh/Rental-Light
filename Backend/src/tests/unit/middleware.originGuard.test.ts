@@ -75,6 +75,32 @@ describe('Origin guard', () => {
     ).toBeNull();
   });
 
+  it('cho phép Origin thuộc danh sách nhiều origin', async () => {
+    const { requireTrustedOrigin } = await loadGuard(
+      'https://app.example.com,https://admin.example.com',
+    );
+
+    expect(
+      invoke(
+        requireTrustedOrigin,
+        createRequest({ origin: 'https://admin.example.com' }),
+      ),
+    ).toBeNull();
+  });
+
+  it('chặn Origin không thuộc danh sách nhiều origin', async () => {
+    const { requireTrustedOrigin } = await loadGuard(
+      'https://app.example.com,https://admin.example.com',
+    );
+
+    expect(
+      invoke(
+        requireTrustedOrigin,
+        createRequest({ origin: 'https://evil.example.com' }),
+      )?.code,
+    ).toBe('FORBIDDEN');
+  });
+
   it('chỉ chấp nhận content-type JSON', async () => {
     const { requireJsonContentType } = await loadGuard();
 

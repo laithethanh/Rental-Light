@@ -23,13 +23,15 @@ describe('Auth validators', () => {
     const parsed = otpRequestSchema.parse({
       purpose: 'register',
       channel: 'sms',
-      target: '0901234567',
+      phone: '0901234567',
+      email: ' User@Example.com ',
     });
 
     expect(parsed).toEqual({
       purpose: 'register',
       channel: 'sms',
-      target: '+84901234567',
+      phone: '+84901234567',
+      email: 'user@example.com',
       turnstileToken: '',
     });
   });
@@ -38,18 +40,24 @@ describe('Auth validators', () => {
     const parsed = otpRequestSchema.parse({
       purpose: 'register',
       channel: 'email',
-      target: ' User@Example.com ',
+      phone: '0901234567',
+      email: ' User@Example.com ',
       turnstileToken: 'token',
     });
 
-    expect(parsed.target).toBe('user@example.com');
+    expect(parsed.phone).toBe('+84901234567');
+    expect(parsed.email).toBe('user@example.com');
     expect(parsed.turnstileToken).toBe('token');
   });
 
   it('từ chối purpose/channel không khớp', () => {
     expect(
-      otpRequestSchema.safeParse({ purpose: 'reset', channel: 'sms', target: '0901234567' })
-        .success,
+      otpRequestSchema.safeParse({
+        purpose: 'reset',
+        channel: 'sms',
+        phone: '0901234567',
+        email: 'user@example.com',
+      }).success,
     ).toBe(false);
     expect(
       otpRequestSchema.safeParse({ purpose: 'register', channel: 'sms' }).success,
@@ -61,7 +69,8 @@ describe('Auth validators', () => {
       otpRequestSchema.safeParse({
         purpose: 'register',
         channel: 'sms',
-        target: '123546879',
+        phone: '123546879',
+        email: 'user@example.com',
       }).success,
     ).toBe(false);
   });
@@ -100,6 +109,7 @@ describe('Auth validators', () => {
       identifier: '+84901234567',
       identifierType: 'phone',
       password: 'secret',
+      turnstileToken: '',
     });
     expect(
       loginSchema.parse({ identifier: 'User@Example.com', password: 'secret' }),
@@ -107,6 +117,7 @@ describe('Auth validators', () => {
       identifier: 'user@example.com',
       identifierType: 'email',
       password: 'secret',
+      turnstileToken: '',
     });
   });
 
@@ -180,14 +191,19 @@ describe('Auth validators', () => {
     );
 
     expect(
-      strictSchema.safeParse({ purpose: 'register', channel: 'sms', target: '0901234567' })
-        .success,
+      strictSchema.safeParse({
+        purpose: 'register',
+        channel: 'sms',
+        phone: '0901234567',
+        email: 'user@example.com',
+      }).success,
     ).toBe(false);
     expect(
       strictSchema.safeParse({
         purpose: 'register',
         channel: 'sms',
-        target: '0901234567',
+        phone: '0901234567',
+        email: 'user@example.com',
         turnstileToken: 'token',
       }).success,
     ).toBe(true);

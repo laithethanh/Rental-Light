@@ -262,7 +262,12 @@ describe('registration and OTP endpoints', () => {
     const phone = '0912000020';
     const response = await createApiClient()
       .post('/api/auth/otp/request')
-      .send({ purpose: 'register', channel: 'sms', target: phone })
+      .send({
+        purpose: 'register',
+        channel: 'sms',
+        phone,
+        email: 'otp-phone@example.com',
+      })
       .expect(200);
 
     expect(response.body.data).toMatchObject({
@@ -291,7 +296,12 @@ describe('registration and OTP endpoints', () => {
     const email = 'otp-email@example.com';
     const response = await createApiClient()
       .post('/api/auth/otp/request')
-      .send({ purpose: 'register', channel: 'email', target: `  ${email.toUpperCase()} ` })
+      .send({
+        purpose: 'register',
+        channel: 'email',
+        phone: '0912000030',
+        email: `  ${email.toUpperCase()} `,
+      })
       .expect(200);
 
     expect(response.body.data).toMatchObject({
@@ -312,7 +322,8 @@ describe('registration and OTP endpoints', () => {
     const body = {
       purpose: 'register',
       channel: 'sms',
-      target: '0912000021',
+      phone: '0912000021',
+      email: 'otp-resend@example.com',
     };
     const client = createApiClient();
 
@@ -376,7 +387,13 @@ describe('registration and OTP endpoints', () => {
 
     const response = await createApiClient()
       .post('/api/auth/otp/request')
-      .send({ purpose: 'register', channel: 'sms', target: phone, turnstileToken: '' })
+      .send({
+        purpose: 'register',
+        channel: 'sms',
+        phone,
+        email: 'otp-taken-phone@example.com',
+        turnstileToken: '',
+      })
       .expect(409);
 
     expect(response.body.code).toBe('PHONE_ALREADY_REGISTERED');
@@ -387,11 +404,16 @@ describe('registration and OTP endpoints', () => {
       .post('/api/auth/otp/request')
       // This used to pass with libphonenumber-js/min because it only checked
       // general number validity, not whether the target is a mobile number.
-      .send({ purpose: 'register', channel: 'sms', target: '123546879' })
+      .send({
+        purpose: 'register',
+        channel: 'sms',
+        phone: '123546879',
+        email: 'otp-invalid-phone@example.com',
+      })
       .expect(400);
 
     expect(response.body.code).toBe('VALIDATION_ERROR');
-    expect(response.body.details[0].path).toBe('target');
+    expect(response.body.details[0].path).toBe('phone');
   });
 });
 

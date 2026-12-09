@@ -18,20 +18,13 @@ const turnstileTokenSchema = env.turnstile.enabled
       .max(4096, 'Captcha token không hợp lệ.')
   : z.string().trim().max(4096, 'Captcha token không hợp lệ.').optional().default('');
 
-export const otpRequestSchema = z.discriminatedUnion('channel', [
-  z.object({
-    purpose: z.literal('register'),
-    channel: z.literal('sms'),
-    target: phoneSchema,
-    turnstileToken: turnstileTokenSchema,
-  }),
-  z.object({
-    purpose: z.literal('register'),
-    channel: z.literal('email'),
-    target: emailSchema,
-    turnstileToken: turnstileTokenSchema,
-  }),
-]);
+export const otpRequestSchema = z.object({
+  purpose: z.literal('register'),
+  channel: z.enum(['sms', 'email']),
+  phone: phoneSchema,
+  email: emailSchema,
+  turnstileToken: turnstileTokenSchema,
+});
 
 export const registerSchema = z
   .object({
@@ -62,11 +55,13 @@ export const loginSchema = z
         env.auth.password.maxLength,
         `Mật khẩu không được vượt quá ${env.auth.password.maxLength} ký tự.`,
       ),
+    turnstileToken: turnstileTokenSchema,
   })
   .transform((data) => ({
     identifier: data.identifier,
     identifierType: detectIdentifierType(data.identifier),
     password: data.password,
+    turnstileToken: data.turnstileToken,
   }));
 
 export const forgotPasswordSchema = z

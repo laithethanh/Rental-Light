@@ -5,6 +5,7 @@ export type { ApiErrorOptions } from "./errors";
 export {
   createAuthApi,
   extractValidationIssues,
+  formatRetryAfter,
   getApiErrorMessage,
 } from "./auth";
 export type {

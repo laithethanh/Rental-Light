@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -14,7 +14,6 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
-  AlertCircle,
   CheckCircle2,
   KeyRound,
   Lock,
@@ -26,6 +25,12 @@ import {
 import { OtpField } from "./otp-field";
 import { PasswordField } from "./form-field";
 import { SubmitButton } from "./submit-button";
+import { FormErrorBanner } from "./form-error-banner";
+import {
+  TurnstileWidget,
+  isTurnstileEnabled,
+  type TurnstileWidgetHandle,
+} from "./turnstile-widget";
 import { cn } from "@/lib/utils";
 import { passwordScoreMeta } from "@/lib/validation";
 import { ApiError } from "@repo/api-client";
@@ -62,6 +67,8 @@ export function ResetPasswordForm({
   const [seconds, setSeconds] = useState(resendAfter);
   const [otpExpiresIn, setOtpExpiresIn] = useState(expiresIn);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
 
   const channel = detectIdentifierType(identifier) === "email" ? "email" : "sms";
   const maskedTarget = maskTarget(channel, identifier);
@@ -93,10 +100,16 @@ export function ResetPasswordForm({
     if (seconds > 0 || sendingOtp) return;
 
     setFormError(undefined);
+
+    if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
+      setFormError("Vui lòng hoàn tất xác thực captcha để gửi lại mã.");
+      return;
+    }
+
     setSendingOtp(true);
 
     try {
-      const result = await requestPasswordReset({ identifier });
+      const result = await requestPasswordReset({ identifier, turnstileToken: turnstileToken ?? "" });
       setOtpExpiresIn(result.expiresIn);
       setSeconds(result.resendAfter);
       setOtp("");
@@ -109,6 +122,7 @@ export function ResetPasswordForm({
       setFormError(getApiErrorMessage(error));
     } finally {
       setSendingOtp(false);
+      turnstileRef.current?.reset();
     }
   };
 
@@ -203,15 +217,7 @@ export function ResetPasswordForm({
       </header>
 
       <form onSubmit={onSubmit} noValidate className="space-y-5">
-        {formError ? (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-sm font-medium text-destructive"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
-            <span>{formError}</span>
-          </div>
-        ) : null}
+        <FormErrorBanner message={formError} />
 
         <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/40 p-4">
           <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -236,7 +242,10 @@ export function ResetPasswordForm({
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-sm font-semibold text-foreground">Mã xác thực</label>
+            <label className="text-sm font-semibold text-foreground">
+              Mã xác thực
+              <span aria-hidden className="ml-0.5 text-destructive">*</span>
+            </label>
             <button
               type="button"
               onClick={() => void handleResend()}
@@ -260,6 +269,12 @@ export function ResetPasswordForm({
             <p className="text-xs font-medium text-destructive">{errors.otpCode.message}</p>
           )}
         </div>
+
+        <TurnstileWidget
+          ref={turnstileRef}
+          onToken={setTurnstileToken}
+          onError={() => setFormError("Không tải được captcha, vui lòng tải lại trang.")}
+        />
 
         <PasswordField
           id="newPassword"

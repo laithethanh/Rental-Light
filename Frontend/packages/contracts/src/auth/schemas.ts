@@ -54,18 +54,12 @@ export const changePasswordSchema = z
     message: "Mật khẩu xác nhận không khớp.",
   });
 
-export const otpRequestSchema = z.discriminatedUnion("channel", [
-  z.object({
-    purpose: z.literal("register"),
-    channel: z.literal("sms"),
-    target: phoneSchema,
-  }),
-  z.object({
-    purpose: z.literal("register"),
-    channel: z.literal("email"),
-    target: emailSchema,
-  }),
-]);
+export const otpRequestSchema = z.object({
+  purpose: z.literal("register"),
+  channel: z.enum(["sms", "email"]),
+  phone: phoneSchema,
+  email: emailSchema,
+});
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;

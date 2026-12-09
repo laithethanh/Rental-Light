@@ -1,0 +1,269 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  KeyRound,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
+import { OtpField } from "./otp-field";
+import { SubmitButton } from "./submit-button";
+import { RegisterSteps } from "./register-steps";
+import { FormErrorBanner } from "./form-error-banner";
+import {
+  TurnstileWidget,
+  isTurnstileEnabled,
+  type TurnstileWidgetHandle,
+} from "./turnstile-widget";
+import { cn } from "@/lib/utils";
+import { ApiError } from "@repo/api-client";
+import {
+  formatRetryAfter,
+  getApiErrorMessage,
+  registerTenant,
+  requestRegistrationOtp,
+} from "@/lib/auth-api";
+import { useRegisterFlow } from "./register-flow-context";
+
+const OTP_ERROR_CODES = new Set(["OTP_INVALID", "OTP_EXPIRED", "OTP_TOO_MANY_ATTEMPTS"]);
+
+export function RegisterVerifyForm() {
+  const router = useRouter();
+  const { pending, setPending, clearPending } = useRegisterFlow();
+  const [otp, setOtp] = useState("");
+  const [otpError, setOtpError] = useState<string | undefined>();
+  const [formError, setFormError] = useState<string | undefined>();
+  const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const [completed, setCompleted] = useState(false);
+  const [registeredName, setRegisteredName] = useState("");
+  const [seconds, setSeconds] = useState(pending?.resendAfter ?? 0);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+
+  useEffect(() => {
+    if (!completed && pending === null) {
+      router.replace("/register");
+    }
+  }, [completed, pending, router]);
+
+  useEffect(() => {
+    if (seconds <= 0) return;
+    const timer = setTimeout(() => setSeconds((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [seconds]);
+
+  const handleResend = async () => {
+    if (pending === null || seconds > 0 || sendingOtp) return;
+
+    setFormError(undefined);
+
+    if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
+      setFormError("Vui lòng hoàn tất xác thực captcha để gửi lại mã.");
+      return;
+    }
+
+    setSendingOtp(true);
+
+    try {
+      const result = await requestRegistrationOtp({
+        channel: pending.otpChannel,
+        phone: pending.phone,
+        email: pending.email,
+        turnstileToken: turnstileToken ?? "",
+      });
+
+      setPending({
+        ...pending,
+        targetMasked: result.targetMasked,
+        expiresIn: result.expiresIn,
+        resendAfter: result.resendAfter,
+        sentAt: Date.now(),
+      });
+      setSeconds(result.resendAfter);
+      setOtp("");
+      setOtpError(undefined);
+    } catch (error) {
+      if (error instanceof ApiError && error.retryAfterSeconds !== undefined) {
+        setSeconds(error.retryAfterSeconds);
+      }
+      setFormError(getApiErrorMessage(error));
+    } finally {
+      setSendingOtp(false);
+      turnstileRef.current?.reset();
+    }
+  };
+
+  const handleVerify = async () => {
+    if (pending === null) return;
+
+    if (otp.length !== 6) {
+      setOtpError("Vui lòng nhập đủ 6 chữ số xác thực.");
+      return;
+    }
+
+    setOtpError(undefined);
+    setFormError(undefined);
+    setStatus("loading");
+
+    const current = pending;
+
+    try {
+      await registerTenant({
+        fullName: current.fullName,
+        phone: current.phone,
+        email: current.email,
+        password: current.password,
+        confirmPassword: current.password,
+        otpCode: otp,
+        otpChannel: current.otpChannel,
+      });
+
+      setRegisteredName(current.fullName);
+      setStatus("success");
+      setCompleted(true);
+      clearPending();
+    } catch (error) {
+      setStatus("idle");
+
+      if (error instanceof ApiError && OTP_ERROR_CODES.has(error.code ?? "")) {
+        if (error.code === "OTP_TOO_MANY_ATTEMPTS" || error.code === "OTP_EXPIRED") {
+          setPending({ ...current, sentAt: 0 });
+        }
+        setOtpError(error.message);
+        return;
+      }
+
+      setFormError(getApiErrorMessage(error));
+    }
+  };
+
+  if (status === "success") {
+    return (
+      <div className="animate-auth-pop text-center">
+        <div className="relative mx-auto grid size-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+          <span className="animate-auth-ping absolute inset-0 rounded-full bg-emerald-500/30" />
+          <CheckCircle2 className="relative size-9" strokeWidth={1.8} />
+        </div>
+        <h1 className="mt-6 text-2xl font-extrabold tracking-tight">Tạo tài khoản thành công</h1>
+        <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">
+          Chào mừng {registeredName}! Tài khoản người thuê của bạn đã sẵn sàng. Đăng nhập để bắt đầu
+          tìm phòng.
+        </p>
+        <Link
+          href="/login"
+          className="group mt-7 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:bg-primary-hover hover:shadow-xl hover:shadow-primary/30 active:scale-[0.99]"
+        >
+          Đăng nhập ngay
+          <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+        </Link>
+      </div>
+    );
+  }
+
+  if (pending === null) {
+    return (
+      <div className="py-12 text-center text-sm text-muted-foreground">
+        Đang chuyển về trang đăng ký…
+      </div>
+    );
+  }
+
+  const expiresInMinutes = Math.max(1, Math.round(pending.expiresIn / 60));
+
+  return (
+    <div>
+      <RegisterSteps step={2} />
+
+      <div className="animate-in fade-in slide-in-from-right-3 duration-500">
+        <header className="mb-6">
+          <h1 className="text-[26px] font-extrabold leading-tight tracking-tight sm:text-[28px]">
+            Xác thực tài khoản
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Nhập mã 6 chữ số để hoàn tất đăng ký.
+          </p>
+        </header>
+
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleVerify();
+          }}
+          className="space-y-5"
+        >
+          <FormErrorBanner message={formError} />
+
+          <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/40 p-4">
+            <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <KeyRound className="size-[18px]" strokeWidth={1.9} />
+            </span>
+            <div className="text-sm">
+              <p className="font-semibold text-foreground">Mã xác thực đã được gửi</p>
+              <p className="mt-0.5 leading-relaxed text-muted-foreground">
+                Gửi tới{" "}
+                <span className="font-semibold text-foreground">{pending.targetMasked}</span> qua{" "}
+                {pending.otpChannel === "sms" ? "SMS" : "email"}. Mã có hiệu lực trong{" "}
+                {expiresInMinutes} phút.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <OtpField
+              value={otp}
+              onChange={(value) => {
+                setOtp(value);
+                if (otpError) setOtpError(undefined);
+              }}
+              error={Boolean(otpError)}
+              disabled={status === "loading"}
+            />
+            {otpError && <p className="text-xs font-medium text-destructive">{otpError}</p>}
+          </div>
+
+          <TurnstileWidget
+            ref={turnstileRef}
+            onToken={setTurnstileToken}
+            onError={() => setFormError("Không tải được captcha, vui lòng tải lại trang.")}
+          />
+
+          <div className="flex items-center justify-between text-sm">
+            <button
+              type="button"
+              onClick={() => router.push("/register")}
+              className="inline-flex items-center gap-1.5 font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowLeft className="size-4" />
+              Quay lại
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleResend()}
+              disabled={seconds > 0 || sendingOtp}
+              className="inline-flex items-center gap-1.5 font-semibold text-primary transition-colors hover:text-primary-hover disabled:cursor-not-allowed disabled:text-muted-foreground"
+            >
+              <RefreshCw className={cn("size-3.5", sendingOtp && "animate-spin")} />
+              {seconds > 0 ? `Gửi lại sau ${formatRetryAfter(seconds)}` : "Gửi lại mã"}
+            </button>
+          </div>
+
+          <SubmitButton type="submit" loading={status === "loading"}>
+            {status === "loading" ? "Đang tạo tài khoản…" : "Hoàn tất đăng ký"}
+          </SubmitButton>
+        </form>
+
+        <div className="mt-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+          <ShieldCheck className="size-4 text-emerald-600 dark:text-emerald-400" strokeWidth={1.9} />
+          Mã xác thực giúp bảo vệ tài khoản của bạn.
+        </div>
+      </div>
+    </div>
+  );
+}

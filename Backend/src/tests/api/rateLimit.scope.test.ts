@@ -209,20 +209,20 @@ describe('rate limiting on public endpoints', () => {
     await request(app)
       .post('/api/auth/otp/request')
       .set('X-Forwarded-For', '10.1.0.1')
-      .send({ purpose: 'register', channel: 'sms', target: '0916000001' })
+      .send({ purpose: 'register', channel: 'sms', phone: '0916000001', email: 'rate-ip-1@example.com' })
       .expect(200);
 
     const blocked = await request(app)
       .post('/api/auth/otp/request')
       .set('X-Forwarded-For', '10.1.0.1')
-      .send({ purpose: 'register', channel: 'sms', target: '0916000002' })
+      .send({ purpose: 'register', channel: 'sms', phone: '0916000002', email: 'rate-ip-2@example.com' })
       .expect(429);
     expect(blocked.body.code).toBe('RATE_LIMITED');
 
     await request(app)
       .post('/api/auth/otp/request')
       .set('X-Forwarded-For', '10.1.0.2')
-      .send({ purpose: 'register', channel: 'sms', target: '0916000003' })
+      .send({ purpose: 'register', channel: 'sms', phone: '0916000003', email: 'rate-ip-3@example.com' })
       .expect(200);
   });
 
@@ -277,13 +277,13 @@ describe('rate limiting on public endpoints', () => {
     await request(app)
       .post('/api/auth/otp/request')
       .set('X-Forwarded-For', '10.4.0.1')
-      .send({ purpose: 'register', channel: 'sms', target: '0916000004' })
+      .send({ purpose: 'register', channel: 'sms', phone: '0916000004', email: 'rate-spoof-1@example.com' })
       .expect(200);
 
     await request(app)
       .post('/api/auth/otp/request')
       .set('X-Forwarded-For', '10.4.0.2')
-      .send({ purpose: 'register', channel: 'sms', target: '0916000005' })
+      .send({ purpose: 'register', channel: 'sms', phone: '0916000005', email: 'rate-spoof-2@example.com' })
       .expect(429);
   });
 });
