@@ -86,10 +86,10 @@ export function BrandPanel() {
           </blockquote>
           <figcaption className="mt-4 flex items-center gap-3">
             <span className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-sky-400 to-primary text-xs font-bold text-white">
-              TV
+              LTT
             </span>
             <div className="leading-tight">
-              <p className="text-sm font-semibold text-white">Nguyễn Thảo Vy</p>
+              <p className="text-sm font-semibold text-white">Lại Thế Thành</p>
               <p className="text-xs text-white/55">Người thuê tại TP.HCM</p>
             </div>
           </figcaption>

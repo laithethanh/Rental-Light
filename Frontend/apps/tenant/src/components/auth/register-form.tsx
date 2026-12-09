@@ -23,48 +23,18 @@ import { OtpField } from "./otp-field";
 import { PasswordField, TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
 import { cn } from "@/lib/utils";
-import {
-  isValidEmail,
-  isValidPhone,
-  maskTarget,
-  passwordScore,
-  passwordScoreMeta,
-  type OtpChannel,
-} from "@/lib/validation";
+import { tenantRegisterSchema } from "@repo/contracts";
+import { maskTarget, passwordScore, passwordScoreMeta, type OtpChannel } from "@/lib/validation";
 
-const registerSchema = z
-  .object({
-    fullName: z
-      .string()
-      .trim()
-      .min(2, "Họ tên phải có ít nhất 2 ký tự.")
-      .max(255, "Họ tên không được vượt quá 255 ký tự."),
-    phone: z
-      .string()
-      .trim()
-      .min(1, "Vui lòng nhập số điện thoại.")
-      .refine(isValidPhone, "Số điện thoại không hợp lệ."),
-    email: z
-      .string()
-      .trim()
-      .min(1, "Vui lòng nhập email.")
-      .refine(isValidEmail, "Email không hợp lệ."),
-    password: z
-      .string()
-      .min(8, "Mật khẩu phải có ít nhất 8 ký tự.")
-      .max(128, "Mật khẩu không được vượt quá 128 ký tự."),
-    confirmPassword: z.string().min(1, "Vui lòng xác nhận mật khẩu."),
-    otpChannel: z.enum(["sms", "email"]),
+const registerFormSchema = tenantRegisterSchema.and(
+  z.object({
     acceptTerms: z
       .boolean()
       .refine((value) => value, "Bạn cần đồng ý với điều khoản để tiếp tục."),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    path: ["confirmPassword"],
-    message: "Mật khẩu xác nhận không khớp.",
-  });
+  }),
+);
 
-type RegisterValues = z.infer<typeof registerSchema>;
+type RegisterValues = z.infer<typeof registerFormSchema>;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -113,7 +83,7 @@ export function RegisterForm() {
   const [sendingOtp, setSendingOtp] = useState(false);
 
   const form = useForm<RegisterValues>({
-    resolver: zodResolver(registerSchema),
+    resolver: zodResolver(registerFormSchema),
     defaultValues: {
       fullName: "",
       phone: "",

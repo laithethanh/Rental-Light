@@ -4,28 +4,17 @@ import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { forgotPasswordSchema, type ForgotPasswordInput } from "@repo/contracts";
 import { ArrowLeft, ArrowRight, MailCheck, ShieldCheck, UserRound } from "lucide-react";
 import { TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
-import { isValidIdentifier } from "@/lib/validation";
-
-const forgotSchema = z.object({
-  identifier: z
-    .string()
-    .trim()
-    .min(1, "Vui lòng nhập số điện thoại hoặc email.")
-    .refine(isValidIdentifier, "Số điện thoại hoặc email không hợp lệ."),
-});
-
-type ForgotValues = z.infer<typeof forgotSchema>;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function ForgotPasswordForm() {
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
-  const form = useForm<ForgotValues>({
-    resolver: zodResolver(forgotSchema),
+  const form = useForm<ForgotPasswordInput>({
+    resolver: zodResolver(forgotPasswordSchema),
     defaultValues: { identifier: "" },
     mode: "onTouched",
   });

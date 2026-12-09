@@ -4,28 +4,16 @@ import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { loginSchema, type LoginInput } from "@repo/contracts";
 import { ArrowRight, CheckCircle2, Lock, ShieldCheck, UserRound } from "lucide-react";
 import { PasswordField, TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
-import { isValidIdentifier } from "@/lib/validation";
-
-const loginSchema = z.object({
-  identifier: z
-    .string()
-    .trim()
-    .min(1, "Vui lòng nhập số điện thoại hoặc email.")
-    .refine(isValidIdentifier, "Số điện thoại hoặc email không hợp lệ."),
-  password: z.string().min(1, "Vui lòng nhập mật khẩu."),
-});
-
-type LoginValues = z.infer<typeof loginSchema>;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function LoginForm() {
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
-  const form = useForm<LoginValues>({
+  const form = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
     defaultValues: { identifier: "", password: "" },
     mode: "onTouched",
