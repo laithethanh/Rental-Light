@@ -1,18 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { forgotPasswordSchema, type ForgotPasswordInput } from "@repo/contracts";
-import { ArrowLeft, ArrowRight, MailCheck, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, ShieldCheck, UserRound } from "lucide-react";
 import { TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function ForgotPasswordForm() {
-  const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const router = useRouter();
+  const [status, setStatus] = useState<"idle" | "loading">("idle");
   const form = useForm<ForgotPasswordInput>({
     resolver: zodResolver(forgotPasswordSchema),
     defaultValues: { identifier: "" },
@@ -20,33 +22,11 @@ export function ForgotPasswordForm() {
   });
   const { errors } = form.formState;
 
-  const onSubmit = form.handleSubmit(async () => {
+  const onSubmit = form.handleSubmit(async (values) => {
     setStatus("loading");
     await sleep(1100);
-    setStatus("success");
+    router.push(`/reset-password?identifier=${encodeURIComponent(values.identifier)}`);
   });
-
-  if (status === "success") {
-    return (
-      <div className="animate-auth-pop text-center">
-        <div className="relative mx-auto grid size-16 place-items-center rounded-full bg-primary/10 text-primary">
-          <span className="animate-auth-ping absolute inset-0 rounded-full bg-primary/20" />
-          <MailCheck className="relative size-9" strokeWidth={1.8} />
-        </div>
-        <h1 className="mt-6 text-2xl font-extrabold tracking-tight">Kiểm tra tin nhắn của bạn</h1>
-        <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">
-          Nếu tài khoản tồn tại, mã đặt lại mật khẩu đã được gửi tới số điện thoại hoặc email của
-          bạn.
-        </p>
-        <Link
-          href="/login"
-          className="mt-7 inline-flex h-10 items-center justify-center rounded-xl border border-border bg-card px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
-        >
-          Về trang đăng nhập
-        </Link>
-      </div>
-    );
-  }
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-3 duration-500">
