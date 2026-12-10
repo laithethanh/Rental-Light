@@ -1,0 +1,431 @@
+import type {
+  BillStatus,
+  ContractStatus,
+  DepositStatus,
+  MaintenanceCostBearer,
+  MaintenancePriority,
+  MaintenanceStatus,
+  MoveOutRequestStatus,
+  NotificationType,
+  PaymentCollectionMode,
+  PaymentMethod,
+  PaymentStatus,
+  RentalRequestStatus,
+  SettlementStatus,
+} from "./enums";
+import type { LocationSummary, PublicImage } from "./public";
+
+export interface PaginatedItems<T> {
+  items: T[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export interface CursorPage<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface PublicUser {
+  id: number;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  avatar: string | null;
+  status: string;
+  phoneVerifiedAt: string | null;
+  emailVerifiedAt: string | null;
+  lastLoginAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RoleSummary {
+  name: string;
+  displayName: string;
+  scopeType: "platform" | "self" | "house";
+  houseId: number | null;
+}
+
+export interface MeResponse {
+  user: PublicUser;
+  roles: RoleSummary[];
+}
+
+export interface SessionInfo {
+  id: number;
+  userAgent: string | null;
+  ipAddress: string | null;
+  absoluteExpiresAt: string;
+  lastUsedAt: string | null;
+  createdAt: string;
+  isCurrent: boolean;
+}
+
+export interface HouseRef {
+  id: number;
+  name: string;
+  slug: string;
+  address: string;
+}
+
+export interface RoomRef {
+  id: number;
+  roomNumber: string;
+  house: HouseRef;
+}
+
+export interface RentalRequest {
+  id: number;
+  room: {
+    id: number;
+    roomNumber: string;
+    priceRoom: string;
+    house: HouseRef;
+  };
+  appointmentDate: string;
+  quantityPeople: number;
+  expectedMoveInDate: string | null;
+  note: string | null;
+  status: RentalRequestStatus;
+  rejectReason: string | null;
+  handledBy: number | null;
+  handledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Deposit {
+  id: number;
+  depositCode: string;
+  amount: string;
+  status: DepositStatus;
+  expiredAt: string;
+  refundAmount: string;
+  forfeitedAmount: string;
+  refundReason: string | null;
+  refundedAt: string | null;
+  refundedBy: number | null;
+  createdAt: string;
+  updatedAt: string;
+  room: {
+    id: number;
+    roomNumber: string;
+    houseId: number;
+    house: HouseRef;
+  };
+  tenant: {
+    id: number;
+    fullName: string;
+    phone: string | null;
+  };
+}
+
+export interface ContractSummary {
+  id: number;
+  contractCode: string;
+  status: ContractStatus;
+  startDate: string;
+  endDate: string;
+  monthlyRent: string;
+  depositAmount: string;
+  paymentCycle: string;
+  paymentDueDay: number;
+  noticeDays: number;
+  signedAt: string | null;
+  terminatedAt: string | null;
+  terminationReason: string | null;
+  contractPdfMediaId: number | null;
+  note: string | null;
+  createdBy: number;
+  renewedFromContractId: number | null;
+  createdAt: string;
+  updatedAt: string;
+  room: RoomRef;
+  tenant: { id: number; fullName: string; phone: string | null };
+  landlord: { id: number; fullName: string; phone: string };
+}
+
+export interface ContractOccupant {
+  id: number;
+  userId: number;
+  fullName: string;
+  phone: string | null;
+  idCardNumber: string | null;
+  dateOfBirth: string | null;
+  gender: string | null;
+  hometown: string | null;
+  permanentAddress: string | null;
+  idCardFrontMediaId: number | null;
+  idCardBackMediaId: number | null;
+  isRepresentative: boolean;
+  moveInDate: string;
+  moveOutDate: string | null;
+  residenceStatus: string;
+  residenceRegisteredAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContractRentChange {
+  id: number;
+  newRent: string;
+  effectiveFrom: string;
+  reason: string | null;
+  createdBy: number;
+  createdAt: string;
+}
+
+export interface HandoverItem {
+  id: number;
+  roomAssetId: number | null;
+  itemName: string;
+  conditionStatus: string;
+  note: string | null;
+  photoMediaId: number | null;
+}
+
+export interface HandoverRecord {
+  id: number;
+  type: string;
+  handoverAt: string;
+  note: string | null;
+  tenantSignedAt: string | null;
+  landlordSignedAt: string | null;
+  recordedBy: number | null;
+  createdAt: string;
+  items: HandoverItem[];
+}
+
+export interface ContractDetail extends ContractSummary {
+  occupants: ContractOccupant[];
+  rentChanges: ContractRentChange[];
+  handovers: HandoverRecord[];
+}
+
+export interface Bill {
+  id: number;
+  billCode: string;
+  contractId: number;
+  contractCode: string;
+  landlordId: number;
+  billType: string;
+  month: number;
+  year: number;
+  periodStart: string;
+  periodEnd: string;
+  roomAmount: string;
+  serviceAmount: string;
+  otherAmount: string;
+  discountAmount: string;
+  lateFee: string;
+  totalAmount: string;
+  paidAmount: string;
+  status: BillStatus;
+  sequenceNumber: number;
+  dueDate: string;
+  issuedAt: string | null;
+  paidAt: string | null;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+  roomId: number;
+  roomNumber: string;
+  houseId: number;
+  houseName: string;
+  houseSlug: string;
+  houseAddress: string;
+  tenantId: number;
+  tenantFullName: string;
+  tenantPhone: string | null;
+}
+
+export interface BillDetailRow {
+  id: number;
+  billId: number;
+  itemType: string;
+  serviceId: number | null;
+  serviceName: string | null;
+  description: string;
+  oldValue: string | null;
+  newValue: string | null;
+  quantity: string;
+  unit: string | null;
+  unitPrice: string;
+  subTotal: string;
+}
+
+export interface BillUsageRow {
+  id: number;
+  roomId: number;
+  serviceId: number;
+  serviceName: string;
+  unit: string;
+  readingType: string;
+  month: number;
+  year: number;
+  oldValue: string;
+  newValue: string;
+  isMeterReset: boolean;
+  usageValue: string;
+  imageProofMediaId: number | null;
+}
+
+export interface BillDetailResponse {
+  bill: Bill;
+  details: BillDetailRow[];
+  usage: BillUsageRow[];
+}
+
+export interface PaymentAllocation {
+  id: number;
+  billId: number;
+  billCode: string;
+  amount: string;
+}
+
+export interface Payment {
+  id: number;
+  paymentCode: string;
+  amount: string;
+  status: PaymentStatus;
+  collectionMode: PaymentCollectionMode;
+  method: PaymentMethod;
+  transferContent: string | null;
+  targetType: "deposit" | "bill";
+  depositId: number | null;
+  billId: number | null;
+  deposit: { id: number; depositCode: string } | null;
+  bill: { id: number; billCode: string } | null;
+  allocations: PaymentAllocation[];
+  room: {
+    roomNumber: string;
+    houseId: number | null;
+    house: HouseRef | null;
+  } | null;
+  payer: { id: number; fullName: string; phone: string | null };
+  landlordId: number;
+  receiverBankAccountId: number | null;
+  proofImageMediaId: number | null;
+  proofImageUrl: string | null;
+  paidAt: string | null;
+  confirmedAt: string | null;
+  canceledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MaintenanceImage {
+  id: number;
+  mediaId: number;
+  url: string | null;
+  createdAt: string;
+}
+
+export interface MaintenanceComment {
+  id: number;
+  userId: number;
+  message: string;
+  createdAt: string;
+  author: { id: number; fullName: string };
+}
+
+export interface MaintenanceRequest {
+  id: number;
+  roomId: number;
+  contractId: number | null;
+  tenantId: number;
+  title: string;
+  description: string | null;
+  priority: MaintenancePriority;
+  status: MaintenanceStatus;
+  assignedTo: number | null;
+  rejectReason: string | null;
+  estimatedCost: string | null;
+  actualCost: string | null;
+  costBearer: MaintenanceCostBearer;
+  chargeBillId: number | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  roomNumber: string;
+  houseId: number;
+  houseName: string;
+  tenantName: string;
+  tenantPhone: string | null;
+  assigneeName: string | null;
+}
+
+export interface MaintenanceRequestDetail extends MaintenanceRequest {
+  images: MaintenanceImage[];
+  comments: MaintenanceComment[];
+}
+
+export interface MoveOutRequest {
+  id: number;
+  contractId: number;
+  requestedBy: number;
+  expectedMoveOutDate: string;
+  reason: string | null;
+  status: MoveOutRequestStatus;
+  rejectReason: string | null;
+  handledBy: number | null;
+  handledAt: string | null;
+  createdAt: string;
+}
+
+export interface Settlement {
+  id: number;
+  contractId: number;
+  finalBillId: number | null;
+  depositHeld: string;
+  damageDeduction: string;
+  unpaidDeduction: string;
+  otherDeduction: string;
+  refundAmount: string;
+  amountDue: string;
+  debtDueDate: string | null;
+  status: SettlementStatus;
+  settledBy: number;
+  settledAt: string | null;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FavoriteRoom {
+  id: number;
+  roomNumber: string;
+  floor: number;
+  priceRoom: string;
+  depositAmount: string;
+  area: string;
+  maxPeople: number;
+  currentPeople: number;
+  status: string;
+  description: string | null;
+  primaryImageUrl: string | null;
+  house: {
+    id: number;
+    slug: string;
+    name: string;
+    location: LocationSummary;
+  };
+}
+
+export interface NotificationItem {
+  id: number;
+  userId: number;
+  title: string;
+  message: string | null;
+  type: NotificationType;
+  relatedType: string | null;
+  relatedId: number | null;
+  channels: string[];
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export type PublicRoomImages = PublicImage[];

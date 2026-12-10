@@ -57,6 +57,22 @@
   --chart-5: #1d4ed8;
 
   --radius: 0.5rem;
+
+  --container-max: 1280px;
+  --section-y: clamp(3rem, 6vw, 6rem);
+  --gutter: clamp(1rem, 4vw, 2rem);
+
+  --z-base: 0;
+  --z-sticky-header: 40;
+  --z-dropdown: 50;
+  --z-sheet: 60;
+  --z-dialog: 70;
+  --z-toast: 80;
+
+  --accent-price: var(--status-yellow-fg);
+  --accent-available: var(--status-green-fg);
+  --accent-danger: var(--status-red-fg);
+  --accent-info: var(--status-indigo-fg);
 }
 
 /*
@@ -112,6 +128,34 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-overlay: var(--surface-overlay);
+
+  --shadow-card: var(--elevation-card);
+  --shadow-pop: var(--elevation-pop);
+  --shadow-header: var(--elevation-header);
+
+  --ease-out-expo: var(--ease-out-expo);
+  --duration-fast: var(--dur-fast);
+  --duration-base: var(--dur-base);
+  --duration-slow: var(--dur-slow);
+
+  --text-display: clamp(2.5rem, 1.6rem + 3.4vw, 3.5rem);
+  --text-display--line-height: 1.05;
+  --text-display--letter-spacing: -0.03em;
+  --text-h1: 1.875rem;
+  --text-h1--line-height: 1.2;
+  --text-h2: 1.375rem;
+  --text-h2--line-height: 1.35;
+  --text-h3: 1.125rem;
+  --text-h3--line-height: 1.45;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.6;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.35;
 
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
@@ -188,6 +232,33 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+@layer utilities {
+  .z-header {
+    z-index: var(--z-sticky-header);
+  }
+  .z-dropdown {
+    z-index: var(--z-dropdown);
+  }
+  .z-sheet {
+    z-index: var(--z-sheet);
+  }
+  .z-dialog {
+    z-index: var(--z-dialog);
+  }
+  .z-toast {
+    z-index: var(--z-toast);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 }
 
