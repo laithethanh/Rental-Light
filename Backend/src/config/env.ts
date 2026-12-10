@@ -159,7 +159,7 @@ const readTrustProxy = (key: string): boolean | number | string => {
 
 export type DatabaseDialect = 'mysql';
 export type SmsProviderName = 'console' | 'speedsms';
-export type EmailProviderName = 'console' | 'resend';
+export type EmailProviderName = 'console' | 'resend' | 'smtp';
 
 const readDialect = (key: string, fallback: DatabaseDialect): DatabaseDialect => {
   const raw = process.env[key]?.trim().toLowerCase();
@@ -354,11 +354,16 @@ if (smsProvider === 'speedsms' && [3, 5].includes(speedsmsSmsType) && speedsmsSe
 
 const emailProvider = readEnum<EmailProviderName>(
   'EMAIL_PROVIDER',
-  ['console', 'resend'],
+  ['console', 'resend', 'smtp'],
   isProduction ? 'resend' : 'console',
 );
 const resendApiKey = readString('RESEND_API_KEY', '');
 const mailFromEmail = readString('MAIL_FROM_EMAIL', '');
+const smtpHost = readString('SMTP_HOST', 'smtp.gmail.com');
+const smtpPort = readInteger('SMTP_PORT', 465, { min: 1, max: 65_535 });
+const smtpSecure = readBoolean('SMTP_SECURE', smtpPort === 465);
+const smtpUser = readString('SMTP_USER', '');
+const smtpPass = readString('SMTP_PASS', '');
 
 if (isProduction && emailProvider === 'console') {
   throw new Error('EMAIL_PROVIDER must not be "console" in production');
@@ -368,7 +373,15 @@ if (emailProvider === 'resend' && resendApiKey === '') {
   throw new Error('Missing required environment variable: RESEND_API_KEY');
 }
 
-if (emailProvider === 'resend' && mailFromEmail === '') {
+if (emailProvider === 'smtp' && smtpUser === '') {
+  throw new Error('Missing required environment variable: SMTP_USER');
+}
+
+if (emailProvider === 'smtp' && smtpPass === '') {
+  throw new Error('Missing required environment variable: SMTP_PASS');
+}
+
+if ((emailProvider === 'resend' || emailProvider === 'smtp') && mailFromEmail === '') {
   throw new Error('Missing required environment variable: MAIL_FROM_EMAIL');
 }
 
@@ -695,6 +708,13 @@ export const env = {
     provider: emailProvider,
     resend: {
       apiKey: resendApiKey,
+    },
+    smtp: {
+      host: smtpHost,
+      port: smtpPort,
+      secure: smtpSecure,
+      user: smtpUser,
+      pass: smtpPass,
     },
     fromName: readString('MAIL_FROM_NAME', appName),
     fromEmail: mailFromEmail,
