@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+import { ResetPasswordFormGate } from "@/components/auth/reset-password-form-gate";
 
 export const metadata: Metadata = {
   title: "Đặt lại mật khẩu · NhàTrọ",
@@ -51,7 +51,7 @@ async function ResetPasswordContent({
   const identifier = readParam(params.identifier);
 
   return (
-    <ResetPasswordForm
+    <ResetPasswordFormGate
       identifier={identifier}
       expiresIn={readSeconds(params.expiresIn, 300)}
       resendAfter={readSeconds(params.resendAfter, 60)}

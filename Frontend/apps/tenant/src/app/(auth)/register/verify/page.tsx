@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { RegisterVerifyForm } from "@/components/auth/register-verify-form";
+import { RegisterVerifyFormGate } from "@/components/auth/register-verify-form-gate";
 
 export const metadata: Metadata = {
   title: "Xác thực đăng ký · NhàTrọ",
@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function RegisterVerifyPage() {
-  return <RegisterVerifyForm />;
+  return <RegisterVerifyFormGate />;
 }

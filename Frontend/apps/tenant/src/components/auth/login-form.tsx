@@ -57,6 +57,9 @@ export function LoginForm() {
       setAccessToken(result.tokens.accessToken);
       setFullName(result.user.fullName);
       setStatus("success");
+      form.reset();
+      setTurnstileToken(null);
+      turnstileRef.current?.reset();
     } catch (error) {
       setStatus("idle");
       turnstileRef.current?.reset();
