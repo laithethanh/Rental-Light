@@ -16,7 +16,13 @@ import {
   isTurnstileEnabled,
   type TurnstileWidgetHandle,
 } from "./turnstile-widget";
-import { extractValidationIssues, getApiErrorMessage, requestPasswordReset } from "@/lib/auth-api";
+import {
+  extractValidationIssues,
+  getApiErrorMessage,
+  PASSWORD_RESET_OTP_PURPOSE,
+  requestPasswordReset,
+  resolveOtpSentAt,
+} from "@/lib/auth-api";
 
 export function ForgotPasswordForm() {
   const router = useRouter();
@@ -55,7 +61,9 @@ export function ForgotPasswordForm() {
           identifier: values.identifier,
           expiresIn: String(result.expiresIn),
           resendAfter: String(result.resendAfter),
-          sentAt: String(Date.now()),
+          sentAt: String(
+            resolveOtpSentAt(PASSWORD_RESET_OTP_PURPOSE, values.identifier, result),
+          ),
         });
 
         router.push(`/reset-password?${params.toString()}`);

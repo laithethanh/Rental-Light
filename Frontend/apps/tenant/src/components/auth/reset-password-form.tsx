@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -38,8 +38,10 @@ import { ApiError } from "@repo/api-client";
 import {
   extractValidationIssues,
   getApiErrorMessage,
+  PASSWORD_RESET_OTP_PURPOSE,
   requestPasswordReset,
   resetPassword,
+  writeOtpCooldown,
 } from "@/lib/auth-api";
 
 interface ResetPasswordFormProps {
@@ -81,6 +83,16 @@ export function ResetPasswordForm({
   const maskedTarget = maskTarget(channel, identifier);
   const expiresInMinutes = Math.max(1, Math.round(otpExpiresIn / 60));
 
+  useEffect(() => {
+    if (sentAt === undefined) return;
+
+    writeOtpCooldown(PASSWORD_RESET_OTP_PURPOSE, identifier, {
+      sentAt,
+      resendAfter,
+      expiresIn,
+    });
+  }, [identifier, sentAt, resendAfter, expiresIn]);
+
   const form = useForm<ResetPasswordInput>({
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: {
@@ -117,6 +129,11 @@ export function ResetPasswordForm({
           turnstileToken: turnstileToken ?? "",
         });
         const sentAtMs = Date.now();
+        writeOtpCooldown(PASSWORD_RESET_OTP_PURPOSE, identifier, {
+          sentAt: sentAtMs,
+          resendAfter: result.resendAfter,
+          expiresIn: result.expiresIn,
+        });
         setOtpExpiresIn(result.expiresIn);
         restartResendCountdown(result.resendAfter);
         setOtp("");

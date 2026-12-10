@@ -3,6 +3,14 @@ export type { ApiClient, CreateApiClientOptions } from "./client";
 export { ApiError, toApiError } from "./errors";
 export type { ApiErrorOptions } from "./errors";
 export {
+  normalizeOtpIdentifier,
+  PASSWORD_RESET_OTP_PURPOSE,
+  readOtpCooldown,
+  resolveOtpSentAt,
+  writeOtpCooldown,
+} from "./otp-cooldown";
+export type { OtpCooldownRecord } from "./otp-cooldown";
+export {
   createAuthApi,
   extractValidationIssues,
   formatRetryAfter,
