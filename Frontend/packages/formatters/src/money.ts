@@ -34,7 +34,13 @@ export function formatMoney(
     fractionPart === "00" ? "" : `,${fractionPart}`;
   const digits = groupThousands(integerPart);
   const symbol = options.withSymbol === false ? "" : " ₫";
-  const unit = options.unit ? `/${options.unit}` : "";
+  const rawUnit = options.unit?.trim() ?? "";
+  const unit =
+    rawUnit === ""
+      ? ""
+      : rawUnit.startsWith("/")
+        ? rawUnit
+        : `/${rawUnit}`;
 
   return `${negative ? "-" : ""}${digits}${fraction}${symbol}${unit}`;
 }

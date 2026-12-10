@@ -17,7 +17,7 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
         </a>
         <PortalHeader />
         <PortalTabNav />
-        <main id="main" className="flex-1 pb-20 md:pb-0">
+        <main id="main" className="flex-1 pb-24 md:pb-12">
           <Container className="py-6 lg:py-8">{children}</Container>
         </main>
         <MobileTabBar />

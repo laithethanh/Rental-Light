@@ -3,20 +3,20 @@ import { cn } from "@/lib/utils";
 
 interface MoneyProps {
   value: string | number | null | undefined;
-  unit?: string;
+  suffix?: string;
   withSymbol?: boolean;
   className?: string;
 }
 
 export function Money({
   value,
-  unit,
+  suffix,
   withSymbol = true,
   className,
 }: MoneyProps) {
   return (
     <span className={cn("tabular-nums", className)}>
-      {formatMoney(value, { unit, withSymbol })}
+      {formatMoney(value, { unit: suffix, withSymbol })}
     </span>
   );
 }

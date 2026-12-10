@@ -63,10 +63,16 @@ export function SiteHeader() {
               <UserMenu />
             ) : (
               <div className="hidden items-center gap-2 sm:flex">
-                <Button variant="ghost" render={<Link href="/login" />}>
+                <Button
+                  variant="ghost"
+                  nativeButton={false}
+                  render={<Link href="/login" />}
+                >
                   Đăng nhập
                 </Button>
-                <Button render={<Link href="/register" />}>Đăng ký</Button>
+                <Button nativeButton={false} render={<Link href="/register" />}>
+                  Đăng ký
+                </Button>
               </div>
             )}
             <button

@@ -75,6 +75,7 @@ export function SiteHeaderSheet({
             {status === "authenticated" ? (
               <Button
                 variant="default"
+                nativeButton={false}
                 onClick={() => onOpenChange(false)}
                 render={<Link href="/tai-khoan" />}
                 className="w-full"
@@ -85,6 +86,7 @@ export function SiteHeaderSheet({
               <>
                 <Button
                   variant="default"
+                  nativeButton={false}
                   onClick={() => onOpenChange(false)}
                   render={<Link href="/login" />}
                   className="w-full"
@@ -93,6 +95,7 @@ export function SiteHeaderSheet({
                 </Button>
                 <Button
                   variant="outline"
+                  nativeButton={false}
                   onClick={() => onOpenChange(false)}
                   render={<Link href="/register" />}
                   className="w-full"

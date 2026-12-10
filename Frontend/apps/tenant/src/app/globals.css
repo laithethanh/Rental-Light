@@ -154,6 +154,8 @@
   --text-h3--line-height: 1.45;
   --text-body: 0.9375rem;
   --text-body--line-height: 1.6;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
   --text-caption: 0.75rem;
   --text-caption--line-height: 1.35;
 
@@ -364,6 +366,62 @@
   .animate-auth-float-alt,
   .animate-auth-pan,
   .animate-auth-ping {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Public landing — hero orchestration & textures
+ * Một khoảnh khắc chuyển động duy nhất ở hero; phần còn lại tĩnh.
+ * ------------------------------------------------------------------------- */
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes home-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.home-rise {
+  animation: home-rise 0.7s var(--ease-out-expo) both;
+}
+
+.home-fade {
+  animation: home-fade 0.9s ease-out both;
+}
+
+.home-grid {
+  background-image:
+    linear-gradient(to right, rgba(100, 116, 139, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(100, 116, 139, 0.14) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(
+    ellipse 70% 60% at 32% 18%,
+    #000 18%,
+    transparent 76%
+  );
+  mask-image: radial-gradient(
+    ellipse 70% 60% at 32% 18%,
+    #000 18%,
+    transparent 76%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-rise,
+  .home-fade {
     animation: none !important;
   }
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MapPin, DoorOpen } from "lucide-react";
+import { MapPin, DoorOpen, Heart } from "lucide-react";
 import type { HouseCard } from "@repo/types";
 import { PriceTag } from "@/components/property/price-tag";
 import { ImageWithFallback } from "@/components/property/image-with-fallback";
@@ -7,17 +7,24 @@ import { cn } from "@/lib/utils";
 
 interface PropertyCardProps {
   house: HouseCard;
+  href?: string;
+  saved?: boolean;
   className?: string;
 }
 
-export function PropertyCard({ house, className }: PropertyCardProps) {
+export function PropertyCard({
+  house,
+  href,
+  saved = false,
+  className,
+}: PropertyCardProps) {
   const location = [house.location.wardName, house.location.districtName]
     .filter((part) => part !== "")
     .join(", ");
 
   return (
     <Link
-      href={`/nha/${house.slug}`}
+      href={href ?? `/nha/${house.slug}`}
       className={cn(
         "group flex flex-col overflow-hidden rounded-xl border border-border bg-surface-raised shadow-card transition-[transform,box-shadow] duration-300 ease-out-expo hover:-translate-y-0.5 hover:shadow-pop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className,
@@ -35,6 +42,12 @@ export function PropertyCard({ house, className }: PropertyCardProps) {
           <DoorOpen className="size-3.5" aria-hidden />
           Còn {house.availableRoomCount} phòng
         </span>
+        {saved && (
+          <span className="absolute right-3 top-3 inline-flex size-8 items-center justify-center rounded-full bg-surface-raised/90 text-destructive shadow-card backdrop-blur">
+            <Heart className="size-4 fill-current" aria-hidden />
+            <span className="sr-only">Đã lưu</span>
+          </span>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-2 p-4">
