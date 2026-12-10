@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Heart, MapPin, Users } from "lucide-react";
 import { PriceTag } from "@/components/property/price-tag";
 import { ImageWithFallback } from "@/components/property/image-with-fallback";
+import { getRoomStatusMeta } from "@/lib/room-status";
 import { cn } from "@/lib/utils";
 
 export interface RoomCardData {
@@ -27,13 +28,6 @@ interface RoomCardProps {
   className?: string;
 }
 
-const STATUS_META: Record<string, { label: string; className: string }> = {
-  available: { label: "Còn trống", className: "bg-status-green-bg text-status-green-fg" },
-  full: { label: "Đã thuê", className: "bg-status-gray-bg text-status-gray-fg" },
-  rented: { label: "Đã thuê", className: "bg-status-gray-bg text-status-gray-fg" },
-  maintenance: { label: "Bảo trì", className: "bg-status-yellow-bg text-status-yellow-fg" },
-};
-
 export function RoomCard({
   room,
   houseName,
@@ -42,10 +36,7 @@ export function RoomCard({
   onToggleSave,
   className,
 }: RoomCardProps) {
-  const status = STATUS_META[room.status] ?? {
-    label: room.status,
-    className: "bg-status-gray-bg text-status-gray-fg",
-  };
+  const status = getRoomStatusMeta(room.status);
 
   return (
     <div

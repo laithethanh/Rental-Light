@@ -5,7 +5,7 @@ import type {
 } from "@repo/types";
 import { cacheLife } from "next/cache";
 
-const API_BASE_URL = (
+export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api"
 ).replace(/\/+$/, "");
 
@@ -68,4 +68,19 @@ export async function getPopularAmenities(
   }
 
   return { ok: true, data: result.data.amenities.slice(0, limit) };
+}
+
+export async function getAmenities(): Promise<LoadResult<AmenityListItem[]>> {
+  "use cache";
+  cacheLife("hours");
+
+  const result = await loadEnvelope<{ amenities: AmenityListItem[] }>(
+    "/public/amenities",
+  );
+
+  if (!result.ok) {
+    return { ok: false };
+  }
+
+  return { ok: true, data: result.data.amenities };
 }

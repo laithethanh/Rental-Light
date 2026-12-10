@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 
@@ -11,7 +11,16 @@ export default function MarketingLayout({ children }: { children: ReactNode }) {
       >
         Bỏ qua điều hướng
       </a>
-      <SiteHeader />
+      <Suspense
+        fallback={
+          <div
+            aria-hidden
+            className="h-16 border-b border-border/70 bg-surface/85 lg:h-[72px]"
+          />
+        }
+      >
+        <SiteHeader />
+      </Suspense>
       <main id="main" className="flex-1">
         {children}
       </main>

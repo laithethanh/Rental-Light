@@ -1,0 +1,419 @@
+"use client";
+
+import { RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { AmenityListItem } from "@repo/types";
+import { getAmenityIcon } from "@/components/home/amenity-icon";
+import { Button } from "@/components/ui/button";
+import {
+  AREA_PRESETS,
+  PRICE_PRESETS,
+  buildSearchPath,
+  createEmptyFilters,
+  hasActiveFilters,
+  validateSearchFilters,
+  type RangePreset,
+  type SearchFilters,
+} from "@/lib/search-filters";
+import { cn } from "@/lib/utils";
+
+interface FilterPanelProps {
+  filters: SearchFilters;
+  amenities: AmenityListItem[];
+  onChange: (filters: SearchFilters) => void;
+  onClear: () => void;
+  className?: string;
+}
+
+type Draft = Omit<SearchFilters, "q" | "amenities">;
+type DraftField = keyof Draft;
+
+const DRAFT_FIELDS: DraftField[] = [
+  "provinceCode",
+  "districtCode",
+  "wardCode",
+  "minPrice",
+  "maxPrice",
+  "minArea",
+  "maxArea",
+];
+
+const toDraft = (filters: SearchFilters): Draft => ({
+  provinceCode: filters.provinceCode,
+  districtCode: filters.districtCode,
+  wardCode: filters.wardCode,
+  minPrice: filters.minPrice,
+  maxPrice: filters.maxPrice,
+  minArea: filters.minArea,
+  maxArea: filters.maxArea,
+});
+
+const draftSyncKey = (filters: SearchFilters): string =>
+  JSON.stringify(DRAFT_FIELDS.map((field) => filters[field]));
+
+interface FilterInputProps {
+  id: string;
+  label: string;
+  value: string;
+  placeholder?: string;
+  inputMode?: "numeric" | "decimal";
+  error?: string;
+  onChange: (value: string) => void;
+  onCommit: () => void;
+}
+
+function FilterInput({
+  id,
+  label,
+  value,
+  placeholder,
+  inputMode,
+  error,
+  onChange,
+  onCommit,
+}: FilterInputProps) {
+  const errorId = `${id}-error`;
+
+  return (
+    <div className="min-w-0">
+      <label
+        htmlFor={id}
+        className="text-xs font-medium text-muted-foreground"
+      >
+        {label}
+      </label>
+      <input
+        id={id}
+        type="text"
+        inputMode={inputMode}
+        autoComplete="off"
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onCommit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            onCommit();
+          }
+        }}
+        aria-invalid={error !== undefined ? true : undefined}
+        aria-describedby={error !== undefined ? errorId : undefined}
+        className={cn(
+          "mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive",
+        )}
+      />
+      {error !== undefined && (
+        <p id={errorId} className="mt-1 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PresetButton({
+  preset,
+  active,
+  onSelect,
+}: {
+  preset: RangePreset;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onSelect}
+      className={cn(
+        "min-h-10 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active
+          ? "border-primary/40 bg-secondary text-secondary-foreground"
+          : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+      )}
+    >
+      {preset.label}
+    </button>
+  );
+}
+
+export function FilterPanel({
+  filters,
+  amenities,
+  onChange,
+  onClear,
+  className,
+}: FilterPanelProps) {
+  const [draft, setDraft] = useState<Draft>(() => toDraft(filters));
+  const syncKey = draftSyncKey(filters);
+  const syncRef = useRef(syncKey);
+
+  useEffect(() => {
+    if (syncRef.current !== syncKey) {
+      syncRef.current = syncKey;
+      setDraft(toDraft(filters));
+    }
+  }, [filters, syncKey]);
+
+  const draftFilters: SearchFilters = {
+    q: filters.q,
+    ...draft,
+    amenities: filters.amenities,
+  };
+  const errors = validateSearchFilters(draftFilters);
+
+  const updateField = (field: DraftField, rawValue: string) => {
+    const value =
+      field === "provinceCode" ||
+      field === "districtCode" ||
+      field === "wardCode"
+        ? rawValue.replace(/\D/g, "")
+        : rawValue.replace(/[^\d.]/g, "");
+
+    setDraft((current) => ({ ...current, [field]: value }));
+  };
+
+  const commitDraft = (nextDraft: Draft = draft) => {
+    const next: SearchFilters = {
+      q: filters.q,
+      ...nextDraft,
+      amenities: filters.amenities,
+    };
+
+    if (Object.keys(validateSearchFilters(next)).length > 0) {
+      return;
+    }
+
+    if (buildSearchPath(next) === buildSearchPath(filters)) {
+      return;
+    }
+
+    onChange(next);
+  };
+
+  const toggleAmenity = (id: number, checked: boolean) => {
+    const nextAmenities = checked
+      ? [...filters.amenities, id].sort((left, right) => left - right)
+      : filters.amenities.filter((amenityId) => amenityId !== id);
+
+    onChange({ ...filters, amenities: nextAmenities });
+  };
+
+  const applyPricePreset = (preset: RangePreset) => {
+    const active =
+      filters.minPrice === preset.min && filters.maxPrice === preset.max;
+
+    const nextMin = active ? "" : preset.min;
+    const nextMax = active ? "" : preset.max;
+
+    setDraft((current) => ({
+      ...current,
+      minPrice: nextMin,
+      maxPrice: nextMax,
+    }));
+    onChange({ ...filters, minPrice: nextMin, maxPrice: nextMax });
+  };
+
+  const applyAreaPreset = (preset: RangePreset) => {
+    const active =
+      filters.minArea === preset.min && filters.maxArea === preset.max;
+
+    const nextMin = active ? "" : preset.min;
+    const nextMax = active ? "" : preset.max;
+
+    setDraft((current) => ({
+      ...current,
+      minArea: nextMin,
+      maxArea: nextMax,
+    }));
+    onChange({ ...filters, minArea: nextMin, maxArea: nextMax });
+  };
+
+  const handleClear = () => {
+    setDraft(toDraft(createEmptyFilters()));
+    onClear();
+  };
+
+  return (
+    <div className={cn("w-full", className)}>
+      <fieldset className="border-t border-border py-5 first:border-t-0 first:pt-0">
+        <legend className="text-sm font-semibold text-foreground">
+          Địa bàn
+        </legend>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Dùng mã số địa danh nếu bạn biết.
+        </p>
+        <div className="mt-3 grid gap-2">
+          <FilterInput
+            id="filter-province"
+            label="Mã tỉnh / thành phố"
+            value={draft.provinceCode}
+            placeholder="VD: 79"
+            inputMode="numeric"
+            error={errors.provinceCode}
+            onChange={(value) => updateField("provinceCode", value)}
+            onCommit={() => commitDraft()}
+          />
+          <FilterInput
+            id="filter-district"
+            label="Mã quận / huyện"
+            value={draft.districtCode}
+            placeholder="VD: 778"
+            inputMode="numeric"
+            error={errors.districtCode}
+            onChange={(value) => updateField("districtCode", value)}
+            onCommit={() => commitDraft()}
+          />
+          <FilterInput
+            id="filter-ward"
+            label="Mã phường / xã"
+            value={draft.wardCode}
+            placeholder="VD: 26734"
+            inputMode="numeric"
+            error={errors.wardCode}
+            onChange={(value) => updateField("wardCode", value)}
+            onCommit={() => commitDraft()}
+          />
+        </div>
+      </fieldset>
+
+      <fieldset className="border-t border-border py-5">
+        <legend className="text-sm font-semibold text-foreground">
+          Khoảng giá
+        </legend>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <FilterInput
+            id="filter-min-price"
+            label="Từ (₫)"
+            value={draft.minPrice}
+            placeholder="VD: 2000000"
+            inputMode="decimal"
+            error={errors.minPrice}
+            onChange={(value) => updateField("minPrice", value)}
+            onCommit={() => commitDraft()}
+          />
+          <FilterInput
+            id="filter-max-price"
+            label="Đến (₫)"
+            value={draft.maxPrice}
+            placeholder="VD: 5000000"
+            inputMode="decimal"
+            error={errors.maxPrice}
+            onChange={(value) => updateField("maxPrice", value)}
+            onCommit={() => commitDraft()}
+          />
+        </div>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {PRICE_PRESETS.map((preset) => (
+            <PresetButton
+              key={preset.label}
+              preset={preset}
+              active={
+                filters.minPrice === preset.min &&
+                filters.maxPrice === preset.max
+              }
+              onSelect={() => applyPricePreset(preset)}
+            />
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="border-t border-border py-5">
+        <legend className="text-sm font-semibold text-foreground">
+          Diện tích
+        </legend>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <FilterInput
+            id="filter-min-area"
+            label="Từ (m²)"
+            value={draft.minArea}
+            placeholder="VD: 15"
+            inputMode="decimal"
+            error={errors.minArea}
+            onChange={(value) => updateField("minArea", value)}
+            onCommit={() => commitDraft()}
+          />
+          <FilterInput
+            id="filter-max-area"
+            label="Đến (m²)"
+            value={draft.maxArea}
+            placeholder="VD: 40"
+            inputMode="decimal"
+            error={errors.maxArea}
+            onChange={(value) => updateField("maxArea", value)}
+            onCommit={() => commitDraft()}
+          />
+        </div>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {AREA_PRESETS.map((preset) => (
+            <PresetButton
+              key={preset.label}
+              preset={preset}
+              active={
+                filters.minArea === preset.min &&
+                filters.maxArea === preset.max
+              }
+              onSelect={() => applyAreaPreset(preset)}
+            />
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="border-t border-border py-5">
+        <legend className="text-sm font-semibold text-foreground">
+          Tiện ích
+        </legend>
+        {amenities.length === 0 ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Chưa tải được danh sách tiện ích.
+          </p>
+        ) : (
+          <ul className="mt-2 grid gap-0.5">
+            {amenities.map((amenity) => {
+              const Icon = getAmenityIcon(amenity);
+              const checked = filters.amenities.includes(amenity.id);
+
+              return (
+                <li key={amenity.id}>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 text-sm text-foreground transition-colors hover:bg-muted">
+                    <input
+                      id={`filter-amenity-${amenity.id}`}
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(event) =>
+                        toggleAmenity(amenity.id, event.target.checked)
+                      }
+                      className="size-4 shrink-0 accent-primary"
+                    />
+                    <Icon
+                      className="size-4 shrink-0 text-muted-foreground"
+                      aria-hidden
+                    />
+                    <span className="truncate">{amenity.name}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </fieldset>
+
+      <div className="flex items-center justify-between gap-2 border-t border-border pt-5">
+        <p className="text-xs text-muted-foreground">
+          Áp dụng ngay khi thay đổi
+        </p>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={handleClear}
+          disabled={!hasActiveFilters(filters)}
+          className="h-10 gap-1.5 px-2.5 text-xs"
+        >
+          <RotateCcw className="size-3.5" aria-hidden />
+          Xoá lọc
+        </Button>
+      </div>
+    </div>
+  );
+}
