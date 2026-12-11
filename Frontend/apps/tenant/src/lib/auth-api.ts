@@ -1,8 +1,14 @@
 import { createAuthApi } from "@repo/api-client";
 import { api } from "./api";
 
-export const { login, requestRegistrationOtp, registerTenant, requestPasswordReset, resetPassword } =
-  createAuthApi(api);
+export const {
+  changePassword,
+  login,
+  requestRegistrationOtp,
+  registerTenant,
+  requestPasswordReset,
+  resetPassword,
+} = createAuthApi(api);
 
 export {
   extractValidationIssues,
@@ -15,6 +21,8 @@ export {
 export type {
   AuthTokens,
   AuthUser,
+  ChangePasswordPayload,
+  ChangePasswordResult,
   LoginPayload,
   LoginResult,
   PasswordResetOtpResult,

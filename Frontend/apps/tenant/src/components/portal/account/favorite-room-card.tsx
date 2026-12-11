@@ -5,7 +5,7 @@ import { Heart, Loader2, MapPin, Users } from "lucide-react";
 import type { FavoriteRoom } from "@repo/types";
 import { ImageWithFallback } from "@/components/property/image-with-fallback";
 import { PriceTag } from "@/components/property/price-tag";
-import { formatArea } from "@/lib/format";
+import { formatArea, formatMoney } from "@/lib/format";
 import { getRoomStatusMeta } from "@/lib/room-status";
 import { cn } from "@/lib/utils";
 
@@ -77,8 +77,11 @@ export function FavoriteRoomCard({
             </span>
           </p>
 
-          <div className="mt-auto pt-1">
+          <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pt-1">
             <PriceTag amount={room.priceRoom} size="md" />
+            <span className="text-xs font-medium text-muted-foreground">
+              Cọc {formatMoney(room.depositAmount)}
+            </span>
           </div>
         </div>
       </Link>

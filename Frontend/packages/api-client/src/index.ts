@@ -21,6 +21,8 @@ export type {
   AuthOtpChannel,
   AuthTokens,
   AuthUser,
+  ChangePasswordPayload,
+  ChangePasswordResult,
   LoginPayload,
   LoginResult,
   PasswordResetOtpResult,

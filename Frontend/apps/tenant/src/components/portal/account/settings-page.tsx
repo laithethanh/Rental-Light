@@ -5,6 +5,7 @@ import { useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { useSession } from "@/hooks/use-session";
 import { AppearanceSection } from "./appearance-section";
+import { ChangePasswordDialog } from "./change-password-dialog";
 import { ContactChangeDialog } from "./contact-change-dialog";
 import { DeleteAccountDialog } from "./delete-account-dialog";
 import { ProfileSection } from "./profile-section";
@@ -29,6 +30,7 @@ export function SettingsPage() {
     null,
   );
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
 
   const contactValue =
     contactChannel === "sms" ? (user?.phone ?? "") : (user?.email ?? "");
@@ -78,7 +80,10 @@ export function SettingsPage() {
             title="Bảo mật"
             description="Mật khẩu, thiết bị đang đăng nhập và quyền xoá tài khoản."
           >
-            <SecuritySection onRequestDelete={() => setDeleteOpen(true)} />
+            <SecuritySection
+              onRequestDelete={() => setDeleteOpen(true)}
+              onRequestChangePassword={() => setChangePasswordOpen(true)}
+            />
           </SettingsSection>
 
           <SettingsSection
@@ -105,6 +110,10 @@ export function SettingsPage() {
 
       {deleteOpen && (
         <DeleteAccountDialog onClose={() => setDeleteOpen(false)} />
+      )}
+
+      {changePasswordOpen && (
+        <ChangePasswordDialog onClose={() => setChangePasswordOpen(false)} />
       )}
     </div>
   );

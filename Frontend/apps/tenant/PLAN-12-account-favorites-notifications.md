@@ -19,6 +19,7 @@
 ### 2.1 Hồ sơ
 - `GET /me` → `{ user: PublicUser, roles: RoleSummary[] }`
 - `PATCH /me` `{ fullName }`
+- `POST /auth/password/change` `{ currentPassword, newPassword, confirmNewPassword }` (giữ phiên hiện tại, thu hồi các phiên khác)
 - `PUT /me/avatar` `{ mediaId }` · `DELETE /me/avatar`
 - `POST /me/contact/change/request-otp` `{ channel:'sms'|'email', target, currentPassword }`
 - `POST /me/contact/change/confirm` `{ channel, target, otpCode }`
@@ -137,6 +138,11 @@
 
 ### 5.6 Theme
 - `next-themes` (đã có ThemeProvider ở layout) — `light|dark|system`.
+
+### 5.7 Đổi mật khẩu
+- Hộp thoại 3 trường: mật khẩu hiện tại, mật khẩu mới, xác nhận; validate độ mạnh/khớp.
+- Gọi `POST /auth/password/change`; thành công giữ phiên hiện tại, thu hồi các phiên khác (refetch danh sách phiên) + toast.
+- Lỗi `PASSWORD_INCORRECT` gắn vào ô mật khẩu hiện tại; `PASSWORD_UNCHANGED` gắn vào ô mật khẩu mới.
 
 ---
 

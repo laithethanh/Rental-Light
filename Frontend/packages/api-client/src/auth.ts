@@ -81,6 +81,16 @@ export interface ResetPasswordPayload {
   confirmNewPassword: string;
 }
 
+export interface ChangePasswordPayload {
+  currentPassword: string;
+  newPassword: string;
+  confirmNewPassword: string;
+}
+
+export interface ChangePasswordResult {
+  revokedSessions: number;
+}
+
 export interface AuthApi {
   login(payload: LoginPayload): Promise<LoginResult>;
   requestRegistrationOtp(
@@ -91,6 +101,7 @@ export interface AuthApi {
     payload: RequestPasswordResetPayload,
   ): Promise<PasswordResetOtpResult>;
   resetPassword(payload: ResetPasswordPayload): Promise<null>;
+  changePassword(payload: ChangePasswordPayload): Promise<ChangePasswordResult>;
 }
 
 export function createAuthApi(client: ApiClient): AuthApi {
@@ -118,6 +129,8 @@ export function createAuthApi(client: ApiClient): AuthApi {
       }),
     resetPassword: (payload) =>
       client.post<null>("/auth/password/reset", payload),
+    changePassword: (payload) =>
+      client.post<ChangePasswordResult>("/auth/password/change", payload),
   };
 }
 

@@ -7,7 +7,6 @@ import {
   Trash2,
   RefreshCw,
 } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import type { SessionInfo } from "@repo/types";
 import { getApiErrorMessage } from "@repo/api-client";
@@ -56,9 +55,13 @@ function describeDevice(ua: string | null): { os: string; browser: string } {
 
 interface SecuritySectionProps {
   onRequestDelete: () => void;
+  onRequestChangePassword: () => void;
 }
 
-export function SecuritySection({ onRequestDelete }: SecuritySectionProps) {
+export function SecuritySection({
+  onRequestDelete,
+  onRequestChangePassword,
+}: SecuritySectionProps) {
   const sessions = useMySessions();
   const revoke = useRevokeSession();
   const { toast } = useToast();
@@ -98,8 +101,7 @@ export function SecuritySection({ onRequestDelete }: SecuritySectionProps) {
           variant="outline"
           size="lg"
           className="h-9"
-          nativeButton={false}
-          render={<Link href="/forgot-password" />}
+          onClick={onRequestChangePassword}
         >
           Đổi mật khẩu
         </Button>
