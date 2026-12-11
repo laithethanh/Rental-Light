@@ -1,12 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, type LoginInput } from "@repo/contracts";
-import { ApiError, clearAuth, setAccessToken } from "@repo/api-client";
-import { ArrowRight, CheckCircle2, Lock, ShieldCheck, UserRound } from "lucide-react";
+import { ApiError, setAccessToken } from "@repo/api-client";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Lock,
+  Loader2,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
 import { PasswordField, TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
 import { FormErrorBanner } from "./form-error-banner";
@@ -16,6 +24,13 @@ import {
   type TurnstileWidgetHandle,
 } from "./turnstile-widget";
 import { extractValidationIssues, getApiErrorMessage, login } from "@/lib/auth-api";
+import {
+  nextIntentMessage,
+  registerHref,
+  safeInternalPath,
+  safeNextPath,
+} from "@/lib/auth-redirect";
+import { useSession } from "@/hooks/use-session";
 
 const LOGIN_FIELDS = ["identifier", "password"] as const;
 
@@ -24,10 +39,16 @@ type LoginFieldName = (typeof LOGIN_FIELDS)[number];
 const isLoginField = (value: string): value is LoginFieldName =>
   (LOGIN_FIELDS as readonly string[]).includes(value);
 
-export function LoginForm() {
+interface LoginFormProps {
+  next?: string;
+  registered?: boolean;
+}
+
+export function LoginForm({ next, registered }: LoginFormProps) {
+  const router = useRouter();
+  const session = useSession();
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [formError, setFormError] = useState<string | undefined>();
-  const [fullName, setFullName] = useState("");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const form = useForm<LoginInput>({
@@ -36,6 +57,19 @@ export function LoginForm() {
     mode: "onTouched",
   });
   const { errors } = form.formState;
+
+  const nextPath = safeInternalPath(next);
+  const redirectTarget = safeNextPath(next);
+
+  useEffect(() => {
+    if (status !== "success") return;
+
+    const timer = window.setTimeout(() => {
+      router.replace(redirectTarget);
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [status, redirectTarget, router]);
 
   const submit = async (values: LoginInput) => {
     setFormError(undefined);
@@ -55,11 +89,15 @@ export function LoginForm() {
       });
 
       setAccessToken(result.tokens.accessToken);
-      setFullName(result.user.fullName);
-      setStatus("success");
+
+      // Đồng bộ ngay với SessionProvider để header/portal cập nhật tức thì,
+      // không cần tải lại trang.
+      await session.refetch();
+
       form.reset();
       setTurnstileToken(null);
       turnstileRef.current?.reset();
+      setStatus("success");
     } catch (error) {
       setStatus("idle");
       turnstileRef.current?.reset();
@@ -90,20 +128,12 @@ export function LoginForm() {
         </div>
         <h1 className="mt-6 text-2xl font-extrabold tracking-tight">Đăng nhập thành công</h1>
         <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">
-          Chào mừng trở lại{fullName ? `, ${fullName}` : ""}! Bạn đã đăng nhập vào tài khoản người
-          thuê.
+          Đang đưa bạn đến trang tiếp theo…
         </p>
-        <button
-          type="button"
-          onClick={() => {
-            clearAuth();
-            setStatus("idle");
-            setFullName("");
-          }}
-          className="mt-7 inline-flex h-10 items-center justify-center rounded-xl border border-border bg-card px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
-        >
-          Đăng nhập tài khoản khác
-        </button>
+        <div className="mt-6 flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          Vui lòng chờ trong giây lát
+        </div>
       </div>
     );
   }
@@ -115,9 +145,21 @@ export function LoginForm() {
           Chào mừng trở lại
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Đăng nhập để tiếp tục quản lý việc thuê trọ của bạn.
+          {nextPath
+            ? nextIntentMessage(nextPath)
+            : "Đăng nhập để tiếp tục quản lý việc thuê trọ của bạn."}
         </p>
       </header>
+
+      {registered && (
+        <div
+          role="status"
+          className="mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300"
+        >
+          <CheckCircle2 className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden />
+          <span>Tạo tài khoản thành công. Đăng nhập để bắt đầu sử dụng NhàTrọ.</span>
+        </div>
+      )}
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <FormErrorBanner message={formError} />
@@ -182,7 +224,7 @@ export function LoginForm() {
       <p className="text-center text-sm text-muted-foreground">
         Chưa có tài khoản?{" "}
         <Link
-          href="/register"
+          href={registerHref(nextPath)}
           className="font-semibold text-primary transition-colors hover:text-primary-hover hover:underline"
         >
           Đăng ký ngay
@@ -190,7 +232,7 @@ export function LoginForm() {
       </p>
 
       <div className="mt-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-        <ShieldCheck className="size-4 text-emerald-600 dark:text-emerald-400" strokeWidth={1.9} />
+        <ShieldCheck className="size-4 text-emerald-600 dark:text-emerald-400" strokeWidth={1.9} aria-hidden />
         Thông tin của bạn được bảo mật an toàn.
       </div>
     </div>

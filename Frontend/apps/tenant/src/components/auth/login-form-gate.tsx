@@ -3,8 +3,13 @@
 import { useRouter } from "next/navigation";
 import { LoginForm } from "./login-form";
 
-export function LoginFormGate() {
+interface LoginFormGateProps {
+  next?: string;
+  registered?: boolean;
+}
+
+export function LoginFormGate({ next, registered }: LoginFormGateProps) {
   const { bfcacheId } = useRouter();
 
-  return <LoginForm key={bfcacheId} />;
+  return <LoginForm key={bfcacheId} next={next} registered={registered} />;
 }

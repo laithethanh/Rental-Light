@@ -1,13 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
-  ArrowRight,
   CheckCircle2,
   KeyRound,
+  Loader2,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
@@ -22,19 +21,25 @@ import {
 } from "./turnstile-widget";
 import { useCountdown } from "@repo/ui";
 import { cn } from "@/lib/utils";
-import { ApiError } from "@repo/api-client";
+import { ApiError, setAccessToken } from "@repo/api-client";
 import {
   formatRetryAfter,
   getApiErrorMessage,
+  login,
   registerTenant,
   requestRegistrationOtp,
 } from "@/lib/auth-api";
+import { registerHref, safeNextPath } from "@/lib/auth-redirect";
+import { useSession } from "@/hooks/use-session";
+import { useToast } from "@/components/providers/toast-provider";
 import { useRegisterFlow } from "./register-flow-context";
 
 const OTP_ERROR_CODES = new Set(["OTP_INVALID", "OTP_EXPIRED", "OTP_TOO_MANY_ATTEMPTS"]);
 
 export function RegisterVerifyForm() {
   const router = useRouter();
+  const session = useSession();
+  const { toast } = useToast();
   const { pending, setPending, clearPending } = useRegisterFlow();
   const [otp, setOtp] = useState("");
   const [otpError, setOtpError] = useState<string | undefined>();
@@ -134,7 +139,38 @@ export function RegisterVerifyForm() {
         setRegisteredName(current.fullName);
         setStatus("success");
         setCompleted(true);
-        clearPending();
+
+        const target = safeNextPath(current.next);
+
+        // Backend không trả token khi đăng ký, nên tự đăng nhập bằng thông tin
+        // vừa tạo để vào thẳng portal. Nếu thất bại (vd bắt captcha), quay về
+        // trang đăng nhập kèm thông báo thành công.
+        try {
+          const result = await login({
+            identifier: current.phone,
+            password: current.password,
+            turnstileToken: turnstileToken ?? "",
+          });
+
+          setAccessToken(result.tokens.accessToken);
+          await session.refetch();
+          clearPending();
+          toast({
+            title: "Chào mừng bạn đến NhàTrọ",
+            description: "Tài khoản của bạn đã sẵn sàng.",
+            variant: "success",
+          });
+          router.replace(target);
+        } catch {
+          clearPending();
+          const params = new URLSearchParams({ registered: "1" });
+
+          if (current.next !== undefined) {
+            params.set("next", current.next);
+          }
+
+          router.replace(`/login?${params.toString()}`);
+        }
       } catch (error) {
         setStatus("idle");
 
@@ -163,16 +199,12 @@ export function RegisterVerifyForm() {
         </div>
         <h1 className="mt-6 text-2xl font-extrabold tracking-tight">Tạo tài khoản thành công</h1>
         <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">
-          Chào mừng {registeredName}! Tài khoản người thuê của bạn đã sẵn sàng. Đăng nhập để bắt đầu
-          tìm phòng.
+          Chào mừng {registeredName}! Tài khoản người thuê của bạn đã sẵn sàng.
         </p>
-        <Link
-          href="/login"
-          className="group mt-7 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:bg-primary-hover hover:shadow-xl hover:shadow-primary/30 active:scale-[0.99]"
-        >
-          Đăng nhập ngay
-          <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-        </Link>
+        <div className="mt-6 flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          Đang đưa bạn vào trang quản lý…
+        </div>
       </div>
     );
   }
@@ -248,7 +280,7 @@ export function RegisterVerifyForm() {
           <div className="flex items-center justify-between text-sm">
             <button
               type="button"
-              onClick={() => router.push("/register")}
+              onClick={() => router.push(registerHref(pending.next))}
               className="inline-flex items-center gap-1.5 font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
               <ArrowLeft className="size-4" />

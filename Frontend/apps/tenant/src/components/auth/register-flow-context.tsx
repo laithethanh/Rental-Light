@@ -20,6 +20,8 @@ export interface PendingRegistration {
   expiresIn: number;
   resendAfter: number;
   sentAt: number;
+  /** Đường dẫn nội bộ cần quay lại sau khi hoàn tất đăng ký. */
+  next?: string;
 }
 
 interface RegisterFlowValue {

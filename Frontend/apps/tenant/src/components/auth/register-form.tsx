@@ -25,6 +25,7 @@ import {
   getApiErrorMessage,
   requestRegistrationOtp,
 } from "@/lib/auth-api";
+import { loginHref, safeInternalPath } from "@/lib/auth-redirect";
 import { useRegisterFlow } from "./register-flow-context";
 
 const registerFormSchema = tenantRegisterSchema.and(
@@ -51,9 +52,14 @@ type RegisterFieldName = (typeof REGISTER_FIELDS)[number];
 const isRegisterField = (value: string): value is RegisterFieldName =>
   (REGISTER_FIELDS as readonly string[]).includes(value);
 
-export function RegisterForm() {
+interface RegisterFormProps {
+  next?: string;
+}
+
+export function RegisterForm({ next }: RegisterFormProps) {
   const router = useRouter();
   const { pending, setPending } = useRegisterFlow();
+  const nextPath = safeInternalPath(next) ?? pending?.next;
   const [formError, setFormError] = useState<string | undefined>();
   const [sendingOtp, setSendingOtp] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
@@ -143,6 +149,7 @@ export function RegisterForm() {
           ...pending,
           fullName: values.fullName,
           password: values.password,
+          next: nextPath,
         });
         router.push("/register/verify");
         return;
@@ -172,6 +179,7 @@ export function RegisterForm() {
           expiresIn: result.expiresIn,
           resendAfter: result.resendAfter,
           sentAt: Date.now(),
+          next: nextPath,
         });
 
         router.push("/register/verify");
@@ -188,6 +196,7 @@ export function RegisterForm() {
             ...pending,
             fullName: values.fullName,
             password: values.password,
+            next: nextPath,
           });
           router.push("/register/verify");
           return;
@@ -351,11 +360,14 @@ export function RegisterForm() {
               />
               <span>
                 Tôi đồng ý với{" "}
-                <Link href="#" className="font-semibold text-primary hover:underline">
+                <Link href="/dieu-khoan" className="font-semibold text-primary hover:underline">
                   Điều khoản
                 </Link>{" "}
                 và{" "}
-                <Link href="#" className="font-semibold text-primary hover:underline">
+                <Link
+                  href="/chinh-sach-bao-mat"
+                  className="font-semibold text-primary hover:underline"
+                >
                   Chính sách bảo mật
                 </Link>
                 .
@@ -390,7 +402,7 @@ export function RegisterForm() {
         <p className="mt-5 text-center text-sm text-muted-foreground">
           Đã có tài khoản?{" "}
           <Link
-            href="/login"
+            href={loginHref(nextPath)}
             className="font-semibold text-primary transition-colors hover:text-primary-hover hover:underline"
           >
             Đăng nhập

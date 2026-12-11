@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { BrandPanel } from "@/components/auth/brand-panel";
 import { BrandLogo } from "@/components/auth/brand-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="relative flex min-h-[100dvh] w-full bg-background">
+    <div className="relative flex min-h-[100dvh] w-full bg-surface">
       <BrandPanel />
 
       <main className="relative flex flex-1 flex-col overflow-hidden">
@@ -28,11 +30,34 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         </div>
 
         <div className="relative z-10 flex flex-1 items-center justify-center px-5 py-8 sm:px-8 sm:py-12">
-          <div className="w-full max-w-[430px]">{children}</div>
+          <div className="w-full max-w-[430px]">
+            <Link
+              href="/"
+              className="mb-6 inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ArrowLeft className="size-4" aria-hidden />
+              Về trang chủ
+            </Link>
+            {children}
+          </div>
         </div>
 
         <footer className="relative z-10 px-6 pb-6 text-center text-xs text-muted-foreground">
-          NhàTrọ · Điều khoản sử dụng · Chính sách bảo mật
+          <span className="font-medium text-foreground/80">NhàTrọ</span>
+          <span aria-hidden className="mx-2 text-border">·</span>
+          <Link
+            href="/dieu-khoan"
+            className="rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Điều khoản sử dụng
+          </Link>
+          <span aria-hidden className="mx-2 text-border">·</span>
+          <Link
+            href="/chinh-sach-bao-mat"
+            className="rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Chính sách bảo mật
+          </Link>
         </footer>
       </main>
     </div>

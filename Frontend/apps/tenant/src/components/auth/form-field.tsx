@@ -13,6 +13,15 @@ const stateNormal =
 const stateError =
   "border-destructive/60 focus:border-destructive focus:ring-4 focus:ring-destructive/15";
 
+const describedBy = (id: string, error?: string, hint?: ReactNode): string | undefined => {
+  const ids: string[] = [];
+
+  if (error) ids.push(`${id}-error`);
+  else if (hint) ids.push(`${id}-hint`);
+
+  return ids.length > 0 ? ids.join(" ") : undefined;
+};
+
 interface FieldChromeProps {
   id: string;
   label: string;
@@ -34,11 +43,17 @@ function FieldChrome({ id, label, error, hint, children, action }: FieldChromePr
       </div>
       {children}
       {error ? (
-        <p className="flex items-center gap-1 text-xs font-medium text-destructive">
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="flex items-center gap-1 text-xs font-medium text-destructive"
+        >
           {error}
         </p>
       ) : hint ? (
-        <div className="text-xs text-muted-foreground">{hint}</div>
+        <div id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </div>
       ) : null}
     </div>
   );
@@ -64,12 +79,14 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
                 error && "text-destructive/70 group-focus-within:text-destructive",
               )}
               strokeWidth={1.9}
+              aria-hidden
             />
           )}
           <input
             ref={ref}
             id={id}
             aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy(id ?? "", error, hint)}
             className={cn(
               inputBase,
               error ? stateError : stateNormal,
@@ -110,6 +127,7 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
                 error && "text-destructive/70 group-focus-within:text-destructive",
               )}
               strokeWidth={1.9}
+              aria-hidden
             />
           )}
           <input
@@ -117,6 +135,7 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
             id={id}
             type={visible ? "text" : "password"}
             aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy(id ?? "", error, hint)}
             className={cn(
               inputBase,
               error ? stateError : stateNormal,
