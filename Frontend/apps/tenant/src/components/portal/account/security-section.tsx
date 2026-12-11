@@ -1,0 +1,236 @@
+"use client";
+
+import {
+  KeyRound,
+  Monitor,
+  Smartphone,
+  Trash2,
+  RefreshCw,
+} from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import type { SessionInfo } from "@repo/types";
+import { getApiErrorMessage } from "@repo/api-client";
+import { Alert } from "@/components/feedback/alert";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { useToast } from "@/components/providers/toast-provider";
+import { Button } from "@/components/ui/button";
+import { formatRelativeTime } from "@/lib/format";
+import { useMySessions } from "./queries";
+import { useRevokeSession } from "./mutations";
+
+function isMobile(ua: string | null): boolean {
+  return ua !== null && /android|iphone|ipad|ipod|mobile/i.test(ua);
+}
+
+function describeDevice(ua: string | null): { os: string; browser: string } {
+  if (ua === null || ua === "") {
+    return { os: "Thiết bị không xác định", browser: "" };
+  }
+
+  const value = ua.toLowerCase();
+  const os = value.includes("windows")
+    ? "Windows"
+    : value.includes("android")
+      ? "Android"
+      : value.includes("iphone") || value.includes("ipad") || value.includes("ipod")
+        ? "iOS"
+        : value.includes("mac os")
+          ? "macOS"
+          : value.includes("linux")
+            ? "Linux"
+            : "Thiết bị khác";
+
+  const browser = value.includes("edg/")
+    ? "Edge"
+    : value.includes("chrome")
+      ? "Chrome"
+      : value.includes("firefox")
+        ? "Firefox"
+        : value.includes("safari")
+          ? "Safari"
+          : "";
+
+  return { os, browser };
+}
+
+interface SecuritySectionProps {
+  onRequestDelete: () => void;
+}
+
+export function SecuritySection({ onRequestDelete }: SecuritySectionProps) {
+  const sessions = useMySessions();
+  const revoke = useRevokeSession();
+  const { toast } = useToast();
+  const [target, setTarget] = useState<SessionInfo | null>(null);
+
+  const handleRevoke = async () => {
+    if (target === null) {
+      return;
+    }
+
+    try {
+      await revoke.mutateAsync(target.id);
+      toast({ title: "Đã thu hồi phiên đăng nhập", variant: "success" });
+      setTarget(null);
+    } catch (error) {
+      toast({
+        title: "Không thu hồi được phiên",
+        description: getApiErrorMessage(error),
+        variant: "error",
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-3">
+        <div>
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+            <KeyRound className="size-4" aria-hidden />
+            Mật khẩu
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Đặt lại mật khẩu qua mã xác thực gửi tới số điện thoại của bạn.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="lg"
+          className="h-9"
+          nativeButton={false}
+          render={<Link href="/forgot-password" />}
+        >
+          Đổi mật khẩu
+        </Button>
+      </div>
+
+      <div>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-foreground">
+            Phiên đăng nhập
+          </h3>
+          {sessions.isFetching && !sessions.isPending && (
+            <RefreshCw className="size-3.5 animate-spin text-muted-foreground" aria-hidden />
+          )}
+        </div>
+
+        {sessions.isPending ? (
+          <div className="space-y-2" aria-hidden>
+            {Array.from({ length: 2 }).map((_, index) => (
+              <div
+                key={index}
+                className="h-16 animate-pulse rounded-xl border border-border bg-muted/60"
+              />
+            ))}
+          </div>
+        ) : sessions.isError ? (
+          <Alert variant="destructive" title="Không tải được phiên đăng nhập">
+            <p>{getApiErrorMessage(sessions.error)}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-3"
+              onClick={() => {
+                void sessions.refetch();
+              }}
+            >
+              Thử lại
+            </Button>
+          </Alert>
+        ) : (
+          <ul className="space-y-2">
+            {(sessions.data?.sessions ?? []).map((session) => {
+              const mobile = isMobile(session.userAgent);
+              const Icon = mobile ? Smartphone : Monitor;
+              const device = describeDevice(session.userAgent);
+
+              return (
+                <li
+                  key={session.id}
+                  className="flex items-center gap-3 rounded-xl border border-border px-3.5 py-3"
+                >
+                  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
+                    <Icon className="size-4" aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+                      {device.os}
+                      {device.browser !== "" && (
+                        <span className="text-xs font-normal text-muted-foreground">
+                          · {device.browser}
+                        </span>
+                      )}
+                      {session.isCurrent && (
+                        <span className="rounded-full bg-status-green-bg px-2 py-0.5 text-[11px] font-semibold text-status-green-fg">
+                          Phiên hiện tại
+                        </span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {session.lastUsedAt !== null
+                        ? `Hoạt động ${formatRelativeTime(session.lastUsedAt)}`
+                        : "Chưa có hoạt động"}
+                      {session.ipAddress !== null && ` · ${session.ipAddress}`}
+                    </p>
+                  </div>
+
+                  {!session.isCurrent && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      disabled={revoke.isPending}
+                      onClick={() => setTarget(session)}
+                    >
+                      Thu hồi
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-3">
+        <div>
+          <p className="text-sm font-semibold text-destructive">Xoá tài khoản</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Tài khoản và dữ liệu cá nhân sẽ bị xoá vĩnh viễn, không thể khôi phục.
+          </p>
+        </div>
+        <Button
+          variant="destructive"
+          size="lg"
+          className="h-9"
+          onClick={onRequestDelete}
+        >
+          <Trash2 className="size-4" aria-hidden />
+          Xoá tài khoản
+        </Button>
+      </div>
+
+      <ConfirmDialog
+        open={target !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setTarget(null);
+          }
+        }}
+        title="Thu hồi phiên đăng nhập?"
+        description={
+          target !== null
+            ? `Thiết bị ${describeDevice(target.userAgent).os} sẽ bị đăng xuất khỏi tài khoản của bạn.`
+            : undefined
+        }
+        confirmLabel="Thu hồi"
+        destructive
+        loading={revoke.isPending}
+        onConfirm={() => {
+          void handleRevoke();
+        }}
+      />
+    </div>
+  );
+}

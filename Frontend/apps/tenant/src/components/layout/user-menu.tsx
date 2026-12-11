@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { Bell, ChevronDown, LogOut, Settings, UserRound } from "lucide-react";
+import { Bell, ChevronDown, Heart, LogOut, Settings, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/hooks/use-session";
 import { cn } from "@/lib/utils";
@@ -50,10 +50,17 @@ export function UserMenu({ className }: { className?: string }) {
             <div className="my-1 h-px bg-border" />
             <Menu.Item
               className={itemClass}
-              onClick={() => router.push("/tai-khoan/cai-dat")}
+              onClick={() => router.push("/tai-khoan")}
             >
               <UserRound className="size-4" aria-hidden />
               Tài khoản
+            </Menu.Item>
+            <Menu.Item
+              className={itemClass}
+              onClick={() => router.push("/tai-khoan/yeu-thich")}
+            >
+              <Heart className="size-4" aria-hidden />
+              Phòng đã lưu
             </Menu.Item>
             <Menu.Item
               className={itemClass}

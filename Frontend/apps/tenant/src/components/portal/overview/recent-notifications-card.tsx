@@ -36,7 +36,11 @@ export function RecentNotificationsCard() {
       markRead.mutate(item.id);
     }
 
-    router.push(notificationHref(item));
+    const href = notificationHref(item);
+
+    if (href !== null) {
+      router.push(href);
+    }
   };
 
   return (

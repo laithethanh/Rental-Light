@@ -6,11 +6,13 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { label: "Tổng quan", href: "/tai-khoan" },
+  { label: "Yêu thích", href: "/tai-khoan/yeu-thich" },
   { label: "Yêu cầu thuê", href: "/tai-khoan/yeu-cau-thue" },
   { label: "Cọc", href: "/tai-khoan/coc" },
   { label: "Hợp đồng", href: "/tai-khoan/hop-dong" },
   { label: "Hóa đơn", href: "/tai-khoan/hoa-don" },
   { label: "Sự cố", href: "/tai-khoan/su-co" },
+  { label: "Cài đặt", href: "/tai-khoan/cai-dat" },
 ];
 
 const isActive = (pathname: string, href: string): boolean =>

@@ -1,34 +1,49 @@
 import type { NotificationItem } from "@repo/types";
 
-type NotificationRef = Pick<NotificationItem, "relatedType" | "relatedId">;
+type NotificationRef = Pick<
+  NotificationItem,
+  "relatedType" | "relatedId" | "type"
+>;
 
-export function notificationHref(notification: NotificationRef): string {
-  const type = notification.relatedType?.toLowerCase() ?? "";
+function routeFor(key: string, id: number | null): string | null {
+  switch (key) {
+    case "bill":
+      return id === null ? "/tai-khoan/hoa-don" : `/tai-khoan/hoa-don/${id}`;
+    case "payment":
+      return id === null
+        ? "/tai-khoan/thanh-toan"
+        : `/tai-khoan/thanh-toan/${id}`;
+    case "contract":
+      return id === null
+        ? "/tai-khoan/hop-dong"
+        : `/tai-khoan/hop-dong/${id}`;
+    case "deposit":
+      return "/tai-khoan/coc";
+    case "request":
+    case "rental_request":
+    case "rentalrequest":
+      return "/tai-khoan/yeu-cau-thue";
+    case "maintenance":
+    case "maintenance_request":
+    case "maintenancerequest":
+      return id === null ? "/tai-khoan/su-co" : `/tai-khoan/su-co/${id}`;
+    case "move_out":
+    case "move_out_request":
+    case "moveoutrequest":
+      return "/tai-khoan/tra-phong";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Resolve the deep-link for a notification. Returns `null` when the
+ * notification has no destination — the caller should only mark it as read.
+ */
+export function notificationHref(notification: NotificationRef): string | null {
+  const relatedType = notification.relatedType?.toLowerCase() ?? "";
+  const fallbackType = notification.type?.toLowerCase() ?? "";
   const id = notification.relatedId;
 
-  if (type === "bill" && id !== null) {
-    return `/tai-khoan/hoa-don/${id}`;
-  }
-
-  if (type === "payment") {
-    return "/tai-khoan/hoa-don";
-  }
-
-  if (type === "contract") {
-    return "/tai-khoan/hop-dong";
-  }
-
-  if (type === "deposit") {
-    return "/tai-khoan/coc";
-  }
-
-  if (type === "request" || type === "rental_request" || type === "rentalrequest") {
-    return "/tai-khoan/yeu-cau-thue";
-  }
-
-  if (type === "maintenance") {
-    return "/tai-khoan/su-co";
-  }
-
-  return "/tai-khoan/thong-bao";
+  return routeFor(relatedType, id) ?? routeFor(fallbackType, id);
 }

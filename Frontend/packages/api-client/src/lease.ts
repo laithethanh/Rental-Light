@@ -119,7 +119,11 @@ export const createContractApi = (api: ApiClient) => ({
       )
       .then((data) => data.handovers),
   getSettlement: (contractId: number) =>
-    api.get<{ settlement: Settlement | null }>(`/contracts/${contractId}/settlement`),
+    api
+      .get<{ settlement: Settlement | null }>(
+        `/contracts/${contractId}/settlement`,
+      )
+      .then((data) => data.settlement),
 });
 
 export const createHandoverApi = (api: ApiClient) => ({
@@ -131,14 +135,24 @@ export const createHandoverApi = (api: ApiClient) => ({
 
 export const createMoveOutApi = (api: ApiClient) => ({
   list: (contractId: number) =>
-    api.get<MoveOutRequest[]>(`/contracts/${contractId}/move-out-requests`),
+    api
+      .get<{ requests: MoveOutRequest[] }>(
+        `/contracts/${contractId}/move-out-requests`,
+      )
+      .then((data) => data.requests),
   create: (contractId: number, input: CreateMoveOutRequestInput) =>
-    api.post<MoveOutRequest>(
-      `/contracts/${contractId}/move-out-requests`,
-      input,
-    ),
+    api
+      .post<{ request: MoveOutRequest }>(
+        `/contracts/${contractId}/move-out-requests`,
+        input,
+      )
+      .then((data) => data.request),
   cancel: (requestId: number) =>
-    api.post<unknown>(`/move-out-requests/${requestId}/cancel`),
+    api
+      .post<{ request: MoveOutRequest }>(
+        `/move-out-requests/${requestId}/cancel`,
+      )
+      .then((data) => data.request),
 });
 
 export type RentalRequestApi = ReturnType<typeof createRentalRequestApi>;
