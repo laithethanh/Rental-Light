@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { AlertTriangle, Loader2, RefreshCw, Send, X } from "lucide-react";
+import { Loader2, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import type { DepositDetail } from "@repo/types";
 import { getApiErrorMessage } from "@repo/api-client";
@@ -9,24 +9,11 @@ import { Alert } from "@/components/feedback/alert";
 import { SkeletonCard } from "@/components/data/skeleton-card";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
-import { uploadApi } from "@/lib/api-domains";
+import { PaymentForm } from "@/components/portal/billing/payment-form";
+import { useCancelPayment } from "@/components/portal/billing/mutations";
 import { formatDateTime, formatMoney, isPastMoment } from "@/lib/format";
-import { BankTransferInfo } from "./bank-transfer-info";
 import { DepositCountdown } from "./countdown";
-import {
-  useCancelPayment,
-  useCreateDepositPayment,
-} from "./mutations";
 import { useDepositDetail } from "./queries";
-import { ProofUploadField } from "./proof-upload-field";
-
-const createIdempotencyKey = (): string => {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-};
 
 const isActivePaymentStatus = (status: string): boolean =>
   status === "awaiting_confirmation" || status === "pending";
@@ -117,12 +104,7 @@ function DepositPaymentContent({
   onSubmitted: () => void;
 }) {
   const { toast } = useToast();
-  const createPayment = useCreateDepositPayment();
   const cancelPayment = useCancelPayment();
-  const [file, setFile] = useState<File | null>(null);
-  const [error, setError] = useState<string | undefined>();
-  const [submitting, setSubmitting] = useState(false);
-  const [idempotencyKey] = useState(createIdempotencyKey);
   const [confirmCancel, setConfirmCancel] = useState(false);
 
   const instruction = deposit.paymentInstruction;
@@ -131,49 +113,6 @@ function DepositPaymentContent({
     null;
   const isPending = deposit.status === "pending";
   const isExpired = isPastMoment(deposit.expiredAt);
-
-  const handleSubmit = async () => {
-    if (instruction === null) {
-      return;
-    }
-
-    if (file === null) {
-      setError("Vui lòng tải ảnh chứng từ chuyển khoản.");
-      return;
-    }
-
-    setError(undefined);
-    setSubmitting(true);
-
-    try {
-      const uploaded = await uploadApi.upload("payment_proof", file);
-
-      await createPayment.mutateAsync({
-        idempotencyKey,
-        input: {
-          depositId: deposit.id,
-          collectionMode: "direct",
-          method: "bank_transfer",
-          amount: instruction.amount,
-          proofImageMediaId: uploaded.mediaId,
-          transferContent: instruction.transferContent,
-        },
-      });
-
-      toast({
-        title: "Đã gửi xác nhận thanh toán",
-        description:
-          "Chủ trọ sẽ kiểm tra chứng từ và xác nhận khoản cọc trong thời gian sớm nhất.",
-        variant: "success",
-      });
-      onSubmitted();
-      onClose();
-    } catch (submitError) {
-      setError(getApiErrorMessage(submitError));
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleCancelPayment = async () => {
     if (activePayment === null) {
@@ -278,49 +217,26 @@ function DepositPaymentContent({
           được hướng dẫn thanh toán.
         </Alert>
       ) : (
-        <>
-          <BankTransferInfo instruction={instruction} />
-
-          <div>
-            <ProofUploadField
-              id="deposit-payment-proof"
-              file={file}
-              onChange={(nextFile) => {
-                setFile(nextFile);
-                if (nextFile !== null) {
-                  setError(undefined);
-                }
-              }}
-              disabled={submitting}
-            />
-          </div>
-
-          {error !== undefined && (
-            <Alert variant="destructive" title="Chưa thể gửi xác nhận">
-              {error}
-            </Alert>
-          )}
-
-          <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-            <AlertTriangle className="size-4 shrink-0 text-status-yellow-fg" aria-hidden />
-            Chỉ gửi sau khi bạn đã chuyển khoản đúng số tiền và nội dung.
-          </div>
-
-          <Button
-            className="h-11 w-full"
-            disabled={submitting || file === null}
-            onClick={() => {
-              void handleSubmit();
-            }}
-          >
-            {submitting ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden />
-            ) : (
-              <Send className="size-4" aria-hidden />
-            )}
-            {submitting ? "Đang gửi…" : "Tôi đã chuyển khoản"}
-          </Button>
-        </>
+        <PaymentForm
+          amountDue={instruction.amount}
+          transferContent={instruction.transferContent}
+          depositId={deposit.id}
+          allowDirect
+          methods={["bank_transfer"]}
+          instruction={instruction}
+          lockAmount
+          idPrefix="deposit-payment"
+          onSubmitted={() => {
+            toast({
+              title: "Đã gửi xác nhận thanh toán",
+              description:
+                "Chủ trọ sẽ kiểm tra chứng từ và xác nhận khoản cọc trong thời gian sớm nhất.",
+              variant: "success",
+            });
+            onSubmitted();
+            onClose();
+          }}
+        />
       )}
     </div>
   );

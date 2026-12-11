@@ -241,6 +241,38 @@ export const findBillRow = async (billId: number): Promise<BillRow | null> => {
   return rows[0] ?? null;
 };
 
+export interface BillPaymentAccountRow {
+  houseId: number;
+  defaultBankAccountId: number | null;
+  allowDirectPayment: boolean;
+}
+
+export const findBillPaymentAccount = async (
+  billId: number,
+): Promise<BillPaymentAccountRow | null> => {
+  const rows = await sequelize.query<BillPaymentAccountRow>(
+    `SELECT r.houseId, h.defaultBankAccountId, h.allowDirectPayment
+       FROM bills b
+       JOIN contracts c ON c.id = b.contractId
+       JOIN rooms r ON r.id = c.roomId
+       JOIN houses h ON h.id = r.houseId
+      WHERE b.id = :billId
+      LIMIT 1`,
+    { replacements: { billId }, type: QueryTypes.SELECT },
+  );
+
+  const row = rows[0];
+
+  return row === undefined
+    ? null
+    : {
+        houseId: row.houseId,
+        defaultBankAccountId:
+          row.defaultBankAccountId === null ? null : Number(row.defaultBankAccountId),
+        allowDirectPayment: Boolean(row.allowDirectPayment),
+      };
+};
+
 export const listBillDetails = async (billId: number): Promise<BillDetailRow[]> =>
   sequelize.query<BillDetailRow>(
     `SELECT bd.id, bd.billId, bd.itemType, bd.serviceId, s.name AS serviceName,

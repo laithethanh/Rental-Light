@@ -149,7 +149,7 @@ export interface DepositRefundTransfer {
   updatedAt: string;
 }
 
-export interface DepositPaymentInstruction {
+export interface BankTransferInstruction {
   method: string;
   amount: string;
   transferContent: string;
@@ -158,6 +158,9 @@ export interface DepositPaymentInstruction {
   accountNumber: string;
   accountHolder: string;
   qrImageUrl: string;
+}
+
+export interface DepositPaymentInstruction extends BankTransferInstruction {
   expiresAt: string;
 }
 
@@ -317,10 +320,13 @@ export interface BillUsageRow {
   imageProofMediaId: number | null;
 }
 
+export interface BillPaymentInstruction extends BankTransferInstruction {}
+
 export interface BillDetailResponse {
   bill: Bill;
   details: BillDetailRow[];
   usage: BillUsageRow[];
+  paymentInstruction: BillPaymentInstruction | null;
 }
 
 export interface PaymentAllocation {
@@ -357,8 +363,27 @@ export interface Payment {
   paidAt: string | null;
   confirmedAt: string | null;
   canceledAt: string | null;
+  rejectReason: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PaymentReceipt {
+  paymentCode: string;
+  status: PaymentStatus;
+  amount: string;
+  method: PaymentMethod;
+  collectionMode: PaymentCollectionMode;
+  transferContent: string | null;
+  paidAt: string | null;
+  confirmedAt: string | null;
+  createdAt: string;
+  payer: { id: number; fullName: string; phone: string | null };
+  room: Payment["room"];
+  deposit: Payment["deposit"];
+  billId: number | null;
+  bill: Payment["bill"];
+  allocations: PaymentAllocation[];
 }
 
 export interface MaintenanceImage {

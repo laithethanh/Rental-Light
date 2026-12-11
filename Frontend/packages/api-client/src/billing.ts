@@ -7,6 +7,7 @@ import type {
   Payment,
   PaymentCollectionMode,
   PaymentMethod,
+  PaymentReceipt,
   PaymentStatus,
 } from "@repo/types";
 import type { ApiClient } from "./client";
@@ -58,7 +59,9 @@ export const createPaymentApi = (api: ApiClient) => ({
   get: (paymentId: number) =>
     api.get<{ payment: Payment }>(`/payments/${paymentId}`).then((data) => data.payment),
   getReceipt: (paymentId: number) =>
-    api.get<unknown>(`/payments/${paymentId}/receipt`),
+    api
+      .get<{ receipt: PaymentReceipt }>(`/payments/${paymentId}/receipt`)
+      .then((data) => data.receipt),
   cancel: (paymentId: number) =>
     api
       .post<{ payment: Payment }>(`/payments/${paymentId}/cancel`)

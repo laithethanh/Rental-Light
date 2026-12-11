@@ -6,6 +6,7 @@ import {
   type Transaction,
 } from 'sequelize';
 import {
+  BankAccount,
   Bill,
   BillDetail,
   Contract,
@@ -17,10 +18,12 @@ import {
   type BillDetailItemType,
 } from '../models';
 import * as repository from '../repositories/billing.repository';
+import { bankAccountCipher } from '../config/fieldEncryption';
 import { appError, AppError } from '../utils/AppError';
 import { generateBusinessCode } from '../utils/businessCode';
 import { getVietnamTimeParts } from '../utils/dateTime';
 import { formatMoney, toMoney } from '../utils/money';
+import { buildVietQrImageUrl } from '../utils/vietqr';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { withTransactionRetry } from '../utils/transaction';
 import { recordActivity } from './activityLog.service';
@@ -847,6 +850,84 @@ export interface BillViewer {
   canManage: boolean;
 }
 
+interface BillPaymentInstruction {
+  method: 'bank_transfer';
+  amount: string;
+  transferContent: string;
+  bankName: string;
+  bankBin: string;
+  accountNumber: string;
+  accountHolder: string;
+  qrImageUrl: string;
+}
+
+const readPlainAccountNumber = (stored: string): string =>
+  bankAccountCipher.isEncrypted(stored) ? bankAccountCipher.decrypt(stored) : stored;
+
+const buildBillPaymentInstruction = async (
+  bill: repository.BillRow,
+  viewer?: BillViewer,
+): Promise<BillPaymentInstruction | null> => {
+  if (viewer === undefined || viewer.canManage === true) {
+    return null;
+  }
+
+  if (bill.status !== 'unpaid' && bill.status !== 'partial' && bill.status !== 'overdue') {
+    return null;
+  }
+
+  const remaining = toMoney(bill.totalAmount).minus(toMoney(bill.paidAmount));
+
+  if (remaining.lte(0)) {
+    return null;
+  }
+
+  const target = await repository.findBillPaymentAccount(bill.id);
+
+  if (
+    target === null ||
+    target.defaultBankAccountId === null ||
+    target.allowDirectPayment !== true
+  ) {
+    return null;
+  }
+
+  const account = (await BankAccount.findByPk(target.defaultBankAccountId, {
+    attributes: ['id', 'bankName', 'bankBin', 'accountNumber', 'accountHolder'],
+  })) as unknown as {
+    bankName: string;
+    bankBin: string | null;
+    accountNumber: string;
+    accountHolder: string;
+  } | null;
+
+  if (account === null) {
+    return null;
+  }
+
+  const accountNumber = readPlainAccountNumber(account.accountNumber);
+  const amount = formatMoney(remaining.toFixed(2));
+  const transferContent = `TT ${bill.billCode}`;
+
+  return {
+    method: 'bank_transfer',
+    amount,
+    transferContent,
+    bankName: account.bankName,
+    bankBin: account.bankBin ?? '',
+    accountNumber,
+    accountHolder: account.accountHolder,
+    qrImageUrl: buildVietQrImageUrl({
+      bankBin: account.bankBin,
+      bankName: account.bankName,
+      accountNumber,
+      accountName: account.accountHolder,
+      amount,
+      addInfo: transferContent,
+    }),
+  };
+};
+
 export const getBill = async (
   billId: number,
   viewer?: BillViewer,
@@ -854,6 +935,7 @@ export const getBill = async (
   bill: repository.BillRow;
   details: repository.BillDetailRow[];
   usage: repository.BillUsageRow[];
+  paymentInstruction: BillPaymentInstruction | null;
 }> => {
   const bill = await repository.findBillRow(billId);
 
@@ -870,15 +952,17 @@ export const getBill = async (
     throw appError('BILL_NOT_FOUND');
   }
 
-  const [details, usage] = await Promise.all([
+  const [details, usage, paymentInstruction] = await Promise.all([
     repository.listBillDetails(billId),
     repository.listBillUsage(billId),
+    buildBillPaymentInstruction(bill, viewer),
   ]);
 
   return {
     bill: mapBill(bill),
     details: details.map(mapDetail),
     usage: usage.map(mapUsage),
+    paymentInstruction,
   };
 };
 

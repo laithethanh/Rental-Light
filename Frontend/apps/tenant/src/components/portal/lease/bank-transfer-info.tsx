@@ -1,12 +1,12 @@
 import Image from "next/image";
-import type { DepositPaymentInstruction } from "@repo/types";
+import type { BankTransferInstruction } from "@repo/types";
 import { formatMoney } from "@/lib/format";
 import { CopyValue } from "./copy-value";
 
 export function BankTransferInfo({
   instruction,
 }: {
-  instruction: DepositPaymentInstruction;
+  instruction: BankTransferInstruction;
 }) {
   return (
     <div className="rounded-xl border border-border bg-surface-sunken p-4">
@@ -18,7 +18,7 @@ export function BankTransferInfo({
           <div className="mx-auto shrink-0 self-start rounded-lg border border-border bg-white p-1.5 sm:mx-0">
             <Image
               src={instruction.qrImageUrl}
-              alt="Mã QR chuyển khoản cọc"
+              alt="Mã QR chuyển khoản"
               width={168}
               height={168}
               unoptimized
