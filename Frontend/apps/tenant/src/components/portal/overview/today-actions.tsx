@@ -1,0 +1,229 @@
+"use client";
+
+import dayjs from "dayjs";
+import {
+  CalendarClock,
+  Clock3,
+  ReceiptText,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { formatMoney, formatStatusLabel } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  useActiveRentalRequests,
+  useAwaitingPayments,
+  useMyBills,
+  useOpenMaintenance,
+} from "./queries";
+import { BlockError, RowsSkeleton, SectionShell } from "./ui";
+
+type ActionTone = "danger" | "warning" | "info";
+
+interface ActionItem {
+  key: string;
+  tone: ActionTone;
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  href: string;
+  cta: string;
+}
+
+const TONE_CLASS: Record<ActionTone, string> = {
+  danger: "bg-status-red-bg text-status-red-fg",
+  warning: "bg-status-yellow-bg text-status-yellow-fg",
+  info: "bg-status-indigo-bg text-status-indigo-fg",
+};
+
+const TONE_ORDER: Record<ActionTone, number> = {
+  danger: 0,
+  warning: 1,
+  info: 2,
+};
+
+export function TodayActions() {
+  const bills = useMyBills();
+  const maintenance = useOpenMaintenance();
+  const rentals = useActiveRentalRequests();
+  const payments = useAwaitingPayments();
+
+  const now = dayjs();
+  const items: ActionItem[] = [];
+
+  for (const bill of bills.data ?? []) {
+    if (bill.status === "paid" || bill.status === "canceled" || bill.status === "draft") {
+      continue;
+    }
+
+    const due = dayjs(bill.dueDate);
+    const daysLeft = due.startOf("day").diff(now.startOf("day"), "day");
+
+    if (bill.status === "overdue" || daysLeft < 0) {
+      items.push({
+        key: `bill-${bill.id}`,
+        tone: "danger",
+        icon: ReceiptText,
+        title: `Hóa đơn tháng ${bill.month}/${bill.year} quá hạn`,
+        description: `${formatMoney(bill.totalAmount)} · trễ ${Math.abs(daysLeft)} ngày`,
+        href: `/tai-khoan/hoa-don/${bill.id}`,
+        cta: "Thanh toán",
+      });
+    } else if (daysLeft <= 3) {
+      items.push({
+        key: `bill-${bill.id}`,
+        tone: "warning",
+        icon: ReceiptText,
+        title: `Hóa đơn tháng ${bill.month}/${bill.year} sắp đến hạn`,
+        description: `${formatMoney(bill.totalAmount)} · ${
+          daysLeft === 0 ? "đến hạn hôm nay" : `còn ${daysLeft} ngày`
+        }`,
+        href: `/tai-khoan/hoa-don/${bill.id}`,
+        cta: "Thanh toán",
+      });
+    }
+  }
+
+  for (const request of maintenance.data ?? []) {
+    items.push({
+      key: `maintenance-${request.id}`,
+      tone: "info",
+      icon: Wrench,
+      title: request.title,
+      description: `Sự cố · ${formatStatusLabel("maintenance", request.status)}`,
+      href: "/tai-khoan/su-co",
+      cta: "Xem",
+    });
+  }
+
+  for (const rental of rentals.data ?? []) {
+    if (rental.status !== "confirmed") {
+      continue;
+    }
+
+    const at = dayjs(rental.appointmentDate);
+    const isToday = at.isValid() && at.isSame(now, "day");
+    const when = at.isValid() ? at.format("HH:mm · DD/MM") : "Sắp tới";
+
+    items.push({
+      key: `rental-${rental.id}`,
+      tone: "info",
+      icon: CalendarClock,
+      title: isToday ? "Lịch xem phòng hôm nay" : "Lịch xem phòng sắp tới",
+      description: `${rental.room.house.name} · Phòng ${rental.room.roomNumber} · ${when}`,
+      href: "/tai-khoan/yeu-cau-thue",
+      cta: "Xem",
+    });
+  }
+
+  for (const payment of payments.data ?? []) {
+    items.push({
+      key: `payment-${payment.id}`,
+      tone: "info",
+      icon: Clock3,
+      title: "Thanh toán đang chờ xác nhận",
+      description: formatMoney(payment.amount),
+      href: "/tai-khoan/hoa-don",
+      cta: "Xem",
+    });
+  }
+
+  items.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
+
+  const visible = items.slice(0, 4);
+  const remaining = items.length - visible.length;
+  const isLoading =
+    bills.isLoading ||
+    maintenance.isLoading ||
+    rentals.isLoading ||
+    payments.isLoading;
+  const hasError =
+    bills.isError || maintenance.isError || rentals.isError || payments.isError;
+
+  const retryAll = () => {
+    void bills.refetch();
+    void maintenance.refetch();
+    void rentals.refetch();
+    void payments.refetch();
+  };
+
+  return (
+    <SectionShell
+      id="today"
+      title="Cần làm hôm nay"
+      action={
+        items.length > 0 ? (
+          <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-secondary-foreground">
+            {items.length} việc
+          </span>
+        ) : undefined
+      }
+    >
+      {visible.length === 0 && isLoading ? (
+        <RowsSkeleton rows={3} />
+      ) : visible.length === 0 && hasError ? (
+        <BlockError
+          message="Không tải được một số mục cần chú ý."
+          onRetry={retryAll}
+        />
+      ) : visible.length === 0 ? (
+        <div className="flex items-center gap-3 px-4 py-5 sm:px-5">
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-status-green-bg text-status-green-fg">
+            <Clock3 className="size-4" aria-hidden />
+          </span>
+          <p className="text-sm text-muted-foreground">
+            Mọi thứ đang ổn. Không có việc nào cần xử lý ngay.
+          </p>
+        </div>
+      ) : (
+        <ul className="divide-y divide-border/60">
+          {visible.map((item) => {
+            const Icon = item.icon;
+
+            return (
+              <li
+                key={item.key}
+                className="flex items-start gap-3 px-4 py-3.5 sm:px-5"
+              >
+                <span
+                  className={cn(
+                    "mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl",
+                    TONE_CLASS[item.tone],
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-foreground">
+                    {item.title}
+                  </p>
+                  {item.description !== undefined && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {item.description}
+                    </p>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  nativeButton={false}
+                  render={<Link href={item.href} />}
+                  className="shrink-0 text-primary hover:text-primary"
+                >
+                  {item.cta}
+                </Button>
+              </li>
+            );
+          })}
+          {remaining > 0 && (
+            <li className="px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
+              Còn {remaining} việc khác cần chú ý.
+            </li>
+          )}
+        </ul>
+      )}
+    </SectionShell>
+  );
+}

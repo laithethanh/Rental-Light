@@ -8,7 +8,11 @@ import { UserMenu } from "@/components/layout/user-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useSession } from "@/hooks/use-session";
 
-const firstNameOf = (fullName: string): string => fullName.trim().split(/\s+/)[0] ?? "";
+const givenNameOf = (fullName: string): string => {
+  const parts = fullName.trim().split(/\s+/);
+
+  return parts[parts.length - 1] ?? "";
+};
 
 export function PortalHeader() {
   const { user } = useSession();
@@ -24,7 +28,7 @@ export function PortalHeader() {
               href="/tai-khoan"
               className="font-medium text-foreground hover:text-primary"
             >
-              {firstNameOf(user.fullName)}
+              {givenNameOf(user.fullName)}
             </Link>
           </p>
         )}

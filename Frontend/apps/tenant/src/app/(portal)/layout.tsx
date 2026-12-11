@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Container } from "@/components/layout/container";
 import { MobileTabBar } from "@/components/layout/mobile-tab-bar";
+import { PortalFooter } from "@/components/layout/portal-footer";
 import { PortalHeader } from "@/components/layout/portal-header";
 import { PortalTabNav } from "@/components/layout/portal-tab-nav";
 import { SessionGate } from "@/components/layout/session-gate";
@@ -17,9 +18,10 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
         </a>
         <PortalHeader />
         <PortalTabNav />
-        <main id="main" className="flex-1 pb-24 md:pb-12">
+        <main id="main" className="flex-1">
           <Container className="py-6 lg:py-8">{children}</Container>
         </main>
+        <PortalFooter />
         <MobileTabBar />
       </div>
     </SessionGate>
