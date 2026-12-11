@@ -67,6 +67,7 @@ export type {
 export {
   createContractApi,
   createDepositApi,
+  createHandoverApi,
   createMoveOutApi,
   createRentalRequestApi,
 } from "./lease";
@@ -77,6 +78,7 @@ export type {
   CreateRentalRequestInput,
   CreateRoomDepositInput,
   DepositApi,
+  HandoverApi,
   ListContractsQuery,
   ListDepositsQuery,
   ListRentalRequestsQuery,
@@ -99,3 +101,5 @@ export type {
 } from "./maintenance";
 export { createUploadApi } from "./upload";
 export type { UploadApi, UploadPurpose, UploadResult } from "./upload";
+export { createFileApi } from "./files";
+export type { FileApi, SignedFileResult } from "./files";

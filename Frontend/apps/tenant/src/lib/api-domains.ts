@@ -3,6 +3,8 @@ import {
   createContractApi,
   createDepositApi,
   createFavoriteApi,
+  createFileApi,
+  createHandoverApi,
   createMaintenanceApi,
   createMeApi,
   createMoveOutApi,
@@ -21,6 +23,8 @@ export const notificationApi = createNotificationApi(api);
 export const rentalRequestApi = createRentalRequestApi(api);
 export const depositApi = createDepositApi(api);
 export const contractApi = createContractApi(api);
+export const handoverApi = createHandoverApi(api);
+export const fileApi = createFileApi(api);
 export const moveOutApi = createMoveOutApi(api);
 export const billingApi = createBillingApi(api);
 export const paymentApi = createPaymentApi(api);

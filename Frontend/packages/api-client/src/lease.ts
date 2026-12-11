@@ -1,10 +1,13 @@
 import type {
   ContractDetail,
+  ContractOccupant,
+  ContractRentChange,
   ContractSummary,
   CursorPage,
   Deposit,
   DepositDetail,
   DepositStatus,
+  HandoverRecord,
   MoveOutRequest,
   PaginatedItems,
   RentalRequest,
@@ -94,9 +97,36 @@ export const createContractApi = (api: ApiClient) => ({
   listMine: (query: ListContractsQuery = {}) =>
     api.paginated<ContractSummary>({ method: "GET", url: "/contracts", params: query }),
   get: (contractId: number) =>
-    api.get<ContractDetail>(`/contracts/${contractId}`),
+    api
+      .get<{ contract: ContractDetail }>(`/contracts/${contractId}`)
+      .then((data) => data.contract),
+  listOccupants: (contractId: number) =>
+    api
+      .get<{ occupants: ContractOccupant[] }>(
+        `/contracts/${contractId}/occupants`,
+      )
+      .then((data) => data.occupants),
+  listRentChanges: (contractId: number) =>
+    api
+      .get<{ rentChanges: ContractRentChange[] }>(
+        `/contracts/${contractId}/rent-changes`,
+      )
+      .then((data) => data.rentChanges),
+  listHandovers: (contractId: number) =>
+    api
+      .get<{ handovers: HandoverRecord[] }>(
+        `/contracts/${contractId}/handovers`,
+      )
+      .then((data) => data.handovers),
   getSettlement: (contractId: number) =>
     api.get<{ settlement: Settlement | null }>(`/contracts/${contractId}/settlement`),
+});
+
+export const createHandoverApi = (api: ApiClient) => ({
+  sign: (handoverId: number) =>
+    api
+      .post<{ handover: HandoverRecord }>(`/handovers/${handoverId}/sign`)
+      .then((data) => data.handover),
 });
 
 export const createMoveOutApi = (api: ApiClient) => ({
@@ -114,6 +144,7 @@ export const createMoveOutApi = (api: ApiClient) => ({
 export type RentalRequestApi = ReturnType<typeof createRentalRequestApi>;
 export type DepositApi = ReturnType<typeof createDepositApi>;
 export type ContractApi = ReturnType<typeof createContractApi>;
+export type HandoverApi = ReturnType<typeof createHandoverApi>;
 export type MoveOutApi = ReturnType<typeof createMoveOutApi>;
 
 export type { PaginatedItems };

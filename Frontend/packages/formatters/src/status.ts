@@ -29,7 +29,7 @@ const CONTRACT: Record<string, StatusMeta> = {
   draft: { label: "Bản nháp", variant: "gray" },
   pending_signature: { label: "Chờ ký", variant: "yellow" },
   active: { label: "Đang hiệu lực", variant: "green" },
-  finished: { label: "Đã hết hạn", variant: "indigo" },
+  finished: { label: "Đã kết thúc", variant: "gray" },
   terminated: { label: "Đã chấm dứt", variant: "red" },
   liquidated: { label: "Đã thanh lý", variant: "gray" },
 };
