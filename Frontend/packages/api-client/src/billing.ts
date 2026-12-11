@@ -49,15 +49,20 @@ export const createBillingApi = (api: ApiClient) => ({
 
 export const createPaymentApi = (api: ApiClient) => ({
   create: (input: CreatePaymentInput, idempotencyKey: string) =>
-    api.post<Payment>("/payments", input, { idempotencyKey }),
+    api
+      .post<{ payment: Payment }>("/payments", input, { idempotencyKey })
+      .then((data) => data.payment),
   listMine: (
     query: { cursor?: string; limit?: number; status?: PaymentStatus } = {},
   ) => api.get<CursorPage<Payment>>("/me/payments", { params: query }),
-  get: (paymentId: number) => api.get<Payment>(`/payments/${paymentId}`),
+  get: (paymentId: number) =>
+    api.get<{ payment: Payment }>(`/payments/${paymentId}`).then((data) => data.payment),
   getReceipt: (paymentId: number) =>
     api.get<unknown>(`/payments/${paymentId}/receipt`),
   cancel: (paymentId: number) =>
-    api.post<Payment>(`/payments/${paymentId}/cancel`),
+    api
+      .post<{ payment: Payment }>(`/payments/${paymentId}/cancel`)
+      .then((data) => data.payment),
 });
 
 export type BillingApi = ReturnType<typeof createBillingApi>;

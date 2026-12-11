@@ -51,6 +51,7 @@ export function BookingPanel({
 
   const statusMeta = getRoomStatusMeta(room.status);
   const available = statusMeta.available;
+  const depositAvailable = available && allowDirectPayment !== false;
   const loading = status === "loading";
 
   const handleStart = (nextIntent: BookingIntent) => {
@@ -77,6 +78,7 @@ export function BookingPanel({
       intent={intent}
       onIntentChange={setIntent}
       available={available}
+      depositAllowed={allowDirectPayment !== false}
     />
   );
 
@@ -126,11 +128,13 @@ export function BookingPanel({
               variant="outline"
               className="h-11 w-full"
               onClick={() => handleStart("deposit")}
-              disabled={loading || !available}
+              disabled={loading || !depositAvailable}
               title={
-                available
-                  ? undefined
-                  : "Phòng hiện không còn trống để đặt cọc."
+                !available
+                  ? "Phòng hiện không còn trống để đặt cọc."
+                  : !depositAvailable
+                    ? "Chủ trọ chưa mở đặt cọc trực tuyến."
+                    : undefined
               }
             >
               <Wallet className="size-4" aria-hidden />
@@ -143,6 +147,14 @@ export function BookingPanel({
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               Phòng hiện không còn trống nên chưa thể đặt cọc. Bạn vẫn có thể
               đặt lịch xem hoặc chọn phòng khác.
+            </p>
+          )}
+
+          {available && !depositAvailable && (
+            <p className="mt-3 flex items-start gap-2 rounded-lg bg-muted/60 p-2.5 text-xs text-muted-foreground">
+              <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              Chủ trọ chưa mở đặt cọc trực tuyến. Bạn có thể đặt lịch xem trước
+              hoặc liên hệ chủ trọ.
             </p>
           )}
 

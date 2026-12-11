@@ -3,6 +3,7 @@ import type {
   ContractSummary,
   CursorPage,
   Deposit,
+  DepositDetail,
   DepositStatus,
   MoveOutRequest,
   PaginatedItems,
@@ -54,23 +55,39 @@ export interface ListContractsQuery {
 
 export const createRentalRequestApi = (api: ApiClient) => ({
   create: (roomId: number, input: CreateRentalRequestInput) =>
-    api.post<RentalRequest>(`/rooms/${roomId}/rental-requests`, input),
+    api
+      .post<{ rentalRequest: RentalRequest }>(
+        `/rooms/${roomId}/rental-requests`,
+        input,
+      )
+      .then((data) => data.rentalRequest),
   listMine: (query: ListRentalRequestsQuery = {}) =>
     api.get<CursorPage<RentalRequest>>("/me/rental-requests", { params: query }),
   cancel: (requestId: number) =>
-    api.post<unknown>(`/rental-requests/${requestId}/cancel`),
+    api
+      .post<{ rentalRequest: RentalRequest }>(`/rental-requests/${requestId}/cancel`)
+      .then((data) => data.rentalRequest),
 });
 
 export const createDepositApi = (api: ApiClient) => ({
   createForRoom: (roomId: number, input: CreateRoomDepositInput = {}) =>
-    api.post<Deposit>(`/rooms/${roomId}/deposits`, input),
+    api
+      .post<{ deposit: DepositDetail }>(`/rooms/${roomId}/deposits`, input)
+      .then((data) => data.deposit),
   createForHouse: (houseId: number, input: CreateHouseDepositInput) =>
-    api.post<Deposit>(`/houses/${houseId}/deposits`, input),
+    api
+      .post<{ deposit: DepositDetail }>(`/houses/${houseId}/deposits`, input)
+      .then((data) => data.deposit),
   listMine: (query: ListDepositsQuery = {}) =>
     api.get<CursorPage<Deposit>>("/me/deposits", { params: query }),
-  get: (depositId: number) => api.get<Deposit>(`/deposits/${depositId}`),
+  get: (depositId: number) =>
+    api
+      .get<{ deposit: DepositDetail }>(`/deposits/${depositId}`)
+      .then((data) => data.deposit),
   cancel: (depositId: number) =>
-    api.post<unknown>(`/deposits/${depositId}/cancel`),
+    api
+      .post<{ deposit: DepositDetail }>(`/deposits/${depositId}/cancel`)
+      .then((data) => data.deposit),
 });
 
 export const createContractApi = (api: ApiClient) => ({

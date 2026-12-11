@@ -122,6 +122,51 @@ export interface Deposit {
   };
 }
 
+export interface DepositPayment {
+  id: number;
+  paymentCode: string;
+  amount: string;
+  collectionMode: PaymentCollectionMode;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  confirmedAt: string | null;
+  rejectReason: string | null;
+  createdAt: string;
+}
+
+export interface DepositRefundTransfer {
+  id: number;
+  depositId: number;
+  amount: string;
+  transferMethod: string;
+  transferCode: string | null;
+  receiverAccount: string | null;
+  status: string;
+  confirmedBy: number | null;
+  confirmedAt: string | null;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DepositPaymentInstruction {
+  method: string;
+  amount: string;
+  transferContent: string;
+  bankName: string;
+  bankBin: string;
+  accountNumber: string;
+  accountHolder: string;
+  qrImageUrl: string;
+  expiresAt: string;
+}
+
+export interface DepositDetail extends Deposit {
+  paymentInstruction: DepositPaymentInstruction | null;
+  refundTransfers: DepositRefundTransfer[];
+  payments: DepositPayment[];
+}
+
 export interface ContractSummary {
   id: number;
   contractCode: string;

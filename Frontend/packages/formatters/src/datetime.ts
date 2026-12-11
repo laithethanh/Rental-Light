@@ -75,3 +75,19 @@ export function isPastDate(value: string | Date | null | undefined): boolean {
 
   return date !== null && date.isBefore(dayjs(), "day");
 }
+
+export function isPastMoment(value: string | Date | null | undefined): boolean {
+  const date = toDayjs(value);
+
+  return date !== null && date.valueOf() <= Date.now();
+}
+
+export function secondsUntil(value: string | Date | null | undefined): number {
+  const date = toDayjs(value);
+
+  if (date === null) {
+    return 0;
+  }
+
+  return Math.max(0, Math.ceil((date.valueOf() - Date.now()) / 1000));
+}
