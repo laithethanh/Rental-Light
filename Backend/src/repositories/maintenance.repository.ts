@@ -36,6 +36,8 @@ export interface MaintenanceRequestRow {
   tenantName: string;
   tenantPhone: string | null;
   assigneeName: string | null;
+  imageCount: number;
+  commentCount: number;
 }
 
 export interface MaintenanceImageRow {
@@ -104,7 +106,9 @@ const listSelect = `
          mr.resolvedAt, mr.createdAt, mr.updatedAt,
          r.roomNumber, r.houseId, h.name AS houseName,
          u.fullName AS tenantName, u.phone AS tenantPhone,
-         a.fullName AS assigneeName
+         a.fullName AS assigneeName,
+         (SELECT COUNT(*) FROM maintenance_images mi WHERE mi.requestId = mr.id) AS imageCount,
+         (SELECT COUNT(*) FROM maintenance_comments mc WHERE mc.requestId = mr.id) AS commentCount
 `;
 
 const listRows = async (

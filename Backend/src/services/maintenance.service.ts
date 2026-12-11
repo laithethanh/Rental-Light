@@ -47,21 +47,14 @@ export interface MaintenanceRequestView {
   resolvedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
-  room: {
-    id: number;
-    roomNumber: string;
-    houseId: number;
-    houseName: string;
-  };
-  tenant: {
-    id: number;
-    fullName: string;
-    phone: string | null;
-  };
-  assignee: {
-    id: number;
-    fullName: string | null;
-  } | null;
+  roomNumber: string;
+  houseId: number;
+  houseName: string;
+  tenantName: string;
+  tenantPhone: string | null;
+  assigneeName: string | null;
+  imageCount: number;
+  commentCount: number;
 }
 
 export interface MaintenanceImageItem {
@@ -115,21 +108,14 @@ const mapView = (row: repository.MaintenanceRequestRow): MaintenanceRequestView 
   resolvedAt: row.resolvedAt,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
-  room: {
-    id: row.roomId,
-    roomNumber: row.roomNumber,
-    houseId: row.houseId,
-    houseName: row.houseName,
-  },
-  tenant: {
-    id: row.tenantId,
-    fullName: row.tenantName,
-    phone: row.tenantPhone,
-  },
-  assignee:
-    row.assignedTo === null
-      ? null
-      : { id: row.assignedTo, fullName: row.assigneeName },
+  roomNumber: row.roomNumber,
+  houseId: row.houseId,
+  houseName: row.houseName,
+  tenantName: row.tenantName,
+  tenantPhone: row.tenantPhone,
+  assigneeName: row.assigneeName,
+  imageCount: Number(row.imageCount),
+  commentCount: Number(row.commentCount),
 });
 
 const attachImages = async (
@@ -573,13 +559,13 @@ export const cancelMaintenanceRequest = async (
       throw appError('FORBIDDEN');
     }
 
-    if (request.status !== 'open') {
+    if (request.status !== 'open' && request.status !== 'assigned') {
       throw appError('MAINTENANCE_INVALID_STATE');
     }
 
     const [updated] = await MaintenanceRequest.update(
       { status: 'canceled' },
-      { where: { id: requestId, status: 'open' }, transaction },
+      { where: { id: requestId, status: request.status }, transaction },
     );
 
     if (updated !== 1) {

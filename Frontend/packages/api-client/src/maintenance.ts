@@ -1,9 +1,9 @@
 import type {
+  MaintenanceComment,
   MaintenancePriority,
   MaintenanceRequest,
   MaintenanceRequestDetail,
   MaintenanceStatus,
-  PaginatedItems,
 } from "@repo/types";
 import type { ApiClient } from "./client";
 
@@ -22,6 +22,22 @@ export interface ListMaintenanceQuery {
   priority?: MaintenancePriority;
 }
 
+interface MaintenanceEnvelope<T> {
+  maintenanceRequest: T;
+}
+
+interface CommentEnvelope {
+  comment: MaintenanceComment;
+}
+
+const unwrapRequest = async <T>(
+  promise: Promise<MaintenanceEnvelope<T>>,
+): Promise<T> => {
+  const response = await promise;
+
+  return response.maintenanceRequest;
+};
+
 export const createMaintenanceApi = (api: ApiClient) => ({
   listMine: (query: ListMaintenanceQuery = {}) =>
     api.paginated<MaintenanceRequest>({
@@ -30,20 +46,39 @@ export const createMaintenanceApi = (api: ApiClient) => ({
       params: query,
     }),
   get: (requestId: number) =>
-    api.get<MaintenanceRequestDetail>(`/maintenance-requests/${requestId}`),
+    unwrapRequest(
+      api.get<MaintenanceEnvelope<MaintenanceRequestDetail>>(
+        `/maintenance-requests/${requestId}`,
+      ),
+    ),
   create: (input: CreateMaintenanceInput) =>
-    api.post<MaintenanceRequestDetail>("/maintenance-requests", input),
+    unwrapRequest(
+      api.post<MaintenanceEnvelope<MaintenanceRequestDetail>>(
+        "/maintenance-requests",
+        input,
+      ),
+    ),
   cancel: (requestId: number) =>
-    api.post<MaintenanceRequest>(`/maintenance-requests/${requestId}/cancel`),
-  addComment: (requestId: number, message: string) =>
-    api.post<{ id: number; message: string }>(
+    unwrapRequest(
+      api.post<MaintenanceEnvelope<MaintenanceRequest>>(
+        `/maintenance-requests/${requestId}/cancel`,
+      ),
+    ),
+  addComment: async (requestId: number, message: string): Promise<MaintenanceComment> => {
+    const response = await api.post<CommentEnvelope>(
       `/maintenance-requests/${requestId}/comments`,
       { message },
-    ),
+    );
+
+    return response.comment;
+  },
   addImages: (requestId: number, imageMediaIds: number[]) =>
-    api.post<unknown>(`/maintenance-requests/${requestId}/images`, {
-      imageMediaIds,
-    }),
+    unwrapRequest(
+      api.post<MaintenanceEnvelope<MaintenanceRequestDetail>>(
+        `/maintenance-requests/${requestId}/images`,
+        { imageMediaIds },
+      ),
+    ),
 });
 
 export type MaintenanceApi = ReturnType<typeof createMaintenanceApi>;

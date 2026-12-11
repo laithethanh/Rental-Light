@@ -425,6 +425,8 @@ export interface MaintenanceRequest {
   tenantName: string;
   tenantPhone: string | null;
   assigneeName: string | null;
+  imageCount: number;
+  commentCount: number;
 }
 
 export interface MaintenanceRequestDetail extends MaintenanceRequest {
