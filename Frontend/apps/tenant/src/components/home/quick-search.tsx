@@ -1,5 +1,6 @@
 "use client";
 
+import type { RegionProvince } from "@repo/types";
 import { ChevronDown, MapPin, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -13,19 +14,34 @@ const PRICE_RANGES = [
   { label: "Trên 5 triệu", value: "5000000-" },
 ] as const;
 
-export function QuickSearch({ className }: { className?: string }) {
+interface QuickSearchProps {
+  provinces?: RegionProvince[];
+  className?: string;
+}
+
+export function QuickSearch({ provinces = [], className }: QuickSearchProps) {
   const router = useRouter();
   const [keyword, setKeyword] = useState("");
+  const [province, setProvince] = useState("");
   const [price, setPrice] = useState("");
+
+  const hasRegions = provinces.length > 0;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const params = new URLSearchParams();
-    const trimmed = keyword.trim();
 
-    if (trimmed !== "") {
-      params.set("q", trimmed);
+    if (hasRegions) {
+      if (province !== "") {
+        params.set("provinceName", province);
+      }
+    } else {
+      const trimmed = keyword.trim();
+
+      if (trimmed !== "") {
+        params.set("q", trimmed);
+      }
     }
 
     if (price !== "") {
@@ -59,19 +75,48 @@ export function QuickSearch({ className }: { className?: string }) {
           className="pointer-events-none absolute left-3 size-5 text-primary"
           aria-hidden
         />
-        <label htmlFor="home-search-q" className="sr-only">
-          Khu vực hoặc từ khóa
-        </label>
-        <input
-          id="home-search-q"
-          name="q"
-          type="search"
-          autoComplete="off"
-          value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
-          placeholder="Quận, đường hoặc tên khu vực"
-          className="h-11 w-full rounded-xl bg-transparent pl-11 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        />
+
+        {hasRegions ? (
+          <>
+            <label htmlFor="home-search-province" className="sr-only">
+              Tỉnh / thành phố
+            </label>
+            <select
+              id="home-search-province"
+              name="provinceName"
+              value={province}
+              onChange={(event) => setProvince(event.target.value)}
+              className="h-11 w-full appearance-none rounded-xl bg-transparent pl-11 pr-9 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="">Toàn quốc</option>
+              {provinces.map((item) => (
+                <option key={item.name} value={item.name}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+          </>
+        ) : (
+          <>
+            <label htmlFor="home-search-q" className="sr-only">
+              Khu vực hoặc từ khóa
+            </label>
+            <input
+              id="home-search-q"
+              name="q"
+              type="search"
+              autoComplete="off"
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+              placeholder="Quận, đường hoặc tên khu vực"
+              className="h-11 w-full rounded-xl bg-transparent pl-11 pr-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </>
+        )}
       </div>
 
       <div className="hidden h-8 w-px shrink-0 bg-border sm:block" aria-hidden />

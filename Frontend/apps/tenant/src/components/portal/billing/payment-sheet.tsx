@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import type {
   BankTransferInstruction,
   Payment,
+  PaymentCollectionMode,
   PaymentMethod,
 } from "@repo/types";
 import { SkeletonCard } from "@/components/data/skeleton-card";
@@ -21,6 +22,7 @@ interface PaymentSheetProps {
   depositId?: number;
   allocations?: PaymentAllocationInput[];
   methods?: PaymentMethod[];
+  collectionMode?: PaymentCollectionMode;
   lockAmount?: boolean;
   instruction?: BankTransferInstruction | null;
   instructionBillId?: number;
@@ -38,6 +40,7 @@ export function PaymentSheet({
   depositId,
   allocations,
   methods,
+  collectionMode,
   lockAmount = false,
   instruction,
   instructionBillId,
@@ -101,6 +104,7 @@ export function PaymentSheet({
               allocations={allocations}
               allowDirect={config.data?.house.allowDirectPayment ?? true}
               methods={methods}
+              collectionMode={collectionMode}
               instruction={resolvedInstruction}
               lockAmount={lockAmount}
               idPrefix="payment-sheet"

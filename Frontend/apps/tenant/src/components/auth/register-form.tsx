@@ -10,7 +10,7 @@ import { ArrowRight, Lock, Mail, MessageSquare, Phone, UserRound } from "lucide-
 import { PasswordField, TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
 import { RegisterSteps } from "./register-steps";
-import { FormErrorBanner } from "./form-error-banner";
+import { FormErrorBanner, useFormError } from "./form-error-banner";
 import {
   TurnstileWidget,
   isTurnstileEnabled,
@@ -25,7 +25,7 @@ import {
   getApiErrorMessage,
   requestRegistrationOtp,
 } from "@/lib/auth-api";
-import { loginHref, safeInternalPath } from "@/lib/auth-redirect";
+import { loginHref, registerVerifyHref, safeInternalPath } from "@/lib/auth-redirect";
 import { useRegisterFlow } from "./register-flow-context";
 
 const registerFormSchema = tenantRegisterSchema.and(
@@ -60,7 +60,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
   const router = useRouter();
   const { pending, setPending } = useRegisterFlow();
   const nextPath = safeInternalPath(next) ?? pending?.next;
-  const [formError, setFormError] = useState<string | undefined>();
+  const { formError, formErrorKey, setFormError } = useFormError();
   const [sendingOtp, setSendingOtp] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
@@ -151,7 +151,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
           password: values.password,
           next: nextPath,
         });
-        router.push("/register/verify");
+        router.push(registerVerifyHref(nextPath));
         return;
       }
 
@@ -182,7 +182,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
           next: nextPath,
         });
 
-        router.push("/register/verify");
+        router.push(registerVerifyHref(nextPath));
       } catch (error) {
         // Server vẫn còn cooldown (lệch đồng hồ): OTP cũ vẫn dùng được, vào trang
         // xác thực để hiển thị nốt thời gian chờ thay vì báo lỗi khó hiểu.
@@ -198,7 +198,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
             password: values.password,
             next: nextPath,
           });
-          router.push("/register/verify");
+          router.push(registerVerifyHref(nextPath));
           return;
         }
 
@@ -235,7 +235,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
           }}
           className="space-y-4"
         >
-          <FormErrorBanner message={formError} />
+          <FormErrorBanner message={formError} focusKey={formErrorKey} />
 
           <TextField
             id="fullName"
@@ -355,6 +355,8 @@ export function RegisterForm({ next }: RegisterFormProps) {
               <input
                 id="acceptTerms"
                 type="checkbox"
+                aria-invalid={errors.acceptTerms ? true : undefined}
+                aria-describedby={errors.acceptTerms ? "acceptTerms-error" : undefined}
                 className="mt-0.5 size-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                 {...form.register("acceptTerms")}
               />
@@ -375,7 +377,9 @@ export function RegisterForm({ next }: RegisterFormProps) {
               </span>
             </label>
             {errors.acceptTerms && (
-              <p className="text-xs font-medium text-destructive">{errors.acceptTerms.message}</p>
+              <p id="acceptTerms-error" role="alert" className="text-xs font-medium text-destructive">
+                {errors.acceptTerms.message}
+              </p>
             )}
           </div>
 

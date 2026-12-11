@@ -6,6 +6,7 @@ import { useState } from "react";
 import type {
   BankTransferInstruction,
   Payment,
+  PaymentCollectionMode,
   PaymentMethod,
 } from "@repo/types";
 import { getApiErrorMessage, toApiError } from "@repo/api-client";
@@ -54,6 +55,7 @@ interface PaymentFormProps {
   allocations?: PaymentAllocationInput[];
   allowDirect: boolean;
   methods?: PaymentMethod[];
+  collectionMode?: PaymentCollectionMode;
   instruction?: BankTransferInstruction | null;
   lockAmount?: boolean;
   idPrefix: string;
@@ -68,6 +70,7 @@ export function PaymentForm({
   allocations,
   allowDirect,
   methods = ALL_METHODS,
+  collectionMode = "direct",
   instruction,
   lockAmount = false,
   idPrefix,
@@ -130,7 +133,7 @@ export function PaymentForm({
           ...(billId !== undefined ? { billId } : {}),
           ...(depositId !== undefined ? { depositId } : {}),
           ...(allocations !== undefined ? { allocations } : {}),
-          collectionMode: "direct",
+          collectionMode,
           method,
           amount,
           proofImageMediaId: uploaded.mediaId,

@@ -3,12 +3,14 @@
 import dayjs from "dayjs";
 import {
   CalendarClock,
+  ChevronDown,
   Clock3,
   ReceiptText,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatMoney, formatStatusLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -44,11 +46,14 @@ const TONE_ORDER: Record<ActionTone, number> = {
   info: 2,
 };
 
+const MAX_VISIBLE = 4;
+
 export function TodayActions() {
   const bills = useMyBills();
   const maintenance = useOpenMaintenance();
   const rentals = useActiveRentalRequests();
   const payments = useAwaitingPayments();
+  const [expanded, setExpanded] = useState(false);
 
   const now = dayjs();
   const items: ActionItem[] = [];
@@ -132,8 +137,8 @@ export function TodayActions() {
 
   items.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
 
-  const visible = items.slice(0, 4);
-  const remaining = items.length - visible.length;
+  const visible = expanded ? items : items.slice(0, MAX_VISIBLE);
+  const remaining = items.length - MAX_VISIBLE;
   const isLoading =
     bills.isLoading ||
     maintenance.isLoading ||
@@ -218,8 +223,22 @@ export function TodayActions() {
             );
           })}
           {remaining > 0 && (
-            <li className="px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
-              Còn {remaining} việc khác cần chú ý.
+            <li className="px-4 py-2.5 sm:px-5">
+              <button
+                type="button"
+                onClick={() => setExpanded((value) => !value)}
+                aria-expanded={expanded}
+                className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-primary transition-colors hover:text-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {expanded ? "Thu gọn" : `Xem tất cả (${remaining})`}
+                <ChevronDown
+                  className={cn(
+                    "size-3.5 transition-transform duration-200",
+                    expanded && "rotate-180",
+                  )}
+                  aria-hidden
+                />
+              </button>
             </li>
           )}
         </ul>

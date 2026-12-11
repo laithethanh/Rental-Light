@@ -47,12 +47,13 @@ interface BookingSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   room: BookingRoom;
-  houseId?: number;
   houseName: string;
   intent: BookingIntent;
   onIntentChange: (intent: BookingIntent) => void;
   available: boolean;
   depositAllowed: boolean;
+  allowDirectPayment: boolean;
+  allowPlatformPayment: boolean;
 }
 
 const REQUEST_FIELDS = [
@@ -81,6 +82,8 @@ export function BookingSheet({
   onIntentChange,
   available,
   depositAllowed,
+  allowDirectPayment,
+  allowPlatformPayment,
 }: BookingSheetProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -159,7 +162,7 @@ export function BookingSheet({
     setDepositError(undefined);
 
     try {
-      await createDeposit.mutateAsync(room.id);
+      await createDeposit.mutateAsync({ roomId: room.id });
       toast({
         title: "Đã giữ phòng cho bạn",
         description:
@@ -431,6 +434,50 @@ export function BookingSheet({
                   Số tiền này được giữ theo chính sách của chủ trọ và quyết toán khi
                   ký hợp đồng.
                 </p>
+              </div>
+
+              <div className="rounded-xl border border-border bg-surface-raised p-4">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Hình thức thanh toán
+                </p>
+                <ul className="mt-2 space-y-2 text-sm">
+                  {allowDirectPayment && (
+                    <li className="flex items-center gap-2.5 text-foreground">
+                      <span
+                        className="inline-flex size-4 shrink-0 items-center justify-center rounded-full border-2 border-primary"
+                        aria-hidden
+                      >
+                        <span className="size-2 rounded-full bg-primary" />
+                      </span>
+                      Chuyển khoản cho chủ trọ
+                    </li>
+                  )}
+                  {allowPlatformPayment && (
+                    <li className="flex items-start gap-2.5 text-muted-foreground">
+                      <Clock
+                        className="mt-0.5 size-4 shrink-0 text-status-yellow-fg"
+                        aria-hidden
+                      />
+                      <span>
+                        Thanh toán qua nền tảng{" "}
+                        <span className="text-xs font-semibold text-status-yellow-fg">
+                          (đang hoàn thiện)
+                        </span>
+                      </span>
+                    </li>
+                  )}
+                  {!allowDirectPayment && !allowPlatformPayment && (
+                    <li className="text-muted-foreground">
+                      Chủ trọ chưa cấu hình hình thức thanh toán trực tuyến.
+                    </li>
+                  )}
+                </ul>
+                {!allowDirectPayment && allowPlatformPayment && (
+                  <p className="mt-2.5 text-xs text-muted-foreground">
+                    Thanh toán qua nền tảng đang được hoàn thiện. Bạn vẫn có thể
+                    giữ phòng và liên hệ chủ trọ để hoàn tất thanh toán cọc.
+                  </p>
+                )}
               </div>
 
               <ul className="space-y-2.5 text-sm text-muted-foreground">

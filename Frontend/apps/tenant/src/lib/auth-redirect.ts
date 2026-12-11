@@ -29,6 +29,23 @@ export function safeNextPath(
   return safeInternalPath(raw) ?? fallback;
 }
 
+/**
+ * `next` dùng cho điều hướng sau đăng nhập: bỏ qua chính trang đăng nhập để
+ * tránh vòng lặp vô hạn khi `next=/login`.
+ */
+export function safeLoginNextPath(
+  raw: string | null | undefined,
+  fallback: string = DEFAULT_NEXT,
+): string {
+  const target = safeInternalPath(raw);
+
+  if (target === undefined || target === "/login" || target.startsWith("/login?")) {
+    return fallback;
+  }
+
+  return target;
+}
+
 export function loginHref(next?: string | null): string {
   const target = safeInternalPath(next);
 
@@ -39,6 +56,22 @@ export function registerHref(next?: string | null): string {
   const target = safeInternalPath(next);
 
   return target === undefined ? "/register" : `/register?next=${encodeURIComponent(target)}`;
+}
+
+export function registerVerifyHref(next?: string | null): string {
+  const target = safeInternalPath(next);
+
+  return target === undefined
+    ? "/register/verify"
+    : `/register/verify?next=${encodeURIComponent(target)}`;
+}
+
+export function forgotPasswordHref(next?: string | null): string {
+  const target = safeInternalPath(next);
+
+  return target === undefined
+    ? "/forgot-password"
+    : `/forgot-password?next=${encodeURIComponent(target)}`;
 }
 
 /**

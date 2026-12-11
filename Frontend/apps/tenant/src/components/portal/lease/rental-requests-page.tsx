@@ -9,9 +9,11 @@ import {
   MapPin,
   RefreshCw,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
   RENTAL_REQUEST_STATUSES,
@@ -30,7 +32,10 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
-import { useCancelRentalRequest } from "@/components/portal/lease/mutations";
+import {
+  useCancelRentalRequest,
+  useCreateDeposit,
+} from "@/components/portal/lease/mutations";
 import { useRentalRequests } from "@/components/portal/lease/queries";
 import { StatusFilter } from "@/components/portal/lease/status-filter";
 import {
@@ -58,12 +63,17 @@ const toStatus = (value: string): RentalRequestStatus | undefined =>
 const canCancelRequest = (status: RentalRequestStatus): boolean =>
   status === "pending" || status === "confirmed";
 
+const canDepositRequest = (status: RentalRequestStatus): boolean =>
+  status === "confirmed" || status === "viewed";
+
 export function RentalRequestsPage() {
   const [statusValue, setStatusValue] = useState("");
   const status = toStatus(statusValue);
   const query = useRentalRequests(status);
   const { toast } = useToast();
+  const router = useRouter();
   const cancelRequest = useCancelRentalRequest();
+  const createDeposit = useCreateDeposit();
   const [detail, setDetail] = useState<RentalRequest | null>(null);
   const [cancelTarget, setCancelTarget] = useState<RentalRequest | null>(null);
 
@@ -89,6 +99,29 @@ export function RentalRequestsPage() {
     } catch (error) {
       toast({
         title: "Không thể huỷ yêu cầu",
+        description: getApiErrorMessage(error),
+        variant: "error",
+      });
+    }
+  };
+
+  const handleDeposit = async (request: RentalRequest) => {
+    try {
+      await createDeposit.mutateAsync({
+        roomId: request.room.id,
+        rentalRequestId: request.id,
+      });
+      toast({
+        title: "Đã tạo khoản cọc giữ phòng",
+        description:
+          "Tiếp tục thanh toán tiền cọc để chủ trọ xác nhận giữ phòng cho bạn.",
+        variant: "success",
+      });
+      setDetail(null);
+      router.push("/tai-khoan/coc");
+    } catch (error) {
+      toast({
+        title: "Không thể đặt cọc",
         description: getApiErrorMessage(error),
         variant: "error",
       });
@@ -158,6 +191,10 @@ export function RentalRequestsPage() {
                 request={request}
                 onOpen={() => setDetail(request)}
                 onCancel={() => setCancelTarget(request)}
+                onDeposit={() => {
+                  void handleDeposit(request);
+                }}
+                depositLoading={createDeposit.isPending}
               />
             ))}
           </ul>
@@ -177,6 +214,10 @@ export function RentalRequestsPage() {
           request={detail}
           onClose={() => setDetail(null)}
           onRequestCancel={(request) => setCancelTarget(request)}
+          onDeposit={() => {
+            void handleDeposit(detail);
+          }}
+          depositLoading={createDeposit.isPending}
         />
       )}
 
@@ -205,10 +246,14 @@ function RentalRequestCard({
   request,
   onOpen,
   onCancel,
+  onDeposit,
+  depositLoading,
 }: {
   request: RentalRequest;
   onOpen: () => void;
   onCancel: () => void;
+  onDeposit: () => void;
+  depositLoading: boolean;
 }) {
   return (
     <li>
@@ -258,6 +303,17 @@ function RentalRequestCard({
           <Button variant="outline" size="lg" className="h-9" onClick={onOpen}>
             Xem chi tiết
           </Button>
+          {canDepositRequest(request.status) && (
+            <Button
+              size="lg"
+              className="h-9"
+              disabled={depositLoading}
+              onClick={onDeposit}
+            >
+              <Wallet className="size-4" aria-hidden />
+              Đặt cọc giữ phòng
+            </Button>
+          )}
           {canCancelRequest(request.status) && (
             <Button
               variant="destructive"
@@ -354,10 +410,14 @@ function RentalRequestDetailDialog({
   request,
   onClose,
   onRequestCancel,
+  onDeposit,
+  depositLoading,
 }: {
   request: RentalRequest;
   onClose: () => void;
   onRequestCancel: (request: RentalRequest) => void;
+  onDeposit: () => void;
+  depositLoading: boolean;
 }) {
   return (
     <Dialog.Root
@@ -432,10 +492,21 @@ function RentalRequestDetailDialog({
             <Timeline items={buildTimeline(request)} />
           </div>
 
+          {canDepositRequest(request.status) && (
+            <Button
+              className="mt-5 h-10 w-full"
+              disabled={depositLoading}
+              onClick={onDeposit}
+            >
+              <Wallet className="size-4" aria-hidden />
+              Đặt cọc giữ phòng
+            </Button>
+          )}
+
           {canCancelRequest(request.status) && (
             <Button
               variant="destructive"
-              className="mt-5 h-10 w-full"
+              className="mt-2 h-10 w-full"
               onClick={() => onRequestCancel(request)}
             >
               Huỷ yêu cầu

@@ -158,6 +158,8 @@ function DepositDetailContent({
 }) {
   const isPending = deposit.status === "pending";
   const isExpired = isPastMoment(deposit.expiredAt);
+  const displayStatus: DepositStatus =
+    isPending && isExpired ? "expired" : deposit.status;
   const activePayment =
     deposit.payments.find((payment) => isActivePaymentStatus(payment.status)) ??
     null;
@@ -166,7 +168,7 @@ function DepositDetailContent({
     !isExpired &&
     deposit.paymentInstruction !== null &&
     activePayment === null;
-  const notice = statusNotice(deposit.status);
+  const notice = statusNotice(displayStatus);
 
   return (
     <div className="space-y-4">
@@ -177,7 +179,7 @@ function DepositDetailContent({
             {deposit.room.roomNumber} · {deposit.room.house.name}
           </p>
         </div>
-        <StatusBadge domain="deposit" status={deposit.status} withDot />
+        <StatusBadge domain="deposit" status={displayStatus} withDot />
       </div>
 
       <div className="rounded-xl border border-border p-3.5">
@@ -192,7 +194,7 @@ function DepositDetailContent({
         <InfoRow
           label="Hạn giữ phòng"
           value={
-            isPending ? (
+            isPending && !isExpired ? (
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="size-3.5 text-status-yellow-fg" aria-hidden />
                 <DepositCountdown expiredAt={deposit.expiredAt} />

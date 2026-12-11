@@ -221,6 +221,7 @@ function DepositCard({
 }) {
   const isPending = deposit.status === "pending";
   const expired = isPastMoment(deposit.expiredAt);
+  const displayStatus = isPending && expired ? "expired" : deposit.status;
 
   return (
     <li>
@@ -234,7 +235,7 @@ function DepositCard({
               <h2 className="text-sm font-bold text-foreground">
                 Phòng {deposit.room.roomNumber} — {deposit.room.house.name}
               </h2>
-              <StatusBadge domain="deposit" status={deposit.status} />
+              <StatusBadge domain="deposit" status={displayStatus} />
             </div>
             <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted-foreground">
               <MapPin className="size-3.5 shrink-0" aria-hidden />

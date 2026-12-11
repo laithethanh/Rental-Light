@@ -15,6 +15,7 @@ export default function ResetPasswordPage({
     expiresIn?: string | string[];
     resendAfter?: string | string[];
     sentAt?: string | string[];
+    next?: string | string[];
   }>;
 }) {
   return (
@@ -45,6 +46,7 @@ async function ResetPasswordContent({
     expiresIn?: string | string[];
     resendAfter?: string | string[];
     sentAt?: string | string[];
+    next?: string | string[];
   }>;
 }) {
   const params = await searchParams;
@@ -56,6 +58,7 @@ async function ResetPasswordContent({
       expiresIn={readSeconds(params.expiresIn, 300)}
       resendAfter={readSeconds(params.resendAfter, 60)}
       sentAt={readTimestamp(params.sentAt)}
+      next={readParam(params.next) || undefined}
     />
   );
 }

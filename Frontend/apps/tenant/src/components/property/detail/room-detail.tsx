@@ -19,6 +19,7 @@ import { GalleryMosaic } from "@/components/property/detail/gallery-mosaic";
 import { JsonLd } from "@/components/property/detail/json-ld";
 import { LockedLocationCard } from "@/components/property/detail/locked-location-card";
 import { LocationMapLazy } from "@/components/property/detail/location-map-lazy";
+import { RoomLandlordCard } from "@/components/property/detail/room-landlord-card";
 import { SaveButton } from "@/components/property/detail/save-button";
 import { ServiceList } from "@/components/property/detail/service-list";
 import { ShareButton } from "@/components/property/detail/share-button";
@@ -216,6 +217,13 @@ export async function RoomDetail({ id }: { id: number }) {
               </ul>
             </header>
 
+            <RoomLandlordCard
+              landlordName={house.landlord.name}
+              houseName={house.name}
+              phone={house.landlord.phone}
+              locked={locked}
+            />
+
             <Section title="Mô tả">
               <p className="whitespace-pre-line text-body leading-relaxed text-muted-foreground">
                 {room.description ??
@@ -295,7 +303,6 @@ export async function RoomDetail({ id }: { id: number }) {
               depositAmount: room.depositAmount,
               status: room.status,
             }}
-            houseId={house.id}
             houseName={house.name}
             locked={locked}
             allowDirectPayment={houseDetail?.house.allowDirectPayment}

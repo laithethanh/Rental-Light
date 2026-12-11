@@ -14,6 +14,7 @@ import { UserMenu } from "@/components/layout/user-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/hooks/use-session";
+import { loginHref, registerHref } from "@/lib/auth-redirect";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS: NavItem[] = [
@@ -66,11 +67,11 @@ export function SiteHeader() {
                 <Button
                   variant="ghost"
                   nativeButton={false}
-                  render={<Link href="/login" />}
+                  render={<Link href={loginHref(pathname)} />}
                 >
                   Đăng nhập
                 </Button>
-                <Button nativeButton={false} render={<Link href="/register" />}>
+                <Button nativeButton={false} render={<Link href={registerHref(pathname)} />}>
                   Đăng ký
                 </Button>
               </div>

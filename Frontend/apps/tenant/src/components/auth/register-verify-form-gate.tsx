@@ -3,8 +3,12 @@
 import { useRouter } from "next/navigation";
 import { RegisterVerifyForm } from "./register-verify-form";
 
-export function RegisterVerifyFormGate() {
+interface RegisterVerifyFormGateProps {
+  next?: string;
+}
+
+export function RegisterVerifyFormGate({ next }: RegisterVerifyFormGateProps) {
   const { bfcacheId } = useRouter();
 
-  return <RegisterVerifyForm key={bfcacheId} />;
+  return <RegisterVerifyForm key={bfcacheId} next={next} />;
 }

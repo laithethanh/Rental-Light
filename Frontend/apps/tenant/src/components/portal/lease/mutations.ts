@@ -39,8 +39,21 @@ export function useCreateDeposit() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (roomId: number) => depositApi.createForRoom(roomId, {}),
-    onSuccess: () => invalidateDeposits(queryClient),
+    mutationFn: ({
+      roomId,
+      rentalRequestId,
+    }: {
+      roomId: number;
+      rentalRequestId?: number;
+    }) =>
+      depositApi.createForRoom(
+        roomId,
+        rentalRequestId === undefined ? {} : { rentalRequestId },
+      ),
+    onSuccess: () => {
+      void invalidateDeposits(queryClient);
+      void invalidateRentalRequests(queryClient);
+    },
   });
 }
 

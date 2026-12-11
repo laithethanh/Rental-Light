@@ -3,8 +3,6 @@
 import {
   Building2,
   CalendarClock,
-  CreditCard,
-  Landmark,
   Lock,
   LogIn,
   Phone,
@@ -13,6 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { PaymentChips } from "@/components/property/detail/payment-chips";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/hooks/use-session";
 import { formatMoney } from "@/lib/format";
@@ -88,16 +87,11 @@ export function LandlordContactCard({
           </span>
         </div>
 
-        {(allowDirectPayment === true || allowPlatformPayment === true) && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {allowPlatformPayment === true && (
-              <PaymentChip icon={CreditCard} label="Thanh toán qua sàn" />
-            )}
-            {allowDirectPayment === true && (
-              <PaymentChip icon={Landmark} label="Trả trực tiếp" />
-            )}
-          </div>
-        )}
+        <PaymentChips
+          className="mt-3"
+          allowDirectPayment={allowDirectPayment}
+          allowPlatformPayment={allowPlatformPayment}
+        />
 
         <div className="mt-4 space-y-2">
           <Button
@@ -156,20 +150,5 @@ export function LandlordContactCard({
         </p>
       </div>
     </aside>
-  );
-}
-
-function PaymentChip({
-  icon: Icon,
-  label,
-}: {
-  icon: typeof CreditCard;
-  label: string;
-}) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-      <Icon className="size-3.5" aria-hidden />
-      {label}
-    </span>
   );
 }

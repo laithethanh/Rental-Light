@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useSession } from "@/hooks/use-session";
+import { loginHref, registerHref } from "@/lib/auth-redirect";
 import { cn } from "@/lib/utils";
 
 export interface NavItem {
@@ -88,7 +89,7 @@ export function SiteHeaderSheet({
                   variant="default"
                   nativeButton={false}
                   onClick={() => onOpenChange(false)}
-                  render={<Link href="/login" />}
+                  render={<Link href={loginHref(pathname)} />}
                   className="w-full"
                 >
                   Đăng nhập
@@ -97,7 +98,7 @@ export function SiteHeaderSheet({
                   variant="outline"
                   nativeButton={false}
                   onClick={() => onOpenChange(false)}
-                  render={<Link href="/register" />}
+                  render={<Link href={registerHref(pathname)} />}
                   className="w-full"
                 >
                   Đăng ký

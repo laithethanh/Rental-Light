@@ -25,7 +25,7 @@ import {
 import { OtpField } from "./otp-field";
 import { PasswordField } from "./form-field";
 import { SubmitButton } from "./submit-button";
-import { FormErrorBanner } from "./form-error-banner";
+import { FormErrorBanner, useFormError } from "./form-error-banner";
 import {
   TurnstileWidget,
   isTurnstileEnabled,
@@ -43,12 +43,14 @@ import {
   resetPassword,
   writeOtpCooldown,
 } from "@/lib/auth-api";
+import { forgotPasswordHref, loginHref } from "@/lib/auth-redirect";
 
 interface ResetPasswordFormProps {
   identifier: string;
   expiresIn?: number;
   resendAfter?: number;
   sentAt?: number;
+  next?: string;
 }
 
 const RESET_FIELDS = ["identifier", "otpCode", "newPassword", "confirmNewPassword"] as const;
@@ -65,10 +67,11 @@ export function ResetPasswordForm({
   expiresIn = 300,
   resendAfter = 60,
   sentAt,
+  next,
 }: ResetPasswordFormProps) {
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [otp, setOtp] = useState("");
-  const [formError, setFormError] = useState<string | undefined>();
+  const { formError, formErrorKey, setFormError } = useFormError();
   const { secondsLeft, restart: restartResendCountdown } = useCountdown(resendAfter, {
     startedAt: sentAt,
   });
@@ -218,7 +221,7 @@ export function ResetPasswordForm({
           Vui lòng bắt đầu từ bước quên mật khẩu để nhận mã xác thực trước khi đặt mật khẩu mới.
         </p>
         <Link
-          href="/forgot-password"
+          href={forgotPasswordHref(next)}
           className="group mt-7 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:bg-primary-hover hover:shadow-xl hover:shadow-primary/30 active:scale-[0.99]"
         >
           Nhận mã đặt lại
@@ -240,7 +243,7 @@ export function ResetPasswordForm({
           Mật khẩu của bạn đã được cập nhật. Vì bảo mật, bạn cần đăng nhập lại bằng mật khẩu mới.
         </p>
         <Link
-          href="/login"
+          href={loginHref(next)}
           className="group mt-7 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all hover:bg-primary-hover hover:shadow-xl hover:shadow-primary/30 active:scale-[0.99]"
         >
           Đăng nhập ngay
@@ -262,7 +265,7 @@ export function ResetPasswordForm({
       </header>
 
       <form onSubmit={onSubmit} noValidate className="space-y-5">
-        <FormErrorBanner message={formError} />
+        <FormErrorBanner message={formError} focusKey={formErrorKey} />
 
         <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/40 p-4">
           <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -311,7 +314,9 @@ export function ResetPasswordForm({
             disabled={status === "loading"}
           />
           {errors.otpCode && (
-            <p className="text-xs font-medium text-destructive">{errors.otpCode.message}</p>
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {errors.otpCode.message}
+            </p>
           )}
         </div>
 
@@ -376,14 +381,14 @@ export function ResetPasswordForm({
 
       <div className="mt-6 flex items-center justify-between text-sm">
         <Link
-          href="/forgot-password"
+          href={forgotPasswordHref(next)}
           className="inline-flex items-center gap-1.5 font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
           Đổi số điện thoại / email
         </Link>
         <Link
-          href="/login"
+          href={loginHref(next)}
           className="font-semibold text-primary transition-colors hover:text-primary-hover hover:underline"
         >
           Về đăng nhập

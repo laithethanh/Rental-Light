@@ -20,6 +20,7 @@ import { JsonLd } from "@/components/property/detail/json-ld";
 import { LandlordContactCard } from "@/components/property/detail/landlord-contact-card";
 import { LockedLocationCard } from "@/components/property/detail/locked-location-card";
 import { LocationMapLazy } from "@/components/property/detail/location-map-lazy";
+import { PaymentChips } from "@/components/property/detail/payment-chips";
 import { ServiceList } from "@/components/property/detail/service-list";
 import { ShareButton } from "@/components/property/detail/share-button";
 import { formatMoney } from "@/lib/format";
@@ -189,6 +190,10 @@ export async function HouseDetail({ slug }: { slug: string }) {
                 <Building2 className="size-3.5" aria-hidden />
                 {rooms.length} phòng
               </span>
+              <PaymentChips
+                allowDirectPayment={house.allowDirectPayment}
+                allowPlatformPayment={house.allowPlatformPayment}
+              />
             </div>
 
             <h1 className="text-h1 font-extrabold tracking-tight text-foreground">

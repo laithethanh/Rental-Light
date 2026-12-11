@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { PasswordField, TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
-import { FormErrorBanner } from "./form-error-banner";
+import { FormErrorBanner, useFormError } from "./form-error-banner";
 import {
   TurnstileWidget,
   isTurnstileEnabled,
@@ -25,10 +25,11 @@ import {
 } from "./turnstile-widget";
 import { extractValidationIssues, getApiErrorMessage, login } from "@/lib/auth-api";
 import {
+  forgotPasswordHref,
   nextIntentMessage,
   registerHref,
   safeInternalPath,
-  safeNextPath,
+  safeLoginNextPath,
 } from "@/lib/auth-redirect";
 import { useSession } from "@/hooks/use-session";
 
@@ -48,7 +49,7 @@ export function LoginForm({ next, registered }: LoginFormProps) {
   const router = useRouter();
   const session = useSession();
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
-  const [formError, setFormError] = useState<string | undefined>();
+  const { formError, formErrorKey, setFormError } = useFormError();
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const form = useForm<LoginInput>({
@@ -59,7 +60,7 @@ export function LoginForm({ next, registered }: LoginFormProps) {
   const { errors } = form.formState;
 
   const nextPath = safeInternalPath(next);
-  const redirectTarget = safeNextPath(next);
+  const redirectTarget = safeLoginNextPath(next);
 
   useEffect(() => {
     if (status !== "success") return;
@@ -162,7 +163,7 @@ export function LoginForm({ next, registered }: LoginFormProps) {
       )}
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
-        <FormErrorBanner message={formError} />
+        <FormErrorBanner message={formError} focusKey={formErrorKey} />
 
         <TextField
           id="identifier"
@@ -183,7 +184,7 @@ export function LoginForm({ next, registered }: LoginFormProps) {
           error={errors.password?.message}
           action={
             <Link
-              href="/forgot-password"
+              href={forgotPasswordHref(nextPath)}
               className="text-xs font-semibold text-primary transition-colors hover:text-primary-hover hover:underline"
             >
               Quên mật khẩu?

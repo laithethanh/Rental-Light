@@ -13,7 +13,7 @@ import {
 import { OtpField } from "./otp-field";
 import { SubmitButton } from "./submit-button";
 import { RegisterSteps } from "./register-steps";
-import { FormErrorBanner } from "./form-error-banner";
+import { FormErrorBanner, useFormError } from "./form-error-banner";
 import {
   TurnstileWidget,
   isTurnstileEnabled,
@@ -36,14 +36,19 @@ import { useRegisterFlow } from "./register-flow-context";
 
 const OTP_ERROR_CODES = new Set(["OTP_INVALID", "OTP_EXPIRED", "OTP_TOO_MANY_ATTEMPTS"]);
 
-export function RegisterVerifyForm() {
+interface RegisterVerifyFormProps {
+  next?: string;
+}
+
+export function RegisterVerifyForm({ next }: RegisterVerifyFormProps) {
   const router = useRouter();
   const session = useSession();
   const { toast } = useToast();
-  const { pending, setPending, clearPending } = useRegisterFlow();
+  const { pending, hydrated, setPending, clearPending } = useRegisterFlow();
+  const effectiveNext = pending?.next ?? next;
   const [otp, setOtp] = useState("");
   const [otpError, setOtpError] = useState<string | undefined>();
-  const [formError, setFormError] = useState<string | undefined>();
+  const { formError, formErrorKey, setFormError } = useFormError();
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [completed, setCompleted] = useState(false);
   const [registeredName, setRegisteredName] = useState("");
@@ -58,10 +63,12 @@ export function RegisterVerifyForm() {
   const verifyingRef = useRef(false);
 
   useEffect(() => {
+    if (!hydrated) return;
+
     if (!completed && pending === null) {
-      router.replace("/register");
+      router.replace(registerHref(next));
     }
-  }, [completed, pending, router]);
+  }, [completed, hydrated, pending, next, router]);
 
   const handleResend = async () => {
     if (pending === null || secondsLeft > 0 || resendingRef.current) return;
@@ -140,7 +147,7 @@ export function RegisterVerifyForm() {
         setStatus("success");
         setCompleted(true);
 
-        const target = safeNextPath(current.next);
+        const target = safeNextPath(current.next ?? next);
 
         // Backend không trả token khi đăng ký, nên tự đăng nhập bằng thông tin
         // vừa tạo để vào thẳng portal. Nếu thất bại (vd bắt captcha), quay về
@@ -163,11 +170,7 @@ export function RegisterVerifyForm() {
           router.replace(target);
         } catch {
           clearPending();
-          const params = new URLSearchParams({ registered: "1" });
-
-          if (current.next !== undefined) {
-            params.set("next", current.next);
-          }
+          const params = new URLSearchParams({ registered: "1", next: target });
 
           router.replace(`/login?${params.toString()}`);
         }
@@ -211,8 +214,8 @@ export function RegisterVerifyForm() {
 
   if (pending === null) {
     return (
-      <div className="py-12 text-center text-sm text-muted-foreground">
-        Đang chuyển về trang đăng ký…
+      <div className="py-12 text-center text-sm text-muted-foreground" role="status">
+        {hydrated ? "Đang chuyển về trang đăng ký…" : "Đang tải thông tin đăng ký…"}
       </div>
     );
   }
@@ -241,7 +244,7 @@ export function RegisterVerifyForm() {
           }}
           className="space-y-5"
         >
-          <FormErrorBanner message={formError} />
+          <FormErrorBanner message={formError} focusKey={formErrorKey} />
 
           <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/40 p-4">
             <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -268,7 +271,11 @@ export function RegisterVerifyForm() {
               error={Boolean(otpError)}
               disabled={status === "loading"}
             />
-            {otpError && <p className="text-xs font-medium text-destructive">{otpError}</p>}
+            {otpError && (
+              <p role="alert" className="text-xs font-medium text-destructive">
+                {otpError}
+              </p>
+            )}
           </div>
 
           <TurnstileWidget
@@ -280,7 +287,7 @@ export function RegisterVerifyForm() {
           <div className="flex items-center justify-between text-sm">
             <button
               type="button"
-              onClick={() => router.push(registerHref(pending.next))}
+              onClick={() => router.push(registerHref(effectiveNext))}
               className="inline-flex items-center gap-1.5 font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
               <ArrowLeft className="size-4" />

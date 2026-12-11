@@ -2,8 +2,6 @@
 
 import {
   CalendarClock,
-  CreditCard,
-  Landmark,
   Lock,
   ShieldCheck,
   Sparkles,
@@ -17,6 +15,7 @@ import {
   type BookingIntent,
   type BookingRoom,
 } from "@/components/property/detail/booking-sheet";
+import { PaymentChips } from "@/components/property/detail/payment-chips";
 import { PriceTag } from "@/components/property/price-tag";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/hooks/use-session";
@@ -26,7 +25,6 @@ import { cn } from "@/lib/utils";
 
 interface BookingPanelProps {
   room: BookingRoom;
-  houseId: number;
   houseName: string;
   locked: boolean;
   allowDirectPayment?: boolean;
@@ -36,7 +34,6 @@ interface BookingPanelProps {
 
 export function BookingPanel({
   room,
-  houseId,
   houseName,
   locked,
   allowDirectPayment,
@@ -51,7 +48,9 @@ export function BookingPanel({
 
   const statusMeta = getRoomStatusMeta(room.status);
   const available = statusMeta.available;
-  const depositAvailable = available && allowDirectPayment !== false;
+  const directAllowed = allowDirectPayment !== false;
+  const platformAllowed = allowPlatformPayment === true;
+  const depositAvailable = available && (directAllowed || platformAllowed);
   const loading = status === "loading";
 
   const handleStart = (nextIntent: BookingIntent) => {
@@ -73,12 +72,13 @@ export function BookingPanel({
       open={open}
       onOpenChange={setOpen}
       room={room}
-      houseId={houseId}
       houseName={houseName}
       intent={intent}
       onIntentChange={setIntent}
       available={available}
-      depositAllowed={allowDirectPayment !== false}
+      depositAllowed={depositAvailable}
+      allowDirectPayment={directAllowed}
+      allowPlatformPayment={platformAllowed}
     />
   );
 
@@ -104,16 +104,11 @@ export function BookingPanel({
             </span>
           </p>
 
-          {(allowDirectPayment === true || allowPlatformPayment === true) && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {allowPlatformPayment === true && (
-                <PaymentChip icon={CreditCard} label="Thanh toán qua sàn" />
-              )}
-              {allowDirectPayment === true && (
-                <PaymentChip icon={Landmark} label="Trả trực tiếp" />
-              )}
-            </div>
-          )}
+          <PaymentChips
+            className="mt-3"
+            allowDirectPayment={allowDirectPayment}
+            allowPlatformPayment={allowPlatformPayment}
+          />
 
           <div className="mt-4 space-y-2">
             <Button
@@ -133,7 +128,7 @@ export function BookingPanel({
                 !available
                   ? "Phòng hiện không còn trống để đặt cọc."
                   : !depositAvailable
-                    ? "Chủ trọ chưa mở đặt cọc trực tuyến."
+                    ? "Chủ trọ chưa cấu hình hình thức đặt cọc trực tuyến."
                     : undefined
               }
             >
@@ -153,8 +148,8 @@ export function BookingPanel({
           {available && !depositAvailable && (
             <p className="mt-3 flex items-start gap-2 rounded-lg bg-muted/60 p-2.5 text-xs text-muted-foreground">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Chủ trọ chưa mở đặt cọc trực tuyến. Bạn có thể đặt lịch xem trước
-              hoặc liên hệ chủ trọ.
+              Chủ trọ chưa cấu hình hình thức đặt cọc trực tuyến. Bạn có thể đặt
+              lịch xem trước hoặc liên hệ chủ trọ.
             </p>
           )}
 
@@ -205,20 +200,5 @@ export function BookingPanel({
 
       {sheet}
     </>
-  );
-}
-
-function PaymentChip({
-  icon: Icon,
-  label,
-}: {
-  icon: typeof CreditCard;
-  label: string;
-}) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-      <Icon className="size-3.5" aria-hidden />
-      {label}
-    </span>
   );
 }

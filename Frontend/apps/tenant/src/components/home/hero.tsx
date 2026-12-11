@@ -3,8 +3,12 @@ import Image from "next/image";
 import { Container } from "@/components/layout/container";
 import { QuickSearch } from "@/components/home/quick-search";
 import { HERO_MAIN_IMAGE, HERO_SIDE_IMAGE } from "@/lib/home-images";
+import { getRegions } from "@/lib/public-data";
 
-export function HomeHero() {
+export async function HomeHero() {
+  const regions = await getRegions();
+  const provinces = regions.ok ? regions.data.provinces : [];
+
   return (
     <section
       aria-labelledby="home-hero-title"
@@ -59,7 +63,7 @@ export function HomeHero() {
           </p>
 
           <div className="home-rise mt-7" style={{ animationDelay: "300ms" }}>
-            <QuickSearch />
+            <QuickSearch provinces={provinces} />
           </div>
         </div>
 

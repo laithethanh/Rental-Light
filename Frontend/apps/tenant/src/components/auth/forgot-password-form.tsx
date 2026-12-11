@@ -10,7 +10,7 @@ import { ApiError } from "@repo/api-client";
 import { ArrowLeft, ArrowRight, ShieldCheck, UserRound } from "lucide-react";
 import { TextField } from "./form-field";
 import { SubmitButton } from "./submit-button";
-import { FormErrorBanner } from "./form-error-banner";
+import { FormErrorBanner, useFormError } from "./form-error-banner";
 import {
   TurnstileWidget,
   isTurnstileEnabled,
@@ -23,11 +23,16 @@ import {
   requestPasswordReset,
   resolveOtpSentAt,
 } from "@/lib/auth-api";
+import { loginHref, safeInternalPath } from "@/lib/auth-redirect";
 
-export function ForgotPasswordForm() {
+interface ForgotPasswordFormProps {
+  next?: string;
+}
+
+export function ForgotPasswordForm({ next }: ForgotPasswordFormProps) {
   const router = useRouter();
   const [status, setStatus] = useState<"idle" | "loading">("idle");
-  const [formError, setFormError] = useState<string | undefined>();
+  const { formError, formErrorKey, setFormError } = useFormError();
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const submittingRef = useRef(false);
@@ -65,6 +70,11 @@ export function ForgotPasswordForm() {
             resolveOtpSentAt(PASSWORD_RESET_OTP_PURPOSE, values.identifier, result),
           ),
         });
+
+        const target = safeInternalPath(next);
+        if (target !== undefined) {
+          params.set("next", target);
+        }
 
         router.push(`/reset-password?${params.toString()}`);
       } catch (error) {
@@ -106,7 +116,7 @@ export function ForgotPasswordForm() {
       </header>
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
-        <FormErrorBanner message={formError} />
+        <FormErrorBanner message={formError} focusKey={formErrorKey} />
 
         <TextField
           id="identifier"
@@ -139,7 +149,7 @@ export function ForgotPasswordForm() {
       </form>
 
       <Link
-        href="/login"
+        href={loginHref(next)}
         className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="size-4" />

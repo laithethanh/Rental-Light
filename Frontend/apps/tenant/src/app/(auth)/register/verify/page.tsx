@@ -6,6 +6,17 @@ export const metadata: Metadata = {
   description: "Nhập mã xác thực để hoàn tất tạo tài khoản người thuê trên NhàTrọ.",
 };
 
-export default function RegisterVerifyPage() {
-  return <RegisterVerifyFormGate />;
+type RegisterVerifySearchParams = Promise<{ next?: string | string[] }>;
+
+const first = (value: string | string[] | undefined): string | undefined =>
+  Array.isArray(value) ? value[0] : value;
+
+export default async function RegisterVerifyPage({
+  searchParams,
+}: {
+  searchParams: RegisterVerifySearchParams;
+}) {
+  const params = await searchParams;
+
+  return <RegisterVerifyFormGate next={first(params.next)} />;
 }
