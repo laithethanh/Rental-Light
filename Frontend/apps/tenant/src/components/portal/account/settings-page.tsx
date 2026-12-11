@@ -25,15 +25,12 @@ const SUB_NAV: SubNavItem[] = [
 ];
 
 export function SettingsPage() {
-  const { user, refetch } = useSession();
+  const { refetch } = useSession();
   const [contactChannel, setContactChannel] = useState<"sms" | "email" | null>(
     null,
   );
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
-
-  const contactValue =
-    contactChannel === "sms" ? (user?.phone ?? "") : (user?.email ?? "");
 
   return (
     <div className="space-y-5">
@@ -100,7 +97,6 @@ export function SettingsPage() {
         <ContactChangeDialog
           key={contactChannel}
           channel={contactChannel}
-          currentValue={contactValue}
           onClose={() => setContactChannel(null)}
           onConfirmed={() => {
             void refetch();

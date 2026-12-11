@@ -18,17 +18,28 @@ import {
 
 interface ContactChangeDialogProps {
   channel: "sms" | "email";
-  currentValue: string;
   onClose: () => void;
   onConfirmed: () => void;
 }
 
-const fieldClass =
-  "h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-60";
+const fieldBase =
+  "h-10 w-full rounded-lg border bg-surface-raised px-3 text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60";
+
+const fieldNormal =
+  "border-border focus-visible:border-ring focus-visible:ring-ring/40";
+
+const fieldError =
+  "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/30";
+
+type FieldErrors = {
+  target?: string;
+  currentPassword?: string;
+  otpCode?: string;
+  form?: string;
+};
 
 export function ContactChangeDialog({
   channel,
-  currentValue,
   onClose,
   onConfirmed,
 }: ContactChangeDialogProps) {
@@ -37,14 +48,27 @@ export function ContactChangeDialog({
   const confirmChange = useConfirmContactChange();
 
   const [step, setStep] = useState<"request" | "confirm">("request");
-  const [target, setTarget] = useState(currentValue);
+  const [target, setTarget] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [otpCode, setOtpCode] = useState("");
-  const [error, setError] = useState<string | undefined>();
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [resendIn, setResendIn] = useState(0);
 
   const isSms = channel === "sms";
   const busy = requestChange.isPending || confirmChange.isPending;
+
+  const clearFieldError = (field: keyof FieldErrors) => {
+    setErrors((current) => {
+      if (current[field] === undefined) {
+        return current;
+      }
+
+      const next = { ...current };
+      delete next[field];
+
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (step !== "confirm" || resendIn <= 0) {
@@ -68,15 +92,29 @@ export function ContactChangeDialog({
     });
 
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Thông tin không hợp lệ.");
+      const next: FieldErrors = {};
+
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0];
+
+        if (field === "target") {
+          next.target ??= issue.message;
+        } else if (field === "currentPassword") {
+          next.currentPassword ??= issue.message;
+        }
+      }
+
+      setErrors(next);
+
       return;
     }
 
-    setError(undefined);
+    setErrors({});
 
     try {
       await requestChange.mutateAsync(parsed.data);
       setStep("confirm");
+      setErrors({});
       setResendIn(60);
       toast({
         title: "Đã gửi mã xác thực",
@@ -84,7 +122,7 @@ export function ContactChangeDialog({
         variant: "success",
       });
     } catch (requestError) {
-      setError(getApiErrorMessage(requestError));
+      setErrors({ form: getApiErrorMessage(requestError) });
     }
   };
 
@@ -116,11 +154,24 @@ export function ContactChangeDialog({
     });
 
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Mã xác thực không hợp lệ.");
+      const next: FieldErrors = {};
+
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0];
+
+        if (field === "otpCode") {
+          next.otpCode ??= issue.message;
+        } else if (field === "target") {
+          next.target ??= issue.message;
+        }
+      }
+
+      setErrors(next);
+
       return;
     }
 
-    setError(undefined);
+    setErrors({});
 
     try {
       await confirmChange.mutateAsync(parsed.data);
@@ -131,7 +182,7 @@ export function ContactChangeDialog({
       onConfirmed();
       onClose();
     } catch (confirmError) {
-      setError(getApiErrorMessage(confirmError));
+      setErrors({ form: getApiErrorMessage(confirmError) });
     }
   };
 
@@ -186,20 +237,28 @@ export function ContactChangeDialog({
                   value={target}
                   onChange={(event) => {
                     setTarget(event.target.value);
-
-                    if (error !== undefined) {
-                      setError(undefined);
-                    }
+                    clearFieldError("target");
                   }}
                   autoComplete={isSms ? "tel" : "email"}
                   placeholder={isSms ? "0912345678" : "ban@example.com"}
-                  aria-invalid={error !== undefined}
+                  aria-invalid={errors.target !== undefined}
+                  aria-describedby={
+                    errors.target !== undefined ? "contact-target-error" : undefined
+                  }
                   className={cn(
-                    fieldClass,
-                    error !== undefined &&
-                      "border-destructive focus-visible:ring-destructive/30",
+                    fieldBase,
+                    errors.target !== undefined ? fieldError : fieldNormal,
                   )}
                 />
+                {errors.target !== undefined && (
+                  <p
+                    id="contact-target-error"
+                    role="alert"
+                    className="text-xs text-destructive"
+                  >
+                    {errors.target}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -215,24 +274,34 @@ export function ContactChangeDialog({
                   value={currentPassword}
                   onChange={(event) => {
                     setCurrentPassword(event.target.value);
-
-                    if (error !== undefined) {
-                      setError(undefined);
-                    }
+                    clearFieldError("currentPassword");
                   }}
                   autoComplete="current-password"
-                  aria-invalid={error !== undefined}
+                  aria-invalid={errors.currentPassword !== undefined}
+                  aria-describedby={
+                    errors.currentPassword !== undefined
+                      ? "contact-password-error"
+                      : undefined
+                  }
                   className={cn(
-                    fieldClass,
-                    error !== undefined &&
-                      "border-destructive focus-visible:ring-destructive/30",
+                    fieldBase,
+                    errors.currentPassword !== undefined ? fieldError : fieldNormal,
                   )}
                 />
+                {errors.currentPassword !== undefined && (
+                  <p
+                    id="contact-password-error"
+                    role="alert"
+                    className="text-xs text-destructive"
+                  >
+                    {errors.currentPassword}
+                  </p>
+                )}
               </div>
 
-              {error !== undefined && (
+              {errors.form !== undefined && (
                 <p role="alert" className="text-xs text-destructive">
-                  {error}
+                  {errors.form}
                 </p>
               )}
 
@@ -263,26 +332,34 @@ export function ContactChangeDialog({
                   value={otpCode}
                   onChange={(event) => {
                     setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6));
-
-                    if (error !== undefined) {
-                      setError(undefined);
-                    }
+                    clearFieldError("otpCode");
                   }}
                   maxLength={6}
                   placeholder="______"
-                  aria-invalid={error !== undefined}
+                  aria-invalid={errors.otpCode !== undefined}
+                  aria-describedby={
+                    errors.otpCode !== undefined ? "contact-otp-error" : undefined
+                  }
                   className={cn(
-                    fieldClass,
+                    fieldBase,
                     "text-center text-lg font-semibold tracking-[0.4em]",
-                    error !== undefined &&
-                      "border-destructive focus-visible:ring-destructive/30",
+                    errors.otpCode !== undefined ? fieldError : fieldNormal,
                   )}
                 />
+                {errors.otpCode !== undefined && (
+                  <p
+                    id="contact-otp-error"
+                    role="alert"
+                    className="text-xs text-destructive"
+                  >
+                    {errors.otpCode}
+                  </p>
+                )}
               </div>
 
-              {error !== undefined && (
+              {errors.form !== undefined && (
                 <p role="alert" className="text-xs text-destructive">
-                  {error}
+                  {errors.form}
                 </p>
               )}
 
@@ -305,7 +382,7 @@ export function ContactChangeDialog({
                     onClick={() => {
                       setStep("request");
                       setOtpCode("");
-                      setError(undefined);
+                      setErrors({});
                     }}
                     disabled={confirmChange.isPending}
                   >

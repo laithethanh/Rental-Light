@@ -108,9 +108,10 @@ export function DeleteAccountDialog({ onClose }: DeleteAccountDialogProps) {
                 autoComplete="current-password"
                 aria-invalid={error !== undefined}
                 className={cn(
-                  "h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-                  error !== undefined &&
-                    "border-destructive focus-visible:ring-destructive/30",
+                  "h-10 w-full rounded-lg border bg-surface-raised px-3 text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2",
+                  error !== undefined
+                    ? "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/30"
+                    : "border-border focus-visible:border-ring focus-visible:ring-ring/40",
                 )}
               />
               {error !== undefined && (

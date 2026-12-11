@@ -41,11 +41,14 @@ const ERROR_CODE_FIELD: Record<string, FieldName> = {
   PASSWORD_UNCHANGED: "newPassword",
 };
 
-const fieldClass =
-  "h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-60";
+const fieldBase =
+  "h-10 w-full rounded-lg border bg-surface-raised px-3 text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60";
 
-const errorFieldClass =
-  "border-destructive focus-visible:ring-destructive/30";
+const fieldNormal =
+  "border-border focus-visible:border-ring focus-visible:ring-ring/40";
+
+const fieldError =
+  "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/30";
 
 export function ChangePasswordDialog({ onClose }: ChangePasswordDialogProps) {
   const { toast } = useToast();
@@ -207,8 +210,8 @@ export function ChangePasswordDialog({ onClose }: ChangePasswordDialogProps) {
                 }
                 disabled={submitting}
                 className={cn(
-                  fieldClass,
-                  errors.currentPassword !== undefined && errorFieldClass,
+                  fieldBase,
+                  errors.currentPassword !== undefined ? fieldError : fieldNormal,
                 )}
               />
               {errors.currentPassword !== undefined && (
@@ -246,8 +249,8 @@ export function ChangePasswordDialog({ onClose }: ChangePasswordDialogProps) {
                 }
                 disabled={submitting}
                 className={cn(
-                  fieldClass,
-                  errors.newPassword !== undefined && errorFieldClass,
+                  fieldBase,
+                  errors.newPassword !== undefined ? fieldError : fieldNormal,
                 )}
               />
               {errors.newPassword !== undefined ? (
@@ -307,8 +310,8 @@ export function ChangePasswordDialog({ onClose }: ChangePasswordDialogProps) {
                 }
                 disabled={submitting}
                 className={cn(
-                  fieldClass,
-                  errors.confirmNewPassword !== undefined && errorFieldClass,
+                  fieldBase,
+                  errors.confirmNewPassword !== undefined ? fieldError : fieldNormal,
                 )}
               />
               {errors.confirmNewPassword !== undefined && (

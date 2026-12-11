@@ -24,9 +24,9 @@ export function CopyValue({ label, value, copyValue }: CopyValueProps) {
 
   return (
     <div className="flex items-start justify-between gap-3 border-b border-border/60 py-2 last:border-0">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="flex items-center gap-1.5 text-right text-sm font-medium text-foreground">
-        <span className="break-all">{value}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
+      <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-right text-sm font-medium text-foreground">
+        <span className="min-w-0 break-words">{value}</span>
         <button
           type="button"
           onClick={() => {
