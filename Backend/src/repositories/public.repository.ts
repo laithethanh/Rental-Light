@@ -13,11 +13,8 @@ export interface PublicHouseRow {
   id: number;
   slug: string;
   name: string;
-  provinceCode: string;
   provinceName: string;
-  districtCode: string | null;
   districtName: string | null;
-  wardCode: string | null;
   wardName: string | null;
   address: string;
   latitude: string | null;
@@ -56,11 +53,8 @@ export interface PublicRoomRow {
   description: string | null;
   houseSlug: string;
   houseName: string;
-  provinceCode: string;
   provinceName: string;
-  districtCode: string | null;
   districtName: string | null;
-  wardCode: string | null;
   wardName: string | null;
   address: string;
   latitude: string | null;
@@ -75,9 +69,8 @@ export interface PublicHouseSearchInput {
   cursorId?: number;
   limit: number;
   q?: string;
-  provinceCode?: string;
-  districtCode?: string;
-  wardCode?: string;
+  provinceName?: string;
+  wardName?: string;
   minPrice?: string;
   maxPrice?: string;
   minArea?: string;
@@ -151,17 +144,13 @@ export const searchPublicHouses = async (
     conditions.push("(h.name LIKE :q ESCAPE '!' OR h.address LIKE :q ESCAPE '!')");
     replacements.q = `%${input.q.replace(/[!%_]/g, '!$&')}%`;
   }
-  if (input.provinceCode !== undefined) {
-    conditions.push('h.provinceCode = :provinceCode');
-    replacements.provinceCode = input.provinceCode;
+  if (input.provinceName !== undefined) {
+    conditions.push('h.provinceName = :provinceName');
+    replacements.provinceName = input.provinceName;
   }
-  if (input.districtCode !== undefined) {
-    conditions.push('h.districtCode = :districtCode');
-    replacements.districtCode = input.districtCode;
-  }
-  if (input.wardCode !== undefined) {
-    conditions.push('h.wardCode = :wardCode');
-    replacements.wardCode = input.wardCode;
+  if (input.wardName !== undefined) {
+    conditions.push('h.wardName = :wardName');
+    replacements.wardName = input.wardName;
   }
   if (input.cursorAt !== undefined && input.cursorId !== undefined) {
     conditions.push(
@@ -173,8 +162,8 @@ export const searchPublicHouses = async (
 
   return sequelize.query<PublicHouseRow>(
     `SELECT h.id, h.slug, h.name,
-            h.provinceCode, h.provinceName, h.districtCode, h.districtName,
-            h.wardCode, h.wardName, h.address, h.latitude, h.longitude,
+            h.provinceName, h.districtName,
+            h.wardName, h.address, h.latitude, h.longitude,
             h.description, h.rules, h.parkingInfo, h.curfewInfo,
             h.allowDirectPayment, h.allowPlatformPayment,
             (SELECT MIN(r.priceRoom) FROM rooms r WHERE r.houseId = h.id AND ${predicate}${filters.sql}) AS minPrice,
@@ -195,8 +184,8 @@ export const getPublicHouseBySlug = async (
 ): Promise<PublicHouseDetailRow | null> => {
   const rows = await sequelize.query<PublicHouseDetailRow>(
     `SELECT h.id, h.slug, h.name,
-            h.provinceCode, h.provinceName, h.districtCode, h.districtName,
-            h.wardCode, h.wardName, h.address, h.latitude, h.longitude,
+            h.provinceName, h.districtName,
+            h.wardName, h.address, h.latitude, h.longitude,
             h.description, h.rules, h.parkingInfo, h.curfewInfo,
             h.allowDirectPayment, h.allowPlatformPayment,
             h.reviewedAt, h.createdAt,
@@ -221,8 +210,8 @@ export const getPublicRoomsByHouse = async (
     `SELECT r.id, r.houseId, r.roomNumber, r.floor, r.priceRoom, r.depositAmount, r.area,
             r.maxPeople, r.currentPeople, r.status, r.description,
             h.slug AS houseSlug, h.name AS houseName,
-            h.provinceCode, h.provinceName, h.districtCode, h.districtName,
-            h.wardCode, h.wardName, h.address, h.latitude, h.longitude,
+            h.provinceName, h.districtName,
+            h.wardName, h.address, h.latitude, h.longitude,
             h.landlordId, u.fullName AS landlordName, u.phone AS landlordPhone
        FROM rooms r
        JOIN houses h ON h.id = r.houseId
@@ -242,8 +231,8 @@ export const getPublicRoomById = async (
     `SELECT r.id, r.houseId, r.roomNumber, r.floor, r.priceRoom, r.depositAmount, r.area,
             r.maxPeople, r.currentPeople, r.status, r.description,
             h.slug AS houseSlug, h.name AS houseName,
-            h.provinceCode, h.provinceName, h.districtCode, h.districtName,
-            h.wardCode, h.wardName, h.address, h.latitude, h.longitude,
+            h.provinceName, h.districtName,
+            h.wardName, h.address, h.latitude, h.longitude,
             h.landlordId, u.fullName AS landlordName, u.phone AS landlordPhone
        FROM rooms r
        JOIN houses h ON h.id = r.houseId
@@ -364,8 +353,8 @@ export const listFavoriteRooms = async (
     `SELECT r.id, r.houseId, r.roomNumber, r.floor, r.priceRoom, r.depositAmount, r.area,
             r.maxPeople, r.currentPeople, r.status, r.description,
             h.slug AS houseSlug, h.name AS houseName,
-            h.provinceCode, h.provinceName, h.districtCode, h.districtName,
-            h.wardCode, h.wardName, h.address, h.latitude, h.longitude,
+            h.provinceName, h.districtName,
+            h.wardName, h.address, h.latitude, h.longitude,
             h.landlordId, u.fullName AS landlordName, u.phone AS landlordPhone
        FROM favorites f
        JOIN rooms r ON r.id = f.roomId

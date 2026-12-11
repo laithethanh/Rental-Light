@@ -150,22 +150,22 @@ describe('property repository query construction', () => {
       page: 2,
       limit: 5,
       listingStatus: 'draft',
-      provinceCode: '79',
+      provinceName: 'Hồ Chí Minh',
       search: 'central',
     });
     expect(mocks.houseFindAndCountAll.mock.calls[1]?.[0].where).toMatchObject({
       landlordId: 7,
       listingStatus: 'draft',
-      provinceCode: '79',
+      provinceName: 'Hồ Chí Minh',
     });
 
     await repository.listPendingHouses({ page: 1, limit: 10, search: '' });
     expect(mocks.houseFindAndCountAll.mock.calls[2]?.[0].where).toEqual({ listingStatus: 'pending_review' });
 
-    await repository.listPendingHouses({ page: 1, limit: 10, provinceCode: '79', search: 'central' });
+    await repository.listPendingHouses({ page: 1, limit: 10, provinceName: 'Hồ Chí Minh', search: 'central' });
     expect(mocks.houseFindAndCountAll.mock.calls[3]?.[0].where).toMatchObject({
       listingStatus: 'pending_review',
-      provinceCode: '79',
+      provinceName: 'Hồ Chí Minh',
     });
   });
 
@@ -325,12 +325,12 @@ describe('property repository admin queue and price lookups', () => {
       page: 2,
       limit: 5,
       listingStatus: 'hidden',
-      provinceCode: '79',
+      provinceName: 'Hồ Chí Minh',
       search: 'central',
     });
     const where = mocks.houseFindAndCountAll.mock.calls[1]?.[0].where as Record<string, unknown>;
     expect(where.listingStatus).toBe('hidden');
-    expect(where.provinceCode).toBe('79');
+    expect(where.provinceName).toBe('Hồ Chí Minh');
     expect(Object.getOwnPropertySymbols(where).length).toBeGreaterThan(0);
   });
 

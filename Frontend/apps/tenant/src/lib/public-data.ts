@@ -2,6 +2,7 @@ import type {
   AmenityListItem,
   HouseCard,
   HouseSearchResult,
+  RegionCatalog,
 } from "@repo/types";
 import { cacheLife } from "next/cache";
 
@@ -83,4 +84,17 @@ export async function getAmenities(): Promise<LoadResult<AmenityListItem[]>> {
   }
 
   return { ok: true, data: result.data.amenities };
+}
+
+export async function getRegions(): Promise<LoadResult<RegionCatalog>> {
+  "use cache";
+  cacheLife("hours");
+
+  const result = await loadEnvelope<RegionCatalog>("/public/regions");
+
+  if (!result.ok) {
+    return { ok: false };
+  }
+
+  return result;
 }

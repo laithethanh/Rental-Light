@@ -66,11 +66,8 @@ export interface HouseAttributes extends Timestamps, SoftDeletable {
   name: string;
   slug: string;
   address: string;
-  wardCode: string | null;
   wardName: string | null;
-  districtCode: string | null;
   districtName: string | null;
-  provinceCode: string;
   provinceName: string;
   latitude: string | null;
   longitude: string | null;
@@ -112,11 +109,8 @@ export const House = defineModel<HouseAttributes, HouseCreationAttributes>(
     name: { type: DataTypes.STRING(255), allowNull: false },
     slug: { type: DataTypes.STRING(255), allowNull: false },
     address: { type: DataTypes.STRING(255), allowNull: false },
-    wardCode: { type: DataTypes.STRING(10), allowNull: true },
     wardName: { type: DataTypes.STRING(100), allowNull: true },
-    districtCode: { type: DataTypes.STRING(10), allowNull: true },
     districtName: { type: DataTypes.STRING(100), allowNull: true },
-    provinceCode: { type: DataTypes.STRING(10), allowNull: false },
     provinceName: { type: DataTypes.STRING(100), allowNull: false },
     latitude: { type: DataTypes.DECIMAL(10, 7), allowNull: true },
     longitude: { type: DataTypes.DECIMAL(10, 7), allowNull: true },

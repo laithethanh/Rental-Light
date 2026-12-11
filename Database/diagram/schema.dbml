@@ -277,7 +277,8 @@ Table bank_accounts {
   userId "bigint unsigned" [note: 'Chủ trọ sở hữu; NULL nếu là TK nền tảng']
   bankName varchar(100) [not null]
   bankBin varchar(10) [note: 'Mã BIN để sinh VietQR']
-  accountNumber varchar(50) [not null]
+  accountNumber varchar(255) [not null, note: 'Số tài khoản đã mã hóa AES-256-GCM']
+  accountNumberHash char(64) [note: 'Blind index HMAC-SHA256 để chống trùng']
   accountHolder varchar(100) [not null]
   qrCodeMediaId "bigint unsigned"
   isDefault boolean [not null, default: false]
@@ -289,7 +290,8 @@ Table bank_accounts {
 
   indexes {
     (ownerKey, defaultKey) [unique, name: 'uq_bank_one_default']
-    (ownerType, userId, bankName, accountNumber) [unique, name: 'uq_bank_account']
+    (ownerType, userId, bankName, accountNumberHash) [unique, name: 'uq_bank_account']
+    (accountNumberHash) [name: 'idx_bank_number_hash']
     (userId) [name: 'idx_bank_user']
   }
 
@@ -313,11 +315,8 @@ Table houses {
   name varchar(255) [not null]
   slug varchar(255) [not null, note: 'URL thân thiện / SEO']
   address varchar(255) [not null, note: 'Số nhà, tên đường']
-  wardCode varchar(10)
   wardName varchar(100)
-  districtCode varchar(10)
-  districtName varchar(100)
-  provinceCode varchar(10) [not null]
+  districtName varchar(100) [note: 'Địa danh 2 cấp: luôn NULL, giữ cột để tương thích hiển thị']
   provinceName varchar(100) [not null]
   latitude decimal(10,7)
   longitude decimal(10,7)
@@ -327,6 +326,8 @@ Table houses {
   curfewInfo varchar(255) [note: 'Giờ giấc ra vào']
   listingStatus enum('draft','pending_review','published','hidden','rejected') [not null, default: 'draft']
   rejectReason varchar(500)
+  hiddenByAdmin boolean [not null, default: false, note: 'Quản trị viên ẩn nhà; chủ trọ không được tự hiển thị lại']
+  hiddenReason varchar(500) [note: 'Lý do quản trị viên ẩn nhà']
   reviewedBy "bigint unsigned"
   reviewedAt datetime
   viewCount "int unsigned" [not null, default: 0]
@@ -340,7 +341,8 @@ Table houses {
   indexes {
     (slug) [unique, name: 'uq_house_slug']
     (landlordId) [name: 'idx_house_landlord']
-    (listingStatus, provinceCode, districtCode) [name: 'idx_house_listing']
+    (listingStatus, provinceName, districtName) [name: 'idx_house_listing']
+    (listingStatus, provinceName, districtName, wardName) [name: 'idx_house_public_location']
     (latitude, longitude) [name: 'idx_house_geo']
     (name, address) [name: 'ft_house_search', note: 'MySQL FULLTEXT index']
   }
@@ -833,7 +835,7 @@ Table payments {
   landlordId "bigint unsigned" [not null, note: 'Chủ trọ là bên thu hưởng cuối cùng']
   amount decimal(15,2) [not null]
   collectionMode enum('direct','platform') [not null, note: 'direct=trả thẳng cho chủ trọ; platform=chuyển qua hệ thống']
-  method enum('cash','bank_transfer','momo','zalopay','vnpay') [not null, default: 'bank_transfer']
+  method enum('cash','bank_transfer','momo','zalopay','vnpay','deposit_offset') [not null, default: 'bank_transfer']
   receiverBankAccountId "bigint unsigned" [note: 'TK nhận tiền (chủ trọ hoặc nền tảng)']
   gatewayProvider varchar(30)
   gatewayTxnId varchar(100)
@@ -998,6 +1000,7 @@ Table contract_settlements {
   otherDeduction decimal(15,2) [not null, default: 0]
   refundAmount decimal(15,2) [not null, default: 0, note: 'Hoàn lại cho người thuê']
   amountDue decimal(15,2) [not null, default: 0, note: 'Người thuê còn phải trả thêm']
+  debtDueDate date
   status enum('draft','confirmed','completed') [not null, default: 'draft']
   settledBy "bigint unsigned"
   settledAt datetime
@@ -1029,6 +1032,7 @@ Table maintenance_requests {
   estimatedCost decimal(15,2)
   actualCost decimal(15,2)
   costBearer enum('landlord','tenant','none') [not null, default: 'none']
+  chargeBillId "bigint unsigned" [note: 'Hóa đơn adhoc đã lập cho chi phí người thuê chịu; NULL nếu chưa lập']
   resolvedAt datetime
   createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
   updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
@@ -1037,6 +1041,7 @@ Table maintenance_requests {
     (roomId, status) [name: 'idx_mr_room']
     (tenantId, status) [name: 'idx_mr_tenant']
     (assignedTo, status) [name: 'idx_mr_assigned']
+    (chargeBillId) [unique, name: 'uq_mr_charge_bill']
   }
 
   // CHECK constraints are documented here because DBML does not support checks blocks.

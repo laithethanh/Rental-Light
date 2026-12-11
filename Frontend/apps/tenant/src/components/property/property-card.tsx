@@ -39,7 +39,7 @@ export function PropertyCard({
   className,
 }: PropertyCardProps) {
   const location = [house.location.wardName, house.location.districtName]
-    .filter((part) => part !== "")
+    .filter((part): part is string => part !== null && part !== "")
     .join(", ");
 
   const hasAvailableRooms = house.availableRoomCount > 0;

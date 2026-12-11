@@ -36,27 +36,19 @@ export function ActiveFilterChips({
     });
   }
 
-  if (filters.provinceCode !== "") {
+  if (filters.provinceName !== "") {
     chips.push({
       key: "province",
-      label: `Tỉnh/TP: ${filters.provinceCode}`,
-      onRemove: () => onChange({ ...filters, provinceCode: "" }),
+      label: `Tỉnh/TP: ${filters.provinceName}`,
+      onRemove: () => onChange({ ...filters, provinceName: "", wardName: "" }),
     });
   }
 
-  if (filters.districtCode !== "") {
-    chips.push({
-      key: "district",
-      label: `Quận/Huyện: ${filters.districtCode}`,
-      onRemove: () => onChange({ ...filters, districtCode: "" }),
-    });
-  }
-
-  if (filters.wardCode !== "") {
+  if (filters.wardName !== "") {
     chips.push({
       key: "ward",
-      label: `Phường/Xã: ${filters.wardCode}`,
-      onRemove: () => onChange({ ...filters, wardCode: "" }),
+      label: `Phường/Xã: ${filters.wardName}`,
+      onRemove: () => onChange({ ...filters, wardName: "" }),
     });
   }
 

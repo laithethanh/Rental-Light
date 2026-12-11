@@ -86,8 +86,7 @@ describe('listAdminUsers', () => {
       name: 'Role House',
       slug: 'role-house',
       address: '1 Role Street',
-      provinceCode: '79',
-      provinceName: 'Ho Chi Minh',
+      provinceName: 'Hồ Chí Minh',
       listingStatus: 'published',
     });
     await createRoleAssignment(sequelize, {

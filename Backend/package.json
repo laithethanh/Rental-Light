@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
+    "seed:fake": "tsx src/seeds/seed.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:unit": "vitest run --project unit",
@@ -38,6 +39,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@faker-js/faker": "^9.9.0",
     "@testcontainers/mysql": "^12.2.1",
     "@types/cookie-parser": "^1.4.9",
     "@types/cors": "^2.8.19",

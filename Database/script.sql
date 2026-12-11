@@ -15,6 +15,8 @@ select * from activity_logs;
 
 select * from security_events;
 
+SELECT COUNT(*) FROM rooms;
+
 -- Thay 123 bằng data.user.id của tài khoản Admin A.
 SET @admin_user_id = 4;
 

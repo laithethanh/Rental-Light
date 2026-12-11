@@ -39,7 +39,7 @@ export async function generateMetadata({
 
   const { house, images, rooms } = result.data;
   const area = [house.location.districtName, house.location.provinceName]
-    .filter((part) => part !== "")
+    .filter((part): part is string => part !== null && part !== "")
     .join(", ");
   const availableCount = rooms.filter(
     (room) => room.status === "available",

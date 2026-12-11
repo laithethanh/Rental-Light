@@ -72,12 +72,12 @@ describe('publicSearchQuerySchema', () => {
     expect(publicSearchQuerySchema.safeParse({ cursor: 'a'.repeat(201) }).success).toBe(false);
   });
 
-  it('validates region codes, money and decimal fields', () => {
-    expect(publicSearchQuerySchema.parse({ provinceCode: '79', maxPrice: '10.50' }).provinceCode).toBe(
-      '79',
-    );
-    expect(publicSearchQuerySchema.safeParse({ provinceCode: 'HCM' }).success).toBe(false);
-    expect(publicSearchQuerySchema.safeParse({ provinceCode: '1'.repeat(11) }).success).toBe(false);
+  it('validates region names, money and decimal fields', () => {
+    expect(
+      publicSearchQuerySchema.parse({ provinceName: 'Hồ Chí Minh', maxPrice: '10.50' }).provinceName,
+    ).toBe('Hồ Chí Minh');
+    expect(publicSearchQuerySchema.safeParse({ provinceName: '' }).success).toBe(false);
+    expect(publicSearchQuerySchema.safeParse({ provinceName: 'a'.repeat(101) }).success).toBe(false);
     expect(publicSearchQuerySchema.safeParse({ minPrice: '10.555' }).success).toBe(false);
     expect(publicSearchQuerySchema.safeParse({ minArea: '-1' }).success).toBe(false);
   });

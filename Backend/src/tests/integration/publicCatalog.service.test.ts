@@ -130,8 +130,7 @@ describe('public house search against the database', () => {
       listingStatus: 'published',
     });
     await updateRow(sequelize, 'houses', houseId, {
-      districtCode: '760',
-      wardCode: '26734',
+      wardName: 'Bến Nghé',
     });
     const roomId = await createRoom(sequelize, houseId, {
       priceRoom: '3000000.00',
@@ -146,9 +145,8 @@ describe('public house search against the database', () => {
 
     const matching = await search({
       q: 'sunrise',
-      provinceCode: '79',
-      districtCode: '760',
-      wardCode: '26734',
+      provinceName: 'Hồ Chí Minh',
+      wardName: 'Bến Nghé',
       minPrice: '1000000',
       maxPrice: '4000000',
       minArea: '20',

@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
-const regionCodeSchema = z
+const regionNameSchema = z
   .string()
   .trim()
-  .regex(/^\d{1,10}$/, 'Mã địa phương không hợp lệ.');
+  .min(1, 'Tên địa phương không hợp lệ.')
+  .max(100, 'Tên địa phương không hợp lệ.');
 
 const moneySchema = z
   .string()
@@ -35,9 +36,8 @@ export const publicSearchQuerySchema = z
       .optional(),
     limit: z.coerce.number().int().min(1).max(50).default(20),
     q: z.string().trim().max(200).optional(),
-    provinceCode: regionCodeSchema.optional(),
-    districtCode: regionCodeSchema.optional(),
-    wardCode: regionCodeSchema.optional(),
+    provinceName: regionNameSchema.optional(),
+    wardName: regionNameSchema.optional(),
     minPrice: moneySchema.optional(),
     maxPrice: moneySchema.optional(),
     minArea: decimalSchema.optional(),

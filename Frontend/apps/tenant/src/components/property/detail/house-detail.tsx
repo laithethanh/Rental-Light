@@ -84,7 +84,7 @@ export async function HouseDetail({ slug }: { slug: string }) {
     house.location.districtName,
     house.location.provinceName,
   ]
-    .filter((part) => part !== "")
+    .filter((part): part is string => part !== null && part !== "")
     .join(", ");
 
   const latitude =

@@ -136,8 +136,8 @@ export interface HouseOverrides {
   name?: string;
   slug?: string;
   address?: string;
-  provinceCode?: string;
   provinceName?: string;
+  wardName?: string;
   listingStatus?: 'draft' | 'pending_review' | 'published' | 'hidden' | 'rejected';
   allowDirectPayment?: boolean;
   allowPlatformPayment?: boolean;
@@ -157,8 +157,8 @@ export const createHouse = async (
     name: overrides.name ?? `House ${n}`,
     slug: overrides.slug ?? `house-${n}`,
     address: overrides.address ?? `${n} Test Street`,
-    provinceCode: overrides.provinceCode ?? '79',
-    provinceName: overrides.provinceName ?? 'Ho Chi Minh',
+    provinceName: overrides.provinceName ?? 'Hồ Chí Minh',
+    wardName: overrides.wardName ?? 'Bến Nghé',
     listingStatus: overrides.listingStatus ?? 'published',
     allowDirectPayment: overrides.allowDirectPayment ?? true,
     allowPlatformPayment: overrides.allowPlatformPayment ?? true,

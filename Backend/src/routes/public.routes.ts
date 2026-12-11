@@ -32,6 +32,7 @@ router.get(
   controller.getRoomDetail,
 );
 router.get('/public/amenities', publicReadRateLimiter, controller.listAmenities);
+router.get('/public/regions', publicReadRateLimiter, controller.listRegions);
 router.get('/public/sitemap', publicReadRateLimiter, controller.getSitemap);
 
 export default router;

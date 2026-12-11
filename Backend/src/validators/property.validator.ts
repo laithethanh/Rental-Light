@@ -23,18 +23,15 @@ export const roomServiceParamSchema = z.object({ roomId: positiveId, serviceId: 
 export const listHousesQuerySchema = z.object({
   ...pageQuery,
   listingStatus: z.enum(HOUSE_LISTING_STATUSES).optional(),
-  provinceCode: z.string().trim().max(10).optional(),
+  provinceName: z.string().trim().max(100).optional(),
 });
 
 const houseFields = {
   name: z.string().trim().min(1).max(255),
   slug: z.string().trim().min(1).max(255).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   address: z.string().trim().min(1).max(255),
-  wardCode: z.string().trim().max(10).nullable().optional(),
   wardName: z.string().trim().max(100).nullable().optional(),
-  districtCode: z.string().trim().max(10).nullable().optional(),
   districtName: z.string().trim().max(100).nullable().optional(),
-  provinceCode: z.string().trim().min(1).max(10),
   provinceName: z.string().trim().min(1).max(100),
   latitude: z.number().min(-90).max(90).nullable().transform((value) => value === null ? null : String(value)).optional(),
   longitude: z.number().min(-180).max(180).nullable().transform((value) => value === null ? null : String(value)).optional(),
@@ -82,11 +79,8 @@ export const updateHouseSchema = z.object({
   name: houseFields.name.optional(),
   slug: houseFields.slug.optional(),
   address: houseFields.address.optional(),
-  wardCode: houseFields.wardCode,
   wardName: houseFields.wardName,
-  districtCode: houseFields.districtCode,
   districtName: houseFields.districtName,
-  provinceCode: houseFields.provinceCode.optional(),
   provinceName: houseFields.provinceName.optional(),
   latitude: houseFields.latitude,
   longitude: houseFields.longitude,

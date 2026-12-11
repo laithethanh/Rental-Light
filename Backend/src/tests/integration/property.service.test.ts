@@ -45,8 +45,7 @@ describe('property service against the database', () => {
       name: 'Another house',
       slug: 'dup-slug',
       address: '1 Test Street',
-      provinceCode: '79',
-      provinceName: 'Ho Chi Minh',
+      provinceName: 'Hồ Chí Minh',
     } as never, context)).rejects.toMatchObject({ code: 'HOUSE_SLUG_TAKEN' });
 
     await expect(propertyService.createRoom(landlordId, houseId, {

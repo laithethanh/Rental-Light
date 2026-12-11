@@ -23,11 +23,8 @@ const toFavoriteRoom = async (
     slug: row.houseSlug,
     name: row.houseName,
     location: {
-      provinceCode: row.provinceCode,
       provinceName: row.provinceName,
-      districtCode: row.districtCode,
       districtName: row.districtName,
-      wardCode: row.wardCode,
       wardName: row.wardName,
     },
   },

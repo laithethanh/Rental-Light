@@ -55,7 +55,7 @@ export async function RoomDetail({ id }: { id: number }) {
   const { room, house, images, amenities, services, locked } = result.data;
   const statusMeta = getRoomStatusMeta(room.status);
   const area = [house.location.wardName, house.location.districtName, house.location.provinceName]
-    .filter((part) => part !== "")
+    .filter((part): part is string => part !== null && part !== "")
     .join(", ");
 
   const latitude =

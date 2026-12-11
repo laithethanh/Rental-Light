@@ -1,10 +1,7 @@
 export interface LocationSummary {
-  provinceCode: string;
   provinceName: string;
-  districtCode: string;
-  districtName: string;
-  wardCode: string;
-  wardName: string;
+  districtName: string | null;
+  wardName: string | null;
 }
 
 export interface PublicLocation extends LocationSummary {
@@ -129,12 +126,28 @@ export interface PublicSearchQuery {
   cursor?: string;
   limit?: number;
   q?: string;
-  provinceCode?: string;
-  districtCode?: string;
-  wardCode?: string;
+  provinceName?: string;
+  wardName?: string;
   minPrice?: string;
   maxPrice?: string;
   minArea?: string;
   maxArea?: string;
   amenities?: number[];
+}
+
+export interface RegionWard {
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface RegionProvince {
+  name: string;
+  latitude: number;
+  longitude: number;
+  wards: RegionWard[];
+}
+
+export interface RegionCatalog {
+  provinces: RegionProvince[];
 }

@@ -76,7 +76,7 @@ export const listHouses = async (
     where: {
       ...ownershipCondition,
       ...(query.listingStatus === undefined ? {} : { listingStatus: query.listingStatus }),
-      ...(query.provinceCode === undefined ? {} : { provinceCode: query.provinceCode }),
+      ...(query.provinceName === undefined ? {} : { provinceName: query.provinceName }),
       ...(query.search === undefined || query.search === ''
         ? {}
         : { [Op.or]: [{ name: { [Op.like]: `%${query.search}%` } }, { address: { [Op.like]: `%${query.search}%` } }] }),
@@ -88,11 +88,11 @@ export const listHouses = async (
   return { rows: result.rows as unknown as HouseInstance[], total: result.count };
 };
 
-export const listPendingHouses = async (query: Pick<ListHousesQuery, 'page' | 'limit' | 'search' | 'provinceCode'>) => {
+export const listPendingHouses = async (query: Pick<ListHousesQuery, 'page' | 'limit' | 'search' | 'provinceName'>) => {
   const result = await House.findAndCountAll({
     where: {
       listingStatus: 'pending_review',
-      ...(query.provinceCode === undefined ? {} : { provinceCode: query.provinceCode }),
+      ...(query.provinceName === undefined ? {} : { provinceName: query.provinceName }),
       ...(query.search === undefined || query.search === ''
         ? {}
         : { [Op.or]: [{ name: { [Op.like]: `%${query.search}%` } }, { address: { [Op.like]: `%${query.search}%` } }] }),
@@ -108,7 +108,7 @@ export const listAllHouses = async (query: ListHousesQuery) => {
   const result = await House.findAndCountAll({
     where: {
       ...(query.listingStatus === undefined ? {} : { listingStatus: query.listingStatus }),
-      ...(query.provinceCode === undefined ? {} : { provinceCode: query.provinceCode }),
+      ...(query.provinceName === undefined ? {} : { provinceName: query.provinceName }),
       ...(query.search === undefined || query.search === ''
         ? {}
         : { [Op.or]: [{ name: { [Op.like]: `%${query.search}%` } }, { address: { [Op.like]: `%${query.search}%` } }] }),

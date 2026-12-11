@@ -8,7 +8,7 @@ import {
   useState,
   useTransition,
 } from "react";
-import type { AmenityListItem } from "@repo/types";
+import type { AmenityListItem, RegionCatalog } from "@repo/types";
 import { ActiveFilterChips } from "@/components/search/active-filter-chips";
 import { FilterPanel } from "@/components/search/filter-panel";
 import { FilterSheet } from "@/components/search/filter-sheet";
@@ -24,11 +24,13 @@ import {
 interface SearchExperienceProps {
   initialFilters: SearchFilters;
   amenities: AmenityListItem[];
+  regions: RegionCatalog;
 }
 
 export function SearchExperience({
   initialFilters,
   amenities,
+  regions,
 }: SearchExperienceProps) {
   const router = useRouter();
   const [filters, setFilters] = useState(initialFilters);
@@ -78,6 +80,7 @@ export function SearchExperience({
             <FilterPanel
               filters={filters}
               amenities={amenities}
+              regions={regions}
               onChange={applyFilters}
               onClear={clearFilters}
             />
@@ -114,6 +117,7 @@ export function SearchExperience({
         onOpenChange={setSheetOpen}
         filters={filters}
         amenities={amenities}
+        regions={regions}
         onChange={applyFilters}
         onClear={clearFilters}
       />

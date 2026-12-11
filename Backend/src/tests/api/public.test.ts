@@ -118,7 +118,7 @@ describe('Public catalog API', () => {
 
     const search = await createApiClient()
       .get('/api/public/houses')
-      .query({ provinceCode: '79', q: 'Mặt Tiền', limit: 10 })
+      .query({ provinceName: 'Hồ Chí Minh', q: 'Mặt Tiền', limit: 10 })
       .expect(200);
 
     expect(search.body.data.items).toHaveLength(1);

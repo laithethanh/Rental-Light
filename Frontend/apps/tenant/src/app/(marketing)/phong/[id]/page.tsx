@@ -41,7 +41,7 @@ export async function generateMetadata({
 
   const { room, house, images, locked } = result.data;
   const area = [house.location.wardName, house.location.districtName]
-    .filter((part) => part !== "")
+    .filter((part): part is string => part !== null && part !== "")
     .join(", ");
   const title = `Phòng ${room.roomNumber} tại ${house.name} — ${formatMoney(
     room.priceRoom,

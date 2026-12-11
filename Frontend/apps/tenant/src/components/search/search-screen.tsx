@@ -10,7 +10,7 @@ import { Breadcrumb } from "@/components/layout/breadcrumb";
 import { Container } from "@/components/layout/container";
 import { PageHeader } from "@/components/layout/page-header";
 import { SearchExperience } from "@/components/search/search-experience";
-import { getAmenities } from "@/lib/public-data";
+import { getAmenities, getRegions } from "@/lib/public-data";
 import { fetchHouseSearch } from "@/lib/search-data";
 import {
   parseSearchFilters,
@@ -33,8 +33,9 @@ export async function SearchScreen({
   const params = await searchParams;
   const filters = parseSearchFilters(params);
 
-  const [amenitiesResult, firstPage] = await Promise.all([
+  const [amenitiesResult, regionsResult, firstPage] = await Promise.all([
     getAmenities(),
+    getRegions(),
     fetchHouseSearch(toApiQuery(filters)).catch(() => null),
   ]);
 
@@ -68,6 +69,7 @@ export async function SearchScreen({
         <SearchExperience
           initialFilters={filters}
           amenities={amenitiesResult.ok ? amenitiesResult.data : []}
+          regions={regionsResult.ok ? regionsResult.data : { provinces: [] }}
         />
       </HydrationBoundary>
     </Container>

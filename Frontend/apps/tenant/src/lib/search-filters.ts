@@ -6,9 +6,8 @@ export const SEARCH_PAGE_SIZE = 20;
 
 export interface SearchFilters {
   q: string;
-  provinceCode: string;
-  districtCode: string;
-  wardCode: string;
+  provinceName: string;
+  wardName: string;
   minPrice: string;
   maxPrice: string;
   minArea: string;
@@ -19,9 +18,8 @@ export interface SearchFilters {
 export type SearchFilterErrors = Partial<
   Record<
     | "q"
-    | "provinceCode"
-    | "districtCode"
-    | "wardCode"
+    | "provinceName"
+    | "wardName"
     | "minPrice"
     | "maxPrice"
     | "minArea"
@@ -38,13 +36,12 @@ export interface RangePreset {
 }
 
 const MONEY_REGEX = /^\d+(\.\d{1,2})?$/;
-const REGION_CODE_REGEX = /^\d{1,10}$/;
+const REGION_NAME_MAX_LENGTH = 100;
 
 const QUERY_FIELDS = [
   "q",
-  "provinceCode",
-  "districtCode",
-  "wardCode",
+  "provinceName",
+  "wardName",
   "minPrice",
   "maxPrice",
   "minArea",
@@ -75,9 +72,9 @@ const normalizeMoney = (value: string | undefined): string => {
   return MONEY_REGEX.test(trimmed) ? trimmed : "";
 };
 
-const normalizeRegionCode = (value: string | undefined): string => {
+const normalizeRegionName = (value: string | undefined): string => {
   const trimmed = value?.trim() ?? "";
-  return REGION_CODE_REGEX.test(trimmed) ? trimmed : "";
+  return trimmed !== "" && trimmed.length <= REGION_NAME_MAX_LENGTH ? trimmed : "";
 };
 
 const readAmenityIds = (value: string | string[] | undefined): number[] => {
@@ -96,9 +93,8 @@ const readAmenityIds = (value: string | string[] | undefined): number[] => {
 export function createEmptyFilters(): SearchFilters {
   return {
     q: "",
-    provinceCode: "",
-    districtCode: "",
-    wardCode: "",
+    provinceName: "",
+    wardName: "",
     minPrice: "",
     maxPrice: "",
     minArea: "",
@@ -112,9 +108,8 @@ export function parseSearchFilters(
 ): SearchFilters {
   return {
     q: (firstValue(params.q) ?? "").trim().slice(0, 200),
-    provinceCode: normalizeRegionCode(firstValue(params.provinceCode)),
-    districtCode: normalizeRegionCode(firstValue(params.districtCode)),
-    wardCode: normalizeRegionCode(firstValue(params.wardCode)),
+    provinceName: normalizeRegionName(firstValue(params.provinceName)),
+    wardName: normalizeRegionName(firstValue(params.wardName)),
     minPrice: normalizeMoney(firstValue(params.minPrice)),
     maxPrice: normalizeMoney(firstValue(params.maxPrice)),
     minArea: normalizeMoney(firstValue(params.minArea)),
@@ -183,16 +178,12 @@ export function toApiQuery(filters: SearchFilters): PublicSearchQuery {
     query.q = q;
   }
 
-  if (REGION_CODE_REGEX.test(filters.provinceCode)) {
-    query.provinceCode = filters.provinceCode;
+  if (filters.provinceName !== "" && filters.provinceName.length <= REGION_NAME_MAX_LENGTH) {
+    query.provinceName = filters.provinceName;
   }
 
-  if (REGION_CODE_REGEX.test(filters.districtCode)) {
-    query.districtCode = filters.districtCode;
-  }
-
-  if (REGION_CODE_REGEX.test(filters.wardCode)) {
-    query.wardCode = filters.wardCode;
+  if (filters.wardName !== "" && filters.wardName.length <= REGION_NAME_MAX_LENGTH) {
+    query.wardName = filters.wardName;
   }
 
   const price = pickRange(
@@ -236,16 +227,12 @@ export function buildSearchPath(filters: SearchFilters): string {
     params.set("q", query.q);
   }
 
-  if (query.provinceCode !== undefined) {
-    params.set("provinceCode", query.provinceCode);
+  if (query.provinceName !== undefined) {
+    params.set("provinceName", query.provinceName);
   }
 
-  if (query.districtCode !== undefined) {
-    params.set("districtCode", query.districtCode);
-  }
-
-  if (query.wardCode !== undefined) {
-    params.set("wardCode", query.wardCode);
+  if (query.wardName !== undefined) {
+    params.set("wardName", query.wardName);
   }
 
   if (query.minPrice !== undefined) {
@@ -276,15 +263,11 @@ export function buildSearchPath(filters: SearchFilters): string {
 export function countActiveFilters(filters: SearchFilters): number {
   let count = filters.q.trim() === "" ? 0 : 1;
 
-  if (filters.provinceCode !== "") {
+  if (filters.provinceName !== "") {
     count += 1;
   }
 
-  if (filters.districtCode !== "") {
-    count += 1;
-  }
-
-  if (filters.wardCode !== "") {
+  if (filters.wardName !== "") {
     count += 1;
   }
 

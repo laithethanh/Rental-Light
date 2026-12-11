@@ -2,7 +2,7 @@
 
 import { RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { AmenityListItem } from "@repo/types";
+import type { AmenityListItem, RegionCatalog } from "@repo/types";
 import { getAmenityIcon } from "@/components/home/amenity-icon";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 interface FilterPanelProps {
   filters: SearchFilters;
   amenities: AmenityListItem[];
+  regions: RegionCatalog;
   onChange: (filters: SearchFilters) => void;
   onClear: () => void;
   className?: string;
@@ -29,9 +30,8 @@ type Draft = Omit<SearchFilters, "q" | "amenities">;
 type DraftField = keyof Draft;
 
 const DRAFT_FIELDS: DraftField[] = [
-  "provinceCode",
-  "districtCode",
-  "wardCode",
+  "provinceName",
+  "wardName",
   "minPrice",
   "maxPrice",
   "minArea",
@@ -39,9 +39,8 @@ const DRAFT_FIELDS: DraftField[] = [
 ];
 
 const toDraft = (filters: SearchFilters): Draft => ({
-  provinceCode: filters.provinceCode,
-  districtCode: filters.districtCode,
-  wardCode: filters.wardCode,
+  provinceName: filters.provinceName,
+  wardName: filters.wardName,
   minPrice: filters.minPrice,
   maxPrice: filters.maxPrice,
   minArea: filters.minArea,
@@ -112,6 +111,64 @@ function FilterInput({
   );
 }
 
+interface FilterSelectProps {
+  id: string;
+  label: string;
+  value: string;
+  placeholder: string;
+  disabled?: boolean;
+  error?: string;
+  options: Array<{ value: string; label: string }>;
+  onChange: (value: string) => void;
+}
+
+function FilterSelect({
+  id,
+  label,
+  value,
+  placeholder,
+  disabled,
+  error,
+  options,
+  onChange,
+}: FilterSelectProps) {
+  const errorId = `${id}-error`;
+
+  return (
+    <div className="min-w-0">
+      <label
+        htmlFor={id}
+        className="text-xs font-medium text-muted-foreground"
+      >
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={error !== undefined ? true : undefined}
+        aria-describedby={error !== undefined ? errorId : undefined}
+        className={cn(
+          "mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive",
+        )}
+      >
+        <option value="">{placeholder}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {error !== undefined && (
+        <p id={errorId} className="mt-1 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function PresetButton({
   preset,
   active,
@@ -141,6 +198,7 @@ function PresetButton({
 export function FilterPanel({
   filters,
   amenities,
+  regions,
   onChange,
   onClear,
   className,
@@ -164,13 +222,7 @@ export function FilterPanel({
   const errors = validateSearchFilters(draftFilters);
 
   const updateField = (field: DraftField, rawValue: string) => {
-    const value =
-      field === "provinceCode" ||
-      field === "districtCode" ||
-      field === "wardCode"
-        ? rawValue.replace(/\D/g, "")
-        : rawValue.replace(/[^\d.]/g, "");
-
+    const value = rawValue.replace(/[^\d.]/g, "");
     setDraft((current) => ({ ...current, [field]: value }));
   };
 
@@ -191,6 +243,27 @@ export function FilterPanel({
 
     onChange(next);
   };
+
+  const selectProvince = (provinceName: string) => {
+    const nextDraft: Draft = { ...draft, provinceName, wardName: "" };
+    setDraft(nextDraft);
+    commitDraft(nextDraft);
+  };
+
+  const selectWard = (wardName: string) => {
+    const nextDraft: Draft = { ...draft, wardName };
+    setDraft(nextDraft);
+    commitDraft(nextDraft);
+  };
+
+  const selectedProvince =
+    regions.provinces.find((province) => province.name === draft.provinceName) ??
+    null;
+  const wardOptions =
+    selectedProvince?.wards.map((ward) => ({
+      value: ward.name,
+      label: ward.name,
+    })) ?? [];
 
   const toggleAmenity = (id: number, checked: boolean) => {
     const nextAmenities = checked
@@ -242,38 +315,39 @@ export function FilterPanel({
           Địa bàn
         </legend>
         <p className="mt-1 text-xs text-muted-foreground">
-          Dùng mã số địa danh nếu bạn biết.
+          Chọn tỉnh / thành phố rồi chọn phường / xã.
         </p>
         <div className="mt-3 grid gap-2">
-          <FilterInput
+          <FilterSelect
             id="filter-province"
-            label="Mã tỉnh / thành phố"
-            value={draft.provinceCode}
-            placeholder="VD: 79"
-            inputMode="numeric"
-            error={errors.provinceCode}
-            onChange={(value) => updateField("provinceCode", value)}
-            onCommit={() => commitDraft()}
+            label="Tỉnh / thành phố"
+            value={draft.provinceName}
+            placeholder={
+              regions.provinces.length === 0
+                ? "Chưa tải được danh mục địa bàn"
+                : "Chọn tỉnh / thành phố"
+            }
+            disabled={regions.provinces.length === 0}
+            error={errors.provinceName}
+            options={regions.provinces.map((province) => ({
+              value: province.name,
+              label: province.name,
+            }))}
+            onChange={selectProvince}
           />
-          <FilterInput
-            id="filter-district"
-            label="Mã quận / huyện"
-            value={draft.districtCode}
-            placeholder="VD: 778"
-            inputMode="numeric"
-            error={errors.districtCode}
-            onChange={(value) => updateField("districtCode", value)}
-            onCommit={() => commitDraft()}
-          />
-          <FilterInput
+          <FilterSelect
             id="filter-ward"
-            label="Mã phường / xã"
-            value={draft.wardCode}
-            placeholder="VD: 26734"
-            inputMode="numeric"
-            error={errors.wardCode}
-            onChange={(value) => updateField("wardCode", value)}
-            onCommit={() => commitDraft()}
+            label="Phường / xã"
+            value={draft.wardName}
+            placeholder={
+              draft.provinceName === ""
+                ? "Chọn tỉnh / thành phố trước"
+                : "Chọn phường / xã"
+            }
+            disabled={draft.provinceName === ""}
+            error={errors.wardName}
+            options={wardOptions}
+            onChange={selectWard}
           />
         </div>
       </fieldset>

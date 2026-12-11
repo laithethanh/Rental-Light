@@ -92,9 +92,8 @@ describe('public repository search query', () => {
     await repository.searchPublicHouses({
       limit: 20,
       includePartiallyRented: false,
-      provinceCode: '79',
-      districtCode: '760',
-      wardCode: '26734',
+      provinceName: 'Hồ Chí Minh',
+      wardName: 'Bến Nghé',
       minPrice: '1000000',
       maxPrice: '5000000',
       minArea: '10',
@@ -102,17 +101,15 @@ describe('public repository search query', () => {
     });
 
     const { sql, options } = lastQuery();
-    expect(sql).toContain('h.provinceCode = :provinceCode');
-    expect(sql).toContain('h.districtCode = :districtCode');
-    expect(sql).toContain('h.wardCode = :wardCode');
+    expect(sql).toContain('h.provinceName = :provinceName');
+    expect(sql).toContain('h.wardName = :wardName');
     expect(sql).toContain('r.priceRoom >= :minPrice');
     expect(sql).toContain('r.priceRoom <= :maxPrice');
     expect(sql).toContain('r.area >= :minArea');
     expect(sql).toContain('r.area <= :maxArea');
     expect(options.replacements).toMatchObject({
-      provinceCode: '79',
-      districtCode: '760',
-      wardCode: '26734',
+      provinceName: 'Hồ Chí Minh',
+      wardName: 'Bến Nghé',
       minPrice: '1000000',
       maxPrice: '5000000',
       minArea: '10',

@@ -12,6 +12,7 @@ import { appError } from '../utils/AppError';
 import { resolveMediaUrls } from './media/media.service';
 import { getOrSetPublicCache } from './publicCatalogCache.service';
 import { getAccessSnapshot } from './rbac.service';
+import { getRegionCatalog } from './region.service';
 import { recordHouseView } from './viewCount.service';
 import type { PublicSearchQuery } from '../validators/public.validator';
 
@@ -72,11 +73,8 @@ const toHouseCard = async (row: PublicHouseRow) => {
     slug: row.slug,
     name: row.name,
     location: {
-      provinceCode: row.provinceCode,
       provinceName: row.provinceName,
-      districtCode: row.districtCode,
       districtName: row.districtName,
-      wardCode: row.wardCode,
       wardName: row.wardName,
     },
     minPrice: row.minPrice,
@@ -166,11 +164,8 @@ const toHouseDetail = async (
       parkingInfo: row.parkingInfo,
       curfewInfo: row.curfewInfo,
       location: {
-        provinceCode: row.provinceCode,
         provinceName: row.provinceName,
-        districtCode: row.districtCode,
         districtName: row.districtName,
-        wardCode: row.wardCode,
         wardName: row.wardName,
         address: unlocked ? row.address : null,
         latitude: unlocked ? row.latitude : null,
@@ -207,9 +202,8 @@ export const searchHouses = async (query: PublicSearchQuery) => {
       ...cursor,
       limit: limit + 1,
       q: query.q,
-      provinceCode: query.provinceCode,
-      districtCode: query.districtCode,
-      wardCode: query.wardCode,
+      provinceName: query.provinceName,
+      wardName: query.wardName,
       minPrice: query.minPrice,
       maxPrice: query.maxPrice,
       minArea: query.minArea,
@@ -299,11 +293,8 @@ export const getRoomDetail = async (
         slug: room.houseSlug,
         name: room.houseName,
         location: {
-          provinceCode: room.provinceCode,
           provinceName: room.provinceName,
-          districtCode: room.districtCode,
           districtName: room.districtName,
-          wardCode: room.wardCode,
           wardName: room.wardName,
           address: unlocked ? room.address : null,
           latitude: unlocked ? room.latitude : null,
@@ -363,6 +354,9 @@ export const listAmenities = async () =>
       })),
     };
   });
+
+export const listRegions = async () =>
+  getOrSetPublicCache('regions', async () => getRegionCatalog());
 
 export const getSitemap = async () =>
   getOrSetPublicCache('sitemap', async () => {

@@ -216,6 +216,6 @@ export const createSqlConnection = async (
     ...options,
     charset: 'utf8mb4',
     multipleStatements: false,
-  });
+  } as ConnectionOptions);
 
 

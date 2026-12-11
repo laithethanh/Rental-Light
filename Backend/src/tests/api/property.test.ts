@@ -92,7 +92,6 @@ const makeHouseBody = (overrides: Record<string, unknown> = {}) => ({
   name: `Nhà test ${nextSequence()}`,
   slug: `nha-test-${nextSequence()}`,
   address: '12 Đường Test, TP. Hồ Chí Minh',
-  provinceCode: '79',
   provinceName: 'TP. Hồ Chí Minh',
   description: 'Nhà cho thuê sạch sẽ, đầy đủ tiện nghi.',
   allowDirectPayment: true,
@@ -153,7 +152,7 @@ describe('House API', () => {
 
     const ownHouse = await createHouse(sequelize, landlord.userId, {
       name: 'Nhà Quận 1',
-      provinceCode: '79',
+      provinceName: 'TP. Hồ Chí Minh',
       listingStatus: 'published',
     });
     await createHouse(sequelize, otherLandlord.userId, { name: 'Nhà người khác' });
@@ -168,7 +167,7 @@ describe('House API', () => {
 
     const filtered = await landlord.agent
       .get('/api/landlord/houses')
-      .query({ listingStatus: 'published', provinceCode: '79', search: 'Quận 1' })
+      .query({ listingStatus: 'published', provinceName: 'TP. Hồ Chí Minh', search: 'Quận 1' })
       .set('Authorization', bearer(landlord.accessToken))
       .expect(200);
     expect(filtered.body.data).toHaveLength(1);

@@ -2,7 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
-import type { AmenityListItem } from "@repo/types";
+import type { AmenityListItem, RegionCatalog } from "@repo/types";
 import { FilterPanel } from "@/components/search/filter-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +16,7 @@ interface FilterSheetProps {
   onOpenChange: (open: boolean) => void;
   filters: SearchFilters;
   amenities: AmenityListItem[];
+  regions: RegionCatalog;
   onChange: (filters: SearchFilters) => void;
   onClear: () => void;
 }
@@ -25,6 +26,7 @@ export function FilterSheet({
   onOpenChange,
   filters,
   amenities,
+  regions,
   onChange,
   onClear,
 }: FilterSheetProps) {
@@ -56,6 +58,7 @@ export function FilterSheet({
             <FilterPanel
               filters={filters}
               amenities={amenities}
+              regions={regions}
               onChange={onChange}
               onClear={onClear}
             />
