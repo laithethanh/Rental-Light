@@ -28,6 +28,7 @@ import { Breadcrumb } from "@/components/layout/breadcrumb";
 import { PageHeader } from "@/components/layout/page-header";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { uploadApi } from "@/lib/api-domains";
 import { cn } from "@/lib/utils";
 import { createMaintenanceRequestSchema } from "@/lib/validation";
@@ -385,18 +386,16 @@ export function MaintenanceCreatePage() {
               >
                 Phòng đang thuê <span className="text-destructive">*</span>
               </label>
-              <select
+              <Select
                 id="maintenance-contract"
-                value={contractId ?? ""}
-                onChange={(event) => setContractId(Number(event.target.value))}
-                className="h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-              >
-                {contracts.map((contract) => (
-                  <option key={contract.id} value={contract.id}>
-                    Phòng {contract.room.roomNumber} — {contract.room.house.name}
-                  </option>
-                ))}
-              </select>
+                value={contractId === null ? "" : String(contractId)}
+                onValueChange={(value) => setContractId(Number(value))}
+                placeholder="Chọn phòng"
+                options={contracts.map((contract) => ({
+                  value: String(contract.id),
+                  label: `Phòng ${contract.room.roomNumber} — ${contract.room.house.name}`,
+                }))}
+              />
             </>
           ) : (
             selectedContract !== null && (

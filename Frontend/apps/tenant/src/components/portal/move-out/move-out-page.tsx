@@ -24,6 +24,7 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { useSession } from "@/hooks/use-session";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -328,18 +329,15 @@ export function MoveOutPage({ initialContractId }: MoveOutPageProps) {
             >
               Hợp đồng
             </label>
-            <select
+            <Select
               id="move-out-contract"
-              value={effectiveId ?? ""}
-              onChange={(event) => handleSelect(Number(event.target.value))}
-              className="h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-              {contracts.map((contract) => (
-                <option key={contract.id} value={contract.id}>
-                  Phòng {contract.room.roomNumber} — {contract.room.house.name}
-                </option>
-              ))}
-            </select>
+              value={effectiveId === null ? "" : String(effectiveId)}
+              onValueChange={(value) => handleSelect(Number(value))}
+              options={contracts.map((contract) => ({
+                value: String(contract.id),
+                label: `Phòng ${contract.room.roomNumber} — ${contract.room.house.name}`,
+              }))}
+            />
           </div>
         ) : (
           selectedContract !== null && (

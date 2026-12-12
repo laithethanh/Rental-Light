@@ -17,6 +17,7 @@ import { StatusBadge } from "@/components/data/status-badge";
 import { Alert } from "@/components/feedback/alert";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { formatDateTime, getStatusMeta } from "@/lib/format";
 import { methodLabel } from "./labels";
 import { useMyPayments } from "./queries";
@@ -86,18 +87,13 @@ export function PaymentsPage() {
         <label htmlFor="payment-status" className="sr-only">
           Lọc giao dịch theo trạng thái
         </label>
-        <select
+        <Select
           id="payment-status"
           value={statusValue}
-          onChange={(event) => setStatusValue(event.target.value)}
-          className="h-9 rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-        >
-          {STATUS_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          onValueChange={setStatusValue}
+          size="sm"
+          options={STATUS_OPTIONS}
+        />
       </div>
 
       {query.isPending ? (

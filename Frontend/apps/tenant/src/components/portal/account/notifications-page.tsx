@@ -12,6 +12,7 @@ import { Alert } from "@/components/feedback/alert";
 import { PageHeader } from "@/components/layout/page-header";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { useSession } from "@/hooks/use-session";
 import { notificationHref } from "@/lib/notification-routes";
 import { cn } from "@/lib/utils";
@@ -168,21 +169,18 @@ export function NotificationsPage() {
           <label htmlFor="notification-type" className="sr-only">
             Lọc theo loại thông báo
           </label>
-          <select
+          <Select
             id="notification-type"
             value={typeFilter}
-            onChange={(event) =>
-              setTypeFilter(event.target.value as NotificationType | "")
+            onValueChange={(value) =>
+              setTypeFilter(value as NotificationType | "")
             }
-            className="h-9 rounded-lg border border-border bg-surface-raised px-3 text-sm text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          >
-            <option value="">Tất cả loại</option>
-            {NOTIFICATION_TYPE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            size="sm"
+            options={[
+              { value: "", label: "Tất cả loại" },
+              ...NOTIFICATION_TYPE_OPTIONS,
+            ]}
+          />
         </div>
       </div>
 

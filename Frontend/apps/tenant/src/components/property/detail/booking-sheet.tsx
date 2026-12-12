@@ -21,11 +21,12 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Alert } from "@/components/feedback/alert";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import {
   useCreateDeposit,
   useCreateRentalRequest,
@@ -107,6 +108,10 @@ export function BookingSheet({
     mode: "onTouched",
   });
   const { errors } = form.formState;
+  const quantityPeople = useWatch({
+    control: form.control,
+    name: "quantityPeople",
+  });
 
   const closeAndReset = () => {
     form.reset();
@@ -307,18 +312,24 @@ export function BookingSheet({
                       className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                       aria-hidden
                     />
-                    <select
+                    <Select
                       id="quantityPeople"
-                      className={cn(inputClass, "appearance-none pl-9")}
+                      value={String(quantityPeople ?? 1)}
+                      onValueChange={(value) =>
+                        form.setValue("quantityPeople", Number(value), {
+                          shouldDirty: true,
+                          shouldTouch: true,
+                          shouldValidate: true,
+                        })
+                      }
+                      size="lg"
                       aria-invalid={errors.quantityPeople !== undefined}
-                      {...form.register("quantityPeople", { valueAsNumber: true })}
-                    >
-                      {PEOPLE_OPTIONS.map((count) => (
-                        <option key={count} value={count}>
-                          {count} người
-                        </option>
-                      ))}
-                    </select>
+                      className="bg-background pl-9"
+                      options={PEOPLE_OPTIONS.map((count) => ({
+                        value: String(count),
+                        label: `${count} người`,
+                      }))}
+                    />
                   </div>
                   {errors.quantityPeople?.message !== undefined && (
                     <p className="mt-1.5 text-xs text-destructive">

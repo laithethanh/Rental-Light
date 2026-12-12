@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AmenityListItem, RegionCatalog } from "@repo/types";
 import { getAmenityIcon } from "@/components/home/amenity-icon";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import {
   AREA_PRESETS,
   PRICE_PRESETS,
@@ -142,24 +143,18 @@ function FilterSelect({
       >
         {label}
       </label>
-      <select
+      <Select
         id={id}
         value={value}
+        onValueChange={onChange}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        size="lg"
         aria-invalid={error !== undefined ? true : undefined}
         aria-describedby={error !== undefined ? errorId : undefined}
-        className={cn(
-          "mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive",
-        )}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+        className="mt-1.5 bg-background"
+        options={[{ value: "", label: placeholder }, ...options]}
+      />
       {error !== undefined && (
         <p id={errorId} className="mt-1 text-xs text-destructive">
           {error}

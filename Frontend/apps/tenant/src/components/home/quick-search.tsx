@@ -1,9 +1,10 @@
 "use client";
 
 import type { RegionProvince } from "@repo/types";
-import { ChevronDown, MapPin, Search } from "lucide-react";
+import { MapPin, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 const PRICE_RANGES = [
@@ -81,23 +82,19 @@ export function QuickSearch({ provinces = [], className }: QuickSearchProps) {
             <label htmlFor="home-search-province" className="sr-only">
               Tỉnh / thành phố
             </label>
-            <select
+            <Select
               id="home-search-province"
-              name="provinceName"
               value={province}
-              onChange={(event) => setProvince(event.target.value)}
-              className="h-11 w-full appearance-none rounded-xl bg-transparent pl-11 pr-9 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="">Toàn quốc</option>
-              {provinces.map((item) => (
-                <option key={item.name} value={item.name}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
+              onValueChange={setProvince}
+              size="lg"
+              options={[
+                { value: "", label: "Toàn quốc" },
+                ...provinces.map((item) => ({
+                  value: item.name,
+                  label: item.name,
+                })),
+              ]}
+              className="rounded-xl border-0 bg-transparent pl-11 pr-9 hover:bg-transparent"
             />
           </>
         ) : (
@@ -125,22 +122,16 @@ export function QuickSearch({ provinces = [], className }: QuickSearchProps) {
         <label htmlFor="home-search-price" className="sr-only">
           Khoảng giá
         </label>
-        <select
+        <Select
           id="home-search-price"
-          name="price"
           value={price}
-          onChange={(event) => setPrice(event.target.value)}
-          className="h-11 w-full appearance-none rounded-xl bg-transparent pl-3 pr-9 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {PRICE_RANGES.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown
-          className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
+          onValueChange={setPrice}
+          size="lg"
+          options={PRICE_RANGES.map((option) => ({
+            value: option.value,
+            label: option.label,
+          }))}
+          className="rounded-xl border-0 bg-transparent pl-3 pr-9 hover:bg-transparent"
         />
       </div>
 

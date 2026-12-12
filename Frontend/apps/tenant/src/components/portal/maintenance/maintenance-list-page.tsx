@@ -27,6 +27,7 @@ import { StatusBadge } from "@/components/data/status-badge";
 import { Alert } from "@/components/feedback/alert";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { formatDateTime, getStatusMeta } from "@/lib/format";
 import { PRIORITY_OPTIONS } from "./labels";
 import { useMaintenanceList } from "./queries";
@@ -105,35 +106,25 @@ export function MaintenanceListPage() {
             <label htmlFor="maintenance-status" className="sr-only">
               Lọc sự cố theo trạng thái
             </label>
-            <select
+            <Select
               id="maintenance-status"
               value={statusValue}
-              onChange={(event) => setStatusValue(event.target.value)}
-              className="h-9 rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-              {STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={setStatusValue}
+              size="sm"
+              options={STATUS_OPTIONS}
+            />
           </div>
           <div>
             <label htmlFor="maintenance-priority" className="sr-only">
               Lọc sự cố theo mức ưu tiên
             </label>
-            <select
+            <Select
               id="maintenance-priority"
               value={priorityValue}
-              onChange={(event) => setPriorityValue(event.target.value)}
-              className="h-9 rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-              {PRIORITY_FILTER_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={setPriorityValue}
+              size="sm"
+              options={PRIORITY_FILTER_OPTIONS}
+            />
           </div>
         </div>
       </div>

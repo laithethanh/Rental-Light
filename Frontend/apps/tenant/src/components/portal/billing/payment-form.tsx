@@ -12,6 +12,7 @@ import type {
 import { getApiErrorMessage, toApiError } from "@repo/api-client";
 import { Alert } from "@/components/feedback/alert";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { BankTransferInfo } from "@/components/portal/lease/bank-transfer-info";
 import { ProofUploadField } from "@/components/portal/lease/proof-upload-field";
 import { uploadApi } from "@/lib/api-domains";
@@ -218,21 +219,18 @@ export function PaymentForm({
           >
             Phương thức
           </label>
-          <select
+          <Select
             id={`${idPrefix}-method`}
             value={method}
-            onChange={(event) =>
-              setMethodSelection(event.target.value as PaymentMethod)
+            onValueChange={(value) =>
+              setMethodSelection(value as PaymentMethod)
             }
             disabled={submitting}
-            className="h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          >
-            {availableMethods.map((option) => (
-              <option key={option} value={option}>
-                {METHOD_LABEL[option] ?? option}
-              </option>
-            ))}
-          </select>
+            options={availableMethods.map((option) => ({
+              value: option,
+              label: METHOD_LABEL[option] ?? option,
+            }))}
+          />
         </div>
       )}
 
