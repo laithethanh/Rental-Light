@@ -56,3 +56,51 @@
   --status-gray-bg: #1e293b;
   --status-gray-fg: #cbd5e1;
 }
+
+/* ---------------------------------------------------------------------------
+ * Shared scrollbar — slim, pill-shaped, matches the app surfaces in every app.
+ * Firefox dùng thuộc tính chuẩn; Chromium/WebKit dùng ::-webkit-*.
+ * Không thêm nút mũi tên, track trong suốt để tiệp vào nền.
+ * ------------------------------------------------------------------------- */
+:root {
+  --scrollbar-size: 10px;
+  --scrollbar-thumb: color-mix(in srgb, var(--muted-foreground, #64748b) 42%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--primary, #2563eb) 68%, transparent);
+}
+
+/* Đặt trong layer base để các utility (vd .no-scrollbar) vẫn thắng được. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: var(--scrollbar-size);
+    height: var(--scrollbar-size);
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    background-clip: content-box;
+    border: 2px solid transparent;
+    border-radius: 999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover,
+  *::-webkit-scrollbar-thumb:active {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+
+  *::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
