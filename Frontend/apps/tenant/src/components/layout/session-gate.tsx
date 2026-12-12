@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useSession } from "@/hooks/use-session";
 
-function PortalSkeleton() {
+export function PortalSkeleton() {
   return (
     <div aria-busy="true" aria-label="Đang tải tài khoản" className="min-h-dvh">
       <div className="border-b border-border bg-surface-raised">

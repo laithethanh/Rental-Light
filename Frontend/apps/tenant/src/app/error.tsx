@@ -1,0 +1,20 @@
+"use client";
+
+import { RouteError } from "@/components/feedback/route-error";
+import { Container } from "@/components/layout/container";
+
+export default function RootError({
+  error,
+  retry,
+  reset,
+}: {
+  error: unknown;
+  retry: () => void;
+  reset: () => void;
+}) {
+  return (
+    <Container className="py-16 lg:py-24">
+      <RouteError error={error} retry={retry} reset={reset} />
+    </Container>
+  );
+}
