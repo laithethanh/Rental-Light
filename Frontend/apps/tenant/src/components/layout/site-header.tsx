@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Brand } from "@/components/layout/brand";
 import { Container } from "@/components/layout/container";
+import { NotificationBell } from "@/components/layout/notification-bell";
 import {
   SiteHeaderSheet,
   type NavItem,
@@ -59,6 +60,7 @@ export function SiteHeader() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            {status === "authenticated" && <NotificationBell />}
             <ThemeToggle />
             {status === "authenticated" ? (
               <UserMenu />

@@ -539,7 +539,11 @@ describe('contact change endpoints', () => {
   it('confirms a new email with a valid OTP', async () => {
     const phone = '0913000016';
     const newEmail = 'new-contact@example.com';
-    const userId = await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
+    const userId = await createUser(sequelize, {
+      phone: toE164Phone(phone),
+      email: null,
+      password: passwordHash,
+    });
     await createTestOtp({
       target: newEmail,
       channel: 'email',
@@ -632,6 +636,133 @@ describe('contact change endpoints', () => {
       .expect(422);
 
     expect(response.body.code).toBe('OTP_INVALID');
+  });
+
+  it('rejects changing an unverified contact', async () => {
+    const phone = '0913000017';
+    const userId = await createUser(sequelize, {
+      phone: toE164Phone(phone),
+      password: passwordHash,
+    });
+    await updateRow(sequelize, 'users', userId, { phoneVerifiedAt: null });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    const response = await agent
+      .post('/api/me/contact/change/request-otp')
+      .set('Authorization', bearer(accessToken))
+      .send({ channel: 'sms', target: '0913555555', currentPassword: PASSWORD })
+      .expect(422);
+
+    expect(response.body.code).toBe('PHONE_NOT_VERIFIED');
+  });
+
+  it('verifies the current email with an OTP', async () => {
+    const phone = '0913000018';
+    const email = 'verify-contact@example.com';
+    const userId = await createUser(sequelize, {
+      phone: toE164Phone(phone),
+      email,
+      password: passwordHash,
+      emailVerifiedAt: null,
+    });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    const request = await agent
+      .post('/api/me/contact/verify/request-otp')
+      .set('Authorization', bearer(accessToken))
+      .send({ channel: 'email' })
+      .expect(200);
+
+    expect(request.body.data).toMatchObject({ channel: 'email' });
+
+    await createTestOtp({
+      target: email,
+      channel: 'email',
+      purpose: 'verify_email',
+      userId,
+    });
+
+    const response = await agent
+      .post('/api/me/contact/verify/confirm')
+      .set('Authorization', bearer(accessToken))
+      .send({ channel: 'email', otpCode: '123456' })
+      .expect(200);
+
+    expect(response.body.data.user.emailVerifiedAt).toEqual(expect.any(String));
+
+    const rows = (await sequelize.query(
+      'SELECT emailVerifiedAt FROM users WHERE id = ?',
+      { replacements: [userId] },
+    )) as unknown as [Array<{ emailVerifiedAt: Date | null }>, unknown];
+    expect(rows[0][0]?.emailVerifiedAt).toBeInstanceOf(Date);
+  });
+
+  it('lets the user correct a mistyped email while verifying it', async () => {
+    const phone = '0913000028';
+    const correctedEmail = 'corrected-contact@example.com';
+    const userId = await createUser(sequelize, {
+      phone: toE164Phone(phone),
+      email: 'typo-contact@example.com',
+      password: passwordHash,
+      emailVerifiedAt: null,
+    });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    const request = await agent
+      .post('/api/me/contact/verify/request-otp')
+      .set('Authorization', bearer(accessToken))
+      .send({
+        channel: 'email',
+        target: correctedEmail,
+        currentPassword: PASSWORD,
+      })
+      .expect(200);
+
+    expect(request.body.data).toMatchObject({ channel: 'email' });
+
+    await createTestOtp({
+      target: correctedEmail,
+      channel: 'email',
+      purpose: 'verify_email',
+      userId,
+    });
+
+    const response = await agent
+      .post('/api/me/contact/verify/confirm')
+      .set('Authorization', bearer(accessToken))
+      .send({ channel: 'email', target: correctedEmail, otpCode: '123456' })
+      .expect(200);
+
+    expect(response.body.data.user).toMatchObject({ email: correctedEmail });
+
+    const rows = (await sequelize.query(
+      'SELECT email, emailVerifiedAt FROM users WHERE id = ?',
+      { replacements: [userId] },
+    )) as unknown as [
+      Array<{ email: string; emailVerifiedAt: Date | null }>,
+      unknown,
+    ];
+    expect(rows[0][0]?.email).toBe(correctedEmail);
+    expect(rows[0][0]?.emailVerifiedAt).toBeInstanceOf(Date);
+  });
+
+  it('requires a password when the verification target is changed', async () => {
+    const phone = '0913000029';
+    await createUser(sequelize, {
+      phone: toE164Phone(phone),
+      email: 'typo-contact@example.com',
+      password: passwordHash,
+      emailVerifiedAt: null,
+    });
+    const { agent, accessToken } = await loginAs(phone, PASSWORD);
+
+    const response = await agent
+      .post('/api/me/contact/verify/request-otp')
+      .set('Authorization', bearer(accessToken))
+      .send({ channel: 'email', target: 'corrected-contact@example.com' })
+      .expect(400);
+
+    expect(response.body.code).toBe('VALIDATION_ERROR');
   });
 });
 

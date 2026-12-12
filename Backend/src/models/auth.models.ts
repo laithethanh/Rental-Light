@@ -26,6 +26,8 @@ export const OTP_PURPOSES = [
   'reset_password',
   'change_phone',
   'change_email',
+  'verify_phone',
+  'verify_email',
   'bank_account_change',
 ] as const;
 export type OtpPurpose = (typeof OTP_PURPOSES)[number];

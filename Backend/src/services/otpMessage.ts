@@ -38,6 +38,18 @@ const PURPOSE_COPY: Record<OtpPurpose, OtpPurposeCopy> = {
     emailHeading: 'Xác thực thay đổi email',
     emailDescription: 'Bạn đang yêu cầu thay đổi địa chỉ email liên kết với tài khoản.',
   },
+  verify_phone: {
+    smsLabel: 'xac thuc so dien thoai',
+    emailSubject: 'Mã OTP xác thực số điện thoại',
+    emailHeading: 'Xác thực số điện thoại',
+    emailDescription: 'Bạn đang yêu cầu xác thực số điện thoại liên kết với tài khoản.',
+  },
+  verify_email: {
+    smsLabel: 'xac thuc dia chi email',
+    emailSubject: 'Mã OTP xác thực email',
+    emailHeading: 'Xác thực địa chỉ email',
+    emailDescription: 'Bạn đang yêu cầu xác thực địa chỉ email liên kết với tài khoản.',
+  },
   bank_account_change: {
     smsLabel: 'thay doi tai khoan ngan hang nhan tien',
     emailSubject: 'Mã OTP thay đổi tài khoản ngân hàng nhận tiền',

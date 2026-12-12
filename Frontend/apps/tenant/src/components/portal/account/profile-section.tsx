@@ -6,6 +6,7 @@ import {
   Loader2,
   Mail,
   Phone,
+  ShieldAlert,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -50,11 +51,14 @@ function VerifiedBadge({ verified }: { verified: boolean }) {
   );
 }
 
+type ContactChannel = "sms" | "email";
+type ContactAction = "change" | "verify";
+
 interface ProfileSectionProps {
-  onChangeContact: (channel: "sms" | "email") => void;
+  onContactAction: (channel: ContactChannel, action: ContactAction) => void;
 }
 
-export function ProfileSection({ onChangeContact }: ProfileSectionProps) {
+export function ProfileSection({ onContactAction }: ProfileSectionProps) {
   const { user, refetch } = useSession();
   const { toast } = useToast();
   const updateProfile = useUpdateProfile();
@@ -78,6 +82,14 @@ export function ProfileSection({ onChangeContact }: ProfileSectionProps) {
 
   const avatarBusy = uploadAvatar.isPending || deleteAvatar.isPending;
   const nameChanged = fullName.trim() !== user.fullName;
+
+  const phoneVerified = user.phoneVerifiedAt !== null;
+  const hasEmail = user.email !== null && user.email !== "";
+  const emailVerified = user.emailVerifiedAt !== null;
+  const unverifiedLabels = [
+    phoneVerified ? null : "số điện thoại",
+    hasEmail && !emailVerified ? "email" : null,
+  ].filter((label): label is string => label !== null);
 
   const handleSubmitName = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -272,6 +284,21 @@ export function ProfileSection({ onChangeContact }: ProfileSectionProps) {
         )}
       </form>
 
+      {unverifiedLabels.length > 0 && (
+        <div
+          role="status"
+          className="flex gap-2 rounded-xl border border-status-yellow-fg/30 bg-status-yellow-bg px-3.5 py-3 text-sm text-status-yellow-fg"
+        >
+          <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <p>
+            <span className="font-semibold">
+              {unverifiedLabels.join(" và ")} chưa được xác minh.
+            </span>{" "}
+            Vui lòng xác minh thông tin liên hệ trước khi có thể thay đổi.
+          </p>
+        </div>
+      )}
+
       <div className="divide-y divide-border/60 rounded-xl border border-border">
         <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3">
           <div className="min-w-0">
@@ -281,17 +308,24 @@ export function ProfileSection({ onChangeContact }: ProfileSectionProps) {
             </p>
             <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
               {user.phone}
-              <VerifiedBadge verified={user.phoneVerifiedAt !== null} />
+              <VerifiedBadge verified={phoneVerified} />
             </p>
+            {!phoneVerified && (
+              <p className="mt-1 text-xs text-status-yellow-fg">
+                Xác minh số điện thoại để có thể thay đổi.
+              </p>
+            )}
           </div>
           <Button
             type="button"
             variant="outline"
             size="lg"
             className="h-9"
-            onClick={() => onChangeContact("sms")}
+            onClick={() =>
+              onContactAction("sms", phoneVerified ? "change" : "verify")
+            }
           >
-            Đổi SĐT
+            {phoneVerified ? "Đổi SĐT" : "Xác minh SĐT"}
           </Button>
         </div>
 
@@ -302,24 +336,38 @@ export function ProfileSection({ onChangeContact }: ProfileSectionProps) {
               Email
             </p>
             <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
-              {user.email !== null && user.email !== "" ? (
+              {hasEmail ? (
                 <>
                   <span className="break-all">{user.email}</span>
-                  <VerifiedBadge verified={user.emailVerifiedAt !== null} />
+                  <VerifiedBadge verified={emailVerified} />
                 </>
               ) : (
                 <span className="text-muted-foreground">Chưa thêm email</span>
               )}
             </p>
+            {hasEmail && !emailVerified && (
+              <p className="mt-1 text-xs text-status-yellow-fg">
+                Xác minh email để có thể thay đổi.
+              </p>
+            )}
           </div>
           <Button
             type="button"
             variant="outline"
             size="lg"
             className="h-9"
-            onClick={() => onChangeContact("email")}
+            onClick={() =>
+              onContactAction(
+                "email",
+                hasEmail && !emailVerified ? "verify" : "change",
+              )
+            }
           >
-            {user.email !== null && user.email !== "" ? "Đổi email" : "Thêm email"}
+            {hasEmail && !emailVerified
+              ? "Xác minh email"
+              : hasEmail
+                ? "Đổi email"
+                : "Thêm email"}
           </Button>
         </div>
       </div>

@@ -26,6 +26,8 @@ export const OTP_PURPOSE_REGISTER = 'register';
 export const OTP_PURPOSE_RESET_PASSWORD = 'reset_password';
 export const OTP_PURPOSE_CHANGE_PHONE = 'change_phone';
 export const OTP_PURPOSE_CHANGE_EMAIL = 'change_email';
+export const OTP_PURPOSE_VERIFY_PHONE = 'verify_phone';
+export const OTP_PURPOSE_VERIFY_EMAIL = 'verify_email';
 export const OTP_PURPOSE_BANK_ACCOUNT_CHANGE = 'bank_account_change';
 export type OtpCodeInstance = OtpChallenge;
 
@@ -229,6 +231,19 @@ export const sendContactChangeOtp = async (
     userId: input.userId,
   });
 };
+
+export const contactVerifyPurposeFor = (channel: 'sms' | 'email'): OtpPurpose =>
+  channel === 'sms' ? OTP_PURPOSE_VERIFY_PHONE : OTP_PURPOSE_VERIFY_EMAIL;
+
+export const sendContactVerifyOtp = async (
+  input: SendContactChangeOtpInput,
+): Promise<SendOtpResult> =>
+  sendOtp({
+    purpose: contactVerifyPurposeFor(input.channel),
+    channel: input.channel,
+    target: input.target,
+    userId: input.userId,
+  });
 
 /**
  * G��-i OTP xA�c th���c l���i cho thao tA�c thay �`��i tA�i kho���n ngA�n hA�ng.

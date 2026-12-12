@@ -111,7 +111,7 @@ CREATE TABLE otp_codes (
     userId      BIGINT UNSIGNED NULL COMMENT 'NULL = OTP đăng ký (tài khoản chưa tồn tại); có giá trị = OTP thuộc tài khoản',
     target      VARCHAR(100) NOT NULL COMMENT 'Số điện thoại hoặc email',
     channel     ENUM('sms','email') NOT NULL,
-    purpose     ENUM('register','login','reset_password','change_phone','change_email','bank_account_change') NOT NULL,
+    purpose     ENUM('register','login','reset_password','change_phone','change_email','verify_phone','verify_email','bank_account_change') NOT NULL,
     codeHash    CHAR(64) NOT NULL,
     attempts    TINYINT UNSIGNED NOT NULL DEFAULT 0,
     expiresAt   DATETIME NOT NULL,

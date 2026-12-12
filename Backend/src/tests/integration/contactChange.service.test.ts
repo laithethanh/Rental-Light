@@ -3,11 +3,21 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { env } from '../../config/env';
 import { sequelize } from '../../config/database';
-import { User, type UserAttributes } from '../../models';
+import {
+  Notification,
+  User,
+  type NotificationAttributes,
+  type UserAttributes,
+} from '../../models';
 import {
   confirmContactChange,
   requestContactChangeOtp,
 } from '../../services/contactChange.service';
+import {
+  confirmContactVerification,
+  requestContactVerifyOtp,
+} from '../../services/contactVerification.service';
+import { CONTACT_VERIFICATION_RELATED_TYPE } from '../../services/notification.service';
 import { hashPassword } from '../../services/password.service';
 import { maskOtpTarget } from '../../utils/otp';
 import { resetDatabase } from '../helpers/database';
@@ -42,7 +52,7 @@ const createOtp = async (input: {
   userId: number;
   target: string;
   channel: 'sms' | 'email';
-  purpose: 'change_phone' | 'change_email';
+  purpose: 'change_phone' | 'change_email' | 'verify_phone' | 'verify_email';
   code?: string;
   attempts?: number;
   expiresAt?: Date;
@@ -50,17 +60,18 @@ const createOtp = async (input: {
 
 const createUserRow = async (overrides: {
   phone?: string;
-  email?: string;
+  email?: string | null;
   status?: 'active' | 'locked';
+  phoneVerified?: boolean;
   emailVerified?: boolean;
 } = {}): Promise<number> =>
   insertRow(sequelize, 'users', {
     fullName: 'Contact Tester',
     phone: overrides.phone ?? `090${String(nextSequence()).padStart(8, '0').slice(-8)}`,
-    email: overrides.email ?? `contact${nextSequence()}@example.com`,
+    email: overrides.email === undefined ? `contact${nextSequence()}@example.com` : overrides.email,
     password: passwordHash,
     status: overrides.status ?? 'active',
-    phoneVerifiedAt: new Date(),
+    phoneVerifiedAt: overrides.phoneVerified === false ? null : new Date(),
     emailVerifiedAt: overrides.emailVerified === false ? null : new Date(),
   });
 
@@ -158,6 +169,24 @@ describe('requestContactChangeOtp', () => {
     ).rejects.toMatchObject({ code: 'CONTACT_UNCHANGED' });
   });
 
+  it('blocks changing a contact that has not been verified yet', async () => {
+    const userId = await createUserRow({
+      phone: '0901111222',
+      email: 'unverified@example.com',
+      emailVerified: false,
+    });
+
+    await expect(
+      requestContactChangeOtp(userId, {
+        channel: 'email',
+        target: 'new@example.com',
+        currentPassword: PASSWORD,
+      }),
+    ).rejects.toMatchObject({ code: 'EMAIL_NOT_VERIFIED' });
+
+    expect(mocks.sendOtpEmail).not.toHaveBeenCalled();
+  });
+
   it('rejects a target owned by another account', async () => {
     await createUserRow({ phone: '0901111222' });
     const userId = await createUserRow({ phone: '0933333444' });
@@ -226,7 +255,6 @@ describe('confirmContactChange', () => {
     const userId = await createUserRow({
       phone: '0901111222',
       email: 'old@example.com',
-      emailVerified: false,
     });
     await createOtp({
       userId,
@@ -391,5 +419,247 @@ describe('confirmContactChange', () => {
         context,
       ),
     ).rejects.toMatchObject({ code: 'ACCOUNT_NOT_ACTIVE' });
+  });
+});
+
+describe('contact verification', () => {
+  it('sends an OTP to the current email and marks it verified', async () => {
+    const userId = await createUserRow({
+      email: 'verify-me@example.com',
+      emailVerified: false,
+    });
+    const notification = await raw<{ id: number }>(
+      Notification.create({
+        userId,
+        title: 'Xác minh thông tin liên hệ',
+        message: null,
+        type: 'system',
+        relatedType: CONTACT_VERIFICATION_RELATED_TYPE,
+        relatedId: userId,
+        channels: ['in_app'],
+        isRead: false,
+        readAt: null,
+      }),
+    );
+
+    const request = await requestContactVerifyOtp(userId, { channel: 'email' });
+
+    expect(request).toEqual({
+      channel: 'email',
+      targetMasked: maskOtpTarget('email', 'verify-me@example.com'),
+      expiresIn: env.auth.otp.ttlSeconds,
+      resendAfter: env.auth.otp.resendCooldownSeconds,
+    });
+    expect(mocks.sendOtpEmail).toHaveBeenCalledTimes(1);
+    expect(
+      await getTestOtp({
+        userId,
+        target: 'verify-me@example.com',
+        channel: 'email',
+        purpose: 'verify_email',
+      }),
+    ).toMatchObject({ userId, purpose: 'verify_email' });
+
+    const code = mocks.sendOtpEmail.mock.calls[0]?.[1] as string;
+
+    const result = await confirmContactVerification(
+      userId,
+      { channel: 'email', otpCode: code },
+      context,
+    );
+    const user = await findUser(userId);
+    const logs = await sequelize.query<{ newData: unknown }>(
+      "SELECT newData FROM activity_logs WHERE actionType = 'contact_verified'",
+      { type: QueryTypes.SELECT },
+    );
+
+    const updatedNotification = await raw<NotificationAttributes | null>(
+      Notification.findByPk(notification.id, { raw: true }),
+    );
+
+    expect(result.user.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(user?.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(logs).toHaveLength(1);
+    expect(JSON.stringify(logs[0]?.newData)).toContain(
+      maskOtpTarget('email', 'verify-me@example.com'),
+    );
+    expect(JSON.stringify(logs[0]?.newData)).not.toContain('verify-me@example.com"');
+    expect(updatedNotification?.isRead).toBeTruthy();
+    expect(updatedNotification?.readAt).toBeInstanceOf(Date);
+  });
+
+  it('sends an OTP to the current phone and marks it verified', async () => {
+    const userId = await createUserRow({
+      phone: '0901111222',
+      phoneVerified: false,
+    });
+
+    await requestContactVerifyOtp(userId, { channel: 'sms' });
+
+    expect(mocks.sendOtpSms).toHaveBeenCalledTimes(1);
+    expect(
+      await getTestOtp({
+        userId,
+        target: '0901111222',
+        channel: 'sms',
+        purpose: 'verify_phone',
+      }),
+    ).toMatchObject({ userId, purpose: 'verify_phone' });
+
+    const code = mocks.sendOtpSms.mock.calls[0]?.[1] as string;
+
+    await confirmContactVerification(
+      userId,
+      { channel: 'sms', otpCode: code },
+      context,
+    );
+
+    expect((await findUser(userId))?.phoneVerifiedAt).toBeInstanceOf(Date);
+  });
+
+  it('rejects already verified contacts and missing email', async () => {
+    const verified = await createUserRow();
+    const noEmail = await createUserRow({ email: null });
+
+    await expect(
+      requestContactVerifyOtp(verified, { channel: 'email' }),
+    ).rejects.toMatchObject({ code: 'EMAIL_ALREADY_VERIFIED' });
+
+    await expect(
+      requestContactVerifyOtp(noEmail, { channel: 'email' }),
+    ).rejects.toMatchObject({ code: 'EMAIL_NOT_SET' });
+  });
+
+  it('rejects a wrong verification code', async () => {
+    const userId = await createUserRow({ emailVerified: false });
+    await requestContactVerifyOtp(userId, { channel: 'email' });
+
+    const code = mocks.sendOtpEmail.mock.calls[0]?.[1] as string;
+    const wrongCode = code === '000000' ? '111111' : '000000';
+
+    await expect(
+      confirmContactVerification(
+        userId,
+        { channel: 'email', otpCode: wrongCode },
+        context,
+      ),
+    ).rejects.toMatchObject({ code: 'OTP_INVALID' });
+
+    expect((await findUser(userId))?.emailVerifiedAt).toBeNull();
+  });
+
+  it('lets the user correct a mistyped email and verify the corrected value', async () => {
+    const userId = await createUserRow({
+      email: 'typo@example.com',
+      emailVerified: false,
+    });
+
+    const request = await requestContactVerifyOtp(userId, {
+      channel: 'email',
+      target: 'corrected@example.com',
+      currentPassword: PASSWORD,
+    });
+
+    expect(request.targetMasked).toBe(maskOtpTarget('email', 'corrected@example.com'));
+    expect(mocks.sendOtpEmail).toHaveBeenCalledTimes(1);
+    expect(
+      await getTestOtp({
+        userId,
+        target: 'corrected@example.com',
+        channel: 'email',
+        purpose: 'verify_email',
+      }),
+    ).toMatchObject({ userId, purpose: 'verify_email' });
+    expect((await findUser(userId))?.email).toBe('typo@example.com');
+
+    const code = mocks.sendOtpEmail.mock.calls[0]?.[1] as string;
+
+    const result = await confirmContactVerification(
+      userId,
+      { channel: 'email', target: 'corrected@example.com', otpCode: code },
+      context,
+    );
+
+    const user = await findUser(userId);
+    const logs = await sequelize.query<{ oldData: unknown; newData: unknown }>(
+      "SELECT oldData, newData FROM activity_logs WHERE actionType = 'contact_verified'",
+      { type: QueryTypes.SELECT },
+    );
+
+    expect(result.user.email).toBe('corrected@example.com');
+    expect(user?.email).toBe('corrected@example.com');
+    expect(user?.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(logs).toHaveLength(1);
+    expect(JSON.stringify(logs[0]?.oldData)).toContain(
+      maskOtpTarget('email', 'typo@example.com'),
+    );
+    expect(JSON.stringify(logs[0]?.newData)).toContain(
+      maskOtpTarget('email', 'corrected@example.com'),
+    );
+    expect(JSON.stringify(logs[0]?.newData)).not.toContain('corrected@example.com"');
+  });
+
+  it('requires the current password when correcting the contact', async () => {
+    const userId = await createUserRow({ emailVerified: false });
+
+    await expect(
+      requestContactVerifyOtp(userId, {
+        channel: 'email',
+        target: 'corrected@example.com',
+      }),
+    ).rejects.toMatchObject({ code: 'PASSWORD_REQUIRED' });
+
+    expect(mocks.sendOtpEmail).not.toHaveBeenCalled();
+  });
+
+  it('rejects correcting with a wrong password', async () => {
+    const userId = await createUserRow({ emailVerified: false });
+
+    await expect(
+      requestContactVerifyOtp(userId, {
+        channel: 'email',
+        target: 'corrected@example.com',
+        currentPassword: 'wrong-password',
+      }),
+    ).rejects.toMatchObject({ code: 'PASSWORD_INCORRECT' });
+
+    expect(mocks.sendOtpEmail).not.toHaveBeenCalled();
+  });
+
+  it('rejects a corrected target owned by another account', async () => {
+    await createUserRow({ email: 'taken@example.com' });
+    const userId = await createUserRow({ emailVerified: false });
+
+    await expect(
+      requestContactVerifyOtp(userId, {
+        channel: 'email',
+        target: 'taken@example.com',
+        currentPassword: PASSWORD,
+      }),
+    ).rejects.toMatchObject({ code: 'EMAIL_ALREADY_REGISTERED' });
+
+    expect(mocks.sendOtpEmail).not.toHaveBeenCalled();
+  });
+
+  it('rejects correcting to a target taken after the OTP was issued', async () => {
+    const userId = await createUserRow({ emailVerified: false });
+    await requestContactVerifyOtp(userId, {
+      channel: 'email',
+      target: 'corrected@example.com',
+      currentPassword: PASSWORD,
+    });
+
+    const code = mocks.sendOtpEmail.mock.calls[0]?.[1] as string;
+    await createUserRow({ email: 'corrected@example.com' });
+
+    await expect(
+      confirmContactVerification(
+        userId,
+        { channel: 'email', target: 'corrected@example.com', otpCode: code },
+        context,
+      ),
+    ).rejects.toMatchObject({ code: 'EMAIL_ALREADY_REGISTERED' });
+
+    expect((await findUser(userId))?.email).not.toBe('corrected@example.com');
   });
 });

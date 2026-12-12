@@ -4,10 +4,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { env } from '../../config/env';
 import { sequelize } from '../../config/database';
 import {
+  Notification,
   RefreshToken,
   SecurityEvent,
   Session,
   User,
+  type NotificationAttributes,
   type SecurityEventAttributes,
   type UserAttributes,
 } from '../../models';
@@ -22,6 +24,7 @@ import {
   resetPassword,
   type RegisterUserInput,
 } from '../../services/auth.service';
+import { CONTACT_VERIFICATION_RELATED_TYPE } from '../../services/notification.service';
 import { hashPassword, verifyPassword } from '../../services/password.service';
 import { createSessionWithTokens } from '../../services/session.service';
 import { maskOtpTarget } from '../../utils/otp';
@@ -153,6 +156,9 @@ describe('register', () => {
       'SELECT actionType FROM activity_logs WHERE userId = ?',
       { replacements: [result.user.id], type: QueryTypes.SELECT },
     );
+    const notifications = await raw<NotificationAttributes[]>(
+      Notification.findAll({ where: { userId: result.user.id }, raw: true }),
+    );
 
     expect(result.user).toMatchObject({ phone: input.phone, email: input.email });
     expect(result.roles).toEqual(['tenant']);
@@ -162,6 +168,14 @@ describe('register', () => {
     expect(await verifyPassword(user?.password ?? '', NEW_PASSWORD)).toBe(true);
     expect(roles.map((role) => role.name)).toEqual(['tenant']);
     expect(activity.map((log) => log.actionType)).toEqual(['role.assign']);
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({
+      type: 'system',
+      title: 'Xác minh thông tin liên hệ',
+      relatedType: CONTACT_VERIFICATION_RELATED_TYPE,
+      relatedId: result.user.id,
+    });
+    expect(notifications[0]?.isRead).toBeFalsy();
 
     expect(await getTestOtp({
       userId: null,

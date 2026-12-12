@@ -4,6 +4,8 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import type {
   ContactChangeConfirmInput,
   ContactChangeRequestInput,
+  ContactVerifyConfirmInput,
+  ContactVerifyRequestInput,
   UpdateProfileInput,
 } from "@repo/api-client";
 import { favoriteApi, meApi, notificationApi, uploadApi } from "@/lib/api-domains";
@@ -159,6 +161,25 @@ export function useConfirmContactChange() {
   return useMutation({
     mutationFn: (input: ContactChangeConfirmInput) =>
       meApi.confirmContactChange(input),
+  });
+}
+
+export function useRequestContactVerify() {
+  return useMutation({
+    mutationFn: (input: ContactVerifyRequestInput) =>
+      meApi.requestContactVerify(input),
+  });
+}
+
+export function useConfirmContactVerify() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: ContactVerifyConfirmInput) =>
+      meApi.confirmContactVerify(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    },
   });
 }
 

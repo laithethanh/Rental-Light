@@ -111,7 +111,7 @@ Table otp_codes {
   userId "bigint unsigned" [note: 'NULL = OTP đăng ký; có giá trị = OTP thuộc tài khoản']
   target varchar(100) [not null, note: 'Số điện thoại hoặc email']
   channel enum('sms','email') [not null]
-  purpose enum('register','login','reset_password','change_phone','change_email') [not null]
+  purpose enum('register','login','reset_password','change_phone','change_email','verify_phone','verify_email','bank_account_change') [not null]
   codeHash char(64) [not null]
   attempts "tinyint unsigned" [not null, default: 0]
   expiresAt datetime [not null]

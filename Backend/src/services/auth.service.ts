@@ -20,6 +20,10 @@ import { withTransactionRetry } from '../utils/transaction';
 import { isUserActive } from '../utils/userStatus';
 import { hashPassword, verifyPassword } from './password.service';
 import { recordActivity } from './activityLog.service';
+import {
+  CONTACT_VERIFICATION_RELATED_TYPE,
+  createNotification,
+} from './notification.service';
 import { getActiveRoleNames } from './rbac.service';
 import { getAuthenticatedUser } from './user.service';
 import {
@@ -245,6 +249,21 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
         },
       },
       { transaction },
+    );
+
+    await createNotification(
+      {
+        userId: user.id,
+        type: 'system',
+        title: 'Xác minh thông tin liên hệ',
+        message:
+          input.otpChannel === 'sms'
+            ? 'Bạn còn địa chỉ email chưa xác minh. Xác minh ngay để bảo vệ tài khoản và có thể thay đổi thông tin liên hệ khi cần.'
+            : 'Bạn còn số điện thoại chưa xác minh. Xác minh ngay để bảo vệ tài khoản và có thể thay đổi thông tin liên hệ khi cần.',
+        relatedType: CONTACT_VERIFICATION_RELATED_TYPE,
+        relatedId: user.id,
+      },
+      transaction,
     );
 
     await transaction.commit();

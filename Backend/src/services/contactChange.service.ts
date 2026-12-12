@@ -45,6 +45,24 @@ const targetFieldFor = (channel: ContactChangeChannel): 'phone' | 'email' =>
 const maskedTarget = (channel: ContactChangeChannel, target: string | null): string | null =>
   target === null ? null : maskOtpTarget(channel, target);
 
+const assertCurrentContactVerified = (
+  user: Pick<UserAttributes, 'phone' | 'email' | 'phoneVerifiedAt' | 'emailVerifiedAt'>,
+  channel: ContactChangeChannel,
+): void => {
+  const field = targetFieldFor(channel);
+  const currentTarget = field === 'phone' ? user.phone : user.email;
+
+  if (currentTarget === null || currentTarget === '') {
+    return;
+  }
+
+  const verifiedAt = field === 'phone' ? user.phoneVerifiedAt : user.emailVerifiedAt;
+
+  if (verifiedAt === null) {
+    throw appError(field === 'phone' ? 'PHONE_NOT_VERIFIED' : 'EMAIL_NOT_VERIFIED');
+  }
+};
+
 export const requestContactChangeOtp = async (
   userId: number,
   input: ContactChangeRequestInput,
@@ -57,6 +75,8 @@ export const requestContactChangeOtp = async (
   if (!passwordMatches) {
     throw appError('PASSWORD_INCORRECT');
   }
+
+  assertCurrentContactVerified(user, input.channel);
 
   const currentTarget = targetFieldFor(input.channel) === 'phone' ? user.phone : user.email;
 
@@ -110,6 +130,8 @@ export const confirmContactChange = async (
     if (currentTarget === input.target) {
       throw appError('CONTACT_UNCHANGED');
     }
+
+    assertCurrentContactVerified(user, input.channel);
 
     const conflictingUser = await User.findOne({
       where:

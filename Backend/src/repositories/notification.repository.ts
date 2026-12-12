@@ -1,4 +1,9 @@
-import { Op, UniqueConstraintError, type WhereOptions } from 'sequelize';
+import {
+  Op,
+  UniqueConstraintError,
+  type Transaction,
+  type WhereOptions,
+} from 'sequelize';
 import {
   DeviceToken,
   Notification,
@@ -113,6 +118,20 @@ export const markNotificationsRead = async (
   const [affected] = await Notification.update(
     { isRead: true, readAt },
     { where: { userId, isRead: false } },
+  );
+
+  return affected;
+};
+
+export const markNotificationsReadByRelatedType = async (
+  userId: number,
+  relatedType: string,
+  readAt: Date,
+  transaction?: Transaction,
+): Promise<number> => {
+  const [affected] = await Notification.update(
+    { isRead: true, readAt },
+    { where: { userId, relatedType, isRead: false }, transaction },
   );
 
   return affected;

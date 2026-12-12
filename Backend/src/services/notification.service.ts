@@ -2,14 +2,17 @@ import { QueryTypes, type Transaction } from 'sequelize';
 import {
   House,
   Notification,
+  User,
   sequelize,
   type NotificationAttributes,
   type NotificationChannel,
   type NotificationType,
+  type UserAttributes,
 } from '../models';
 import * as repository from '../repositories/notification.repository';
 import { appError } from '../utils/AppError';
 import { getVietnamTimeParts, vietnamTimeToUtc } from '../utils/dateTime';
+import { withTransactionRetry } from '../utils/transaction';
 import { enqueueNotificationDelivery } from './notificationDelivery.service';
 import {
   buildNotificationContent,
@@ -39,6 +42,8 @@ export interface NotificationListFilter {
   cursor?: string;
   limit: number;
 }
+
+export const CONTACT_VERIFICATION_RELATED_TYPE = 'contact_verification';
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 
@@ -150,6 +155,94 @@ export const createNotification = async (
     ['in_app'],
     { transaction },
   );
+};
+
+type ContactVerificationUser = Pick<
+  UserAttributes,
+  'phone' | 'email' | 'phoneVerifiedAt' | 'emailVerifiedAt'
+>;
+
+const CONTACT_VERIFICATION_ATTRIBUTES = [
+  'id',
+  'phone',
+  'email',
+  'phoneVerifiedAt',
+  'emailVerifiedAt',
+] as const;
+
+const hasUnverifiedContact = (user: ContactVerificationUser): boolean =>
+  user.phoneVerifiedAt === null ||
+  (user.email !== null && user.email !== '' && user.emailVerifiedAt === null);
+
+const contactVerificationMessage = (user: ContactVerificationUser): string => {
+  const labels = [
+    user.phoneVerifiedAt === null ? 'số điện thoại' : null,
+    user.email !== null && user.email !== '' && user.emailVerifiedAt === null
+      ? 'email'
+      : null,
+  ].filter((label): label is string => label !== null);
+
+  return `Bạn còn ${labels.join(' và ')} chưa xác minh. Xác minh ngay để bảo vệ tài khoản và có thể thay đổi thông tin liên hệ khi cần.`;
+};
+
+/**
+ * Existing accounts created before contact verification shipped never received
+ * the one-time reminder. Backfill it lazily and idempotently the first time the
+ * user opens the notification area (badge, page).
+ */
+export const ensureContactVerificationNotification = async (
+  userId: number,
+): Promise<void> => {
+  const user = (await User.findByPk(userId, {
+    attributes: [...CONTACT_VERIFICATION_ATTRIBUTES],
+  })) as ContactVerificationUser | null;
+
+  if (user === null || !hasUnverifiedContact(user)) {
+    return;
+  }
+
+  const existing = await Notification.findOne({
+    where: { userId, relatedType: CONTACT_VERIFICATION_RELATED_TYPE },
+    attributes: ['id'],
+  });
+
+  if (existing !== null) {
+    return;
+  }
+
+  await withTransactionRetry(async (transaction) => {
+    const lockedUser = (await User.findByPk(userId, {
+      attributes: [...CONTACT_VERIFICATION_ATTRIBUTES],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as ContactVerificationUser | null;
+
+    if (lockedUser === null || !hasUnverifiedContact(lockedUser)) {
+      return;
+    }
+
+    const existingLocked = await Notification.findOne({
+      where: { userId, relatedType: CONTACT_VERIFICATION_RELATED_TYPE },
+      attributes: ['id'],
+      transaction,
+    });
+
+    if (existingLocked !== null) {
+      return;
+    }
+
+    await createNotification(
+      {
+        userId,
+        type: 'system',
+        title: 'Xác minh thông tin liên hệ',
+        message: contactVerificationMessage(lockedUser),
+        relatedType: CONTACT_VERIFICATION_RELATED_TYPE,
+        relatedId: userId,
+      },
+      transaction,
+    );
+  });
 };
 
 export const notifyEvent = async (
@@ -278,6 +371,8 @@ export const listMyNotifications = async (
   userId: number,
   filter: NotificationListFilter,
 ): Promise<{ items: NotificationAttributes[]; nextCursor: string | null }> => {
+  await ensureContactVerificationNotification(userId);
+
   const cursor = filter.cursor === undefined ? undefined : parseCursor(filter.cursor);
   const { rows, hasMore } = await repository.listNotifications({
     userId,
@@ -295,9 +390,13 @@ export const listMyNotifications = async (
 
 export const getUnreadNotificationCount = async (
   userId: number,
-): Promise<{ unreadCount: number }> => ({
-  unreadCount: await repository.countUnreadNotifications(userId),
-});
+): Promise<{ unreadCount: number }> => {
+  await ensureContactVerificationNotification(userId);
+
+  return {
+    unreadCount: await repository.countUnreadNotifications(userId),
+  };
+};
 
 export const markNotificationRead = async (
   userId: number,
@@ -321,6 +420,17 @@ export const markAllNotificationsRead = async (
 ): Promise<{ updated: number }> => ({
   updated: await repository.markNotificationsRead(userId, new Date()),
 });
+
+export const markContactVerificationNotificationsRead = async (
+  userId: number,
+  transaction: Transaction,
+): Promise<number> =>
+  repository.markNotificationsReadByRelatedType(
+    userId,
+    CONTACT_VERIFICATION_RELATED_TYPE,
+    new Date(),
+    transaction,
+  );
 
 export const registerDeviceToken = repository.upsertDeviceToken;
 

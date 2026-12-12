@@ -2,12 +2,14 @@ import { Router } from 'express';
 import {
   attachMyAvatar,
   confirmContactChange,
+  confirmContactVerification,
   deleteMe,
   deleteMyAvatar,
   getMe,
   getMyPermissions,
   getMySessions,
   requestContactChangeOtp,
+  requestContactVerifyOtp,
   revokeMySession,
   updateMe,
 } from '../controllers/me.controller';
@@ -27,6 +29,8 @@ import {
   attachAvatarSchema,
   contactChangeConfirmSchema,
   contactChangeRequestSchema,
+  contactVerifyConfirmSchema,
+  contactVerifyRequestSchema,
   deleteMeSchema,
   sessionIdParamSchema,
   updateMeSchema,
@@ -68,6 +72,20 @@ router.post(
   contactChangeOtpConfirmRateLimiter,
   validateBody(contactChangeConfirmSchema),
   confirmContactChange,
+);
+router.post(
+  '/me/contact/verify/request-otp',
+  authenticate,
+  contactChangeOtpRequestRateLimiter,
+  validateBody(contactVerifyRequestSchema),
+  requestContactVerifyOtp,
+);
+router.post(
+  '/me/contact/verify/confirm',
+  authenticate,
+  contactChangeOtpConfirmRateLimiter,
+  validateBody(contactVerifyConfirmSchema),
+  confirmContactVerification,
 );
 router.delete(
   '/me',

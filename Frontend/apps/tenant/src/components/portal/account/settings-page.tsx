@@ -7,6 +7,7 @@ import { useSession } from "@/hooks/use-session";
 import { AppearanceSection } from "./appearance-section";
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { ContactChangeDialog } from "./contact-change-dialog";
+import { ContactVerifyDialog } from "./contact-verify-dialog";
 import { DeleteAccountDialog } from "./delete-account-dialog";
 import { ProfileSection } from "./profile-section";
 import { SecuritySection } from "./security-section";
@@ -26,9 +27,10 @@ const SUB_NAV: SubNavItem[] = [
 
 export function SettingsPage() {
   const { refetch } = useSession();
-  const [contactChannel, setContactChannel] = useState<"sms" | "email" | null>(
-    null,
-  );
+  const [contactDialog, setContactDialog] = useState<{
+    channel: "sms" | "email";
+    action: "change" | "verify";
+  } | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
 
@@ -69,7 +71,11 @@ export function SettingsPage() {
             title="Hồ sơ cá nhân"
             description="Ảnh đại diện và thông tin liên hệ dùng để xác minh tài khoản."
           >
-            <ProfileSection onChangeContact={setContactChannel} />
+            <ProfileSection
+              onContactAction={(channel, action) =>
+                setContactDialog({ channel, action })
+              }
+            />
           </SettingsSection>
 
           <SettingsSection
@@ -93,11 +99,22 @@ export function SettingsPage() {
         </div>
       </div>
 
-      {contactChannel !== null && (
+      {contactDialog !== null && contactDialog.action === "change" && (
         <ContactChangeDialog
-          key={contactChannel}
-          channel={contactChannel}
-          onClose={() => setContactChannel(null)}
+          key={`change-${contactDialog.channel}`}
+          channel={contactDialog.channel}
+          onClose={() => setContactDialog(null)}
+          onConfirmed={() => {
+            void refetch();
+          }}
+        />
+      )}
+
+      {contactDialog !== null && contactDialog.action === "verify" && (
+        <ContactVerifyDialog
+          key={`verify-${contactDialog.channel}`}
+          channel={contactDialog.channel}
+          onClose={() => setContactDialog(null)}
           onConfirmed={() => {
             void refetch();
           }}

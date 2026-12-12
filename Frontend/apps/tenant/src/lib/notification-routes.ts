@@ -31,6 +31,8 @@ function routeFor(key: string, id: number | null): string | null {
     case "move_out_request":
     case "moveoutrequest":
       return "/tai-khoan/tra-phong";
+    case "contact_verification":
+      return "/tai-khoan/cai-dat#ho-so";
     default:
       return null;
   }

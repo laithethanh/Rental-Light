@@ -5,6 +5,10 @@ import {
   requestContactChangeOtp as requestContactChangeOtpService,
 } from '../services/contactChange.service';
 import {
+  confirmContactVerification as confirmContactVerificationService,
+  requestContactVerifyOtp as requestContactVerifyOtpService,
+} from '../services/contactVerification.service';
+import {
   attachMyAvatar as attachMyAvatarService,
   deleteMyAvatar as deleteMyAvatarService,
   getMyProfile,
@@ -21,6 +25,8 @@ import type {
   AttachAvatarInput,
   ContactChangeConfirmInput,
   ContactChangeRequestInput,
+  ContactVerifyConfirmInput,
+  ContactVerifyRequestInput,
   DeleteMeInput,
   UpdateMeInput,
 } from '../validators/me.validator';
@@ -92,6 +98,37 @@ export const confirmContactChange = async (
   );
 
   ApiResponse.success(res, result, 'Cập nhật thông tin liên hệ thành công.', 200);
+};
+
+export const requestContactVerifyOtp = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const auth = requireAuth(req);
+  const payload = req.body as ContactVerifyRequestInput;
+  const result = await requestContactVerifyOtpService(auth.userId, payload);
+
+  ApiResponse.success(
+    res,
+    result,
+    'Mã OTP đã được gửi tới thông tin liên hệ cần xác thực.',
+    200,
+  );
+};
+
+export const confirmContactVerification = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const auth = requireAuth(req);
+  const payload = req.body as ContactVerifyConfirmInput;
+  const result = await confirmContactVerificationService(
+    auth.userId,
+    payload,
+    getRequestContext(req),
+  );
+
+  ApiResponse.success(res, result, 'Xác thực thông tin liên hệ thành công.', 200);
 };
 
 export const getMyPermissions = async (req: Request, res: Response): Promise<void> => {

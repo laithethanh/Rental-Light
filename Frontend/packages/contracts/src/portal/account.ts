@@ -46,6 +46,42 @@ export const contactChangeConfirmSchema = z.discriminatedUnion("channel", [
   }),
 ]);
 
+export const contactVerifyRequestSchema = z
+  .discriminatedUnion("channel", [
+    z.object({
+      channel: z.literal("sms"),
+      target: phoneSchema.optional(),
+      currentPassword: currentPasswordSchema.optional(),
+    }),
+    z.object({
+      channel: z.literal("email"),
+      target: emailSchema.optional(),
+      currentPassword: currentPasswordSchema.optional(),
+    }),
+  ])
+  .superRefine((value, context) => {
+    if (value.target !== undefined && value.currentPassword === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["currentPassword"],
+        message: "Vui lòng nhập mật khẩu hiện tại để thay đổi thông tin liên hệ.",
+      });
+    }
+  });
+
+export const contactVerifyConfirmSchema = z.discriminatedUnion("channel", [
+  z.object({
+    channel: z.literal("sms"),
+    target: phoneSchema.optional(),
+    otpCode: otpCodeSchema,
+  }),
+  z.object({
+    channel: z.literal("email"),
+    target: emailSchema.optional(),
+    otpCode: otpCodeSchema,
+  }),
+]);
+
 export const deleteMeSchema = z.object({
   currentPassword: currentPasswordSchema,
 });
@@ -53,4 +89,6 @@ export const deleteMeSchema = z.object({
 export type UpdateMeInput = z.infer<typeof updateMeSchema>;
 export type ContactChangeRequestInput = z.infer<typeof contactChangeRequestSchema>;
 export type ContactChangeConfirmInput = z.infer<typeof contactChangeConfirmSchema>;
+export type ContactVerifyRequestInput = z.infer<typeof contactVerifyRequestSchema>;
+export type ContactVerifyConfirmInput = z.infer<typeof contactVerifyConfirmSchema>;
 export type DeleteMeInput = z.infer<typeof deleteMeSchema>;

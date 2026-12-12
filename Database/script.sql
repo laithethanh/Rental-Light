@@ -1,5 +1,9 @@
 -- Active: 1792554190256@@127.0.0.1@3306@rental_management_system
-SELECT * FROM users;
+SELECT * FROM users WHERE email="laithethanh2004@gmail.com";
+
+SELECT * FROM notifications WHERE `userId`=33;
+
+SELECT COUNT(*) FROM houses;
 
 SELECT * FROM user_roles
 

@@ -25,6 +25,18 @@ export interface ContactChangeConfirmInput {
   otpCode: string;
 }
 
+export interface ContactVerifyRequestInput {
+  channel: "sms" | "email";
+  target?: string;
+  currentPassword?: string;
+}
+
+export interface ContactVerifyConfirmInput {
+  channel: "sms" | "email";
+  target?: string;
+  otpCode: string;
+}
+
 export interface NotificationListQuery {
   cursor?: string;
   limit?: number;
@@ -45,6 +57,10 @@ export const createMeApi = (api: ApiClient) => ({
     api.post<unknown>("/me/contact/change/request-otp", input),
   confirmContactChange: (input: ContactChangeConfirmInput) =>
     api.post<PublicUser>("/me/contact/change/confirm", input),
+  requestContactVerify: (input: ContactVerifyRequestInput) =>
+    api.post<unknown>("/me/contact/verify/request-otp", input),
+  confirmContactVerify: (input: ContactVerifyConfirmInput) =>
+    api.post<PublicUser>("/me/contact/verify/confirm", input),
   deleteMe: (currentPassword: string) =>
     api.delete<unknown>("/me", { data: { currentPassword } }),
 });

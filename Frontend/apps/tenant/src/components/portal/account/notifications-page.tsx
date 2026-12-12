@@ -12,6 +12,7 @@ import { Alert } from "@/components/feedback/alert";
 import { PageHeader } from "@/components/layout/page-header";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
+import { useSession } from "@/hooks/use-session";
 import { notificationHref } from "@/lib/notification-routes";
 import { cn } from "@/lib/utils";
 import {
@@ -32,8 +33,15 @@ const READ_OPTIONS: { value: ReadFilter; label: string }[] = [
 export function NotificationsPage() {
   const router = useRouter();
   const { toast } = useToast();
+  const { user } = useSession();
   const [readFilter, setReadFilter] = useState<ReadFilter>("all");
   const [typeFilter, setTypeFilter] = useState<NotificationType | "">("");
+
+  const hasEmail = user?.email !== null && user?.email !== "";
+  const unverifiedLabels = [
+    user !== null && user.phoneVerifiedAt === null ? "số điện thoại" : null,
+    user !== null && hasEmail && user.emailVerifiedAt === null ? "email" : null,
+  ].filter((label): label is string => label !== null);
 
   const filter = {
     isRead: readFilter === "unread" ? false : undefined,
@@ -102,6 +110,26 @@ export function NotificationsPage() {
           </Button>
         }
       />
+
+      {unverifiedLabels.length > 0 && (
+        <Alert variant="warning" title="Hoàn tất xác minh thông tin liên hệ">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p>
+              {unverifiedLabels.join(" và ")} của bạn chưa được xác minh. Xác minh
+              ngay để bảo vệ tài khoản và có thể thay đổi thông tin liên hệ khi
+              cần.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 shrink-0"
+              onClick={() => router.push("/tai-khoan/cai-dat#ho-so")}
+            >
+              Xác minh ngay
+            </Button>
+          </div>
+        </Alert>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div

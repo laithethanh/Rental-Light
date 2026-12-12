@@ -60,6 +60,8 @@ export {
 export type {
   ContactChangeConfirmInput,
   ContactChangeRequestInput,
+  ContactVerifyConfirmInput,
+  ContactVerifyRequestInput,
   FavoriteApi,
   MeApi,
   NotificationApi,
