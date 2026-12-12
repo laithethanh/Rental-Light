@@ -7,7 +7,6 @@ import type {
   MaintenanceStatus,
   MoveOutRequestStatus,
   NotificationType,
-  PaymentCollectionMode,
   PaymentMethod,
   PaymentStatus,
   RentalRequestStatus,
@@ -126,7 +125,6 @@ export interface DepositPayment {
   id: number;
   paymentCode: string;
   amount: string;
-  collectionMode: PaymentCollectionMode;
   method: PaymentMethod;
   status: PaymentStatus;
   confirmedAt: string | null;
@@ -341,7 +339,6 @@ export interface Payment {
   paymentCode: string;
   amount: string;
   status: PaymentStatus;
-  collectionMode: PaymentCollectionMode;
   method: PaymentMethod;
   transferContent: string | null;
   targetType: "deposit" | "bill";
@@ -373,7 +370,6 @@ export interface PaymentReceipt {
   status: PaymentStatus;
   amount: string;
   method: PaymentMethod;
-  collectionMode: PaymentCollectionMode;
   transferContent: string | null;
   paidAt: string | null;
   confirmedAt: string | null;

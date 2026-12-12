@@ -273,7 +273,6 @@ const seedNotifications = async (auth: AuthSeedResult): Promise<number> => {
     'deposit',
     'request',
     'maintenance',
-    'payout',
     'system',
   ] as const;
   const channels = [
@@ -322,7 +321,6 @@ const seedActivityLogs = async (auth: AuthSeedResult): Promise<number> => {
     'contract.create',
     'contract.terminate',
     'payment.confirm',
-    'payment.refund',
     'maintenance.assign',
     'maintenance.fixed',
     'role.update',

@@ -249,7 +249,6 @@ const makeHouse = (overrides: Record<string, unknown> = {}) => model({
   listingStatus: 'draft',
   description: 'Description',
   allowDirectPayment: true,
-  allowPlatformPayment: true,
   ...overrides,
 });
 
@@ -341,12 +340,7 @@ beforeEach(() => {
 });
 
 describe('property service house lifecycle', () => {
-  it('validates payment modes and bank-account ownership before creating a house', async () => {
-    await expect(createHouse(7, {
-      allowDirectPayment: false,
-      allowPlatformPayment: false,
-    } as never, context)).rejects.toMatchObject({ code: 'HOUSE_PAYMENT_MODE_REQUIRED' });
-
+  it('validates bank-account ownership before creating a house', async () => {
     mocks.bankFindOne.mockResolvedValueOnce(null);
     await expect(createHouse(7, { defaultBankAccountId: 20 } as never, context)).rejects.toMatchObject({
       code: 'HOUSE_BANK_ACCOUNT_NOT_OWNED',
@@ -360,7 +354,7 @@ describe('property service house lifecycle', () => {
     );
   });
 
-  it('maps duplicate house slugs and exercises update state/payment rules', async () => {
+  it('maps duplicate house slugs and exercises update state rules', async () => {
     mocks.houseCreate.mockRejectedValueOnce(uniqueError({ slug: 'house-3' }));
     await expect(createHouse(7, {} as never, context)).rejects.toMatchObject({ code: 'HOUSE_SLUG_TAKEN' });
 
@@ -369,11 +363,6 @@ describe('property service house lifecycle', () => {
 
     mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'pending_review' }));
     await expect(updateHouse(7, 3, {} as never, context)).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
-
-    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ allowDirectPayment: true, allowPlatformPayment: false }));
-    await expect(updateHouse(7, 3, { allowDirectPayment: false } as never, context)).rejects.toMatchObject({
-      code: 'HOUSE_PAYMENT_MODE_REQUIRED',
-    });
 
     const published = makeHouse({ listingStatus: 'published' });
     mocks.getHouseForUpdate.mockResolvedValueOnce(published);
@@ -801,11 +790,6 @@ describe('property service payment settings, room status and bulk updates', () =
       code: 'STATE_CONFLICT',
     });
 
-    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ allowDirectPayment: true, allowPlatformPayment: false }));
-    await expect(updateHousePaymentSettings(7, 3, { allowDirectPayment: false } as never, context)).rejects.toMatchObject({
-      code: 'HOUSE_PAYMENT_MODE_REQUIRED',
-    });
-
     mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ defaultBankAccountId: null }));
     mocks.bankFindOne.mockResolvedValueOnce(null);
     await expect(updateHousePaymentSettings(7, 3, { defaultBankAccountId: 20 } as never, context)).rejects.toMatchObject({
@@ -814,9 +798,9 @@ describe('property service payment settings, room status and bulk updates', () =
 
     const house = makeHouse();
     mocks.getHouseForUpdate.mockResolvedValueOnce(house);
-    await updateHousePaymentSettings(7, 3, { allowPlatformPayment: false, defaultBankAccountId: 20 } as never, context);
+    await updateHousePaymentSettings(7, 3, { defaultBankAccountId: 20 } as never, context);
     expect(house.update).toHaveBeenCalledWith(
-      { allowPlatformPayment: false, defaultBankAccountId: 20 },
+      { defaultBankAccountId: 20 },
       { transaction: tx },
     );
     expect(mocks.recordActivity).toHaveBeenCalledWith(expect.objectContaining({
@@ -944,18 +928,17 @@ describe('property service house guards and admin moderation', () => {
     mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({
       listingStatus: 'published',
       allowDirectPayment: true,
-      allowPlatformPayment: true,
       defaultBankAccountId: null,
     }));
-    await expect(updateHousePaymentSettings(7, 3, { allowPlatformPayment: false } as never, context))
+    await expect(updateHousePaymentSettings(7, 3, { allowDirectPayment: true } as never, context))
       .rejects.toMatchObject({ code: 'LISTING_NOT_SUBMITTABLE' });
 
     const house = makeHouse();
     mocks.getHouseForUpdate.mockResolvedValueOnce(house);
-    await updateHousePaymentSettings(7, 3, { allowPlatformPayment: false } as never, context);
-    expect(house.update).toHaveBeenCalledWith({ allowPlatformPayment: false }, { transaction: tx });
+    await updateHousePaymentSettings(7, 3, { allowDirectPayment: false } as never, context);
+    expect(house.update).toHaveBeenCalledWith({ allowDirectPayment: false }, { transaction: tx });
     expect(mocks.recordActivity).toHaveBeenCalledWith(expect.objectContaining({
-      newData: { allowDirectPayment: true, allowPlatformPayment: false, defaultBankAccountId: undefined },
+      newData: { allowDirectPayment: false, defaultBankAccountId: undefined },
     }), { transaction: tx });
   });
 
@@ -971,7 +954,6 @@ describe('property service house guards and admin moderation', () => {
 
     mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({
       allowDirectPayment: false,
-      allowPlatformPayment: false,
     }));
     await expect(submitHouseForReview(7, 3, context)).rejects.toMatchObject({
       code: 'LISTING_NOT_SUBMITTABLE',

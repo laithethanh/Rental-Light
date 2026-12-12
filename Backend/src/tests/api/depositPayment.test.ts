@@ -153,7 +153,6 @@ describe('Deposit hold and direct payment API', () => {
     const idempotencyKey = `idem-deposit-${nextSequence()}`;
     const payload = {
       depositId: deposit.id,
-      collectionMode: 'direct',
       method: 'bank_transfer',
       amount: deposit.amount,
       proofImageMediaId,
@@ -226,7 +225,6 @@ describe('Deposit hold and direct payment API', () => {
       .set('Idempotency-Key', `idem-bill-${nextSequence()}`)
       .send({
         billId,
-        collectionMode: 'direct',
         method: 'bank_transfer',
         amount: '3000000.00',
         proofImageMediaId,
@@ -314,7 +312,6 @@ describe('Deposit hold and direct payment API', () => {
         amount: '1000.00',
         status: 'awaiting_confirmation',
         method: 'bank_transfer',
-        collectionMode: 'direct',
       },
     );
 
@@ -353,7 +350,6 @@ describe('Deposit hold and direct payment API', () => {
         amount: '1000.00',
         status: 'awaiting_confirmation',
         method: 'bank_transfer',
-        collectionMode: 'direct',
       },
     );
 
@@ -523,7 +519,6 @@ describe('Deposit hold and direct payment API', () => {
         amount: '3000000.00',
         status: 'awaiting_confirmation',
         method: 'bank_transfer',
-        collectionMode: 'direct',
       },
     );
     const outsider = await makeAccount('house_manager', {
@@ -546,13 +541,12 @@ describe('Deposit hold and direct payment API', () => {
     expect(confirmed.body.data.payment.status).toBe('success');
   });
 
-  it('rejects platform payments and cash reports at the API boundary', async () => {
+  it('rejects cash collection when direct payment is disabled and cash reports at the API boundary', async () => {
     const landlord = await makeAccount('landlord_manager');
     const tenant = await makeAccount('tenant');
 
     const directDisabledHouseId = await createHouse(sequelize, landlord.userId, {
       allowDirectPayment: false,
-      allowPlatformPayment: true,
     });
     const directDisabledRoomId = await createRoom(
       sequelize,
@@ -578,22 +572,6 @@ describe('Deposit hold and direct payment API', () => {
       userId: tenant.userId,
       roomId,
     });
-    const proofImageMediaId = await makeProofMedia(tenant.userId);
-
-    const platformDenied = await tenant.agent
-      .post('/api/payments')
-      .set('Authorization', bearer(tenant.accessToken))
-      .set('Idempotency-Key', `idem-platform-${nextSequence()}`)
-      .send({
-        depositId,
-        collectionMode: 'platform',
-        method: 'bank_transfer',
-        amount: '3000000.00',
-        proofImageMediaId,
-      })
-      .expect(422);
-
-    expect(platformDenied.body.code).toBe('HOUSE_PLATFORM_PAYMENT_DISABLED');
 
     const cashViaReport = await tenant.agent
       .post('/api/payments')
@@ -601,7 +579,6 @@ describe('Deposit hold and direct payment API', () => {
       .set('Idempotency-Key', `idem-cash-${nextSequence()}`)
       .send({
         depositId,
-        collectionMode: 'direct',
         method: 'cash',
         amount: '3000000.00',
       })

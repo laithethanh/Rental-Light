@@ -140,7 +140,6 @@ export interface HouseOverrides {
   wardName?: string;
   listingStatus?: 'draft' | 'pending_review' | 'published' | 'hidden' | 'rejected';
   allowDirectPayment?: boolean;
-  allowPlatformPayment?: boolean;
 }
 
 export const createHouse = async (
@@ -161,7 +160,6 @@ export const createHouse = async (
     wardName: overrides.wardName ?? 'Bến Nghé',
     listingStatus: overrides.listingStatus ?? 'published',
     allowDirectPayment: overrides.allowDirectPayment ?? true,
-    allowPlatformPayment: overrides.allowPlatformPayment ?? true,
   });
 };
 
@@ -403,12 +401,9 @@ export interface PaymentOverrides {
   billId?: number | null;
   depositId?: number | null;
   amount?: string;
-  collectionMode?: 'direct' | 'platform';
-  method?: 'cash' | 'bank_transfer' | 'momo' | 'zalopay' | 'vnpay';
+  method?: 'cash' | 'bank_transfer' | 'deposit_offset';
   status?: 'pending' | 'awaiting_confirmation' | 'success' | 'failed' | 'canceled' | 'refunded';
   idempotencyKey?: string | null;
-  gatewayProvider?: string | null;
-  gatewayTxnId?: string | null;
 }
 
 export const createPayment = async (
@@ -425,12 +420,9 @@ export const createPayment = async (
     payerId: params.payerId,
     landlordId: params.landlordId,
     amount: overrides.amount ?? '3000000.00',
-    collectionMode: overrides.collectionMode ?? 'direct',
     method: overrides.method ?? 'cash',
     status: overrides.status ?? 'success',
     idempotencyKey: overrides.idempotencyKey ?? null,
-    gatewayProvider: overrides.gatewayProvider ?? null,
-    gatewayTxnId: overrides.gatewayTxnId ?? null,
   });
 };
 
@@ -464,7 +456,7 @@ export const createBankAccount = async (
 
 export interface RefundTransferOverrides {
   amount?: string;
-  transferMethod?: 'cash' | 'bank_transfer' | 'momo' | 'zalopay' | 'vnpay';
+  transferMethod?: 'cash' | 'bank_transfer';
   transferCode?: string | null;
   status?: 'pending' | 'success' | 'failed' | 'canceled';
   confirmedAt?: Date | null;
@@ -490,86 +482,6 @@ export const createRefundTransfer = async (
           ? new Date()
           : null
         : overrides.confirmedAt,
-  });
-};
-
-export interface PayoutOverrides {
-  payoutCode?: string;
-  grossAmount?: string;
-  platformFee?: string;
-  netAmount?: string;
-  status?: 'pending' | 'processing' | 'paid' | 'failed' | 'canceled';
-}
-
-export const createPayout = async (
-  sequelize: Sequelize,
-  landlordId: number,
-  overrides: PayoutOverrides = {},
-): Promise<number> => {
-  const n = nextSequence();
-  const grossAmount = overrides.grossAmount ?? '1000000.00';
-  const platformFee = overrides.platformFee ?? '0.00';
-
-  return insertRow(sequelize, 'landlord_payouts', {
-    payoutCode: overrides.payoutCode ?? `PO-${n}`,
-    landlordId,
-    grossAmount,
-    platformFee,
-    netAmount: overrides.netAmount ?? '1000000.00',
-    status: overrides.status ?? 'pending',
-  });
-};
-
-export const createPayoutItem = async (
-  sequelize: Sequelize,
-  params: { payoutId: number; paymentId: number },
-  overrides: { amount?: string; fee?: string } = {},
-): Promise<number> => {
-  return insertRow(sequelize, 'payout_items', {
-    payoutId: params.payoutId,
-    paymentId: params.paymentId,
-    amount: overrides.amount ?? '1000000.00',
-    fee: overrides.fee ?? '0.00',
-  });
-};
-
-export const createPaymentRefund = async (
-  sequelize: Sequelize,
-  paymentId: number,
-  overrides: { refundCode?: string; amount?: string; status?: string } = {},
-): Promise<number> => {
-  const n = nextSequence();
-
-  return insertRow(sequelize, 'payment_refunds', {
-    refundCode: overrides.refundCode ?? `RF-${n}`,
-    paymentId,
-    amount: overrides.amount ?? '1000000.00',
-    status: overrides.status ?? 'pending',
-  });
-};
-
-export const createRecovery = async (
-  sequelize: Sequelize,
-  params: { payoutItemId: number; refundId: number },
-  overrides: {
-    amount?: string;
-    status?: 'pending' | 'recovered' | 'failed' | 'canceled';
-    recoveredAt?: Date | null;
-  } = {},
-): Promise<number> => {
-  const status = overrides.status ?? 'pending';
-
-  return insertRow(sequelize, 'payout_refund_recoveries', {
-    payoutItemId: params.payoutItemId,
-    refundId: params.refundId,
-    amount: overrides.amount ?? '1000000.00',
-    status,
-    recoveredAt:
-      overrides.recoveredAt === undefined
-        ? status === 'recovered'
-          ? new Date()
-          : null
-        : overrides.recoveredAt,
   });
 };
 

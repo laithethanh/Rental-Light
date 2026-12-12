@@ -89,7 +89,6 @@ const houseRow = (overrides: Record<string, unknown> = {}) => ({
   parkingInfo: 'Bãi xe',
   curfewInfo: '23h',
   allowDirectPayment: true,
-  allowPlatformPayment: true,
   minPrice: '2500000.00',
   availableRoomCount: '1',
   primaryMediaId: null as number | null,
@@ -242,7 +241,6 @@ describe('public service search', () => {
       houseRow({
         primaryMediaId: 11,
         allowDirectPayment: 1,
-        allowPlatformPayment: 0,
         availableRoomCount: '2',
       }),
     ]);
@@ -256,7 +254,6 @@ describe('public service search', () => {
       availableRoomCount: 2,
       primaryImageUrl: 'https://cdn.test/11',
       allowDirectPayment: true,
-      allowPlatformPayment: false,
     });
     expect(result.nextCursor).toBeNull();
   });

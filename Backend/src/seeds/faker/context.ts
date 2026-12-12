@@ -152,7 +152,6 @@ export interface PaymentRef {
   payerId: number;
   landlordId: number;
   amount: string;
-  collectionMode: 'direct' | 'platform';
   status: string;
 }
 

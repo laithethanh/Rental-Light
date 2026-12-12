@@ -5,13 +5,8 @@ import {
   BillDetail,
   ContractSettlement,
   ElectricWaterUsage,
-  LandlordPayout,
   Payment,
   PaymentAllocation,
-  PaymentRefund,
-  PaymentWebhookEvent,
-  PayoutItem,
-  PayoutRefundRecovery,
   sequelize,
 } from '../../models';
 import type { AuthSeedResult } from './auth';
@@ -28,7 +23,6 @@ import {
   fixedMoney,
   insertRows,
   pick,
-  sumMoney,
 } from './context';
 
 export interface BillingSeedResult {
@@ -337,7 +331,7 @@ const seedBillPayments = async (
   const contractById = new Map(contracts.map((contract) => [contract.id, contract]));
   const roomById = new Map(property.rooms.map((room) => [room.id, room]));
   const houseById = new Map(property.houses.map((house) => [house.id, house]));
-  const methods = ['cash', 'bank_transfer', 'momo', 'zalopay', 'vnpay'] as const;
+  const methods = ['cash', 'bank_transfer'] as const;
   const rows: Array<Record<string, unknown>> = [];
 
   bills.forEach((bill, index) => {
@@ -351,7 +345,6 @@ const seedBillPayments = async (
     const room = roomById.get(contract.roomId);
     const house = room === undefined ? undefined : houseById.get(room.houseId);
     const method = methods[index % methods.length] ?? 'bank_transfer';
-    const collectionMode = method === 'cash' || method === 'bank_transfer' ? 'direct' : 'platform';
     const paidAt = dateAgo(faker.number.int({ min: 1, max: 60 }));
 
     rows.push({
@@ -361,11 +354,8 @@ const seedBillPayments = async (
       payerId: contract.tenantId,
       landlordId: contract.landlordId,
       amount: bill.paidAmount,
-      collectionMode,
       method,
       receiverBankAccountId: house?.defaultBankAccountId ?? null,
-      gatewayProvider: collectionMode === 'platform' ? method : null,
-      gatewayTxnId: collectionMode === 'platform' ? `GW-${bill.id}` : null,
       transferContent: `Thanh toan hoa don ${bill.id}`,
       proofImageMediaId: auth.media.paymentProof[0] ?? null,
       status: 'success',
@@ -374,7 +364,6 @@ const seedBillPayments = async (
       confirmedAt: paidAt,
       rejectReason: null,
       paidAt,
-      gatewayPayload: collectionMode === 'platform' ? { seeded: true, billId: bill.id } : null,
       createdAt: paidAt,
       updatedAt: dateAgo(1),
     });
@@ -397,7 +386,6 @@ const seedBillPayments = async (
         continue;
       }
       const method = pick(methods);
-      const collectionMode = method === 'cash' ? 'direct' : 'platform';
       const amount = fixedMoney(new Decimal(bill.totalAmount).times(0.1));
       const paidAt = spec.status === 'refunded' ? dateAgo(faker.number.int({ min: 1, max: 30 })) : null;
 
@@ -408,20 +396,16 @@ const seedBillPayments = async (
         payerId: contract.tenantId,
         landlordId: contract.landlordId,
         amount,
-        collectionMode,
         method,
         receiverBankAccountId: null,
-        gatewayProvider: collectionMode === 'platform' ? method : null,
-        gatewayTxnId: collectionMode === 'platform' ? `GW-EXTRA-${bill.id}-${count}` : null,
         transferContent: `Thanh toan thu nghiem ${bill.id}`,
         proofImageMediaId: auth.media.paymentProof[0] ?? null,
         status: spec.status,
         idempotencyKey: `seed-extra-payment-${spec.status}-${bill.id}-${count}`,
         confirmedBy: spec.status === 'refunded' ? auth.admins[0]?.id ?? null : null,
         confirmedAt: paidAt,
-        rejectReason: spec.status === 'canceled' ? 'Người dùng hủy giao dịch' : null,
+        rejectReason: spec.status === 'canceled' ? 'Ng����?i dA1ng h��y giao d��<ch' : null,
         paidAt,
-        gatewayPayload: collectionMode === 'platform' ? { seeded: true, extra: true } : null,
         createdAt: dateAgo(faker.number.int({ min: 1, max: 30 })),
         updatedAt: dateAgo(1),
       });
@@ -436,11 +420,10 @@ const seedBillPayments = async (
     payerId: number;
     landlordId: number;
     amount: string;
-    collectionMode: 'direct' | 'platform';
     status: string;
     paymentCode: string;
   }>(
-    `SELECT id, billId, depositId, payerId, landlordId, amount, collectionMode, status, paymentCode
+    `SELECT id, billId, depositId, payerId, landlordId, amount, status, paymentCode
        FROM payments ORDER BY id ASC`,
     { type: QueryTypes.SELECT },
   );
@@ -471,7 +454,6 @@ const seedBillPayments = async (
     payerId: Number(row.payerId),
     landlordId: Number(row.landlordId),
     amount: row.amount,
-    collectionMode: row.collectionMode,
     status: row.status,
   }));
 };
@@ -494,11 +476,8 @@ const seedDepositPayment = async (
       payerId: deposit.userId,
       landlordId: auth.landlords[0]?.id ?? deposit.userId,
       amount,
-      collectionMode: 'direct',
       method: 'deposit_offset',
       receiverBankAccountId: null,
-      gatewayProvider: null,
-      gatewayTxnId: null,
       transferContent: 'Thanh toan tien coc bang tien coc cu',
       proofImageMediaId: null,
       status: 'success',
@@ -507,7 +486,6 @@ const seedDepositPayment = async (
       confirmedAt: dateAgo(5),
       rejectReason: null,
       paidAt: dateAgo(5),
-      gatewayPayload: null,
       createdAt: dateAgo(5),
       updatedAt: dateAgo(1),
     },
@@ -519,164 +497,8 @@ const seedDepositPayment = async (
     payerId: deposit.userId,
     landlordId: auth.landlords[0]?.id ?? deposit.userId,
     amount,
-    collectionMode: 'direct',
     status: 'success',
   });
-};
-
-const seedRefunds = async (payments: PaymentRef[], auth: AuthSeedResult): Promise<void> => {
-  const refundedPayments = payments.filter((payment) => payment.status === 'refunded');
-  const statuses = ['pending', 'processing', 'success', 'failed', 'canceled'] as const;
-  const rows: Array<Record<string, unknown>> = [];
-
-  statuses.forEach((status, index) => {
-    const payment = refundedPayments[index];
-    if (payment === undefined) {
-      return;
-    }
-    rows.push({
-      refundCode: `RF-${payment.id}`,
-      paymentId: payment.id,
-      amount: fixedMoney(new Decimal(payment.amount).times(0.5)),
-      reason: 'Hoàn tiền theo yêu cầu',
-      gatewayProvider: 'vnpay',
-      gatewayRefundTxnId: `RF-GW-${payment.id}`,
-      status,
-      requestedBy: auth.admins[0]?.id ?? null,
-      approvedBy: status === 'success' ? auth.admins[0]?.id ?? null : null,
-      refundedAt: status === 'success' ? dateAgo(faker.number.int({ min: 1, max: 20 })) : null,
-      createdAt: dateAgo(faker.number.int({ min: 1, max: 30 })),
-      updatedAt: dateAgo(1),
-    });
-  });
-
-  await insertRows(PaymentRefund, rows);
-};
-
-const seedWebhooks = async (payments: PaymentRef[]): Promise<void> => {
-  const statuses = ['received', 'processed', 'failed', 'ignored'] as const;
-  const rows: Array<Record<string, unknown>> = [];
-
-  statuses.forEach((status, index) => {
-    const payment = payments[index];
-    if (payment === undefined) {
-      return;
-    }
-    rows.push({
-      provider: ['vnpay', 'momo', 'zalopay'][index % 3],
-      eventId: `evt-seed-${payment.id}`,
-      paymentId: payment.id,
-      payload: { paymentId: payment.id, seeded: true },
-      signatureValid: status !== 'failed',
-      status,
-      errorMessage: status === 'failed' ? 'Chữ ký không hợp lệ' : null,
-      receivedAt: dateAgo(faker.number.int({ min: 1, max: 10 })),
-      processedAt: status === 'processed' ? dateAgo(1) : null,
-    });
-  });
-
-  await insertRows(PaymentWebhookEvent, rows);
-};
-
-const seedPayouts = async (
-  payments: PaymentRef[],
-  auth: AuthSeedResult,
-  property: PropertySeedResult,
-): Promise<void> => {
-  const usable = payments.filter(
-    (payment) => payment.status === 'success' && payment.billId !== null,
-  );
-  const statuses = ['pending', 'processing', 'paid', 'failed', 'canceled'] as const;
-  const houseById = new Map(property.houses.map((house) => [house.id, house]));
-  const payoutRows: Array<Record<string, unknown>> = [];
-
-  statuses.forEach((status, payoutIndex) => {
-    const items = usable.slice(payoutIndex * 8, payoutIndex * 8 + 8);
-    if (items.length === 0) {
-      return;
-    }
-    const landlordId = items[0]?.landlordId ?? auth.landlords[0]?.id ?? 1;
-    const landlord = auth.landlords.find((user) => user.id === landlordId);
-    const house = landlord === undefined ? undefined : [...houseById.values()].find((item) => item.landlordId === landlord.id);
-    const gross = fixedMoney(sumMoney(items.map((item) => item.amount)));
-    const fee = fixedMoney(new Decimal(gross).times(0.05));
-    const net = fixedMoney(new Decimal(gross).minus(fee));
-
-    payoutRows.push({
-      payoutCode: `PO-${payoutIndex + 1}`,
-      landlordId,
-      bankAccountId: house?.defaultBankAccountId ?? null,
-      grossAmount: gross,
-      platformFee: fee,
-      netAmount: net,
-      status,
-      transferRef: status === 'paid' ? `TRF-${payoutIndex + 1}` : null,
-      paidAt: status === 'paid' ? dateAgo(faker.number.int({ min: 1, max: 30 })) : null,
-      paidBy: status === 'paid' ? auth.admins[0]?.id ?? null : null,
-      note: status === 'failed' ? 'Ngân hàng từ chối giao dịch' : null,
-      createdAt: dateAgo(faker.number.int({ min: 1, max: 40 })),
-      updatedAt: dateAgo(1),
-    });
-  });
-
-  await insertRows(LandlordPayout, payoutRows);
-  const payoutDb = await sequelize.query<{ id: number; payoutCode: string }>(
-    'SELECT id, payoutCode FROM landlord_payouts ORDER BY id ASC',
-    { type: QueryTypes.SELECT },
-  );
-
-  const itemRows: Array<Record<string, unknown>> = [];
-  statuses.forEach((_status, payoutIndex) => {
-    const payout = payoutDb[payoutIndex];
-    const items = usable.slice(payoutIndex * 8, payoutIndex * 8 + 8);
-    if (payout === undefined) {
-      return;
-    }
-    items.forEach((payment) => {
-      itemRows.push({
-        payoutId: Number(payout.id),
-        paymentId: payment.id,
-        amount: payment.amount,
-        fee: fixedMoney(new Decimal(payment.amount).times(0.05)),
-      });
-    });
-  });
-
-  await insertRows(PayoutItem, itemRows);
-};
-
-const seedRecoveries = async (): Promise<void> => {
-  const itemRows = await sequelize.query<{ id: number }>(
-    'SELECT id FROM payout_items ORDER BY id ASC LIMIT 4',
-    { type: QueryTypes.SELECT },
-  );
-  const refundRows = await sequelize.query<{ id: number; amount: string }>(
-    'SELECT id, amount FROM payment_refunds ORDER BY id ASC LIMIT 4',
-    { type: QueryTypes.SELECT },
-  );
-  const statuses = ['pending', 'recovered', 'failed', 'canceled'] as const;
-  const rows: Array<Record<string, unknown>> = [];
-
-  statuses.forEach((status, index) => {
-    const item = itemRows[index];
-    const refund = refundRows[index];
-    if (item === undefined || refund === undefined) {
-      return;
-    }
-    rows.push({
-      payoutItemId: Number(item.id),
-      refundId: Number(refund.id),
-      amount: fixedMoney(new Decimal(refund.amount).times(0.5)),
-      status,
-      recoveredAt: status === 'recovered' ? dateAgo(faker.number.int({ min: 1, max: 20 })) : null,
-      recoveredByPayoutId: null,
-      note: status === 'failed' ? 'Không thu hồi được' : null,
-      createdAt: dateAgo(faker.number.int({ min: 1, max: 30 })),
-      updatedAt: dateAgo(1),
-    });
-  });
-
-  await insertRows(PayoutRefundRecovery, rows);
 };
 
 const seedSettlements = async (
@@ -755,10 +577,6 @@ export const seedBilling = async (
   const bills = await seedBills(tenancy.activeContracts, property, auth);
   const payments = await seedBillPayments(bills, tenancy.activeContracts, property, auth);
   await seedDepositPayment(payments, tenancy, auth);
-  await seedRefunds(payments, auth);
-  await seedWebhooks(payments);
-  await seedPayouts(payments, auth, property);
-  await seedRecoveries();
   await seedSettlements(tenancy.contracts, bills, tenancy);
 
   return { bills, payments };

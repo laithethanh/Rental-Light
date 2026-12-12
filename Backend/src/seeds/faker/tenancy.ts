@@ -534,9 +534,9 @@ const seedDeposits = async (
       transferRows.push({
         depositId: 0,
         amount,
-        transferMethod: ['cash', 'bank_transfer', 'momo', 'zalopay', 'vnpay'][
+        transferMethod: ['cash', 'bank_transfer'][
           transferIndex++
-        % 5],
+        % 2],
         transferCode: `REF-${contract.id}`,
         receiverAccount: null,
         status: 'success',
@@ -636,8 +636,8 @@ const seedDeposits = async (
 
   const extraTransfers = [
     { status: 'pending', method: 'bank_transfer', amountFactor: 0.1, targetStatus: 'held' },
-    { status: 'failed', method: 'momo', amountFactor: 0.1, targetStatus: 'converted' },
-    { status: 'canceled', method: 'zalopay', amountFactor: 0.1, targetStatus: 'converted' },
+    { status: 'failed', method: 'cash', amountFactor: 0.1, targetStatus: 'converted' },
+    { status: 'canceled', method: 'bank_transfer', amountFactor: 0.1, targetStatus: 'converted' },
   ];
   for (let index = 0; index < extraTransfers.length; index += 1) {
     const extra = extraTransfers[index];

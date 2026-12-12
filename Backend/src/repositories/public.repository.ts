@@ -24,7 +24,6 @@ export interface PublicHouseRow {
   parkingInfo: string | null;
   curfewInfo: string | null;
   allowDirectPayment: number | boolean;
-  allowPlatformPayment: number | boolean;
   minPrice: string | null;
   availableRoomCount: number;
   primaryMediaId: number | null;
@@ -165,7 +164,7 @@ export const searchPublicHouses = async (
             h.provinceName, h.districtName,
             h.wardName, h.address, h.latitude, h.longitude,
             h.description, h.rules, h.parkingInfo, h.curfewInfo,
-            h.allowDirectPayment, h.allowPlatformPayment,
+            h.allowDirectPayment,
             (SELECT MIN(r.priceRoom) FROM rooms r WHERE r.houseId = h.id AND ${predicate}${filters.sql}) AS minPrice,
             (SELECT COUNT(*) FROM rooms r WHERE r.houseId = h.id AND ${predicate}${filters.sql}) AS availableRoomCount,
             (SELECT hi.mediaId FROM house_images hi WHERE hi.houseId = h.id
@@ -187,7 +186,7 @@ export const getPublicHouseBySlug = async (
             h.provinceName, h.districtName,
             h.wardName, h.address, h.latitude, h.longitude,
             h.description, h.rules, h.parkingInfo, h.curfewInfo,
-            h.allowDirectPayment, h.allowPlatformPayment,
+            h.allowDirectPayment,
             h.reviewedAt, h.createdAt,
             h.landlordId,
             u.fullName AS landlordName, u.phone AS landlordPhone

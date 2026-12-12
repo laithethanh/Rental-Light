@@ -95,7 +95,6 @@ const makeHouseBody = (overrides: Record<string, unknown> = {}) => ({
   provinceName: 'TP. Hồ Chí Minh',
   description: 'Nhà cho thuê sạch sẽ, đầy đủ tiện nghi.',
   allowDirectPayment: true,
-  allowPlatformPayment: true,
   ...overrides,
 });
 
@@ -174,15 +173,8 @@ describe('House API', () => {
     expect(filtered.body.data[0].id).toBe(ownHouse);
   });
 
-  it('validates house creation, payment modes, coordinates, duplicate slug and bank-account ownership', async () => {
+  it('validates house creation, coordinates, duplicate slug and bank-account ownership', async () => {
     const landlord = await makeAccount('landlord_manager');
-
-    const invalidPayment = await landlord.agent
-      .post('/api/landlord/houses')
-      .set('Authorization', bearer(landlord.accessToken))
-      .send(makeHouseBody({ slug: 'invalid-payment', allowDirectPayment: false, allowPlatformPayment: false }))
-      .expect(400);
-    expectError(invalidPayment, 'VALIDATION_ERROR');
 
     const invalidCoordinates = await landlord.agent
       .post('/api/landlord/houses')
@@ -1313,20 +1305,12 @@ describe('House payment settings API', () => {
     const updated = await landlord.agent
       .patch(`/api/landlord/houses/${houseId}/payment-settings`)
       .set('Authorization', bearer(landlord.accessToken))
-      .send({ allowPlatformPayment: false, defaultBankAccountId: bankId })
+      .send({ defaultBankAccountId: bankId })
       .expect(200);
     expect(updated.body.data.house).toMatchObject({
       allowDirectPayment: true,
-      allowPlatformPayment: false,
       defaultBankAccountId: bankId,
     });
-
-    const bothOff = await landlord.agent
-      .patch(`/api/landlord/houses/${houseId}/payment-settings`)
-      .set('Authorization', bearer(landlord.accessToken))
-      .send({ allowDirectPayment: false, allowPlatformPayment: false })
-      .expect(400);
-    expectError(bothOff, 'VALIDATION_ERROR');
 
     const empty = await landlord.agent
       .patch(`/api/landlord/houses/${houseId}/payment-settings`)
@@ -1357,14 +1341,14 @@ describe('House payment settings API', () => {
     const pending = await landlord.agent
       .patch(`/api/landlord/houses/${pendingHouseId}/payment-settings`)
       .set('Authorization', bearer(landlord.accessToken))
-      .send({ allowPlatformPayment: false })
+      .send({ allowDirectPayment: true })
       .expect(409);
     expectError(pending, 'STATE_CONFLICT');
 
     const notOwner = await other.agent
       .patch(`/api/landlord/houses/${houseId}/payment-settings`)
       .set('Authorization', bearer(other.accessToken))
-      .send({ allowPlatformPayment: true })
+      .send({ allowDirectPayment: true })
       .expect(403);
     expectError(notOwner, 'FORBIDDEN');
   });

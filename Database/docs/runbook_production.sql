@@ -8,17 +8,17 @@
 --       - payments.billId khác NULL: cộng thẳng amount vào bill đó.
 --       - Dùng payment_allocations: cộng theo SUM(payment_allocations.amount) từng bill.
 --     Kiểm tra SUM(allocation) <= payments.amount và <= (totalAmount - paidAmount).
---  3. HOÀN TIỀN: SUM(payment_refunds.amount WHERE status='success') <= payments.amount.
---     Khi hoàn thành công mới đổi payments.status = 'refunded'.
+--  3. HOÀN CỌC: nguồn sự thật là deposit_refund_transfers
+--     (SUM(amount) WHERE status='success' cập nhật deposits.refundAmount qua trigger).
 --  4. JOB ĐỊNH KỲ:
 --       - bills 'unpaid' quá dueDate -> 'overdue' (+ lateFee theo app_settings.
 --         lateFeePercent / lateFeeGraceDays).
 --       - deposits 'pending' quá expiredAt -> 'expired' và trả rooms.status về 'available'.
---  5. CHẾ ĐỘ THANH TOÁN: payments.collectionMode phải khớp
---     houses.allowDirectPayment / allowPlatformPayment của nhà chứa phòng đó.
+--  5. THANH TOÁN TRỰC TIẾP: payments.method chỉ nhận 'cash', 'bank_transfer',
+--     'deposit_offset'. Không có cổng thanh toán / webhook / payout trong hệ thống.
 --  6. ĐỒNG BỘ PHÒNG: rooms.status / currentPeople đồng bộ với contracts +
 --     contract_occupants (cập nhật trong transaction).
---  7. CỌC: backend phải SELECT ... FOR UPDATE dòng deposits / payout_items trước khi insert để tránh race. Mọi khoản cọc (kể cả cọc thu trực tiếp lúc ký hợp đồng không qua bước đặt cọc) đều phải có 1 dòng trong deposits (status='held', gắn contractId) để có chỗ ghi hoàn cọc. DB thêm lớp bảo vệ qua uq_deposit_one_active và trigger tổng hoàn cọc.
+--  7. CỌC: backend phải SELECT ... FOR UPDATE dòng deposits trước khi insert để tránh race. Mọi khoản cọc (kể cả cọc thu trực tiếp lúc ký hợp đồng không qua bước đặt cọc) đều phải có 1 dòng trong deposits (status='held', gắn contractId) để có chỗ ghi hoàn cọc. DB thêm lớp bảo vệ qua uq_deposit_one_active và trigger tổng hoàn cọc.
 --  8. XÓA DỮ LIỆU: tài khoản/phòng/nhà dùng deletedAt (soft delete),
 --     KHÔNG DELETE cứng. Dữ liệu tài chính để RESTRICT.
 --     Khi xóa mềm tài khoản: phải đặt idCardNumber và idCardHash = NULL.

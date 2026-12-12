@@ -306,7 +306,6 @@ export async function RoomDetail({ id }: { id: number }) {
             houseName={house.name}
             locked={locked}
             allowDirectPayment={houseDetail?.house.allowDirectPayment}
-            allowPlatformPayment={houseDetail?.house.allowPlatformPayment}
           />
         </div>
       </Container>

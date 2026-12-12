@@ -1,12 +1,6 @@
-export const PAYMENT_COLLECTION_MODES = ["direct", "platform"] as const;
-export type PaymentCollectionMode = (typeof PAYMENT_COLLECTION_MODES)[number];
-
 export const PAYMENT_METHODS = [
   "cash",
   "bank_transfer",
-  "momo",
-  "zalopay",
-  "vnpay",
   "deposit_offset",
 ] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];

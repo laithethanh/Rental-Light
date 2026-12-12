@@ -24,7 +24,6 @@ export interface HouseCard {
   availableRoomCount: number;
   primaryImageUrl: string | null;
   allowDirectPayment: boolean;
-  allowPlatformPayment: boolean;
 }
 
 export interface HouseSearchResult {
@@ -82,7 +81,6 @@ export interface HouseDetail {
     location: PublicLocation;
     landlord: LandlordPublic;
     allowDirectPayment: boolean;
-    allowPlatformPayment: boolean;
   };
   images: PublicImage[];
   rooms: RoomSummary[];

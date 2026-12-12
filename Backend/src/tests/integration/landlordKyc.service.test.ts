@@ -34,7 +34,6 @@ import { sendBankAccountChangeOtp } from '../../services/otp.service';
 import { resetDatabase } from '../helpers/database';
 import {
   createHouse,
-  createPayout,
   createUser,
   insertRow,
   nextSequence,
@@ -1196,34 +1195,5 @@ describe('bank account service extras', () => {
     );
 
     expect(again.isActive).toBe(false);
-  });
-
-  it('blocks deactivation while a payout is still pending', async () => {
-    const userId = await createApprovedLandlord();
-    const account = await createMyBankAccount(
-      userId,
-      {
-        otpCode: await createBankAccountOtp(userId),
-        bankName: 'Vietcombank',
-        accountNumber: '0123456789',
-        accountHolder: 'NGUYEN VAN DUC',
-      },
-      context,
-    );
-    const payoutId = await createPayout(sequelize, userId, { status: 'processing' });
-    await sequelize.query('UPDATE landlord_payouts SET bankAccountId = ? WHERE id = ?', {
-      replacements: [account.id, payoutId],
-      type: QueryTypes.UPDATE,
-    });
-
-    await expectAppError(
-      deactivateMyBankAccount(
-        userId,
-        account.id,
-        await createBankAccountOtp(userId),
-        context,
-      ),
-      'BANK_ACCOUNT_IN_USE',
-    );
   });
 });

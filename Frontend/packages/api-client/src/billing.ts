@@ -5,7 +5,6 @@ import type {
   CursorPage,
   PaginatedItems,
   Payment,
-  PaymentCollectionMode,
   PaymentMethod,
   PaymentReceipt,
   PaymentStatus,
@@ -27,7 +26,6 @@ export interface CreatePaymentInput {
   billId?: number;
   depositId?: number;
   allocations?: PaymentAllocationInput[];
-  collectionMode: PaymentCollectionMode;
   method: PaymentMethod;
   amount: string;
   proofImageMediaId?: number;

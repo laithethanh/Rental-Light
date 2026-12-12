@@ -104,7 +104,6 @@ const buildHouseRows = (auth: AuthSeedResult) => {
           : dateAgo(faker.number.int({ min: 1, max: 100 })),
       viewCount: listingStatus === 'published' ? faker.number.int({ min: 20, max: 8_000 }) : 0,
       allowDirectPayment: true,
-      allowPlatformPayment: chance(0.85),
       defaultBankAccountId: bankAccountId,
       deletedAt: null,
       createdAt,

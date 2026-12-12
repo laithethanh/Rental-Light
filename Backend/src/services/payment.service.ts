@@ -181,7 +181,6 @@ const toView = (
     paymentCode: row.paymentCode,
     amount: formatMoney(row.amount),
     status: row.status,
-    collectionMode: row.collectionMode,
     method: row.method,
     transferContent: row.transferContent,
     targetType: row.depositId !== null ? 'deposit' : 'bill',
@@ -511,7 +510,6 @@ const roomAndHouseOf = async (
       'landlordId',
       'defaultBankAccountId',
       'allowDirectPayment',
-      'allowPlatformPayment',
     ],
     transaction,
   })) as HouseInstance | null;
@@ -724,15 +722,7 @@ const loadTarget = async (
     ? loadDepositTarget(target.depositId, transaction)
     : loadBillAllocationTarget(target.allocations, transaction, options);
 
-const assertModeAllowed = (target: Target, collectionMode: 'direct' | 'platform'): void => {
-  if (collectionMode === 'platform') {
-    if (!target.house.allowPlatformPayment) {
-      throw appError('PAYMENT_MODE_NOT_ALLOWED');
-    }
-
-    throw appError('HOUSE_PLATFORM_PAYMENT_DISABLED');
-  }
-
+const assertDirectAllowed = (target: Target): void => {
   if (!target.house.allowDirectPayment) {
     throw appError('PAYMENT_MODE_NOT_ALLOWED');
   }
@@ -756,7 +746,6 @@ const insertPayment = async (input: {
   actorId: number;
   amount: string;
   method: PaymentAttributes['method'];
-  collectionMode: 'direct' | 'platform';
   idempotencyKey: string;
   transferContent: string | null;
   status: PaymentStatus;
@@ -772,11 +761,8 @@ const insertPayment = async (input: {
       payerId: input.target.payerId,
       landlordId: input.target.landlordId,
       amount: formatMoney(input.amount),
-      collectionMode: input.collectionMode,
       method: input.method,
       receiverBankAccountId: input.target.house.defaultBankAccountId ?? null,
-      gatewayProvider: null,
-      gatewayTxnId: null,
       transferContent: input.transferContent,
       proofImageMediaId: null,
       status: input.status,
@@ -785,7 +771,6 @@ const insertPayment = async (input: {
       confirmedAt: input.status === 'success' ? now : null,
       rejectReason: null,
       paidAt: input.status === 'success' ? now : null,
-      gatewayPayload: null,
     },
     { transaction: input.transaction },
   )) as PaymentInstance;
@@ -1038,7 +1023,7 @@ export const createPayment = async (
         throw appError('PAYMENT_PAYER_INVALID');
       }
 
-      assertModeAllowed(target, input.collectionMode);
+      assertDirectAllowed(target);
 
       if (input.method === 'cash' || input.method === 'deposit_offset') {
         throw appError('PAYMENT_METHOD_INVALID');
@@ -1055,7 +1040,6 @@ export const createPayment = async (
         actorId,
         amount: input.amount,
         method: input.method,
-        collectionMode: input.collectionMode,
         idempotencyKey,
         transferContent: input.transferContent ?? target.transferContent,
         status: 'awaiting_confirmation',
@@ -1492,7 +1476,7 @@ export const createCashPayment = async (
         throw appError(target.kind === 'deposit' ? 'DEPOSIT_NOT_FOUND' : 'BILL_NOT_FOUND');
       }
 
-      assertModeAllowed(target, 'direct');
+      assertDirectAllowed(target);
       assertPaymentAmount(target, target.amount);
 
       if (toMoney(target.amount).lessThanOrEqualTo(0)) {
@@ -1505,7 +1489,6 @@ export const createCashPayment = async (
         actorId,
         amount: target.amount,
         method: 'cash',
-        collectionMode: 'direct',
         idempotencyKey,
         transferContent: target.transferContent,
         status: 'pending',
@@ -1621,7 +1604,7 @@ export const createBillCashPayment = async (
         { validateBalance: true },
       );
 
-      assertModeAllowed(target, 'direct');
+      assertDirectAllowed(target);
 
       const paidAt = new Date();
       const payment = await insertPayment({
@@ -1629,7 +1612,6 @@ export const createBillCashPayment = async (
         actorId,
         amount: input.amount,
         method: 'cash',
-        collectionMode: 'direct',
         idempotencyKey,
         transferContent: target.transferContent,
         status: 'pending',
@@ -1739,7 +1721,6 @@ export const getPaymentReceipt = async (paymentId: number) => {
       status: payment.status,
       amount: payment.amount,
       method: payment.method,
-      collectionMode: payment.collectionMode,
       transferContent: payment.transferContent,
       paidAt: payment.paidAt,
       confirmedAt: payment.confirmedAt,

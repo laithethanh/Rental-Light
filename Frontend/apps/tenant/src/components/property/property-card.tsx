@@ -44,11 +44,9 @@ export function PropertyCard({
 
   const hasAvailableRooms = house.availableRoomCount > 0;
 
-  const paymentLabel = house.allowPlatformPayment
-    ? "Đặt cọc online"
-    : house.allowDirectPayment
-      ? "Thanh toán trực tiếp"
-      : null;
+  const paymentLabel = house.allowDirectPayment
+    ? "Thanh toán trực tiếp"
+    : null;
 
   const sizes =
     orientation === "vertical"

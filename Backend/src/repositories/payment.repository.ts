@@ -20,7 +20,6 @@ export interface PaymentRow {
   payerId: number;
   landlordId: number;
   amount: string;
-  collectionMode: string;
   method: string;
   receiverBankAccountId: number | null;
   transferContent: string | null;
@@ -121,7 +120,7 @@ const listReplacements = (
 
 const detailSelect = `
   SELECT p.id, p.paymentCode, p.billId, p.depositId, p.payerId, p.landlordId,
-         p.amount, p.collectionMode, p.method, p.receiverBankAccountId,
+         p.amount, p.method, p.receiverBankAccountId,
          p.transferContent, p.proofImageMediaId, p.status, p.confirmedBy,
          p.confirmedAt, p.rejectReason, p.paidAt, p.createdAt, p.updatedAt,
          d.depositCode, b.billCode, r.roomNumber,

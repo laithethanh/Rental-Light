@@ -15,7 +15,7 @@ const RULES: Record<MediaPurpose, UploadPurposeRule> = {
     permissions: [PERMISSION_CODES.SYSTEM_SETTINGS],
     platformOnly: true,
   },
-  bank_qr: { permissions: [PERMISSION_CODES.PAYOUT_VIEW] },
+  bank_qr: { permissions: [PERMISSION_CODES.ACCOUNTS_UPDATE] },
   house: {
     permissions: [PERMISSION_CODES.HOUSE_CREATE, PERMISSION_CODES.HOUSE_UPDATE],
   },

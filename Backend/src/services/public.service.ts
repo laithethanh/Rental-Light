@@ -81,7 +81,6 @@ const toHouseCard = async (row: PublicHouseRow) => {
     availableRoomCount: Number(row.availableRoomCount),
     primaryImageUrl,
     allowDirectPayment: asBoolean(row.allowDirectPayment),
-    allowPlatformPayment: asBoolean(row.allowPlatformPayment),
   };
 };
 
@@ -176,7 +175,6 @@ const toHouseDetail = async (
         phone: unlocked ? row.landlordPhone : null,
       },
       allowDirectPayment: asBoolean(row.allowDirectPayment),
-      allowPlatformPayment: asBoolean(row.allowPlatformPayment),
     },
     images,
     rooms: roomSummaries,

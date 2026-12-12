@@ -40,13 +40,8 @@ import {
   BillDetail,
   ContractSettlement,
   ElectricWaterUsage,
-  LandlordPayout,
   Payment,
   PaymentAllocation,
-  PaymentRefund,
-  PaymentWebhookEvent,
-  PayoutItem,
-  PayoutRefundRecovery,
 } from './billing.models';
 import {
   ActivityLog,
@@ -348,40 +343,6 @@ PaymentAllocation.belongsTo(Payment, { foreignKey: 'paymentId', as: 'payment' })
 Bill.hasMany(PaymentAllocation, { foreignKey: 'billId', as: 'allocations' });
 PaymentAllocation.belongsTo(Bill, { foreignKey: 'billId', as: 'bill' });
 
-Payment.hasMany(PaymentWebhookEvent, { foreignKey: 'paymentId', as: 'webhookEvents' });
-PaymentWebhookEvent.belongsTo(Payment, { foreignKey: 'paymentId', as: 'payment' });
-
-Payment.hasMany(PaymentRefund, { foreignKey: 'paymentId', as: 'refunds' });
-PaymentRefund.belongsTo(Payment, { foreignKey: 'paymentId', as: 'payment' });
-User.hasMany(PaymentRefund, { foreignKey: 'requestedBy', as: 'requestedRefunds' });
-PaymentRefund.belongsTo(User, { foreignKey: 'requestedBy', as: 'requester' });
-User.hasMany(PaymentRefund, { foreignKey: 'approvedBy', as: 'approvedRefunds' });
-PaymentRefund.belongsTo(User, { foreignKey: 'approvedBy', as: 'approver' });
-
-User.hasMany(LandlordPayout, { foreignKey: 'landlordId', as: 'payouts' });
-LandlordPayout.belongsTo(User, { foreignKey: 'landlordId', as: 'landlord' });
-BankAccount.hasMany(LandlordPayout, { foreignKey: 'bankAccountId', as: 'payouts' });
-LandlordPayout.belongsTo(BankAccount, { foreignKey: 'bankAccountId', as: 'bankAccount' });
-User.hasMany(LandlordPayout, { foreignKey: 'paidBy', as: 'processedPayouts' });
-LandlordPayout.belongsTo(User, { foreignKey: 'paidBy', as: 'paidByUser' });
-
-LandlordPayout.hasMany(PayoutItem, { foreignKey: 'payoutId', as: 'items' });
-PayoutItem.belongsTo(LandlordPayout, { foreignKey: 'payoutId', as: 'payout' });
-Payment.hasOne(PayoutItem, { foreignKey: 'paymentId', as: 'payoutItem' });
-PayoutItem.belongsTo(Payment, { foreignKey: 'paymentId', as: 'payment' });
-
-PayoutItem.hasMany(PayoutRefundRecovery, { foreignKey: 'payoutItemId', as: 'recoveries' });
-PayoutRefundRecovery.belongsTo(PayoutItem, { foreignKey: 'payoutItemId', as: 'payoutItem' });
-PaymentRefund.hasMany(PayoutRefundRecovery, { foreignKey: 'refundId', as: 'recoveries' });
-PayoutRefundRecovery.belongsTo(PaymentRefund, { foreignKey: 'refundId', as: 'refund' });
-LandlordPayout.hasMany(PayoutRefundRecovery, {
-  foreignKey: 'recoveredByPayoutId',
-  as: 'recoveries',
-});
-PayoutRefundRecovery.belongsTo(LandlordPayout, {
-  foreignKey: 'recoveredByPayoutId',
-  as: 'recoveredByPayout',
-});
 
 Contract.hasOne(ContractSettlement, { foreignKey: 'contractId', as: 'settlement' });
 ContractSettlement.belongsTo(Contract, { foreignKey: 'contractId', as: 'contract' });

@@ -343,7 +343,6 @@ CREATE TABLE houses (
     reviewedAt            DATETIME NULL,
     viewCount             INT UNSIGNED NOT NULL DEFAULT 0,
     allowDirectPayment    BOOLEAN NOT NULL DEFAULT TRUE  COMMENT 'Cho phép trả trực tiếp cho chủ trọ',
-    allowPlatformPayment  BOOLEAN NOT NULL DEFAULT TRUE  COMMENT 'Cho phép chuyển khoản qua hệ thống',
     defaultBankAccountId  BIGINT UNSIGNED NULL COMMENT 'TK chủ trọ nhận tiền khi trả trực tiếp',
     deletedAt             DATETIME NULL,
     createdAt             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -359,7 +358,6 @@ CREATE TABLE houses (
     -- Ứng dụng PHẢI chuẩn hoá bỏ dấu (và cả khoảng trắng thừa) vào cột riêng
     -- hoặc bỏ dấu trước khi gọi MATCH(name, address) AGAINST(...).
     FULLTEXT KEY ft_house_search (name, address),
-    CONSTRAINT chk_house_payment_mode CHECK (allowDirectPayment OR allowPlatformPayment),
     CONSTRAINT chk_house_lat CHECK (latitude IS NULL OR latitude BETWEEN -90 AND 90),
     CONSTRAINT chk_house_lng CHECK (longitude IS NULL OR longitude BETWEEN -180 AND 180),
     FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT,
@@ -737,7 +735,7 @@ CREATE TABLE deposit_refund_transfers (
     id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     depositId       BIGINT UNSIGNED NOT NULL,
     amount          DECIMAL(15,2) NOT NULL,
-    transferMethod  ENUM('cash','bank_transfer','momo','zalopay','vnpay') NOT NULL DEFAULT 'bank_transfer',
+    transferMethod  ENUM('cash','bank_transfer') NOT NULL DEFAULT 'bank_transfer',
     transferCode    VARCHAR(100) NULL COMMENT 'Mã giao dịch ngân hàng / nội dung chuyển khoản',
     receiverAccount VARCHAR(100) NULL COMMENT 'TK nhận hoàn cọc (của người thuê)',
     status          ENUM('pending','success','failed','canceled') NOT NULL DEFAULT 'pending',
@@ -874,12 +872,8 @@ CREATE TABLE payments (
     payerId               BIGINT UNSIGNED NOT NULL,
     landlordId            BIGINT UNSIGNED NOT NULL COMMENT 'Chủ trọ là bên thu hưởng cuối cùng',
     amount                DECIMAL(15,2) NOT NULL,
-    collectionMode        ENUM('direct','platform') NOT NULL
-                          COMMENT 'direct=trả thẳng cho chủ trọ; platform=chuyển qua hệ thống',
-    method                ENUM('cash','bank_transfer','momo','zalopay','vnpay','deposit_offset') NOT NULL DEFAULT 'bank_transfer',
-    receiverBankAccountId BIGINT UNSIGNED NULL COMMENT 'TK nhận tiền (chủ trọ hoặc nền tảng)',
-    gatewayProvider       VARCHAR(30) NULL,
-    gatewayTxnId          VARCHAR(100) NULL,
+    method                ENUM('cash','bank_transfer','deposit_offset') NOT NULL DEFAULT 'bank_transfer',
+    receiverBankAccountId BIGINT UNSIGNED NULL COMMENT 'TK chủ trọ nhận tiền',
     transferContent       VARCHAR(255) NULL,
     proofImageMediaId     BIGINT UNSIGNED NULL,
     status                ENUM('pending','awaiting_confirmation','success','failed','canceled','refunded')
@@ -890,21 +884,18 @@ CREATE TABLE payments (
     confirmedAt           DATETIME NULL,
     rejectReason          VARCHAR(500) NULL,
     paidAt                DATETIME NULL,
-    gatewayPayload        JSON NULL,
     createdAt             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updatedAt             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_payment_code (paymentCode),
-    UNIQUE KEY uq_payment_gateway_txn (gatewayProvider, gatewayTxnId),
     UNIQUE KEY uq_payment_idempotency (idempotencyKey),
     KEY idx_payment_bill (billId, status),
     KEY idx_payment_deposit (depositId, status),
-    KEY idx_payment_landlord (landlordId, collectionMode, status, createdAt),
+    KEY idx_payment_landlord (landlordId, status, createdAt),
     KEY idx_payment_payer (payerId, createdAt),
     CONSTRAINT chk_payment_amount CHECK (amount > 0),
     -- Tối đa 1 trong 2 (billId, depositId). Case cả 2 đều NULL = trả nhiều bill
     -- qua payment_allocations — tầng ứng dụng phải đảm bảo đúng 1 trong 3 cách.
     CONSTRAINT chk_payment_target CHECK ((billId IS NOT NULL) + (depositId IS NOT NULL) <= 1),
-    CONSTRAINT chk_payment_cash CHECK (method <> 'cash' OR collectionMode = 'direct'),
     FOREIGN KEY (billId) REFERENCES bills(id) ON DELETE RESTRICT,
     FOREIGN KEY (depositId) REFERENCES deposits(id) ON DELETE RESTRICT,
     FOREIGN KEY (payerId) REFERENCES users(id) ON DELETE RESTRICT,
@@ -931,112 +922,6 @@ CREATE TABLE payment_allocations (
     FOREIGN KEY (paymentId) REFERENCES payments(id) ON DELETE RESTRICT,
     FOREIGN KEY (billId) REFERENCES bills(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
-
--- Log webhook cổng thanh toán: UNIQUE(provider, eventId) chống xử lý trùng
-CREATE TABLE payment_webhook_events (
-    id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    provider       VARCHAR(30) NOT NULL,
-    eventId        VARCHAR(100) NOT NULL,
-    paymentId      BIGINT UNSIGNED NULL,
-    payload        JSON NOT NULL,
-    signatureValid BOOLEAN NOT NULL DEFAULT FALSE,
-    status         ENUM('received','processed','failed','ignored') NOT NULL DEFAULT 'received',
-    errorMessage   VARCHAR(500) NULL,
-    receivedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    processedAt    DATETIME NULL,
-    UNIQUE KEY uq_webhook_event (provider, eventId),
-    KEY idx_webhook_status (status, receivedAt),
-    FOREIGN KEY (paymentId) REFERENCES payments(id) ON DELETE SET NULL
-) ENGINE=InnoDB;
-
--- A4: Hoàn tiền chi tiết qua cổng thanh toán.
--- Tổng amount của các dòng success không được vượt payments.amount
---   -> kiểm tra ở tầng ứng dụng (CHECK không cho subquery).
--- Khi refund thành công: application cập nhật payments.status = 'refunded'
--- (hoặc giữ nguyên nếu hoàn một phần và vẫn còn phần đã thu).
-CREATE TABLE payment_refunds (
-    id                 BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    refundCode         VARCHAR(30) NOT NULL,
-    paymentId          BIGINT UNSIGNED NOT NULL,
-    amount             DECIMAL(15,2) NOT NULL,
-    reason             VARCHAR(500) NULL,
-    gatewayProvider    VARCHAR(30) NULL,
-    gatewayRefundTxnId VARCHAR(100) NULL,
-    status             ENUM('pending','processing','success','failed','canceled') NOT NULL DEFAULT 'pending',
-    requestedBy        BIGINT UNSIGNED NULL,
-    approvedBy         BIGINT UNSIGNED NULL,
-    refundedAt         DATETIME NULL,
-    createdAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updatedAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_refund_code (refundCode),
-    UNIQUE KEY uq_refund_gateway (gatewayProvider, gatewayRefundTxnId),
-    KEY idx_refund_payment (paymentId, status),
-    CONSTRAINT chk_refund_amount CHECK (amount > 0),
-    FOREIGN KEY (paymentId) REFERENCES payments(id) ON DELETE RESTRICT,
-    FOREIGN KEY (requestedBy) REFERENCES users(id) ON DELETE SET NULL,
-    FOREIGN KEY (approvedBy) REFERENCES users(id) ON DELETE SET NULL
-) ENGINE=InnoDB;
-
--- Nền tảng trả lại tiền cho chủ trọ (chỉ cho các payment collectionMode='platform')
-CREATE TABLE landlord_payouts (
-    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    payoutCode    VARCHAR(30) NOT NULL,
-    landlordId    BIGINT UNSIGNED NOT NULL,
-    bankAccountId BIGINT UNSIGNED NULL,
-    grossAmount   DECIMAL(15,2) NOT NULL,
-    platformFee   DECIMAL(15,2) NOT NULL DEFAULT 0,
-    netAmount     DECIMAL(15,2) NOT NULL,
-    status        ENUM('pending','processing','paid','failed','canceled') NOT NULL DEFAULT 'pending',
-    transferRef   VARCHAR(100) NULL,
-    paidAt        DATETIME NULL,
-    paidBy        BIGINT UNSIGNED NULL,
-    note          VARCHAR(500) NULL,
-    createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updatedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_payout_code (payoutCode),
-    KEY idx_payout_landlord (landlordId, status),
-    CONSTRAINT chk_payout_amounts CHECK (grossAmount > 0 AND platformFee >= 0 AND netAmount = grossAmount - platformFee),
-    FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT,
-    FOREIGN KEY (bankAccountId) REFERENCES bank_accounts(id) ON DELETE SET NULL,
-    FOREIGN KEY (paidBy) REFERENCES users(id) ON DELETE SET NULL
-) ENGINE=InnoDB;
-
--- UNIQUE(paymentId): 1 khoản thanh toán chỉ được đối soát 1 lần
-
-
-CREATE TABLE payout_items (
-    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    payoutId   BIGINT UNSIGNED NOT NULL,
-    paymentId  BIGINT UNSIGNED NOT NULL,
-    amount     DECIMAL(15,2) NOT NULL,
-    fee        DECIMAL(15,2) NOT NULL DEFAULT 0,
-    UNIQUE KEY uq_payout_payment (paymentId),
-    KEY idx_payout_items (payoutId),
-    CONSTRAINT chk_payout_item CHECK (amount > 0 AND fee >= 0 AND fee <= amount),
-    FOREIGN KEY (payoutId) REFERENCES landlord_payouts(id) ON DELETE RESTRICT,
-    FOREIGN KEY (paymentId) REFERENCES payments(id) ON DELETE RESTRICT
-) ENGINE=InnoDB;
-
--- Thu hồi tiền từ chủ trọ khi hoàn tiền cho người thuê sau khi đã payout
-CREATE TABLE payout_refund_recoveries (
-    id                  BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    payoutItemId        BIGINT UNSIGNED NOT NULL COMMENT 'Khoản payout đã đối soát cần thu hồi từ chủ trọ',
-    refundId            BIGINT UNSIGNED NOT NULL COMMENT 'Khoản hoàn tiền cho người thuê qua cổng thanh toán',
-    amount              DECIMAL(15,2) NOT NULL COMMENT 'Số tiền phải thu hồi từ chủ trọ',
-    status              ENUM('pending','recovered','failed','canceled') NOT NULL DEFAULT 'pending',
-    recoveredAt         DATETIME NULL,
-    recoveredByPayoutId BIGINT UNSIGNED NULL COMMENT 'Ghi khoản thu hồi được cấn trừ vào lần payout nào',
-    note                VARCHAR(255) NULL,
-    createdAt           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updatedAt           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    CONSTRAINT chk_recovery_amount CHECK (amount > 0),
-    CONSTRAINT chk_recovery_recovered CHECK ((status <> 'recovered') OR (recoveredAt IS NOT NULL)),
-    FOREIGN KEY (payoutItemId) REFERENCES payout_items(id) ON DELETE RESTRICT,
-    FOREIGN KEY (refundId) REFERENCES payment_refunds(id) ON DELETE RESTRICT,
-    FOREIGN KEY (recoveredByPayoutId) REFERENCES landlord_payouts(id) ON DELETE RESTRICT,
-    UNIQUE KEY uq_recovery_item_refund (payoutItemId, refundId),
-    KEY idx_recovery_refund (refundId, status)
-) ENGINE=InnoDB COMMENT 'Thu hồi tiền từ chủ trọ khi hoàn tiền cho người thuê sau khi đã payout';
 
 -- Quyết toán khi thanh lý hợp đồng (trừ cọc, hư hỏng, điện nước cuối)
 CREATE TABLE contract_settlements (
@@ -1219,7 +1104,7 @@ CREATE TABLE notifications (
     userId       BIGINT UNSIGNED NOT NULL,
     title        VARCHAR(255) NOT NULL,
     message      TEXT NULL,
-    type         ENUM('bill','payment','contract','deposit','request','maintenance','payout','system') NOT NULL DEFAULT 'system',
+    type         ENUM('bill','payment','contract','deposit','request','maintenance','system') NOT NULL DEFAULT 'system',
     relatedType  VARCHAR(50) NULL COMMENT 'bill, contract, maintenance_request...',
     relatedId    BIGINT UNSIGNED NULL COMMENT 'Bấm vào thông báo -> tới đối tượng liên quan',
     channels     SET('in_app','push','email','sms') NOT NULL DEFAULT 'in_app',

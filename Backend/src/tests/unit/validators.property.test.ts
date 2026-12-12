@@ -14,19 +14,6 @@ import {
 } from '../../validators/property.validator';
 
 describe('property validators', () => {
-  it('requires at least one enabled house payment mode', () => {
-    const result = createHouseSchema.safeParse({
-      name: 'Nhà A',
-      slug: 'nha-a',
-      address: '1 Đường A',
-      provinceName: 'TP. Hồ Chí Minh',
-      allowDirectPayment: false,
-      allowPlatformPayment: false,
-    });
-
-    expect(result.success).toBe(false);
-  });
-
   it('requires latitude and longitude to be supplied as a pair', () => {
     const result = createHouseSchema.safeParse({
       name: 'Nhà A',
@@ -67,9 +54,8 @@ describe('property validators', () => {
     expect(result.longitude).toBeNull();
   });
 
-  it('validates update-house payment and paired coordinate combinations', () => {
+  it('validates update-house coordinate combinations', () => {
     const base = { name: 'Nhà B' };
-    expect(updateHouseSchema.safeParse({ ...base, allowDirectPayment: false, allowPlatformPayment: false }).success).toBe(false);
     expect(updateHouseSchema.safeParse({ ...base, latitude: 10 }).success).toBe(false);
     expect(updateHouseSchema.safeParse({ ...base, latitude: null, longitude: 106 }).success).toBe(false);
     expect(updateHouseSchema.safeParse({ ...base, latitude: null, longitude: null }).success).toBe(true);

@@ -37,7 +37,6 @@ export interface DepositRow {
   landlordId: number;
   defaultBankAccountId: number | null;
   allowDirectPayment: boolean;
-  allowPlatformPayment: boolean;
   tenantName: string | null;
   tenantPhone: string | null;
 }
@@ -61,7 +60,6 @@ export interface DepositPaymentRow {
   id: number;
   paymentCode: string;
   amount: string;
-  collectionMode: string;
   method: string;
   status: string;
   confirmedAt: Date | null;
@@ -111,7 +109,7 @@ const detailSelect = `
          r.roomNumber, r.houseId,
          h.name AS houseName, h.slug AS houseSlug, h.address AS houseAddress,
          h.landlordId, h.defaultBankAccountId,
-         h.allowDirectPayment, h.allowPlatformPayment,
+         h.allowDirectPayment,
          u.fullName AS tenantName, u.phone AS tenantPhone
     FROM deposits d
     JOIN rooms r ON r.id = d.roomId AND r.deletedAt IS NULL
@@ -174,7 +172,7 @@ export const listRefundTransfers = async (
 
 export const listDepositPayments = async (depositId: number): Promise<DepositPaymentRow[]> =>
   sequelize.query<DepositPaymentRow>(
-    `SELECT id, paymentCode, amount, collectionMode, method, status,
+    `SELECT id, paymentCode, amount, method, status,
             confirmedAt, rejectReason, createdAt
        FROM payments
       WHERE depositId = :depositId

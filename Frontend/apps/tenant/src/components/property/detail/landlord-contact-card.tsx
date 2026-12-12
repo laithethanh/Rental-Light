@@ -27,7 +27,6 @@ interface LandlordContactCardProps {
   minPrice: string;
   viewRoomId?: number;
   allowDirectPayment?: boolean;
-  allowPlatformPayment?: boolean;
   className?: string;
 }
 
@@ -41,7 +40,6 @@ export function LandlordContactCard({
   minPrice,
   viewRoomId,
   allowDirectPayment,
-  allowPlatformPayment,
   className,
 }: LandlordContactCardProps) {
   const { status } = useSession();
@@ -90,7 +88,6 @@ export function LandlordContactCard({
         <PaymentChips
           className="mt-3"
           allowDirectPayment={allowDirectPayment}
-          allowPlatformPayment={allowPlatformPayment}
         />
 
         <div className="mt-4 space-y-2">

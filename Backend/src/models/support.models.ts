@@ -47,7 +47,6 @@ export const NOTIFICATION_TYPES = [
   'deposit',
   'request',
   'maintenance',
-  'payout',
   'system',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

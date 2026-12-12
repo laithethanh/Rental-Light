@@ -23,13 +23,9 @@ export const createPaymentSchema = z
     depositId: positiveId.optional(),
     billId: positiveId.optional(),
     allocations: z.array(allocationSchema).min(1).max(50).optional(),
-    collectionMode: z.enum(["platform", "direct"]),
     method: z.enum([
       "cash",
       "bank_transfer",
-      "momo",
-      "zalopay",
-      "vnpay",
       "deposit_offset",
     ]),
     amount: money,

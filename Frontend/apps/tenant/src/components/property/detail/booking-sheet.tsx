@@ -54,7 +54,6 @@ interface BookingSheetProps {
   available: boolean;
   depositAllowed: boolean;
   allowDirectPayment: boolean;
-  allowPlatformPayment: boolean;
 }
 
 const REQUEST_FIELDS = [
@@ -84,7 +83,6 @@ export function BookingSheet({
   available,
   depositAllowed,
   allowDirectPayment,
-  allowPlatformPayment,
 }: BookingSheetProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -463,32 +461,12 @@ export function BookingSheet({
                       Chuyển khoản cho chủ trọ
                     </li>
                   )}
-                  {allowPlatformPayment && (
-                    <li className="flex items-start gap-2.5 text-muted-foreground">
-                      <Clock
-                        className="mt-0.5 size-4 shrink-0 text-status-yellow-fg"
-                        aria-hidden
-                      />
-                      <span>
-                        Thanh toán qua nền tảng{" "}
-                        <span className="text-xs font-semibold text-status-yellow-fg">
-                          (đang hoàn thiện)
-                        </span>
-                      </span>
-                    </li>
-                  )}
-                  {!allowDirectPayment && !allowPlatformPayment && (
+                  {!allowDirectPayment && (
                     <li className="text-muted-foreground">
                       Chủ trọ chưa cấu hình hình thức thanh toán trực tuyến.
                     </li>
                   )}
                 </ul>
-                {!allowDirectPayment && allowPlatformPayment && (
-                  <p className="mt-2.5 text-xs text-muted-foreground">
-                    Thanh toán qua nền tảng đang được hoàn thiện. Bạn vẫn có thể
-                    giữ phòng và liên hệ chủ trọ để hoàn tất thanh toán cọc.
-                  </p>
-                )}
               </div>
 
               <ul className="space-y-2.5 text-sm text-muted-foreground">

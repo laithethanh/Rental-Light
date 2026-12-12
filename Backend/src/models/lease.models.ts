@@ -55,7 +55,7 @@ export const DEPOSIT_STATUSES = [
 ] as const;
 export type DepositStatus = (typeof DEPOSIT_STATUSES)[number];
 
-export const TRANSFER_METHODS = ['cash', 'bank_transfer', 'momo', 'zalopay', 'vnpay'] as const;
+export const TRANSFER_METHODS = ['cash', 'bank_transfer'] as const;
 export type TransferMethod = (typeof TRANSFER_METHODS)[number];
 
 export const REFUND_TRANSFER_STATUSES = [

@@ -145,7 +145,6 @@ describe('Bill payment API', () => {
       tenant,
       {
         allocations: [{ billId, amount: '2000000.00' }],
-        collectionMode: 'direct',
         method: 'bank_transfer',
         amount: '2000000.00',
         proofImageMediaId,
@@ -215,7 +214,6 @@ describe('Bill payment API', () => {
       tenant,
       {
         billId,
-        collectionMode: 'direct',
         method: 'bank_transfer',
         amount: '3000000.00',
         proofImageMediaId,
@@ -248,7 +246,6 @@ describe('Bill payment API', () => {
       tenant,
       {
         allocations: [{ billId, amount: '3500000.00' }],
-        collectionMode: 'direct',
         method: 'bank_transfer',
         amount: '3500000.00',
         proofImageMediaId,
@@ -271,7 +268,6 @@ describe('Bill payment API', () => {
 
     const payload = {
       allocations: [{ billId, amount: '2000000.00' }],
-      collectionMode: 'direct',
       method: 'bank_transfer',
       amount: '2000000.00',
       proofImageMediaId,
@@ -337,7 +333,6 @@ describe('Bill payment API', () => {
           { billId: firstBillId, amount: '1000000.00' },
           { billId: secondBillId, amount: '1000000.00' },
         ],
-        collectionMode: 'direct',
         method: 'bank_transfer',
         amount: '2500000.00',
         proofImageMediaId,
@@ -354,7 +349,6 @@ describe('Bill payment API', () => {
           { billId: firstBillId, amount: '1000000.00' },
           { billId: secondBillId, amount: '1000000.00' },
         ],
-        collectionMode: 'direct',
         method: 'bank_transfer',
         amount: '2000000.00',
         proofImageMediaId,
@@ -389,7 +383,6 @@ describe('Bill payment API', () => {
       tenant,
       {
         allocations: [{ billId, amount: '1000000.00' }],
-        collectionMode: 'direct',
         method: 'bank_transfer',
         amount: '1000000.00',
         proofImageMediaId,
@@ -505,7 +498,6 @@ describe('Bill payment API', () => {
       tenant,
       {
         allocations: [{ billId, amount: '1000000.00' }],
-        collectionMode: 'direct',
         method: 'bank_transfer',
         amount: '1000000.00',
         proofImageMediaId,
@@ -537,7 +529,6 @@ describe('Bill payment API', () => {
     const idempotencyKey = `idem-reuse-${nextSequence()}`;
     const payload = {
       allocations: [{ billId, amount: '1000000.00' }],
-      collectionMode: 'direct',
       method: 'bank_transfer',
       amount: '1000000.00',
       proofImageMediaId,
@@ -584,7 +575,6 @@ describe('Bill payment API', () => {
           { billId: firstBillId, amount: '1000000.00' },
           { billId: secondBillId, amount: '1000000.00' },
         ],
-        collectionMode: 'direct',
         method: 'bank_transfer',
         amount: '2000000.00',
         proofImageMediaId,
@@ -629,7 +619,6 @@ describe('Bill payment API', () => {
       tenant,
       {
         allocations: [{ billId, amount: '1000000.00' }],
-        collectionMode: 'direct',
         method: 'bank_transfer',
         amount: '1000000.00',
         proofImageMediaId,
@@ -659,7 +648,6 @@ describe('Bill payment API', () => {
       tenant,
       {
         allocations: [{ billId, amount: '1000000.00' }],
-        collectionMode: 'direct',
         method: 'bank_transfer',
         amount: '1000000.00',
         proofImageMediaId,
@@ -719,7 +707,6 @@ describe('Bill payment API', () => {
       tenant,
       {
         allocations: [{ billId, amount: '1000000.00' }],
-        collectionMode: 'direct',
         method: 'bank_transfer',
         amount: '1000000.00',
         proofImageMediaId,

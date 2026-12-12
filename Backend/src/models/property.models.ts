@@ -83,7 +83,6 @@ export interface HouseAttributes extends Timestamps, SoftDeletable {
   reviewedAt: Date | null;
   viewCount: number;
   allowDirectPayment: boolean;
-  allowPlatformPayment: boolean;
   defaultBankAccountId: number | null;
 }
 
@@ -95,7 +94,6 @@ export type HouseCreationAttributes = CreationOf<
   | 'hiddenByAdmin'
   | 'hiddenReason'
   | 'allowDirectPayment'
-  | 'allowPlatformPayment'
   | 'createdAt'
   | 'updatedAt'
 >;
@@ -130,7 +128,6 @@ export const House = defineModel<HouseAttributes, HouseCreationAttributes>(
     reviewedAt: { type: DataTypes.DATE, allowNull: true },
     viewCount: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
     allowDirectPayment: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
-    allowPlatformPayment: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     defaultBankAccountId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     deletedAt: { type: DataTypes.DATE, allowNull: true },
     createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },

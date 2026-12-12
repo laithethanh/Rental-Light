@@ -192,7 +192,6 @@ export async function HouseDetail({ slug }: { slug: string }) {
               </span>
               <PaymentChips
                 allowDirectPayment={house.allowDirectPayment}
-                allowPlatformPayment={house.allowPlatformPayment}
               />
             </div>
 
@@ -340,7 +339,6 @@ export async function HouseDetail({ slug }: { slug: string }) {
             minPrice={minPrice ?? "0"}
             viewRoomId={viewRoom?.id}
             allowDirectPayment={house.allowDirectPayment}
-            allowPlatformPayment={house.allowPlatformPayment}
           />
         </div>
       </Container>

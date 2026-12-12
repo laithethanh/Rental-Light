@@ -62,9 +62,6 @@ INSERT INTO permissions (id, code, module, action, description) VALUES
 (27, 'payment:create',              'payment', 'create',  'Tạo thanh toán'),
 (28, 'payment:view',                'payment', 'view',    'Xem thanh toán'),
 (29, 'payment:confirm',             'payment', 'confirm', 'Xác nhận thanh toán'),
-(30, 'payment:refund',              'payment', 'refund',  'Hoàn tiền thanh toán'),
-(31, 'payout:view',                 'payout', 'view',    'Xem payout'),
-(32, 'payout:manage',               'payout', 'manage',  'Quản lý payout'),
 (33, 'maintenance:create',          'maintenance', 'create', 'Tạo yêu cầu bảo trì'),
 (34, 'maintenance:view',            'maintenance', 'view', 'Xem bảo trì'),
 (35, 'maintenance:manage',          'maintenance', 'manage', 'Quản lý bảo trì'),
@@ -119,12 +116,6 @@ SELECT r.id, p.id FROM (
     UNION ALL
     SELECT 'admin' AS rn, 'payment:view' AS pc
     UNION ALL
-    SELECT 'admin' AS rn, 'payment:refund' AS pc
-    UNION ALL
-    SELECT 'admin' AS rn, 'payout:view' AS pc
-    UNION ALL
-    SELECT 'admin' AS rn, 'payout:manage' AS pc
-    UNION ALL
     SELECT 'admin' AS rn, 'maintenance:view' AS pc
     UNION ALL
     SELECT 'admin' AS rn, 'review:moderate' AS pc
@@ -178,8 +169,6 @@ SELECT r.id, p.id FROM (
     SELECT 'landlord_manager' AS rn, 'payment:view' AS pc
     UNION ALL
     SELECT 'landlord_manager' AS rn, 'payment:confirm' AS pc
-    UNION ALL
-    SELECT 'landlord_manager' AS rn, 'payout:view' AS pc
     UNION ALL
     SELECT 'landlord_manager' AS rn, 'maintenance:view' AS pc
     UNION ALL

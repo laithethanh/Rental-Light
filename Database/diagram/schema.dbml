@@ -332,7 +332,6 @@ Table houses {
   reviewedAt datetime
   viewCount "int unsigned" [not null, default: 0]
   allowDirectPayment boolean [not null, default: true, note: 'Cho phép trả trực tiếp cho chủ trọ']
-  allowPlatformPayment boolean [not null, default: true, note: 'Cho phép chuyển khoản qua hệ thống']
   defaultBankAccountId "bigint unsigned" [note: 'TK chủ trọ nhận tiền khi trả trực tiếp']
   deletedAt datetime
   createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
@@ -348,7 +347,6 @@ Table houses {
   }
 
   // CHECK constraints are documented here because DBML does not support checks blocks.
-  // CHECK: `allowDirectPayment OR allowPlatformPayment` [name: 'chk_house_payment_mode']
   // CHECK: `latitude IS NULL OR latitude BETWEEN -90 AND 90` [name: 'chk_house_lat']
   // CHECK: `longitude IS NULL OR longitude BETWEEN -180 AND 180` [name: 'chk_house_lng']
 }
@@ -711,7 +709,7 @@ Table deposit_refund_transfers {
   id "bigint unsigned" [increment, pk]
   depositId "bigint unsigned" [not null]
   amount decimal(15,2) [not null]
-  transferMethod enum('cash','bank_transfer','momo','zalopay','vnpay') [not null, default: 'bank_transfer']
+  transferMethod enum('cash','bank_transfer') [not null, default: 'bank_transfer']
   transferCode varchar(100) [note: 'Mã giao dịch ngân hàng / nội dung chuyển khoản']
   receiverAccount varchar(100) [note: 'TK nhận hoàn cọc (của người thuê)']
   status enum('pending','success','failed','canceled') [not null, default: 'pending']
@@ -834,11 +832,8 @@ Table payments {
   payerId "bigint unsigned" [not null]
   landlordId "bigint unsigned" [not null, note: 'Chủ trọ là bên thu hưởng cuối cùng']
   amount decimal(15,2) [not null]
-  collectionMode enum('direct','platform') [not null, note: 'direct=trả thẳng cho chủ trọ; platform=chuyển qua hệ thống']
-  method enum('cash','bank_transfer','momo','zalopay','vnpay','deposit_offset') [not null, default: 'bank_transfer']
-  receiverBankAccountId "bigint unsigned" [note: 'TK nhận tiền (chủ trọ hoặc nền tảng)']
-  gatewayProvider varchar(30)
-  gatewayTxnId varchar(100)
+  method enum('cash','bank_transfer','deposit_offset') [not null, default: 'bank_transfer']
+  receiverBankAccountId "bigint unsigned" [note: 'TK chủ trọ nhận tiền']
   transferContent varchar(255)
   proofImageMediaId "bigint unsigned"
   status enum('pending','awaiting_confirmation','success','failed','canceled','refunded') [not null, default: 'pending', note: 'awaiting_confirmation = người thuê đã báo đã trả, chờ chủ trọ xác nhận']
@@ -847,24 +842,21 @@ Table payments {
   confirmedAt datetime
   rejectReason varchar(500)
   paidAt datetime
-  gatewayPayload json
   createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
   updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
 
   indexes {
     (paymentCode) [unique, name: 'uq_payment_code']
-    (gatewayProvider, gatewayTxnId) [unique, name: 'uq_payment_gateway_txn']
     (idempotencyKey) [unique, name: 'uq_payment_idempotency']
     (billId, status) [name: 'idx_payment_bill']
     (depositId, status) [name: 'idx_payment_deposit']
-    (landlordId, collectionMode, status, createdAt) [name: 'idx_payment_landlord']
+    (landlordId, status, createdAt) [name: 'idx_payment_landlord']
     (payerId, createdAt) [name: 'idx_payment_payer']
   }
 
   // CHECK constraints are documented here because DBML does not support checks blocks.
   // CHECK: `amount > 0` [name: 'chk_payment_amount']
   // CHECK: `(billId IS NOT NULL) + (depositId IS NOT NULL) <= 1` [name: 'chk_payment_target']
-  // CHECK: `method <> 'cash' OR collectionMode = 'direct'` [name: 'chk_payment_cash']
 }
 
 Table payment_allocations {
@@ -881,113 +873,6 @@ Table payment_allocations {
 
   // CHECK constraints are documented here because DBML does not support checks blocks.
   // CHECK: `amount > 0` [name: 'chk_alloc_amount']
-}
-
-Table payment_webhook_events {
-  id "bigint unsigned" [increment, pk]
-  provider varchar(30) [not null]
-  eventId varchar(100) [not null]
-  paymentId "bigint unsigned"
-  payload json [not null]
-  signatureValid boolean [not null, default: false]
-  status enum('received','processed','failed','ignored') [not null, default: 'received']
-  errorMessage varchar(500)
-  receivedAt datetime [not null, default: `CURRENT_TIMESTAMP`]
-  processedAt datetime
-
-  indexes {
-    (provider, eventId) [unique, name: 'uq_webhook_event']
-    (status, receivedAt) [name: 'idx_webhook_status']
-  }
-}
-
-Table payment_refunds {
-  id "bigint unsigned" [increment, pk]
-  refundCode varchar(30) [not null]
-  paymentId "bigint unsigned" [not null]
-  amount decimal(15,2) [not null]
-  reason varchar(500)
-  gatewayProvider varchar(30)
-  gatewayRefundTxnId varchar(100)
-  status enum('pending','processing','success','failed','canceled') [not null, default: 'pending']
-  requestedBy "bigint unsigned"
-  approvedBy "bigint unsigned"
-  refundedAt datetime
-  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
-  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
-
-  indexes {
-    (refundCode) [unique, name: 'uq_refund_code']
-    (gatewayProvider, gatewayRefundTxnId) [unique, name: 'uq_refund_gateway']
-    (paymentId, status) [name: 'idx_refund_payment']
-  }
-
-  // CHECK constraints are documented here because DBML does not support checks blocks.
-  // CHECK: `amount > 0` [name: 'chk_refund_amount']
-}
-
-Table landlord_payouts {
-  id "bigint unsigned" [increment, pk]
-  payoutCode varchar(30) [not null]
-  landlordId "bigint unsigned" [not null]
-  bankAccountId "bigint unsigned"
-  grossAmount decimal(15,2) [not null]
-  platformFee decimal(15,2) [not null, default: 0]
-  netAmount decimal(15,2) [not null]
-  status enum('pending','processing','paid','failed','canceled') [not null, default: 'pending']
-  transferRef varchar(100)
-  paidAt datetime
-  paidBy "bigint unsigned"
-  note varchar(500)
-  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
-  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
-
-  indexes {
-    (payoutCode) [unique, name: 'uq_payout_code']
-    (landlordId, status) [name: 'idx_payout_landlord']
-  }
-
-  // CHECK constraints are documented here because DBML does not support checks blocks.
-  // CHECK: `grossAmount > 0 AND platformFee >= 0 AND netAmount = grossAmount - platformFee` [name: 'chk_payout_amounts']
-}
-
-Table payout_items {
-  id "bigint unsigned" [increment, pk]
-  payoutId "bigint unsigned" [not null]
-  paymentId "bigint unsigned" [not null]
-  amount decimal(15,2) [not null]
-  fee decimal(15,2) [not null, default: 0]
-
-  indexes {
-    (paymentId) [unique, name: 'uq_payout_payment']
-    (payoutId) [name: 'idx_payout_items']
-  }
-
-  // CHECK constraints are documented here because DBML does not support checks blocks.
-  // CHECK: `amount > 0 AND fee >= 0 AND fee <= amount` [name: 'chk_payout_item']
-}
-
-Table payout_refund_recoveries {
-  id "bigint unsigned" [increment, pk]
-  payoutItemId "bigint unsigned" [not null, note: 'Khoản payout đã đối soát cần thu hồi từ chủ trọ']
-  refundId "bigint unsigned" [not null, note: 'Khoản hoàn tiền cho người thuê qua cổng thanh toán']
-  amount decimal(15,2) [not null, note: 'Số tiền phải thu hồi từ chủ trọ']
-  status enum('pending','recovered','failed','canceled') [not null, default: 'pending']
-  recoveredAt datetime
-  recoveredByPayoutId "bigint unsigned" [note: 'Ghi khoản thu hồi được cấn trừ vào lần payout nào']
-  note varchar(255)
-  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
-  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
-
-  indexes {
-    (payoutItemId, refundId) [unique, name: 'uq_recovery_item_refund']
-    (refundId, status) [name: 'idx_recovery_refund']
-  }
-
-  // CHECK constraints are documented here because DBML does not support checks blocks.
-  // CHECK: `amount > 0` [name: 'chk_recovery_amount']
-  // CHECK: `(status <> 'recovered') OR (recoveredAt IS NOT NULL)` [name: 'chk_recovery_recovered']
-  Note: 'Thu hồi tiền từ chủ trọ khi hoàn tiền cho người thuê sau khi đã payout'
 }
 
 Table contract_settlements {
@@ -1162,7 +1047,7 @@ Table notifications {
   userId "bigint unsigned" [not null]
   title varchar(255) [not null]
   message text
-  type enum('bill','payment','contract','deposit','request','maintenance','payout','system') [not null, default: 'system']
+  type enum('bill','payment','contract','deposit','request','maintenance','system') [not null, default: 'system']
   relatedType varchar(50) [note: 'bill, contract, maintenance_request...']
   relatedId "bigint unsigned" [note: 'Bấm vào thông báo -> tới đối tượng liên quan']
   channels set('in_app','push','email','sms') [not null, default: 'in_app']
@@ -1285,18 +1170,6 @@ Ref: payments.confirmedBy > users.id [delete: set null]
 Ref: payments.proofImageMediaId > media_assets.id [delete: set null]
 Ref: payment_allocations.paymentId > payments.id [delete: restrict]
 Ref: payment_allocations.billId > bills.id [delete: restrict]
-Ref: payment_webhook_events.paymentId > payments.id [delete: set null]
-Ref: payment_refunds.paymentId > payments.id [delete: restrict]
-Ref: payment_refunds.requestedBy > users.id [delete: set null]
-Ref: payment_refunds.approvedBy > users.id [delete: set null]
-Ref: landlord_payouts.landlordId > users.id [delete: restrict]
-Ref: landlord_payouts.bankAccountId > bank_accounts.id [delete: set null]
-Ref: landlord_payouts.paidBy > users.id [delete: set null]
-Ref: payout_items.payoutId > landlord_payouts.id [delete: restrict]
-Ref: payout_items.paymentId - payments.id [delete: restrict]
-Ref: payout_refund_recoveries.payoutItemId > payout_items.id [delete: restrict]
-Ref: payout_refund_recoveries.refundId > payment_refunds.id [delete: restrict]
-Ref: payout_refund_recoveries.recoveredByPayoutId > landlord_payouts.id [delete: restrict]
 Ref: contract_settlements.contractId - contracts.id [delete: restrict]
 Ref: contract_settlements.finalBillId > bills.id [delete: set null]
 Ref: contract_settlements.settledBy > users.id [delete: set null]

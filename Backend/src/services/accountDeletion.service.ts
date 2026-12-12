@@ -9,16 +9,12 @@ import {
   DepositRefundTransfer,
   DeviceToken,
   House,
-  LandlordPayout,
   LandlordProfile,
   MaintenanceRequest,
   MediaAsset,
   MoveOutRequest,
   Notification,
   Payment,
-  PaymentRefund,
-  PayoutItem,
-  PayoutRefundRecovery,
   RentalRequest,
   UserIdentity,
   UserRole,
@@ -51,7 +47,6 @@ const PENDING_PAYMENT_STATUSES = ['pending', 'awaiting_confirmation'];
 const PENDING_MOVE_OUT_STATUSES = ['pending', 'approved'];
 const OPEN_MAINTENANCE_STATUSES = ['open', 'assigned', 'processing'];
 const PENDING_RENTAL_REQUEST_STATUSES = ['pending', 'confirmed'];
-const PENDING_PAYOUT_STATUSES = ['pending', 'processing'];
 
 export type AccountDeletionBlockerCode =
   | 'ACTIVE_CONTRACTS_AS_TENANT'
@@ -61,13 +56,10 @@ export type AccountDeletionBlockerCode =
   | 'PENDING_REFUND_TRANSFERS'
   | 'OUTSTANDING_BILLS'
   | 'PENDING_PAYMENTS'
-  | 'PENDING_PAYMENT_REFUNDS'
-  | 'PENDING_PAYOUT_REFUND_RECOVERIES'
   | 'OPEN_SETTLEMENTS'
   | 'PENDING_MOVE_OUT_REQUESTS'
   | 'OPEN_MAINTENANCE_REQUESTS'
   | 'PENDING_RENTAL_REQUESTS'
-  | 'PENDING_PAYOUTS'
   | 'OWNED_HOUSES'
   | 'ACTIVE_HOUSE_ROLES'
   | 'LAST_ADMIN';
@@ -99,13 +91,10 @@ export const collectAccountDeletionBlockers = async (
     pendingRefundTransfers,
     outstandingBills,
     pendingPayments,
-    pendingPaymentRefunds,
-    pendingPayoutRefundRecoveries,
     openSettlements,
     pendingMoveOutRequests,
     openMaintenanceRequests,
     pendingRentalRequests,
-    pendingPayouts,
     ownedHouses,
     activeHouseRoles,
   ] = await Promise.all([
@@ -173,37 +162,6 @@ export const collectAccountDeletionBlockers = async (
       },
       transaction,
     }),
-    PaymentRefund.count({
-      where: { status: { [Op.in]: ['pending', 'processing'] } },
-      include: [
-        {
-          model: Payment,
-          as: 'payment',
-          required: true,
-          where: { [Op.or]: [{ payerId: userId }, { landlordId: userId }] },
-        },
-      ],
-      transaction,
-    }),
-    PayoutRefundRecovery.count({
-      where: { status: 'pending' },
-      include: [
-        {
-          model: PayoutItem,
-          as: 'payoutItem',
-          required: true,
-          include: [
-            {
-              model: LandlordPayout,
-              as: 'payout',
-              required: true,
-              where: { landlordId: userId },
-            },
-          ],
-        },
-      ],
-      transaction,
-    }),
     ContractSettlement.count({
       where: { status: { [Op.ne]: 'completed' } },
       include: [
@@ -237,13 +195,6 @@ export const collectAccountDeletionBlockers = async (
       },
       transaction,
     }),
-    LandlordPayout.count({
-      where: {
-        landlordId: userId,
-        status: { [Op.in]: PENDING_PAYOUT_STATUSES },
-      },
-      transaction,
-    }),
     House.count({
       where: { landlordId: userId },
       transaction,
@@ -267,13 +218,10 @@ export const collectAccountDeletionBlockers = async (
     blocker('PENDING_REFUND_TRANSFERS', pendingRefundTransfers),
     blocker('OUTSTANDING_BILLS', outstandingBills),
     blocker('PENDING_PAYMENTS', pendingPayments),
-    blocker('PENDING_PAYMENT_REFUNDS', pendingPaymentRefunds),
-    blocker('PENDING_PAYOUT_REFUND_RECOVERIES', pendingPayoutRefundRecoveries),
     blocker('OPEN_SETTLEMENTS', openSettlements),
     blocker('PENDING_MOVE_OUT_REQUESTS', pendingMoveOutRequests),
     blocker('OPEN_MAINTENANCE_REQUESTS', openMaintenanceRequests),
     blocker('PENDING_RENTAL_REQUESTS', pendingRentalRequests),
-    blocker('PENDING_PAYOUTS', pendingPayouts),
     blocker('OWNED_HOUSES', ownedHouses),
     blocker('ACTIVE_HOUSE_ROLES', activeHouseRoles),
   ].filter((item): item is AccountDeletionBlocker => item !== null);

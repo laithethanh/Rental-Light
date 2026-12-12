@@ -40,14 +40,10 @@ const houseFields = {
   parkingInfo: z.string().trim().max(255).nullable().optional(),
   curfewInfo: z.string().trim().max(255).nullable().optional(),
   allowDirectPayment: z.boolean().optional(),
-  allowPlatformPayment: z.boolean().optional(),
   defaultBankAccountId: positiveId.nullable().optional(),
 };
 
 export const createHouseSchema = z.object(houseFields).superRefine((value, context) => {
-  if (value.allowDirectPayment === false && value.allowPlatformPayment === false) {
-    context.addIssue({ code: 'custom', path: ['allowPlatformPayment'], message: 'Phải bật ít nhất một hình thức thanh toán.' });
-  }
   if ((value.latitude === undefined) !== (value.longitude === undefined) ||
     (value.latitude === null) !== (value.longitude === null)) {
     context.addIssue({ code: 'custom', path: ['latitude'], message: 'Phải cung cấp đồng thời vĩ độ và kinh độ.' });
@@ -89,13 +85,9 @@ export const updateHouseSchema = z.object({
   parkingInfo: houseFields.parkingInfo,
   curfewInfo: houseFields.curfewInfo,
   allowDirectPayment: houseFields.allowDirectPayment,
-  allowPlatformPayment: houseFields.allowPlatformPayment,
   defaultBankAccountId: houseFields.defaultBankAccountId,
 }).refine((value) => Object.keys(value).length > 0, 'Vui lòng cung cấp ít nhất một trường cần cập nhật.')
   .superRefine((value, context) => {
-    if (value.allowDirectPayment === false && value.allowPlatformPayment === false) {
-      context.addIssue({ code: 'custom', path: ['allowPlatformPayment'], message: 'Phải bật ít nhất một hình thức thanh toán.' });
-    }
     if ((value.latitude !== undefined) !== (value.longitude !== undefined) ||
       ((value.latitude === null) !== (value.longitude === null) &&
         (value.latitude !== undefined || value.longitude !== undefined))) {
@@ -105,14 +97,8 @@ export const updateHouseSchema = z.object({
 
 export const updateHousePaymentSettingsSchema = z.object({
   allowDirectPayment: z.boolean().optional(),
-  allowPlatformPayment: z.boolean().optional(),
   defaultBankAccountId: positiveId.nullable().optional(),
-}).refine((value) => Object.keys(value).length > 0, 'Vui lòng cung cấp ít nhất một trường cần cập nhật.')
-  .superRefine((value, context) => {
-    if (value.allowDirectPayment === false && value.allowPlatformPayment === false) {
-      context.addIssue({ code: 'custom', path: ['allowPlatformPayment'], message: 'Phải bật ít nhất một hình thức thanh toán.' });
-    }
-  });
+}).refine((value) => Object.keys(value).length > 0, 'Vui lòng cung cấp ít nhất một trường cần cập nhật.');
 
 export const attachImageSchema = z.object({
   mediaId: positiveId,

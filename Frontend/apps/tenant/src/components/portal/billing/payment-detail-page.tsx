@@ -7,7 +7,6 @@ import {
   ImageIcon,
   ReceiptText,
   RefreshCw,
-  Wallet,
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
@@ -24,7 +23,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/providers/toast-provider";
 import { useCancelPayment } from "./mutations";
-import { methodLabel, MODE_LABEL } from "./labels";
+import { methodLabel } from "./labels";
 import { usePaymentDetail, usePaymentReceipt } from "./queries";
 import { formatDateTime } from "@/lib/format";
 
@@ -160,10 +159,6 @@ export function PaymentDetailPage({ paymentId }: { paymentId: number }) {
           <span className="inline-flex items-center gap-1.5">
             <CreditCard className="size-4" aria-hidden />
             {methodLabel(payment.method)}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Wallet className="size-4" aria-hidden />
-            {MODE_LABEL[payment.collectionMode]}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <CalendarClock className="size-4" aria-hidden />

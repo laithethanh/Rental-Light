@@ -1,9 +1,5 @@
 import { z } from 'zod';
-import {
-  PAYMENT_COLLECTION_MODES,
-  PAYMENT_METHODS,
-  PAYMENT_STATUSES,
-} from '../models';
+import { PAYMENT_METHODS, PAYMENT_STATUSES } from '../models';
 import { MONEY_REGEX, moneyEquals, toMoney } from '../utils/money';
 
 const positiveId = z.coerce.number().int().positive();
@@ -34,7 +30,6 @@ export const createPaymentSchema = z
     depositId: positiveId.optional(),
     billId: positiveId.optional(),
     allocations: z.array(allocationSchema).min(1).max(50).optional(),
-    collectionMode: z.enum(PAYMENT_COLLECTION_MODES),
     method: z.enum(PAYMENT_METHODS),
     amount: money,
     proofImageMediaId: positiveId.optional(),

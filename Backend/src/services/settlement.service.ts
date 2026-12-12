@@ -700,7 +700,6 @@ export const completeSettlement = async (
           payerId: contract.tenantId,
           landlordId: contract.landlordId,
           amount: offsetAmount.toFixed(2),
-          collectionMode: 'direct',
           method: 'deposit_offset',
           status: 'success',
           idempotencyKey: `settlement:${settlementId}`,

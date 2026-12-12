@@ -4,7 +4,6 @@ import { env } from '../config/env';
 import {
   BankAccount,
   House,
-  LandlordPayout,
   MediaAsset,
   Payment,
   sequelize,
@@ -134,26 +133,13 @@ const isAccountReferenced = async (
   accountId: number,
   transaction: Transaction,
 ): Promise<boolean> => {
-  const [payments, payouts, houses] = await Promise.all([
+  const [payments, houses] = await Promise.all([
     Payment.count({ where: { receiverBankAccountId: accountId }, transaction }),
-    LandlordPayout.count({ where: { bankAccountId: accountId }, transaction }),
     House.count({ where: { defaultBankAccountId: accountId }, transaction }),
   ]);
 
-  return payments + payouts + houses > 0;
+  return payments + houses > 0;
 };
-
-const hasPendingPayout = async (
-  accountId: number,
-  transaction: Transaction,
-): Promise<boolean> =>
-  (await LandlordPayout.count({
-    where: {
-      bankAccountId: accountId,
-      status: { [Op.in]: ['pending', 'processing'] },
-    },
-    transaction,
-  })) > 0;
 
 const assertBankChangeOtp = async (userId: number, otpCode: string): Promise<void> => {
   const user = await getAuthenticatedUser(userId);
@@ -704,12 +690,6 @@ export const deactivateMyBankAccount = async (
     if (houseCount > 0) {
       throw appError('BANK_ACCOUNT_IN_USE', {
         message: 'Tài khoản đang là mặc định của nhà nên không thể ngừng sử dụng.',
-      });
-    }
-
-    if (await hasPendingPayout(accountId, transaction)) {
-      throw appError('BANK_ACCOUNT_IN_USE', {
-        message: 'Tài khoản đang có kỳ chi trả chưa hoàn tất nên không thể ngừng sử dụng.',
       });
     }
 

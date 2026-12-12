@@ -70,10 +70,6 @@ const today = (): string => {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 };
 
-const assertPaymentModes = (direct: boolean, platform: boolean): void => {
-  if (!direct && !platform) throw appError('HOUSE_PAYMENT_MODE_REQUIRED');
-};
-
 const isPositiveFiniteDecimal = (value: string): boolean => {
   try {
     const decimal = new Decimal(value);
@@ -146,7 +142,7 @@ const assertHouseReadyForReview = async (
   if (house.latitude === null || house.longitude === null) missing.push('coordinates');
   if (primaryImage === null) missing.push('primaryImage');
   if (listedRoomsCount === 0) missing.push('listedRoom');
-  if (!house.allowDirectPayment && !house.allowPlatformPayment) missing.push('paymentMode');
+  if (!house.allowDirectPayment) missing.push('paymentMode');
   if (house.allowDirectPayment && !hasValidBankAccount) missing.push('defaultBankAccountId');
 
   if (missing.length > 0) {
@@ -185,7 +181,6 @@ export const listLandlordHousesForActor = async (userId: number, query: ListHous
 };
 
 export const createHouse = async (userId: number, input: CreateHouseInput, context: RequestContext) => {
-  assertPaymentModes(input.allowDirectPayment ?? true, input.allowPlatformPayment ?? true);
   await validateBankAccount(userId, input.defaultBankAccountId);
 
   try {
@@ -239,13 +234,11 @@ export const updateHouse = async (
       const mutation = assertHouseContentEditable(house, actorId);
       const isOwner = actorId === house.landlordId;
       const touchesPayment = input.allowDirectPayment !== undefined ||
-        input.allowPlatformPayment !== undefined ||
         input.defaultBankAccountId !== undefined;
       if (!isOwner && touchesPayment) {
         throw appError('FORBIDDEN', { details: { reason: 'payment_settings_owner_only' } });
       }
 
-      assertPaymentModes(input.allowDirectPayment ?? house.allowDirectPayment, input.allowPlatformPayment ?? house.allowPlatformPayment);
       await validateBankAccount(house.landlordId, input.defaultBankAccountId, transaction);
 
       const oldData = { name: house.name, slug: house.slug, listingStatus: house.listingStatus };
@@ -285,8 +278,6 @@ export const updateHousePaymentSettings = async (
     }
 
     const nextDirect = input.allowDirectPayment ?? house.allowDirectPayment;
-    const nextPlatform = input.allowPlatformPayment ?? house.allowPlatformPayment;
-    assertPaymentModes(nextDirect, nextPlatform);
 
     if (input.defaultBankAccountId !== undefined) {
       await validateBankAccount(house.landlordId, input.defaultBankAccountId, transaction);
@@ -301,7 +292,6 @@ export const updateHousePaymentSettings = async (
 
     const oldData = {
       allowDirectPayment: house.allowDirectPayment,
-      allowPlatformPayment: house.allowPlatformPayment,
       defaultBankAccountId: house.defaultBankAccountId,
     };
 
@@ -316,7 +306,6 @@ export const updateHousePaymentSettings = async (
       oldData,
       newData: {
         allowDirectPayment: nextDirect,
-        allowPlatformPayment: nextPlatform,
         defaultBankAccountId: input.defaultBankAccountId !== undefined ? input.defaultBankAccountId : house.defaultBankAccountId,
       },
       context,

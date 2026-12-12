@@ -28,7 +28,6 @@ interface BookingPanelProps {
   houseName: string;
   locked: boolean;
   allowDirectPayment?: boolean;
-  allowPlatformPayment?: boolean;
   className?: string;
 }
 
@@ -37,7 +36,6 @@ export function BookingPanel({
   houseName,
   locked,
   allowDirectPayment,
-  allowPlatformPayment,
   className,
 }: BookingPanelProps) {
   const { status } = useSession();
@@ -49,8 +47,7 @@ export function BookingPanel({
   const statusMeta = getRoomStatusMeta(room.status);
   const available = statusMeta.available;
   const directAllowed = allowDirectPayment !== false;
-  const platformAllowed = allowPlatformPayment === true;
-  const depositAvailable = available && (directAllowed || platformAllowed);
+  const depositAvailable = available && directAllowed;
   const loading = status === "loading";
 
   const handleStart = (nextIntent: BookingIntent) => {
@@ -78,7 +75,6 @@ export function BookingPanel({
       available={available}
       depositAllowed={depositAvailable}
       allowDirectPayment={directAllowed}
-      allowPlatformPayment={platformAllowed}
     />
   );
 
@@ -107,7 +103,6 @@ export function BookingPanel({
           <PaymentChips
             className="mt-3"
             allowDirectPayment={allowDirectPayment}
-            allowPlatformPayment={allowPlatformPayment}
           />
 
           <div className="mt-4 space-y-2">

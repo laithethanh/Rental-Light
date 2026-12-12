@@ -17,10 +17,6 @@ import {
   createDeposit,
   createHouse,
   createPayment,
-  createPaymentRefund,
-  createPayout,
-  createPayoutItem,
-  createRecovery,
   createRefundTransfer,
   createRoleAssignment,
   createRoom,
@@ -123,17 +119,6 @@ describe('houses constraints', () => {
     await expectDuplicateEntry(() => createHouse(sequelize, landlord, { slug }));
   });
 
-  it('requires at least one payment mode', async () => {
-    const landlord = await createUser(sequelize);
-
-    await expectCheckViolation(() =>
-      createHouse(sequelize, landlord, {
-        allowDirectPayment: false,
-        allowPlatformPayment: false,
-      }),
-    );
-  });
-
   it('rejects a latitude outside [-90, 90]', async () => {
     const landlord = await createUser(sequelize);
     const house = await createHouse(sequelize, landlord);
@@ -143,17 +128,6 @@ describe('houses constraints', () => {
         replacements: [house],
       }),
     );
-  });
-
-  it('accepts a single enabled payment mode', async () => {
-    const landlord = await createUser(sequelize);
-
-    const house = await createHouse(sequelize, landlord, {
-      allowDirectPayment: false,
-      allowPlatformPayment: true,
-    });
-
-    expect(house).toBeGreaterThan(0);
   });
 });
 
@@ -963,30 +937,6 @@ describe('payments constraints', () => {
     );
   });
 
-  it('rejects cash collected through the platform', async () => {
-    const context = await createBillingContext();
-
-    await expectCheckViolation(() =>
-      createPayment(
-        sequelize,
-        { payerId: context.tenant, landlordId: context.landlord },
-        { billId: context.bill, method: 'cash', collectionMode: 'platform' },
-      ),
-    );
-  });
-
-  it('accepts cash collected directly', async () => {
-    const context = await createBillingContext();
-
-    const id = await createPayment(
-      sequelize,
-      { payerId: context.tenant, landlordId: context.landlord },
-      { billId: context.bill, method: 'cash', collectionMode: 'direct' },
-    );
-
-    expect(id).toBeGreaterThan(0);
-  });
-
   it('rejects a duplicate idempotency key', async () => {
     const context = await createBillingContext();
     const key = 'idem-key-0001';
@@ -1015,16 +965,6 @@ describe('payments constraints', () => {
     });
 
     expect(second).toBeGreaterThan(0);
-  });
-
-  it('rejects a duplicate gateway transaction id', async () => {
-    const context = await createBillingContext();
-    const gateway = { gatewayProvider: 'vnpay', gatewayTxnId: 'TXN-001' };
-    await createPayment(sequelize, { payerId: context.tenant, landlordId: context.landlord }, gateway);
-
-    await expectDuplicateEntry(() =>
-      createPayment(sequelize, { payerId: context.tenant, landlordId: context.landlord }, gateway),
-    );
   });
 });
 
@@ -1063,163 +1003,6 @@ describe('payment_allocations constraints', () => {
         billId: context.bill,
         amount: '2000.00',
       }),
-    );
-  });
-});
-
-describe('payment_webhook_events constraints', () => {
-  it('rejects a duplicate provider event id', async () => {
-    const event = { provider: 'vnpay', eventId: 'evt-001', payload: JSON.stringify({ ok: true }) };
-    await insertRow(sequelize, 'payment_webhook_events', event);
-
-    await expectDuplicateEntry(() => insertRow(sequelize, 'payment_webhook_events', event));
-  });
-
-  it('allows the same event id from a different provider', async () => {
-    await insertRow(sequelize, 'payment_webhook_events', {
-      provider: 'vnpay',
-      eventId: 'shared-001',
-      payload: JSON.stringify({ ok: true }),
-    });
-
-    const id = await insertRow(sequelize, 'payment_webhook_events', {
-      provider: 'momo',
-      eventId: 'shared-001',
-      payload: JSON.stringify({ ok: true }),
-    });
-
-    expect(id).toBeGreaterThan(0);
-  });
-});
-
-describe('payment_refunds constraints', () => {
-  it('rejects a refund amount of zero', async () => {
-    const context = await createBillingContext();
-    const payment = await createPayment(sequelize, {
-      payerId: context.tenant,
-      landlordId: context.landlord,
-    });
-
-    await expectCheckViolation(() =>
-      createPaymentRefund(sequelize, payment, { amount: '0.00' }),
-    );
-  });
-
-  it('rejects a duplicate refund code', async () => {
-    const context = await createBillingContext();
-    const payment = await createPayment(sequelize, {
-      payerId: context.tenant,
-      landlordId: context.landlord,
-    });
-    await createPaymentRefund(sequelize, payment, { refundCode: 'RF-DUP' });
-
-    await expectDuplicateEntry(() =>
-      createPaymentRefund(sequelize, payment, { refundCode: 'RF-DUP' }),
-    );
-  });
-});
-
-describe('landlord_payouts and payout_items constraints', () => {
-  it('rejects a net amount that is not gross minus fee', async () => {
-    const landlord = await createUser(sequelize);
-
-    await expectCheckViolation(() =>
-      createPayout(sequelize, landlord, {
-        grossAmount: '1000.00',
-        platformFee: '100.00',
-        netAmount: '950.00',
-      }),
-    );
-  });
-
-  it('accepts an exact net amount', async () => {
-    const landlord = await createUser(sequelize);
-
-    const id = await createPayout(sequelize, landlord, {
-      grossAmount: '1000.00',
-      platformFee: '100.00',
-      netAmount: '900.00',
-    });
-
-    expect(id).toBeGreaterThan(0);
-  });
-
-  it('rejects a zero gross amount', async () => {
-    const landlord = await createUser(sequelize);
-
-    await expectCheckViolation(() =>
-      createPayout(sequelize, landlord, {
-        grossAmount: '0.00',
-        platformFee: '0.00',
-        netAmount: '0.00',
-      }),
-    );
-  });
-
-  it('rejects the same payment in two payout items', async () => {
-    const context = await createBillingContext();
-    const payment = await createPayment(
-      sequelize,
-      { payerId: context.tenant, landlordId: context.landlord },
-      { collectionMode: 'platform', method: 'bank_transfer' },
-    );
-    const payout = await createPayout(sequelize, context.landlord);
-    await createPayoutItem(sequelize, { payoutId: payout, paymentId: payment });
-
-    await expectDuplicateEntry(() =>
-      createPayoutItem(sequelize, { payoutId: payout, paymentId: payment }),
-    );
-  });
-
-  it('rejects a payout item fee greater than its amount', async () => {
-    const context = await createBillingContext();
-    const payment = await createPayment(sequelize, {
-      payerId: context.tenant,
-      landlordId: context.landlord,
-    });
-    const payout = await createPayout(sequelize, context.landlord);
-
-    await expectCheckViolation(() =>
-      createPayoutItem(
-        sequelize,
-        { payoutId: payout, paymentId: payment },
-        { amount: '100.00', fee: '101.00' },
-      ),
-    );
-  });
-});
-
-describe('payout_refund_recoveries constraints', () => {
-  const createRecoveryContext = async (): Promise<{ payoutItemId: number; refundId: number }> => {
-    const context = await createBillingContext();
-    const payment = await createPayment(sequelize, {
-      payerId: context.tenant,
-      landlordId: context.landlord,
-    });
-    const payout = await createPayout(sequelize, context.landlord);
-    const payoutItemId = await createPayoutItem(sequelize, {
-      payoutId: payout,
-      paymentId: payment,
-    });
-    const refundId = await createPaymentRefund(sequelize, payment);
-
-    return { payoutItemId, refundId };
-  };
-
-  it('rejects a recovery amount of zero', async () => {
-    const { payoutItemId, refundId } = await createRecoveryContext();
-
-    await expectCheckViolation(() =>
-      createRecovery(sequelize, { payoutItemId, refundId }, { amount: '0.00' }),
-    );
-  });
-
-  it('rejects the same payout item and refund pair twice', async () => {
-    const { payoutItemId, refundId } = await createRecoveryContext();
-    await createRecovery(sequelize, { payoutItemId, refundId }, { amount: '100.00' });
-
-    await expectDuplicateEntry(() =>
-      createRecovery(sequelize, { payoutItemId, refundId }, { amount: '100.00' }),
     );
   });
 });

@@ -360,7 +360,7 @@ export const maintenanceWriteRateLimiter = createRateLimiter({
 });
 
 // Bảo vệ các thao tác thay đổi dữ liệu định danh / tài khoản nhận tiền:
-// chống dò mật khẩu hiện tại và spam thay đổi payout.
+// chống dò mật khẩu hiện tại và spam thay đổi tài khoản nhận tiền.
 export const accountChangeRateLimiter = createRateLimiter({
   prefix: 'accounts:change',
   windowMinutes: env.auth.rateLimit.accountChangeWindowMinutes,

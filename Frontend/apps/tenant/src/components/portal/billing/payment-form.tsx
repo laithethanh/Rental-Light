@@ -6,7 +6,6 @@ import { useState } from "react";
 import type {
   BankTransferInstruction,
   Payment,
-  PaymentCollectionMode,
   PaymentMethod,
 } from "@repo/types";
 import { getApiErrorMessage, toApiError } from "@repo/api-client";
@@ -28,12 +27,7 @@ import {
 } from "./money";
 import { useCreatePayment } from "./mutations";
 
-const ALL_METHODS: PaymentMethod[] = [
-  "bank_transfer",
-  "momo",
-  "zalopay",
-  "vnpay",
-];
+const ALL_METHODS: PaymentMethod[] = ["bank_transfer"];
 
 export const createIdempotencyKey = (): string => {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -56,7 +50,6 @@ interface PaymentFormProps {
   allocations?: PaymentAllocationInput[];
   allowDirect: boolean;
   methods?: PaymentMethod[];
-  collectionMode?: PaymentCollectionMode;
   instruction?: BankTransferInstruction | null;
   lockAmount?: boolean;
   idPrefix: string;
@@ -71,7 +64,6 @@ export function PaymentForm({
   allocations,
   allowDirect,
   methods = ALL_METHODS,
-  collectionMode = "direct",
   instruction,
   lockAmount = false,
   idPrefix,
@@ -134,7 +126,6 @@ export function PaymentForm({
           ...(billId !== undefined ? { billId } : {}),
           ...(depositId !== undefined ? { depositId } : {}),
           ...(allocations !== undefined ? { allocations } : {}),
-          collectionMode,
           method,
           amount,
           proofImageMediaId: uploaded.mediaId,
