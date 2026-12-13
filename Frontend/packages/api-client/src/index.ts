@@ -53,7 +53,6 @@ export type {
 export { createPublicApi } from "./public";
 export type { PublicApi } from "./public";
 export {
-  createFavoriteApi,
   createMeApi,
   createNotificationApi,
 } from "./account";
@@ -62,7 +61,6 @@ export type {
   ContactChangeRequestInput,
   ContactVerifyConfirmInput,
   ContactVerifyRequestInput,
-  FavoriteApi,
   MeApi,
   NotificationApi,
   NotificationListQuery,

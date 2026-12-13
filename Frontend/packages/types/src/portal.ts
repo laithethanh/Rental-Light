@@ -12,7 +12,7 @@ import type {
   RentalRequestStatus,
   SettlementStatus,
 } from "./enums";
-import type { LocationSummary, PublicImage } from "./public";
+import type { PublicImage } from "./public";
 
 export interface PaginatedItems<T> {
   items: T[];
@@ -282,6 +282,7 @@ export interface Bill {
   houseName: string;
   houseSlug: string;
   houseAddress: string;
+  allowDirectPayment: boolean;
   tenantId: number;
   tenantFullName: string;
   tenantPhone: string | null;
@@ -460,26 +461,6 @@ export interface Settlement {
   note: string | null;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface FavoriteRoom {
-  id: number;
-  roomNumber: string;
-  floor: number;
-  priceRoom: string;
-  depositAmount: string;
-  area: string;
-  maxPeople: number;
-  currentPeople: number;
-  status: string;
-  description: string | null;
-  primaryImageUrl: string | null;
-  house: {
-    id: number;
-    slug: string;
-    name: string;
-    location: LocationSummary;
-  };
 }
 
 export interface NotificationItem {

@@ -11,6 +11,8 @@ interface SearchToolbarProps {
   filterCount: number;
   filtersOpen: boolean;
   onOpenFilters: () => void;
+  ariaLabel?: string;
+  placeholder?: string;
   className?: string;
 }
 
@@ -20,6 +22,8 @@ export function SearchToolbar({
   filterCount,
   filtersOpen,
   onOpenFilters,
+  ariaLabel = "Tìm kiếm nhà cho thuê",
+  placeholder = "Tên nhà, đường, khu vực...",
   className,
 }: SearchToolbarProps) {
   const [state, setState] = useState({ query, draft: query });
@@ -48,7 +52,7 @@ export function SearchToolbar({
   return (
     <form
       role="search"
-      aria-label="Tìm kiếm nhà cho thuê"
+      aria-label={ariaLabel}
       onSubmit={(event) => {
         event.preventDefault();
         onCommitQuery(draft.trim());
@@ -74,7 +78,7 @@ export function SearchToolbar({
             onChange={(event) => setDraft(event.target.value)}
             maxLength={200}
             autoComplete="off"
-            placeholder="Tên nhà, đường, khu vực..."
+            placeholder={placeholder}
             className="h-11 w-full rounded-xl border border-transparent bg-transparent pl-9 pr-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
           />
         </div>

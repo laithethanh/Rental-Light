@@ -275,7 +275,7 @@ export function CurrentHomeSection() {
         action={
           <Button
             nativeButton={false}
-            render={<Link href="/tim-phong" />}
+            render={<Link href="/tin-dang" />}
             className="gap-1.5"
           >
             Tìm phòng ngay

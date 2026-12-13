@@ -403,6 +403,7 @@ Table rooms {
   maxPeople "tinyint unsigned" [not null, default: 1]
   currentPeople "tinyint unsigned" [not null, default: 0, note: 'Cập nhật trong transaction cùng contract_occupants']
   status enum('available','reserved','partially_rented','full','maintenance') [not null, default: 'available']
+  propertyType enum('phong_tro','o_ghep','nha_nguyen_can','can_ho_chung_cu','can_ho_mini','can_ho_dich_vu') [not null, default: 'phong_tro']
   isListed boolean [not null, default: true]
   description text
   version "int unsigned" [not null, default: 0, note: 'Optimistic locking']
@@ -415,6 +416,7 @@ Table rooms {
     (id, houseId) [unique, name: 'uq_room_house']
     (houseId, status, priceRoom) [name: 'idx_room_search']
     (isListed, status, priceRoom) [name: 'idx_room_listing']
+    (propertyType, isListed, status, priceRoom) [name: 'idx_room_type']
   }
 
   // CHECK constraints are documented here because DBML does not support checks blocks.
@@ -960,17 +962,6 @@ Table maintenance_comments {
   }
 }
 
-Table favorites {
-  userId "bigint unsigned" [not null]
-  roomId "bigint unsigned" [not null]
-  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
-
-  indexes {
-    (userId, roomId) [pk]
-    (roomId) [name: 'idx_fav_room']
-  }
-}
-
 Table reviews {
   id "bigint unsigned" [increment, pk]
   houseId "bigint unsigned" [not null]
@@ -1145,6 +1136,7 @@ Table listings {
     (category, provinceName, status, price) [name: 'idx_listing_category']
     (houseId) [name: 'idx_listing_house']
     (roomId) [name: 'idx_listing_room']
+    (roomId, status, expiresAt) [name: 'idx_listing_room_active']
     (status, expiresAt) [name: 'idx_listing_expiry']
   }
 }
@@ -1395,8 +1387,6 @@ Ref: maintenance_images.requestId > maintenance_requests.id [delete: cascade]
 Ref: maintenance_images.mediaId > media_assets.id [delete: restrict]
 Ref: maintenance_comments.requestId > maintenance_requests.id [delete: cascade]
 Ref: maintenance_comments.userId > users.id [delete: restrict]
-Ref: favorites.userId > users.id [delete: cascade]
-Ref: favorites.roomId > rooms.id [delete: cascade]
 Ref: reviews.houseId > houses.id [delete: restrict]
 Ref: reviews.userId > users.id [delete: restrict]
 Ref: reviews.contractId - contracts.id [delete: restrict]

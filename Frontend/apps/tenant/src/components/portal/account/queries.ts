@@ -7,12 +7,12 @@ import {
 } from "@tanstack/react-query";
 import type {
   CursorPage,
-  FavoriteRoom,
+  ListingCard,
   NotificationItem,
   NotificationType,
   SessionInfo,
 } from "@repo/types";
-import { favoriteApi, meApi, notificationApi } from "@/lib/api-domains";
+import { listingApi, meApi, notificationApi } from "@/lib/api-domains";
 
 export const NOTIFICATIONS_PAGE_SIZE = 20;
 
@@ -22,7 +22,7 @@ export interface NotificationFilter {
 }
 
 export const accountQueryKeys = {
-  favorites: ["favorites"] as const,
+  favorites: ["listing-favorites"] as const,
   sessions: ["me", "sessions"] as const,
   notifications: (filter: NotificationFilter) =>
     [
@@ -34,14 +34,14 @@ export const accountQueryKeys = {
   unreadCount: ["notifications", "unread-count"] as const,
 };
 
-export type FavoriteListData = { rooms: FavoriteRoom[] };
+export type FavoriteListData = { listings: ListingCard[] };
 export type SessionListData = { sessions: SessionInfo[] };
 export type NotificationListData = InfiniteData<CursorPage<NotificationItem>>;
 
 export function useFavorites() {
   return useQuery<FavoriteListData>({
     queryKey: accountQueryKeys.favorites,
-    queryFn: () => favoriteApi.list(),
+    queryFn: () => listingApi.listFavorites(),
   });
 }
 

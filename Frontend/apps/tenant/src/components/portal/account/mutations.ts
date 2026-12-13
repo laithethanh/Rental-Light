@@ -8,7 +8,7 @@ import type {
   ContactVerifyRequestInput,
   UpdateProfileInput,
 } from "@repo/api-client";
-import { favoriteApi, meApi, notificationApi, uploadApi } from "@/lib/api-domains";
+import { listingApi, meApi, notificationApi, uploadApi } from "@/lib/api-domains";
 import {
   accountQueryKeys,
   type FavoriteListData,
@@ -45,8 +45,8 @@ export function useRemoveFavorite() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (roomId: number) => favoriteApi.remove(roomId),
-    onMutate: async (roomId) => {
+    mutationFn: (listingId: number) => listingApi.unfavorite(listingId),
+    onMutate: async (listingId) => {
       await queryClient.cancelQueries({ queryKey: accountQueryKeys.favorites });
       const previous = queryClient.getQueryData<FavoriteListData>(
         accountQueryKeys.favorites,
@@ -54,13 +54,15 @@ export function useRemoveFavorite() {
 
       if (previous !== undefined) {
         queryClient.setQueryData<FavoriteListData>(accountQueryKeys.favorites, {
-          rooms: previous.rooms.filter((room) => room.id !== roomId),
+          listings: previous.listings.filter(
+            (listing) => listing.id !== listingId,
+          ),
         });
       }
 
       return { previous };
     },
-    onError: (_error, _roomId, context) => {
+    onError: (_error, _listingId, context) => {
       if (context?.previous !== undefined) {
         queryClient.setQueryData(accountQueryKeys.favorites, context.previous);
       }
@@ -75,7 +77,7 @@ export function useAddFavorite() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (roomId: number) => favoriteApi.add(roomId),
+    mutationFn: (listingId: number) => listingApi.favorite(listingId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: accountQueryKeys.favorites });
     },

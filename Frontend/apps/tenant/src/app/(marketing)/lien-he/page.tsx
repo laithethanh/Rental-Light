@@ -175,7 +175,7 @@ export default function ContactPage() {
           <p className="mt-8 text-sm text-muted-foreground">
             Vẫn cần hỗ trợ?{" "}
             <Link
-              href="/tim-phong"
+              href="/tin-dang"
               className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Xem các phòng đang cho thuê

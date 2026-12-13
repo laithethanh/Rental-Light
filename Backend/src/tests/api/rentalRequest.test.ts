@@ -160,6 +160,23 @@ describe('Rental request API', () => {
     expect(houseList.body.data.items[0].tenant.phone).toBeNull();
   });
 
+  it('rejects a viewing request for a room without an active paid listing', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const tenant = await makeAccount('tenant');
+    const house = await createHouse(sequelize, landlord.userId, {
+      listingStatus: 'published',
+    });
+    const room = await createRoom(sequelize, house, { paidListing: false });
+
+    const response = await tenant.agent
+      .post(`/api/rooms/${room}/rental-requests`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .send({ appointmentDate: futureAppointment(), quantityPeople: 1 })
+      .expect(409);
+
+    expect(response.body.code).toBe('ROOM_NOT_AVAILABLE');
+  });
+
   it('rejects a schedule with a required reason and blocks re-handling', async () => {
     const landlord = await makeAccount('landlord_manager');
     const tenant = await makeAccount('tenant');

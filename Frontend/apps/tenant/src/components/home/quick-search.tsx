@@ -58,7 +58,7 @@ export function QuickSearch({ provinces = [], className }: QuickSearchProps) {
     }
 
     const query = params.toString();
-    router.push(query === "" ? "/tim-phong" : `/tim-phong?${query}`);
+    router.push(query === "" ? "/tin-dang" : `/tin-dang?${query}`);
   }
 
   return (

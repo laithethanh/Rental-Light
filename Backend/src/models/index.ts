@@ -13,7 +13,6 @@ import {
 import { AppSetting, BankAccount, UserRole } from './account.models';
 import {
   Amenity,
-  Favorite,
   House,
   HouseImage,
   Room,
@@ -227,23 +226,6 @@ Service.hasMany(RoomService, { foreignKey: 'serviceId', as: 'roomServices' });
 RoomService.belongsTo(Service, { foreignKey: 'serviceId', as: 'service' });
 House.hasMany(RoomService, { foreignKey: 'houseId', as: 'roomServices' });
 RoomService.belongsTo(House, { foreignKey: 'houseId', as: 'house' });
-
-User.belongsToMany(Room, {
-  through: Favorite,
-  foreignKey: 'userId',
-  otherKey: 'roomId',
-  as: 'favoriteRooms',
-});
-Room.belongsToMany(User, {
-  through: Favorite,
-  foreignKey: 'roomId',
-  otherKey: 'userId',
-  as: 'favoritedByUsers',
-});
-User.hasMany(Favorite, { foreignKey: 'userId', as: 'favorites' });
-Favorite.belongsTo(User, { foreignKey: 'userId', as: 'user' });
-Room.hasMany(Favorite, { foreignKey: 'roomId', as: 'favorites' });
-Favorite.belongsTo(Room, { foreignKey: 'roomId', as: 'room' });
 
 User.hasMany(RentalRequest, { foreignKey: 'userId', as: 'rentalRequests' });
 RentalRequest.belongsTo(User, { foreignKey: 'userId', as: 'user' });

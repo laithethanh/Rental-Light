@@ -104,6 +104,18 @@ export const removeFavorite = async (req: Request, res: Response): Promise<void>
   ApiResponse.success(res, null, 'Đã bỏ lưu tin đăng.', 200);
 };
 
+export const listFavorites = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const result = await listingService.listFavoriteListings(auth.userId);
+  ApiResponse.success(res, result, 'Lấy danh sách tin đăng đã lưu thành công.', 200);
+};
+
+export const listSources = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const result = await listingService.listListingSources(auth.userId);
+  ApiResponse.success(res, result, 'Lấy nguồn tin đăng thành công.', 200);
+};
+
 export const createOrder = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
   const { listingId } = param<{ listingId: number }>(req);

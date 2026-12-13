@@ -42,6 +42,7 @@ export interface BillRow {
   houseName: string;
   houseSlug: string;
   houseAddress: string;
+  allowDirectPayment: boolean;
   tenantId: number;
   tenantFullName: string;
   tenantPhone: string | null;
@@ -133,6 +134,7 @@ const billSelect = `
          b.createdAt, b.updatedAt,
          r.id AS roomId, r.roomNumber, r.houseId, h.name AS houseName,
          h.slug AS houseSlug, h.address AS houseAddress,
+         h.allowDirectPayment,
          u.id AS tenantId, u.fullName AS tenantFullName, u.phone AS tenantPhone
     FROM bills b
     JOIN contracts c ON c.id = b.contractId

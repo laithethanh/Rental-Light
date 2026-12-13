@@ -9,14 +9,14 @@ import type {
 } from "@repo/types";
 import { SkeletonCard } from "@/components/data/skeleton-card";
 import { PaymentForm, type PaymentAllocationInput } from "./payment-form";
-import { useBillDetail, useHousePaymentConfig } from "./queries";
+import { useBillDetail } from "./queries";
 
 interface PaymentSheetProps {
   title: string;
   description?: string;
   amountDue: string;
   transferContent: string;
-  houseSlug: string | null;
+  allowDirectPayment?: boolean;
   billId?: number;
   depositId?: number;
   allocations?: PaymentAllocationInput[];
@@ -33,7 +33,7 @@ export function PaymentSheet({
   description,
   amountDue,
   transferContent,
-  houseSlug,
+  allowDirectPayment,
   billId,
   depositId,
   allocations,
@@ -44,7 +44,6 @@ export function PaymentSheet({
   onClose,
   onSubmitted,
 }: PaymentSheetProps) {
-  const config = useHousePaymentConfig(houseSlug);
   const shouldFetchInstruction =
     instruction === undefined && instructionBillId !== undefined;
   const instructionQuery = useBillDetail(
@@ -54,8 +53,7 @@ export function PaymentSheet({
     instruction !== undefined
       ? instruction
       : (instructionQuery.data?.paymentInstruction ?? null);
-  const loading =
-    config.isPending || (shouldFetchInstruction && instructionQuery.isPending);
+  const loading = shouldFetchInstruction && instructionQuery.isPending;
 
   return (
     <Dialog.Root
@@ -99,7 +97,7 @@ export function PaymentSheet({
               billId={billId}
               depositId={depositId}
               allocations={allocations}
-              allowDirect={config.data?.house.allowDirectPayment ?? true}
+              allowDirect={allowDirectPayment ?? true}
               methods={methods}
               instruction={resolvedInstruction}
               lockAmount={lockAmount}

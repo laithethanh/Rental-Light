@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 import type { AmenityListItem } from "@repo/types";
 import { formatArea, formatMoney } from "@/lib/format";
-import type { SearchFilters } from "@/lib/search-filters";
+import { categoryLabel, type SearchFilters } from "@/lib/search-filters";
 import { cn } from "@/lib/utils";
 
 interface Chip {
@@ -79,6 +79,14 @@ export function ActiveFilterChips({
       key: "area",
       label: `Diện tích: ${label}`,
       onRemove: () => onChange({ ...filters, minArea: "", maxArea: "" }),
+    });
+  }
+
+  if (filters.category !== "") {
+    chips.push({
+      key: "category",
+      label: `Loại: ${categoryLabel(filters.category)}`,
+      onRemove: () => onChange({ ...filters, category: "" }),
     });
   }
 

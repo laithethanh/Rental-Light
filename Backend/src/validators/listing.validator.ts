@@ -133,6 +133,7 @@ export const publicListingSearchQuerySchema = z
     maxPrice: moneySchema.optional(),
     minArea: decimalSchema.optional(),
     maxArea: decimalSchema.optional(),
+    amenities: idArraySchema,
     sort: z.enum(['newest', 'price_asc', 'price_desc', 'vip']).default('newest'),
   })
   .superRefine((value, context) => {

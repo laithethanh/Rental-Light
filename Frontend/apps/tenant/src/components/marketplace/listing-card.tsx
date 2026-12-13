@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle, Eye, MapPin, Maximize, Sparkles } from "lucide-react";
 import type { ListingCard as ListingCardType } from "@repo/types";
+import { SaveButton } from "@/components/property/detail/save-button";
 import { ImageWithFallback } from "@/components/property/image-with-fallback";
 import { PriceTag } from "@/components/property/price-tag";
 import { formatArea } from "@/lib/format";
@@ -47,6 +48,11 @@ export function ListingCard({
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           priority={priority}
           imageClassName="transition-transform duration-500 ease-out-expo group-hover:scale-[1.03]"
+        />
+
+        <SaveButton
+          listingId={listing.id}
+          className="absolute right-3 top-3 bg-surface-raised/95 shadow-card"
         />
 
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">

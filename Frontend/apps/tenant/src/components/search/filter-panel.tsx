@@ -8,13 +8,17 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import {
   AREA_PRESETS,
+  CATEGORY_OPTIONS,
   PRICE_PRESETS,
   buildSearchPath,
   createEmptyFilters,
   hasActiveFilters,
+  sortOptionsFor,
   validateSearchFilters,
+  type FilterMode,
   type RangePreset,
   type SearchFilters,
+  type SortValue,
 } from "@/lib/search-filters";
 import { cn } from "@/lib/utils";
 
@@ -24,10 +28,11 @@ interface FilterPanelProps {
   regions: RegionCatalog;
   onChange: (filters: SearchFilters) => void;
   onClear: () => void;
+  mode?: FilterMode;
   className?: string;
 }
 
-type Draft = Omit<SearchFilters, "q" | "amenities">;
+type Draft = Omit<SearchFilters, "q" | "amenities" | "category" | "sort">;
 type DraftField = keyof Draft;
 
 const DRAFT_FIELDS: DraftField[] = [
@@ -196,6 +201,7 @@ export function FilterPanel({
   regions,
   onChange,
   onClear,
+  mode = "houses",
   className,
 }: FilterPanelProps) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(filters));
@@ -213,8 +219,10 @@ export function FilterPanel({
     q: filters.q,
     ...draft,
     amenities: filters.amenities,
+    category: filters.category,
+    sort: filters.sort,
   };
-  const errors = validateSearchFilters(draftFilters);
+  const errors = validateSearchFilters(draftFilters, mode);
 
   const updateField = (field: DraftField, rawValue: string) => {
     const value = rawValue.replace(/[^\d.]/g, "");
@@ -226,13 +234,15 @@ export function FilterPanel({
       q: filters.q,
       ...nextDraft,
       amenities: filters.amenities,
+      category: filters.category,
+      sort: filters.sort,
     };
 
-    if (Object.keys(validateSearchFilters(next)).length > 0) {
+    if (Object.keys(validateSearchFilters(next, mode)).length > 0) {
       return;
     }
 
-    if (buildSearchPath(next) === buildSearchPath(filters)) {
+    if (buildSearchPath(next, mode) === buildSearchPath(filters, mode)) {
       return;
     }
 
@@ -427,6 +437,58 @@ export function FilterPanel({
             />
           ))}
         </div>
+      </fieldset>
+
+      <fieldset className="border-t border-border py-5">
+        <legend className="text-sm font-semibold text-foreground">
+          {mode === "listings" ? "Loại hình" : "Loại phòng"}
+        </legend>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {CATEGORY_OPTIONS.map((option) => {
+            const active = filters.category === option.value;
+
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() =>
+                  onChange({
+                    ...filters,
+                    category: active ? "" : option.value,
+                  })
+                }
+                className={cn(
+                  "min-h-10 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  active
+                    ? "border-primary/40 bg-secondary text-secondary-foreground"
+                    : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <fieldset className="border-t border-border py-5">
+        <legend className="text-sm font-semibold text-foreground">
+          Sắp xếp
+        </legend>
+        <Select
+          id="filter-sort"
+          value={filters.sort}
+          onValueChange={(value) =>
+            onChange({ ...filters, sort: value as SortValue })
+          }
+          size="lg"
+          className="mt-3 bg-background"
+          options={sortOptionsFor(mode).map((option) => ({
+            value: option.value,
+            label: option.label,
+          }))}
+        />
       </fieldset>
 
       <fieldset className="border-t border-border py-5">

@@ -133,7 +133,7 @@ export function DepositsPage() {
           title="Bạn chưa có khoản cọc nào"
           description="Khi bạn đặt cọc giữ phòng, khoản cọc sẽ xuất hiện tại đây để theo dõi."
           action={
-            <Button nativeButton={false} render={<Link href="/tim-phong" />}>
+            <Button nativeButton={false} render={<Link href="/tin-dang" />}>
               Tìm phòng ngay
             </Button>
           }

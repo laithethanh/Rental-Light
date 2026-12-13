@@ -27,6 +27,7 @@ import {
   type UserCreationAttributes,
 } from '../models';
 import * as repository from '../repositories/deposit.repository';
+import * as publicRepository from '../repositories/public.repository';
 import type { ModelInstance } from '../models/types';
 import { appError } from '../utils/AppError';
 import { generateBusinessCode } from '../utils/businessCode';
@@ -231,6 +232,10 @@ const assertRoomBookable = async (
   transaction: Transaction,
 ): Promise<void> => {
   if (room.status !== 'available') {
+    throw appError('ROOM_NOT_AVAILABLE');
+  }
+
+  if (!(await publicRepository.hasActivePaidListingForRoom(room.id))) {
     throw appError('ROOM_NOT_AVAILABLE');
   }
 

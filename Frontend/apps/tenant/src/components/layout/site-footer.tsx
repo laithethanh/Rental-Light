@@ -7,7 +7,7 @@ const GROUPS: { title: string; links: { label: string; href: string }[] }[] = [
   {
     title: "Khám phá",
     links: [
-      { label: "Tìm phòng", href: "/tim-phong" },
+      { label: "Tìm phòng", href: "/tin-dang" },
       { label: "Về chúng tôi", href: "/ve-chung-toi" },
       { label: "Liên hệ", href: "/lien-he" },
     ],

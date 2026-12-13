@@ -209,7 +209,7 @@ export function BillDetailPage({ billId }: { billId: number }) {
           description={`Hóa đơn ${bill.billCode} · Phòng ${bill.roomNumber}`}
           amountDue={remaining.toFixed(2)}
           transferContent={`TT ${bill.billCode}`}
-          houseSlug={bill.houseSlug}
+          allowDirectPayment={bill.allowDirectPayment}
           billId={bill.id}
           instruction={query.data.paymentInstruction}
           onClose={() => setSheetOpen(false)}

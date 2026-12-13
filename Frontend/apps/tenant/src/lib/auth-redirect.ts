@@ -78,7 +78,7 @@ export function forgotPasswordHref(next?: string | null): string {
  * Câu nhắc theo ngữ cảnh cho trang đăng nhập khi có `next`.
  */
 export function nextIntentMessage(next: string): string {
-  if (next.startsWith("/nha/") || next.startsWith("/phong/")) {
+  if (next.startsWith("/tin/")) {
     return "Đăng nhập để tiếp tục đặt lịch xem phòng.";
   }
 

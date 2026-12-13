@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { ImageWithFallback } from "@/components/property/image-with-fallback";
 import { PriceTag } from "@/components/property/price-tag";
+import { BookingPanel } from "@/components/property/detail/booking-card";
+import { SaveButton } from "@/components/property/detail/save-button";
 import {
   categoryLabel,
   getListingDetail,
@@ -73,7 +75,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
 
   if (detail === null) notFound();
 
-  const { listing, images, amenities } = detail;
+  const { listing, room, images, amenities } = detail;
   const primary = images.find((image) => image.isPrimary) ?? images[0];
   const gallery = images.filter((image) => image.id !== primary?.id).slice(0, 4);
   const locationText = [
@@ -124,7 +126,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
             <p className="font-semibold">Tin đăng đã hết hạn</p>
             <p className="mt-1 text-destructive/80">
               {listing.expiredWarning ??
-                "Thông tin có thể không còn chính xác. Hãy liên hệ để xác nhận trước khi xem phòng."}
+                "Thông tin có thể không còn chính xác. Thông tin liên hệ đã được ẩn."}
             </p>
           </div>
         </div>
@@ -145,6 +147,11 @@ export default async function ListingDetailPage({ params }: PageProps) {
               <Eye className="size-3.5" aria-hidden />
               {listing.viewCount.toLocaleString("vi-VN")} lượt xem
             </span>
+            <SaveButton
+              listingId={listing.id}
+              variant="default"
+              className="ml-auto"
+            />
           </div>
 
           <h1 className="text-2xl font-extrabold leading-tight tracking-tight text-foreground sm:text-3xl">
@@ -259,50 +266,83 @@ export default async function ListingDetailPage({ params }: PageProps) {
           </section>
         </div>
 
-        <aside className="lg:sticky lg:top-24 lg:self-start">
-          <div className="rounded-2xl border border-border bg-surface-raised p-5 shadow-card">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">
-              Liên hệ người đăng
-            </p>
-            <p className="mt-2 text-lg font-bold text-foreground">
-              {listing.contact.name ?? "Chủ tin"}
-            </p>
-            {listing.contact.phone !== null ? (
-              <>
-                <a
-                  href={`tel:${listing.contact.phone}`}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
-                >
-                  <Phone className="size-4" aria-hidden />
-                  {listing.contact.phone}
-                </a>
-                <p className="mt-2 text-center text-xs text-muted-foreground">
-                  Bấm để gọi trực tiếp
-                </p>
-              </>
-            ) : (
-              <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
-                Người đăng chưa cung cấp số điện thoại.
-              </p>
-            )}
+        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          {room !== null && !listing.expired && (
+            <BookingPanel
+              room={{
+                id: room.id,
+                roomNumber: room.roomNumber,
+                priceRoom: listing.price,
+                depositAmount: listing.depositAmount ?? listing.price,
+                status: room.status,
+              }}
+              houseName={room.houseName}
+              allowDirectPayment={room.allowDirectPayment}
+              className="lg:static"
+            />
+          )}
 
-            <div className="mt-5 border-t border-border pt-4 text-xs text-muted-foreground">
-              <p className="flex items-center justify-between">
-                <span>Mã tin</span>
-                <span className="font-semibold text-foreground">
-                  #{listing.id}
-                </span>
+          {listing.expired ? (
+            <div className="rounded-2xl border border-border bg-surface-raised p-5 shadow-card">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                Liên hệ người đăng
               </p>
-              <p className="mt-2 flex items-center justify-between">
-                <span>Hết hạn</span>
-                <span className="font-semibold text-foreground">
-                  {listing.expiresAt === null
-                    ? "—"
-                    : formatDate(listing.expiresAt)}
-                </span>
+              <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+                Tin đã hết hạn nên thông tin liên hệ đã được ẩn. Hãy chọn một
+                tin còn hiệu lực để liên hệ chủ trọ.
               </p>
+              <Link
+                href="/tin-dang"
+                className="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+              >
+                Xem tin còn hiệu lực
+              </Link>
             </div>
-          </div>
+          ) : (
+            <div className="rounded-2xl border border-border bg-surface-raised p-5 shadow-card">
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                Liên hệ người đăng
+              </p>
+              <p className="mt-2 text-lg font-bold text-foreground">
+                {listing.contact.name ?? "Chủ tin"}
+              </p>
+              {listing.contact.phone !== null ? (
+                <>
+                  <a
+                    href={`tel:${listing.contact.phone}`}
+                    className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+                  >
+                    <Phone className="size-4" aria-hidden />
+                    {listing.contact.phone}
+                  </a>
+                  <p className="mt-2 text-center text-xs text-muted-foreground">
+                    Bấm để gọi trực tiếp
+                  </p>
+                </>
+              ) : (
+                <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+                  Người đăng chưa cung cấp số điện thoại.
+                </p>
+              )}
+
+              <div className="mt-5 border-t border-border pt-4 text-xs text-muted-foreground">
+                <p className="flex items-center justify-between">
+                  <span>Mã tin</span>
+                  <span className="font-semibold text-foreground">
+                    #{listing.id}
+                  </span>
+                </p>
+                <p className="mt-2 flex items-center justify-between">
+                  <span>Hết hạn</span>
+                  <span className="font-semibold text-foreground">
+                    {listing.expiresAt === null
+                      ? "—"
+                      : formatDate(listing.expiresAt)}
+                  </span>
+                </p>
+              </div>
+            </div>
+          )}
 
           <div className="mt-4 rounded-2xl border border-dashed border-primary/30 bg-secondary/50 p-5">
             <p className="text-sm font-semibold text-secondary-foreground">

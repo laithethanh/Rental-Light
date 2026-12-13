@@ -8,7 +8,7 @@ import type {
   PaymentStatus,
 } from "@repo/types";
 import { useApiQuery } from "@/hooks/use-api-query";
-import { billingApi, paymentApi, publicApi } from "@/lib/api-domains";
+import { billingApi, paymentApi } from "@/lib/api-domains";
 
 export const BILL_PAGE_SIZE = 10;
 
@@ -20,8 +20,6 @@ export const billingQueryKeys = {
     ["payments", "list", status ?? "all"] as const,
   payment: (paymentId: number) => ["payments", "detail", paymentId] as const,
   receipt: (paymentId: number) => ["payments", "receipt", paymentId] as const,
-  housePayment: (slug: string) =>
-    ["houses", "payment-config", slug] as const,
 };
 
 export function useBills(status?: BillStatus) {
@@ -95,13 +93,5 @@ export function usePaymentReceipt(
     billingQueryKeys.receipt(paymentId ?? 0),
     () => paymentApi.getReceipt(paymentId ?? 0),
     { enabled: enabled && paymentId !== null },
-  );
-}
-
-export function useHousePaymentConfig(slug: string | null) {
-  return useApiQuery(
-    billingQueryKeys.housePayment(slug ?? ""),
-    () => publicApi.getHouse(slug ?? ""),
-    { enabled: slug !== null && slug !== "", staleTime: 5 * 60 * 1000 },
   );
 }

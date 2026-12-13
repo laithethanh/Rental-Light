@@ -6,10 +6,6 @@ import { AmenitiesSkeleton, PopularAmenities } from "@/components/home/amenities
 import { FinalCta } from "@/components/home/final-cta";
 import { HomeHero } from "@/components/home/hero";
 import {
-  LatestHousesGrid,
-  LatestHousesSkeleton,
-} from "@/components/home/latest-houses";
-import {
   LatestListingsGrid,
   LatestListingsSkeleton,
 } from "@/components/home/latest-listings";
@@ -52,7 +48,7 @@ const jsonLd = {
   inLanguage: "vi-VN",
   potentialAction: {
     "@type": "SearchAction",
-    target: `${SITE_URL}/tim-phong?q={search_term_string}`,
+    target: `${SITE_URL}/tin-dang?q={search_term_string}`,
     "query-input": "required name=search_term_string",
   },
 };
@@ -66,46 +62,6 @@ export default function HomePage() {
       />
 
       <HomeHero />
-
-      <section
-        aria-labelledby="home-latest-title"
-        className="py-[var(--section-y)]"
-      >
-        <Container>
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-                Nhà trọ từ chủ nhà
-              </p>
-              <h2
-                id="home-latest-title"
-                className="mt-2 text-h1 font-extrabold text-foreground"
-              >
-                Chỗ ở mới nhất
-              </h2>
-              <p className="mt-3 text-body text-muted-foreground">
-                Những nhà trọ vừa cập nhật và còn phòng trống, sẵn sàng để bạn
-                đặt lịch xem.
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              nativeButton={false}
-              render={<Link href="/tim-phong" />}
-              className="gap-1.5 text-primary hover:text-primary"
-            >
-              Xem tất cả phòng
-              <ArrowRight className="size-4" aria-hidden />
-            </Button>
-          </div>
-
-          <div className="mt-8">
-            <Suspense fallback={<LatestHousesSkeleton />}>
-              <LatestHousesGrid />
-            </Suspense>
-          </div>
-        </Container>
-      </section>
 
       <section
         aria-labelledby="home-listings-title"

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Container } from "@/components/layout/container";
 
 const LINKS = [
-  { label: "Tìm phòng", href: "/tim-phong" },
+  { label: "Tìm phòng", href: "/tin-dang" },
   { label: "Điều khoản", href: "/dieu-khoan" },
   { label: "Bảo mật", href: "/chinh-sach-bao-mat" },
 ];

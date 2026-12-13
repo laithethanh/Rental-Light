@@ -1,11 +1,13 @@
 import type {
   AmenitySummary,
+  ListingCard,
   ListingDetail,
   ListingOrder,
   ListingOrderResult,
   ListingOrderType,
   ListingPackageCatalog,
   ListingSearchQuery,
+  ListingSourceHouse,
   ListingStatus,
   MyListing,
 } from "@repo/types";
@@ -143,6 +145,10 @@ export const createListingApi = (api: ApiClient) => ({
 
     return response;
   },
+  listFavorites: () =>
+    api.get<{ listings: ListingCard[] }>("/me/listing-favorites"),
+  listSources: () =>
+    api.get<{ houses: ListingSourceHouse[] }>("/me/listing-sources"),
   getAdminDetail: (listingId: number) =>
     api.get<AdminListingDetail>(`/listings/${listingId}`),
   packages: (category?: string) =>

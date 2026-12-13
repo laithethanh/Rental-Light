@@ -2,7 +2,6 @@
 
 import {
   CalendarClock,
-  Lock,
   ShieldCheck,
   Sparkles,
   TriangleAlert,
@@ -26,7 +25,6 @@ import { cn } from "@/lib/utils";
 interface BookingPanelProps {
   room: BookingRoom;
   houseName: string;
-  locked: boolean;
   allowDirectPayment?: boolean;
   className?: string;
 }
@@ -34,7 +32,6 @@ interface BookingPanelProps {
 export function BookingPanel({
   room,
   houseName,
-  locked,
   allowDirectPayment,
   className,
 }: BookingPanelProps) {
@@ -161,13 +158,6 @@ export function BookingPanel({
               Chủ trọ và thông tin phòng được xác minh
             </li>
           </ul>
-
-          {locked && (
-            <p className="mt-3 flex items-start gap-2 rounded-lg bg-muted/60 p-2.5 text-xs text-muted-foreground">
-              <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Địa chỉ chính xác được mở sau khi chủ trọ xác nhận lịch xem.
-            </p>
-          )}
         </div>
       </aside>
 

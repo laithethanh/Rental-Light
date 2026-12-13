@@ -170,6 +170,8 @@ export interface RoomOverrides {
   maxPeople?: number;
   currentPeople?: number;
   status?: 'available' | 'reserved' | 'partially_rented' | 'full' | 'maintenance';
+  /** When true (default) the room gets an active paid listing so it is publicly reachable. */
+  paidListing?: boolean;
 }
 
 export const createRoom = async (
@@ -179,7 +181,7 @@ export const createRoom = async (
 ): Promise<number> => {
   const n = nextSequence();
 
-  return insertRow(sequelize, 'rooms', {
+  const roomId = await insertRow(sequelize, 'rooms', {
     houseId,
     roomNumber: overrides.roomNumber ?? `R${n}`,
     priceRoom: overrides.priceRoom ?? '3000000.00',
@@ -188,6 +190,12 @@ export const createRoom = async (
     currentPeople: overrides.currentPeople ?? 0,
     status: overrides.status ?? 'available',
   });
+
+  if (overrides.paidListing ?? true) {
+    await createActivePaidListingForRoom(sequelize, roomId);
+  }
+
+  return roomId;
 };
 
 export interface MediaAssetOverrides {
@@ -244,16 +252,6 @@ export const createRoomImage = async (
     isPrimary: overrides.isPrimary ?? false,
     sortOrder: overrides.sortOrder ?? 0,
   });
-
-export const createFavorite = async (
-  sequelize: Sequelize,
-  params: { userId: number; roomId: number },
-): Promise<void> => {
-  await insertRow(sequelize, 'favorites', {
-    userId: params.userId,
-    roomId: params.roomId,
-  });
-};
 
 export const createRoomAmenity = async (
   sequelize: Sequelize,
@@ -768,11 +766,65 @@ export const createListing = async (
   });
 };
 
+/**
+ * Creates a published listing backed by a successful order for a room, so the
+ * room passes the "active paid listing" gate used by the public catalog.
+ */
+export const createActivePaidListingForRoom = async (
+  sequelize: Sequelize,
+  roomId: number,
+  overrides: { expiresInDays?: number; expired?: boolean } = {},
+): Promise<number> => {
+  const n = nextSequence();
+
+  const rows = await sequelize.query<{ houseId: number; landlordId: number }>(
+    'SELECT r.houseId, h.landlordId FROM rooms r JOIN houses h ON h.id = r.houseId WHERE r.id = ? LIMIT 1',
+    { replacements: [roomId], type: QueryTypes.SELECT },
+  );
+  const room = rows[0];
+
+  if (room === undefined) {
+    throw new Error(`Room ${roomId} not found for listing`);
+  }
+
+  const packageId = await createListingPackage(sequelize);
+  const days = overrides.expiresInDays ?? 30;
+  const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+
+  const listingId = await createListing(sequelize, Number(room.landlordId), {
+    houseId: Number(room.houseId),
+    roomId,
+    status: 'published',
+    packageId,
+    publishedAt: new Date(),
+    expiresAt,
+  });
+
+  await insertRow(sequelize, 'listing_orders', {
+    orderCode: `ORD${Date.now()}${n}`,
+    listingId,
+    userId: Number(room.landlordId),
+    packageId,
+    tier: 'normal',
+    durationDays: days,
+    orderType: 'new',
+    amount: '50000.00',
+    vatPercent: '0',
+    vatAmount: '0',
+    totalAmount: '50000.00',
+    status: 'success',
+    provider: 'vnpay',
+    idempotencyKey: `idem-${listingId}-${n}`,
+    paidAt: new Date(),
+  });
+
+  return listingId;
+};
+
 export const findRoleId = async (
   sequelize: Sequelize,
   name: 'admin' | 'landlord_manager' | 'tenant' | 'house_manager' | 'house_caretaker' | 'house_accountant',
-): Promise<number> => {
-  const rows = await sequelize.query<{ id: number }>(
+): Promise<number> => {  const rows = await sequelize.query<{ id: number }>(
     'SELECT id FROM roles WHERE name = ? LIMIT 1',
     { replacements: [name], type: QueryTypes.SELECT },
   );

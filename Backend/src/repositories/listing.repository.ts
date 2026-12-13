@@ -473,6 +473,44 @@ export interface PublicListingRow {
   latitude?: string | null;
   longitude?: string | null;
   userId?: number;
+  roomId?: number | null;
+  houseId?: number | null;
+  roomNumber?: string | null;
+  roomFloor?: number | null;
+  roomStatus?: string | null;
+  roomMaxPeople?: number | null;
+  roomCurrentPeople?: number | null;
+  houseName?: string | null;
+  houseSlug?: string | null;
+  allowDirectPayment?: number | boolean | null;
+}
+
+export interface ListingSourceRoomRow {
+  id: number;
+  houseId: number;
+  roomNumber: string;
+  floor: number | null;
+  priceRoom: string;
+  depositAmount: string;
+  area: string | null;
+  maxPeople: number;
+  currentPeople: number;
+  status: string;
+  propertyType: string;
+}
+
+export interface ListingSourceHouseRow {
+  id: number;
+  slug: string;
+  name: string;
+  address: string;
+  provinceName: string;
+  districtName: string | null;
+  wardName: string | null;
+  latitude: string | null;
+  longitude: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
 }
 
 const publicListingConditions = (
@@ -482,6 +520,7 @@ const publicListingConditions = (
     "l.deletedAt IS NULL",
     "l.status IN ('published','expired')",
     "EXISTS (SELECT 1 FROM users u WHERE u.id = l.userId AND u.status = 'active' AND u.deletedAt IS NULL)",
+    "((l.houseId IS NULL AND l.roomId IS NULL) OR EXISTS (SELECT 1 FROM houses h WHERE h.id = COALESCE(r.houseId, l.houseId) AND h.listingStatus = 'published' AND h.deletedAt IS NULL))",
   ];
   const replacements: Record<string, unknown> = {};
 
@@ -516,6 +555,15 @@ const publicListingConditions = (
   if (query.maxArea !== undefined) {
     clauses.push('COALESCE(r.area, l.area) <= :maxArea');
     replacements.maxArea = query.maxArea;
+  }
+  if (query.amenities !== undefined && query.amenities.length > 0) {
+    const placeholders = query.amenities.map((amenityId, index) => {
+      replacements[`laAmenity${index}`] = amenityId;
+      return `:laAmenity${index}`;
+    });
+    clauses.push(
+      `(SELECT COUNT(DISTINCT la.amenityId) FROM listing_amenities la WHERE la.listingId = l.id AND la.amenityId IN (${placeholders.join(', ')})) = ${query.amenities.length}`,
+    );
   }
 
   return { sql: clauses.join(' AND '), replacements };
@@ -566,9 +614,14 @@ export const searchPublicListings = async (
 
 export const getPublicListingBySlug = async (
   slug: string,
+  includePartiallyRented: boolean,
 ): Promise<PublicListingRow | null> => {
   const rows = await sequelize.query<PublicListingRow>(
     `SELECT l.id, l.userId, l.slug, l.title, l.category, l.description,
+            l.roomId, l.houseId,
+            r.roomNumber, r.floor AS roomFloor, r.status AS roomStatus,
+            r.maxPeople AS roomMaxPeople, r.currentPeople AS roomCurrentPeople,
+            h.name AS houseName, h.slug AS houseSlug, h.allowDirectPayment,
             COALESCE(r.priceRoom, l.price) AS price,
             COALESCE(r.depositAmount, l.depositAmount) AS depositAmount,
             COALESCE(r.area, l.area) AS area,
@@ -580,15 +633,77 @@ export const getPublicListingBySlug = async (
               ORDER BY li.isPrimary DESC, li.sortOrder ASC, li.id ASC LIMIT 1) AS primaryMediaId
        FROM listings l
        LEFT JOIN rooms r ON r.id = l.roomId
+       LEFT JOIN houses h ON h.id = COALESCE(r.houseId, l.houseId)
       WHERE l.slug = :slug AND l.deletedAt IS NULL
         AND l.status IN ('published','expired')
         AND EXISTS (SELECT 1 FROM users u WHERE u.id = l.userId AND u.status = 'active' AND u.deletedAt IS NULL)
+        AND ((l.houseId IS NULL AND l.roomId IS NULL) OR (h.listingStatus = 'published' AND h.deletedAt IS NULL))
+        AND (l.roomId IS NULL OR (${roomPublicPredicate('r', includePartiallyRented)}))
       LIMIT 1`,
     { replacements: { slug }, type: QueryTypes.SELECT },
   );
 
   return rows[0] ?? null;
 };
+
+const publicListingSelect = `SELECT l.id, l.slug, l.title, l.category,
+            COALESCE(r.priceRoom, l.price) AS price,
+            COALESCE(r.depositAmount, l.depositAmount) AS depositAmount,
+            COALESCE(r.area, l.area) AS area,
+            l.address, l.provinceName, l.districtName, l.wardName, l.tier, l.status,
+            l.publishedAt, l.expiresAt, l.viewCount,
+            (l.status = 'expired' OR (l.expiresAt IS NOT NULL AND l.expiresAt < NOW())) AS isExpired,
+            (SELECT li.mediaId FROM listing_images li WHERE li.listingId = l.id
+              ORDER BY li.isPrimary DESC, li.sortOrder ASC, li.id ASC LIMIT 1) AS primaryMediaId
+       FROM listings l LEFT JOIN rooms r ON r.id = l.roomId`;
+
+export const listFavoriteListings = async (
+  userId: number,
+  includePartiallyRented = false,
+): Promise<PublicListingRow[]> =>
+  sequelize.query<PublicListingRow>(
+    `${publicListingSelect}
+       JOIN listing_favorites lf ON lf.listingId = l.id
+      WHERE lf.userId = :userId AND l.deletedAt IS NULL
+        AND l.status IN ('published','expired')
+        AND EXISTS (SELECT 1 FROM users u WHERE u.id = l.userId AND u.status = 'active' AND u.deletedAt IS NULL)
+        AND ((l.houseId IS NULL AND l.roomId IS NULL) OR EXISTS (
+          SELECT 1 FROM houses h
+           WHERE h.id = COALESCE(r.houseId, l.houseId)
+             AND h.listingStatus = 'published' AND h.deletedAt IS NULL
+        ))
+        AND (l.roomId IS NULL OR (${roomPublicPredicate('r', includePartiallyRented)}))
+      ORDER BY lf.createdAt DESC, l.id DESC`,
+    { replacements: { userId }, type: QueryTypes.SELECT },
+  );
+
+export const listMyListingSourceHouses = async (
+  userId: number,
+): Promise<ListingSourceHouseRow[]> =>
+  sequelize.query<ListingSourceHouseRow>(
+    `SELECT h.id, h.slug, h.name, h.address, h.provinceName, h.districtName, h.wardName,
+            h.latitude, h.longitude,
+            u.fullName AS contactName, u.phone AS contactPhone
+       FROM houses h
+       JOIN users u ON u.id = h.landlordId
+      WHERE h.landlordId = :userId AND h.listingStatus = 'published' AND h.deletedAt IS NULL
+      ORDER BY h.name ASC, h.id ASC`,
+    { replacements: { userId }, type: QueryTypes.SELECT },
+  );
+
+export const listMyListingSourceRooms = async (
+  userId: number,
+): Promise<ListingSourceRoomRow[]> =>
+  sequelize.query<ListingSourceRoomRow>(
+    `SELECT r.id, r.houseId, r.roomNumber, r.floor, r.priceRoom, r.depositAmount, r.area,
+            r.maxPeople, r.currentPeople, r.status, r.propertyType
+       FROM rooms r
+       JOIN houses h ON h.id = r.houseId
+      WHERE h.landlordId = :userId AND h.listingStatus = 'published' AND h.deletedAt IS NULL
+        AND r.deletedAt IS NULL
+      ORDER BY r.houseId ASC, r.roomNumber ASC, r.id ASC`,
+    { replacements: { userId }, type: QueryTypes.SELECT },
+  );
 
 export const incrementListingView = async (listingId: number): Promise<void> => {
   await Listing.update({ viewCount: literal('viewCount + 1') }, { where: { id: listingId } });

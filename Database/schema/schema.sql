@@ -417,6 +417,7 @@ CREATE TABLE rooms (
     maxPeople      TINYINT UNSIGNED NOT NULL DEFAULT 1,
     currentPeople  TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Cập nhật trong transaction cùng contract_occupants',
     status         ENUM('available','reserved','partially_rented','full','maintenance') NOT NULL DEFAULT 'available',
+    propertyType   ENUM('phong_tro','o_ghep','nha_nguyen_can','can_ho_chung_cu','can_ho_mini','can_ho_dich_vu') NOT NULL DEFAULT 'phong_tro',
     isListed       BOOLEAN NOT NULL DEFAULT TRUE,
     description    TEXT NULL,
     version        INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Optimistic locking',
@@ -428,6 +429,7 @@ CREATE TABLE rooms (
     UNIQUE KEY uq_room_house (id, houseId),
     KEY idx_room_search (houseId, status, priceRoom),
     KEY idx_room_listing (isListed, status, priceRoom),
+    KEY idx_room_type (propertyType, isListed, status, priceRoom),
     KEY idx_room_public (houseId, isListed, status, priceRoom, currentPeople, maxPeople),
     CONSTRAINT chk_room_price CHECK (priceRoom >= 0),
     CONSTRAINT chk_room_deposit CHECK (depositAmount >= 0),
@@ -1013,18 +1015,8 @@ CREATE TABLE maintenance_comments (
 ) ENGINE=InnoDB;
 
 -- =====================================================================
--- PHẦN 10: TƯƠNG TÁC (YÊU THÍCH, ĐÁNH GIÁ, BÁO CÁO, CHAT)
+-- PHẦN 10: TƯƠNG TÁC (ĐÁNH GIÁ, BÁO CÁO, CHAT)
 -- =====================================================================
-
-CREATE TABLE favorites (
-    userId     BIGINT UNSIGNED NOT NULL,
-    roomId     BIGINT UNSIGNED NOT NULL,
-    createdAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (userId, roomId),
-    KEY idx_fav_room (roomId),
-    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
-    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
 
 -- Mỗi hợp đồng chỉ đánh giá 1 lần (chỉ người đã thuê thật mới được đánh giá)
 CREATE TABLE reviews (
@@ -1216,6 +1208,7 @@ CREATE TABLE listings (
     KEY idx_listing_category (category, provinceName, status, price),
     KEY idx_listing_house (houseId),
     KEY idx_listing_room (roomId),
+    KEY idx_listing_room_active (roomId, status, expiresAt),
     KEY idx_listing_expiry (status, expiresAt),
     CONSTRAINT chk_listing_price CHECK (price >= 0),
     CONSTRAINT chk_listing_deposit CHECK (depositAmount IS NULL OR depositAmount >= 0),

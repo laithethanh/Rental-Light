@@ -177,7 +177,7 @@ export function RentalRequestsPage() {
           title="Bạn chưa có yêu cầu thuê nào"
           description="Tìm phòng phù hợp và gửi lịch xem — chủ trọ sẽ phản hồi cho bạn."
           action={
-            <Button nativeButton={false} render={<Link href="/tim-phong" />}>
+            <Button nativeButton={false} render={<Link href="/tin-dang" />}>
               Tìm phòng ngay
             </Button>
           }

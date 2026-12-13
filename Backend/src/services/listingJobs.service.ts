@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import { Listing } from '../models';
+import { bumpPublicCatalogCache } from './publicCatalogCache.service';
 
 const EXPIRE_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -9,7 +10,7 @@ export const runExpireJob = async (): Promise<void> => {
   try {
     const now = new Date();
 
-    await Listing.update(
+    const [affected] = await Listing.update(
       { status: 'expired' },
       {
         where: {
@@ -18,6 +19,10 @@ export const runExpireJob = async (): Promise<void> => {
         },
       },
     );
+
+    if (affected > 0) {
+      void bumpPublicCatalogCache();
+    }
   } catch (error) {
     console.error('[listing-jobs] expire job failed', error);
   }

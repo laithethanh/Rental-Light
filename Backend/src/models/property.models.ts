@@ -25,6 +25,16 @@ export const ROOM_STATUSES = [
 ] as const;
 export type RoomStatus = (typeof ROOM_STATUSES)[number];
 
+export const ROOM_PROPERTY_TYPES = [
+  'phong_tro',
+  'o_ghep',
+  'nha_nguyen_can',
+  'can_ho_chung_cu',
+  'can_ho_mini',
+  'can_ho_dich_vu',
+] as const;
+export type RoomPropertyType = (typeof ROOM_PROPERTY_TYPES)[number];
+
 export const ASSET_CONDITION_STATUSES = [
   'good',
   'damaged',
@@ -173,6 +183,7 @@ export interface RoomAttributes extends Timestamps, SoftDeletable {
   maxPeople: number;
   currentPeople: number;
   status: RoomStatus;
+  propertyType: RoomPropertyType;
   isListed: boolean;
   description: string | null;
   version: number;
@@ -185,6 +196,7 @@ export type RoomCreationAttributes = CreationOf<
   | 'maxPeople'
   | 'currentPeople'
   | 'status'
+  | 'propertyType'
   | 'isListed'
   | 'version'
   | 'createdAt'
@@ -208,6 +220,11 @@ export const Room = defineModel<RoomAttributes, RoomCreationAttributes>(
       type: DataTypes.ENUM(...ROOM_STATUSES),
       allowNull: false,
       defaultValue: 'available',
+    },
+    propertyType: {
+      type: DataTypes.ENUM(...ROOM_PROPERTY_TYPES),
+      allowNull: false,
+      defaultValue: 'phong_tro',
     },
     isListed: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     description: { type: DataTypes.TEXT, allowNull: true },
@@ -382,24 +399,6 @@ export const RoomService = defineModel<RoomServiceAttributes, RoomServiceCreatio
     houseId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
     quantity: { type: DataTypes.DECIMAL(10, 2), allowNull: false, defaultValue: 1 },
     customPrice: { type: DataTypes.DECIMAL(15, 2), allowNull: true },
-    createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
-  },
-  { updatedAt: false },
-);
-
-export interface FavoriteAttributes extends CreatedAtOnly {
-  userId: number;
-  roomId: number;
-}
-
-export type FavoriteCreationAttributes = CreationOf<FavoriteAttributes, 'createdAt'>;
-
-export const Favorite = defineModel<FavoriteAttributes, FavoriteCreationAttributes>(
-  'Favorite',
-  'favorites',
-  {
-    userId: { type: DataTypes.BIGINT.UNSIGNED, primaryKey: true },
-    roomId: { type: DataTypes.BIGINT.UNSIGNED, primaryKey: true },
     createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },
   { updatedAt: false },

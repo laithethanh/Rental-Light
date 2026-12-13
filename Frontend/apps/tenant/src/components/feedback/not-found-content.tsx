@@ -33,7 +33,7 @@ export function NotFoundContent({
             <Button
               variant="ghost"
               nativeButton={false}
-              render={<Link href="/tim-phong" />}
+              render={<Link href="/tin-dang" />}
             >
               Tìm phòng
             </Button>

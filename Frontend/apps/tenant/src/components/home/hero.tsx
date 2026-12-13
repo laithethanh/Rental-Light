@@ -1,5 +1,6 @@
 import { BadgeCheck, ShieldCheck } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { Container } from "@/components/layout/container";
 import { QuickSearch } from "@/components/home/quick-search";
 import { HERO_MAIN_IMAGE, HERO_SIDE_IMAGE } from "@/lib/home-images";
@@ -64,6 +65,15 @@ export async function HomeHero() {
 
           <div className="home-rise mt-7" style={{ animationDelay: "300ms" }}>
             <QuickSearch provinces={provinces} />
+            <p className="mt-3 text-sm text-white/80 lg:text-muted-foreground">
+              Muốn xem tin đăng tự do?{" "}
+              <Link
+                href="/tin-dang"
+                className="font-semibold text-primary underline-offset-4 hover:underline"
+              >
+                Khám phá chợ tin đăng
+              </Link>
+            </p>
           </div>
         </div>
 

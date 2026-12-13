@@ -10,25 +10,11 @@ export interface PublicLocation extends LocationSummary {
   longitude: string | null;
 }
 
-export interface LandlordPublic {
-  name: string;
-  phone: string | null;
-}
-
-export interface HouseCard {
-  id: number;
-  slug: string;
-  name: string;
-  location: LocationSummary;
-  minPrice: string;
-  availableRoomCount: number;
-  primaryImageUrl: string | null;
-  allowDirectPayment: boolean;
-}
-
-export interface HouseSearchResult {
-  items: HouseCard[];
-  nextCursor: string | null;
+export interface PublicPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
 }
 
 export interface PublicImage {
@@ -45,75 +31,6 @@ export interface AmenitySummary {
   icon: string | null;
 }
 
-export interface ServiceSummary {
-  id: number;
-  name: string;
-  unit: string;
-  price: string;
-  calcType: string;
-  quantity: string;
-  customPrice: string;
-}
-
-export interface RoomSummary {
-  id: number;
-  roomNumber: string;
-  floor: number;
-  priceRoom: string;
-  depositAmount: string;
-  area: string;
-  maxPeople: number;
-  currentPeople: number;
-  status: string;
-  description: string | null;
-  primaryImageUrl: string | null;
-}
-
-export interface HouseDetail {
-  house: {
-    id: number;
-    slug: string;
-    name: string;
-    description: string | null;
-    rules: string | null;
-    parkingInfo: string | null;
-    curfewInfo: string | null;
-    location: PublicLocation;
-    landlord: LandlordPublic;
-    allowDirectPayment: boolean;
-  };
-  images: PublicImage[];
-  rooms: RoomSummary[];
-  services: ServiceSummary[];
-  locked: boolean;
-}
-
-export interface RoomDetail {
-  room: {
-    id: number;
-    roomNumber: string;
-    floor: number;
-    priceRoom: string;
-    depositAmount: string;
-    area: string;
-    maxPeople: number;
-    currentPeople: number;
-    status: string;
-    description: string | null;
-  };
-  house: {
-    id: number;
-    slug: string;
-    name: string;
-    location: PublicLocation;
-    landlord: LandlordPublic;
-  };
-  images: PublicImage[];
-  amenities: AmenitySummary[];
-  services: ServiceSummary[];
-  locked: boolean;
-}
-
 export interface AmenityListItem {
   id: number;
   name: string;
@@ -121,8 +38,10 @@ export interface AmenityListItem {
 }
 
 export interface PublicSearchQuery {
-  cursor?: string;
+  page?: number;
   limit?: number;
+  sort?: "newest" | "price_asc" | "price_desc";
+  propertyType?: ListingCategory;
   q?: string;
   provinceName?: string;
   wardName?: string;
@@ -190,6 +109,19 @@ export interface ListingCard {
 
 export interface ListingImage extends PublicImage {}
 
+export interface ListingRoomSource {
+  id: number;
+  roomNumber: string;
+  floor: number | null;
+  status: string;
+  maxPeople: number;
+  currentPeople: number;
+  houseId: number | null;
+  houseName: string;
+  houseSlug: string;
+  allowDirectPayment: boolean;
+}
+
 export interface ListingDetail {
   listing: {
     id: number;
@@ -211,6 +143,7 @@ export interface ListingDetail {
     viewCount: number;
     isFavorite: boolean;
   };
+  room: ListingRoomSource | null;
   images: ListingImage[];
   amenities: AmenitySummary[];
 }
@@ -270,6 +203,7 @@ export interface ListingSearchQuery {
   maxPrice?: string;
   minArea?: string;
   maxArea?: string;
+  amenities?: number[];
   sort?: "newest" | "price_asc" | "price_desc" | "vip";
 }
 
@@ -300,4 +234,32 @@ export interface MyListing {
   viewCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ListingSourceRoom {
+  id: number;
+  roomNumber: string;
+  floor: number | null;
+  priceRoom: string;
+  depositAmount: string;
+  area: string | null;
+  maxPeople: number;
+  currentPeople: number;
+  status: string;
+  propertyType: string;
+}
+
+export interface ListingSourceHouse {
+  id: number;
+  slug: string;
+  name: string;
+  address: string;
+  provinceName: string;
+  districtName: string | null;
+  wardName: string | null;
+  latitude: string | null;
+  longitude: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  rooms: ListingSourceRoom[];
 }

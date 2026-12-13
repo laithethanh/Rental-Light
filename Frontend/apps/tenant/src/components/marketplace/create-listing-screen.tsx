@@ -12,12 +12,20 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import { getApiErrorMessage } from "@repo/api-client";
 import type {
   ListingCategory,
   ListingPackage,
   ListingPackageCatalog,
+  ListingSourceHouse,
+  ListingSourceRoom,
 } from "@repo/types";
 import { listingApi, uploadApi } from "@/lib/api-domains";
 import { LISTING_CATEGORY_META } from "@/lib/listing-categories";
@@ -82,6 +90,9 @@ export function CreateListingScreen() {
   const [wardName, setWardName] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
+  const [sources, setSources] = useState<ListingSourceHouse[]>([]);
+  const [selectedRoomId, setSelectedRoomId] = useState<number | "">("");
+  const [selectedHouseId, setSelectedHouseId] = useState<number | undefined>();
   const [images, setImages] = useState<ImageItem[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
@@ -100,6 +111,60 @@ export function CreateListingScreen() {
         .map((image) => image.mediaId as number),
     [images],
   );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    listingApi
+      .listSources()
+      .then((result) => {
+        if (!cancelled) setSources(result.houses);
+      })
+      .catch(() => {
+        if (!cancelled) setSources([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSelectRoom = (value: string) => {
+    if (value === "") {
+      setSelectedRoomId("");
+      setSelectedHouseId(undefined);
+      return;
+    }
+
+    const roomId = Number(value);
+    const house = sources.find((item) =>
+      item.rooms.some((room) => room.id === roomId),
+    );
+    const room = house?.rooms.find((item) => item.id === roomId);
+
+    if (house === undefined || room === undefined) return;
+
+    setSelectedRoomId(room.id);
+    setSelectedHouseId(house.id);
+    setCategory(room.propertyType as ListingCategory);
+    setPrice(room.priceRoom);
+    setDepositAmount(room.depositAmount);
+    setArea(room.area ?? "");
+    setAddress(house.address);
+    setProvinceName(house.provinceName);
+    setDistrictName(house.districtName ?? "");
+    setWardName(house.wardName ?? "");
+    if (house.contactName !== null) setContactName(house.contactName);
+    if (house.contactPhone !== null) setContactPhone(house.contactPhone);
+  };
+
+  const selectedRoom = useMemo((): ListingSourceRoom | undefined => {
+    for (const house of sources) {
+      const room = house.rooms.find((item) => item.id === selectedRoomId);
+      if (room !== undefined) return room;
+    }
+    return undefined;
+  }, [selectedRoomId, sources]);
 
   const uploadOne = useCallback(async (item: ImageItem) => {
     try {
@@ -232,6 +297,8 @@ export function CreateListingScreen() {
         wardName: wardName.trim() === "" ? undefined : wardName.trim(),
         contactName: contactName.trim(),
         contactPhone: contactPhone.trim(),
+        houseId: selectedHouseId,
+        roomId: selectedRoomId === "" ? undefined : selectedRoomId,
         mediaIds: mediaIds.length > 0 ? mediaIds : undefined,
       });
 
@@ -430,6 +497,44 @@ export function CreateListingScreen() {
             ))}
           </div>
         </section>
+
+        {sources.length > 0 && (
+          <section className="rounded-2xl border border-border bg-surface-raised p-5 shadow-card">
+            <h2 className="text-sm font-bold text-foreground">Gắn với phòng</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Chọn phòng trong nhà của bạn để khách đặt lịch xem và đặt cọc trực
+              tiếp. Bỏ trống nếu đây là tin đăng tự do.
+            </p>
+            <div className="mt-3">
+              <Field label="Phòng cho thuê">
+                <select
+                  value={selectedRoomId}
+                  onChange={(event) => handleSelectRoom(event.target.value)}
+                  className="input-base"
+                >
+                  <option value="">Không gắn phòng (tin tự do)</option>
+                  {sources.map((house) => (
+                    <optgroup key={house.id} label={house.name}>
+                      {house.rooms.map((room) => (
+                        <option key={room.id} value={room.id}>
+                          Phòng {room.roomNumber}
+                          {room.floor === null ? "" : ` · Tầng ${room.floor}`} ·{" "}
+                          {formatVnd(room.priceRoom)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            {selectedRoom !== undefined && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Đã điền sẵn giá, cọc, diện tích và địa chỉ từ phòng. Bạn có thể
+                chỉnh lại bên dưới.
+              </p>
+            )}
+          </section>
+        )}
 
         <section className="rounded-2xl border border-border bg-surface-raised p-5 shadow-card">
           <h2 className="text-sm font-bold text-foreground">Thông tin cơ bản</h2>

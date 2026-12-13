@@ -3,19 +3,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Heart, Loader2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
+import type { MouseEvent } from "react";
 import { useToast } from "@/components/providers/toast-provider";
 import { useSession } from "@/hooks/use-session";
-import { favoriteApi } from "@/lib/api-domains";
+import { listingApi } from "@/lib/api-domains";
 import { cn } from "@/lib/utils";
 
 interface SaveButtonProps {
-  roomId: number;
+  listingId: number;
   variant?: "icon" | "default";
   className?: string;
 }
 
 export function SaveButton({
-  roomId,
+  listingId,
   variant = "icon",
   className,
 }: SaveButtonProps) {
@@ -26,30 +27,31 @@ export function SaveButton({
   const queryClient = useQueryClient();
 
   const favoritesQuery = useQuery({
-    queryKey: ["favorites"],
-    queryFn: () => favoriteApi.list(),
+    queryKey: ["listing-favorites"],
+    queryFn: () => listingApi.listFavorites(),
     enabled: status === "authenticated",
     staleTime: 60_000,
   });
 
   const saved =
-    favoritesQuery.data?.rooms.some((room) => room.id === roomId) ?? false;
+    favoritesQuery.data?.listings.some((listing) => listing.id === listingId) ??
+    false;
 
   const mutation = useMutation({
     mutationFn: async () => {
       if (saved) {
-        await favoriteApi.remove(roomId);
+        await listingApi.unfavorite(listingId);
       } else {
-        await favoriteApi.add(roomId);
+        await listingApi.favorite(listingId);
       }
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["favorites"] });
+      void queryClient.invalidateQueries({ queryKey: ["listing-favorites"] });
       toast({
-        title: saved ? "Đã bỏ lưu phòng" : "Đã lưu phòng",
+        title: saved ? "Đã bỏ lưu tin" : "Đã lưu tin",
         description: saved
           ? undefined
-          : "Bạn có thể xem lại trong mục Phòng đã lưu.",
+          : "Bạn có thể xem lại trong mục Tin đã lưu.",
         variant: "success",
       });
     },
@@ -64,7 +66,10 @@ export function SaveButton({
 
   const busy = status === "loading" || mutation.isPending;
 
-  const handleClick = () => {
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+
     if (busy) {
       return;
     }
@@ -83,7 +88,7 @@ export function SaveButton({
       onClick={handleClick}
       disabled={busy}
       aria-pressed={saved}
-      aria-label={saved ? "Bỏ lưu phòng" : "Lưu phòng"}
+      aria-label={saved ? "Bỏ lưu tin" : "Lưu tin"}
       className={cn(
         "inline-flex items-center justify-center gap-2 border border-border bg-surface-raised font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
         variant === "icon"
@@ -100,9 +105,7 @@ export function SaveButton({
           aria-hidden
         />
       )}
-      {variant === "default" && (
-        <span>{saved ? "Đã lưu" : "Lưu phòng"}</span>
-      )}
+      {variant === "default" && <span>{saved ? "Đã lưu" : "Lưu tin"}</span>}
     </button>
   );
 }

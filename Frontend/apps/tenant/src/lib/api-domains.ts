@@ -2,7 +2,6 @@ import {
   createBillingApi,
   createContractApi,
   createDepositApi,
-  createFavoriteApi,
   createFileApi,
   createHandoverApi,
   createListingApi,
@@ -19,7 +18,6 @@ import { api } from "./api";
 
 export const publicApi = createPublicApi(api);
 export const meApi = createMeApi(api);
-export const favoriteApi = createFavoriteApi(api);
 export const notificationApi = createNotificationApi(api);
 export const rentalRequestApi = createRentalRequestApi(api);
 export const depositApi = createDepositApi(api);

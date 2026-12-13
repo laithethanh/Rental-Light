@@ -230,7 +230,7 @@ export function BillsPage() {
           title="Chưa có hóa đơn"
           description="Khi chủ trọ phát hành hóa đơn tháng, bạn sẽ thấy chi tiết và trạng thái thanh toán tại đây."
           action={
-            <Button nativeButton={false} render={<Link href="/tim-phong" />}>
+            <Button nativeButton={false} render={<Link href="/tin-dang" />}>
               Tìm phòng ngay
             </Button>
           }
@@ -269,7 +269,7 @@ export function BillsPage() {
             payTarget.paidAmount,
           ).toFixed(2)}
           transferContent={`TT ${payTarget.billCode}`}
-          houseSlug={payTarget.houseSlug}
+          allowDirectPayment={payTarget.allowDirectPayment}
           billId={payTarget.id}
           instructionBillId={payTarget.id}
           onClose={() => setPayTarget(null)}
@@ -291,7 +291,7 @@ export function BillsPage() {
           transferContent={`TT ${multiTarget[0].billCode}${
             multiTarget.length > 1 ? ` +${multiTarget.length - 1}` : ""
           }`}
-          houseSlug={multiTarget[0].houseSlug}
+          allowDirectPayment={multiTarget[0].allowDirectPayment}
           allocations={multiTarget.map((bill) => ({
             billId: bill.id,
             amount: remainingOf(bill.totalAmount, bill.paidAmount).toFixed(2),

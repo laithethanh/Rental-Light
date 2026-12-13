@@ -7,13 +7,9 @@ import { hashPassword } from '../../services/password.service';
 import { resetDatabase } from '../helpers/database';
 import {
   createHouse,
-  createHouseImage,
-  createMediaAsset,
-  createRentalRequest,
+  createListing,
   createRoleAssignment,
   createRoom,
-  createRoomAmenity,
-  createRoomImage,
   createUser,
   ensureLandlordProfile,
   findRoleId,
@@ -68,6 +64,25 @@ const expectError = (response: { body: { code?: string } }, code: string) => {
   expect(response.body.code).toBe(code);
 };
 
+const publishListing = async (
+  landlordId: number,
+  overrides: {
+    houseId?: number;
+    roomId?: number;
+    slug: string;
+    title: string;
+    status?: 'published' | 'expired' | 'draft' | 'hidden';
+  },
+): Promise<number> =>
+  createListing(sequelize, landlordId, {
+    houseId: overrides.houseId ?? null,
+    roomId: overrides.roomId ?? null,
+    slug: overrides.slug,
+    title: overrides.title,
+    status: overrides.status ?? 'published',
+    publishedAt: new Date(),
+  });
+
 beforeAll(async () => {
   passwordHash = await hashPassword(PASSWORD);
 });
@@ -81,18 +96,41 @@ afterAll(async () => {
   await sequelize.close();
 });
 
-describe('Public catalog API', () => {
-  it('searches only published houses with bookable rooms and hides private detail fields from anonymous viewers', async () => {
+describe('Public listing catalog API', () => {
+  it('returns published listings, free listings, and hides listings tied to unavailable rooms', async () => {
     const landlord = await makeAccount('landlord_manager');
-    const visibleHouse = await createHouse(sequelize, landlord.userId, {
+    const houseId = await createHouse(sequelize, landlord.userId, {
       name: 'Nhà Mặt Tiền Trung Tâm',
       slug: 'public-visible-house',
-      address: '123 Đường Công Khai',
       listingStatus: 'published',
     });
-    const visibleRoom = await createRoom(sequelize, visibleHouse, {
+    const availableRoom = await createRoom(sequelize, houseId, {
       roomNumber: 'P-101',
       priceRoom: '2500000.00',
+      paidListing: false,
+    });
+    await publishListing(landlord.userId, {
+      houseId,
+      roomId: availableRoom,
+      slug: 'listing-visible-room',
+      title: 'Phòng mặt tiền trung tâm',
+    });
+
+    const fullRoom = await createRoom(sequelize, houseId, {
+      roomNumber: 'F-101',
+      status: 'full',
+      paidListing: false,
+    });
+    await publishListing(landlord.userId, {
+      houseId,
+      roomId: fullRoom,
+      slug: 'listing-full-room',
+      title: 'Phòng đã kín chỗ',
+    });
+
+    await publishListing(landlord.userId, {
+      slug: 'listing-free',
+      title: 'Tin đăng tự do',
     });
 
     const hiddenHouse = await createHouse(sequelize, landlord.userId, {
@@ -100,171 +138,118 @@ describe('Public catalog API', () => {
       slug: 'public-hidden-house',
       listingStatus: 'hidden',
     });
-    await createRoom(sequelize, hiddenHouse, { roomNumber: 'H-101' });
-
-    const draftHouse = await createHouse(sequelize, landlord.userId, {
-      name: 'Nhà Bản Nháp',
-      slug: 'public-draft-house',
-      listingStatus: 'draft',
+    const hiddenRoom = await createRoom(sequelize, hiddenHouse, {
+      roomNumber: 'H-101',
+      paidListing: false,
     });
-    await createRoom(sequelize, draftHouse, { roomNumber: 'D-101' });
-
-    const fullHouse = await createHouse(sequelize, landlord.userId, {
-      name: 'Nhà Hết Phòng',
-      slug: 'public-full-house',
-      listingStatus: 'published',
+    await publishListing(landlord.userId, {
+      houseId: hiddenHouse,
+      roomId: hiddenRoom,
+      slug: 'listing-hidden-house',
+      title: 'Tin nhà đang ẩn',
     });
-    await createRoom(sequelize, fullHouse, { roomNumber: 'F-101', status: 'full' });
 
     const search = await createApiClient()
-      .get('/api/public/houses')
-      .query({ provinceName: 'Hồ Chí Minh', q: 'Mặt Tiền', limit: 10 })
+      .get('/api/public/listings')
+      .query({ q: 'trung tâm', limit: 10 })
       .expect(200);
 
-    expect(search.body.data.items).toHaveLength(1);
-    expect(search.body.data.items[0]).toMatchObject({
-      id: visibleHouse,
-      slug: 'public-visible-house',
-      availableRoomCount: 1,
-      minPrice: '2500000.00',
+    expect(search.body.data.map((item: { slug: string }) => item.slug)).toEqual([
+      'listing-visible-room',
+    ]);
+    expect(search.body.data[0]).toMatchObject({
+      price: '2500000.00',
+      status: 'published',
+      expired: false,
     });
-    expect(search.body.data.nextCursor).toBeNull();
+    expect(search.body.pagination).toMatchObject({ page: 1, limit: 10, total: 1 });
 
-    const hiddenSearch = await createApiClient()
-      .get('/api/public/houses')
-      .query({ q: 'Đang Ẩn' })
+    const freeSearch = await createApiClient()
+      .get('/api/public/listings')
+      .query({ q: 'tự do' })
       .expect(200);
-    expect(hiddenSearch.body.data.items).toHaveLength(0);
-
-    const anonymousDetail = await createApiClient()
-      .get('/api/public/houses/public-visible-house')
-      .expect(200);
-    expect(anonymousDetail.body.data).toMatchObject({
-      locked: true,
-      house: {
-        id: visibleHouse,
-        location: { address: null, latitude: null, longitude: null },
-        landlord: { phone: null },
-      },
-    });
-    expect(anonymousDetail.body.data.rooms).toEqual([
-      expect.objectContaining({ id: visibleRoom, roomNumber: 'P-101' }),
+    expect(freeSearch.body.data.map((item: { slug: string }) => item.slug)).toEqual([
+      'listing-free',
     ]);
 
-    const ownerDetail = await landlord.agent
-      .get('/api/public/houses/public-visible-house')
-      .set('Authorization', bearer(landlord.accessToken))
+    const hiddenSearch = await createApiClient()
+      .get('/api/public/listings')
+      .query({ q: 'đang ẩn' })
       .expect(200);
-    expect(ownerDetail.body.data).toMatchObject({
-      locked: false,
-      house: {
-        location: { address: '123 Đường Công Khai' },
-        landlord: { phone: expect.any(String) },
-      },
-    });
-
-    const tenant = await makeAccount('tenant');
-    await createRentalRequest(sequelize, { userId: tenant.userId, roomId: visibleRoom }, {
-      status: 'confirmed',
-    });
-    const tenantDetail = await tenant.agent
-      .get('/api/public/houses/public-visible-house')
-      .set('Authorization', bearer(tenant.accessToken))
-      .expect(200);
-    expect(tenantDetail.body.data).toMatchObject({
-      locked: false,
-      house: { location: { address: '123 Đường Công Khai' } },
-    });
-
-    const admin = await makeAccount('admin');
-    const adminDetail = await admin.agent
-      .get('/api/public/houses/public-visible-house')
-      .set('Authorization', bearer(admin.accessToken))
-      .expect(200);
-    expect(adminDetail.body.data.locked).toBe(false);
-
-    const missing = await createApiClient()
-      .get('/api/public/houses/public-hidden-house')
-      .expect(404);
-    expectError(missing, 'HOUSE_NOT_FOUND');
+    expect(hiddenSearch.body.data).toHaveLength(0);
   });
 
-  it('serves public room detail and manages favorites idempotently', async () => {
+  it('serves listing detail with room and house context', async () => {
     const landlord = await makeAccount('landlord_manager');
-    const tenant = await makeAccount('tenant');
     const houseId = await createHouse(sequelize, landlord.userId, {
-      slug: 'favorite-house',
+      name: 'Nhà Trọ Ánh Dương',
+      slug: 'detail-house',
       listingStatus: 'published',
+      allowDirectPayment: false,
     });
     const roomId = await createRoom(sequelize, houseId, {
-      roomNumber: 'F-201',
+      roomNumber: 'D-201',
       priceRoom: '3200000.00',
+      paidListing: false,
+    });
+    await publishListing(landlord.userId, {
+      houseId,
+      roomId,
+      slug: 'listing-detail',
+      title: 'Phòng D-201',
     });
 
     const detail = await createApiClient()
-      .get(`/api/public/rooms/${roomId}`)
+      .get('/api/public/listings/listing-detail')
       .expect(200);
-    expect(detail.body.data).toMatchObject({
-      locked: true,
-      room: { id: roomId, roomNumber: 'F-201' },
-      house: { location: { address: null }, landlord: { phone: null } },
+
+    expect(detail.body.data.listing).toMatchObject({
+      slug: 'listing-detail',
+      title: 'Phòng D-201',
+      price: '3200000.00',
+      expired: false,
+      contact: { phone: '0900000000' },
+    });
+    expect(detail.body.data.room).toMatchObject({
+      id: roomId,
+      roomNumber: 'D-201',
+      houseId,
+      houseName: 'Nhà Trọ Ánh Dương',
+      houseSlug: 'detail-house',
+      allowDirectPayment: false,
     });
 
-    await createApiClient()
-      .put(`/api/me/favorites/${roomId}`)
-      .expect(401);
-
-    const added = await tenant.agent
-      .put(`/api/me/favorites/${roomId}`)
-      .set('Authorization', bearer(tenant.accessToken))
-      .expect(200);
-    expect(added.body.data).toEqual({ roomId, favorited: true });
-
-    await tenant.agent
-      .put(`/api/me/favorites/${roomId}`)
-      .set('Authorization', bearer(tenant.accessToken))
-      .expect(200);
-
-    const favorites = await tenant.agent
-      .get('/api/me/favorites')
-      .set('Authorization', bearer(tenant.accessToken))
-      .expect(200);
-    expect(favorites.body.data.rooms).toEqual([
-      expect.objectContaining({
-        id: roomId,
-        roomNumber: 'F-201',
-        primaryImageUrl: null,
-        house: expect.objectContaining({ id: houseId, slug: 'favorite-house' }),
-      }),
-    ]);
-
-    await tenant.agent
-      .delete(`/api/me/favorites/${roomId}`)
-      .set('Authorization', bearer(tenant.accessToken))
-      .expect(204);
-
-    const empty = await tenant.agent
-      .get('/api/me/favorites')
-      .set('Authorization', bearer(tenant.accessToken))
-      .expect(200);
-    expect(empty.body.data.rooms).toEqual([]);
-
-    const missingRoom = await tenant.agent
-      .put('/api/me/favorites/999999')
-      .set('Authorization', bearer(tenant.accessToken))
+    const missing = await createApiClient()
+      .get('/api/public/listings/does-not-exist')
       .expect(404);
-    expectError(missingRoom, 'ROOM_NOT_FOUND');
+    expectError(missing, 'LISTING_NOT_FOUND');
+  });
 
-    const hiddenHouse = await createHouse(sequelize, landlord.userId, {
-      slug: 'favorite-hidden-house',
-      listingStatus: 'hidden',
+  it('keeps expired listings visible while the linked room is still available', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const houseId = await createHouse(sequelize, landlord.userId, {
+      slug: 'expired-house',
+      listingStatus: 'published',
     });
-    const hiddenRoom = await createRoom(sequelize, hiddenHouse, { roomNumber: 'H-201' });
-    const hiddenFavorite = await tenant.agent
-      .put(`/api/me/favorites/${hiddenRoom}`)
-      .set('Authorization', bearer(tenant.accessToken))
-      .expect(404);
-    expectError(hiddenFavorite, 'ROOM_NOT_FOUND');
+    const roomId = await createRoom(sequelize, houseId, { paidListing: false });
+    await publishListing(landlord.userId, {
+      houseId,
+      roomId,
+      slug: 'listing-expired',
+      title: 'Tin đã hết hạn',
+      status: 'expired',
+    });
+
+    const detail = await createApiClient()
+      .get('/api/public/listings/listing-expired')
+      .expect(200);
+
+    expect(detail.body.data.listing).toMatchObject({
+      expired: true,
+      status: 'expired',
+      contact: { phone: null },
+    });
+    expect(detail.body.data.room).toMatchObject({ id: roomId });
   });
 
   it('returns the public amenity catalog to anonymous viewers', async () => {
@@ -281,7 +266,30 @@ describe('Public catalog API', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('hides published listings when the landlord account is locked', async () => {
+  it('builds a sitemap from published listings only', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    await publishListing(landlord.userId, {
+      slug: 'sitemap-visible',
+      title: 'Tin hiển thị',
+    });
+
+    const draftId = await createListing(sequelize, landlord.userId, {
+      slug: 'sitemap-draft',
+      title: 'Tin nháp',
+      status: 'draft',
+    });
+    expect(draftId).toBeGreaterThan(0);
+
+    const sitemap = await createApiClient()
+      .get('/api/public/sitemap')
+      .expect(200);
+
+    const urls = sitemap.body.data.listings.map((item: { url: string }) => item.url);
+    expect(urls.some((url: string) => url.endsWith('/tin/sitemap-visible'))).toBe(true);
+    expect(urls.some((url: string) => url.endsWith('/tin/sitemap-draft'))).toBe(false);
+  });
+
+  it('hides listings when the landlord account is locked', async () => {
     const landlord = await makeAccount('landlord_manager');
     const houseId = await createHouse(sequelize, landlord.userId, {
       name: 'Nhà Chủ Đã Khóa',
@@ -289,249 +297,78 @@ describe('Public catalog API', () => {
       listingStatus: 'published',
     });
     const roomId = await createRoom(sequelize, houseId, { roomNumber: 'L-101' });
+    await publishListing(landlord.userId, {
+      houseId,
+      roomId,
+      slug: 'locked-landlord-listing',
+      title: 'Tin chủ đã khóa',
+    });
 
     await sequelize.query('UPDATE users SET status = ? WHERE id = ?', {
       replacements: ['locked', landlord.userId],
     });
 
     const search = await createApiClient()
-      .get('/api/public/houses')
-      .query({ q: 'Chủ Đã Khóa' })
+      .get('/api/public/listings')
+      .query({ q: 'chủ đã khóa' })
       .expect(200);
-    expect(search.body.data.items).toHaveLength(0);
+    expect(search.body.data).toHaveLength(0);
 
     const detail = await createApiClient()
-      .get('/api/public/houses/locked-landlord-house')
+      .get('/api/public/listings/locked-landlord-listing')
       .expect(404);
-    expectError(detail, 'HOUSE_NOT_FOUND');
-
-    const roomDetail = await createApiClient()
-      .get(`/api/public/rooms/${roomId}`)
-      .expect(404);
-    expectError(roomDetail, 'ROOM_NOT_FOUND');
+    expectError(detail, 'LISTING_NOT_FOUND');
 
     const sitemap = await createApiClient()
       .get('/api/public/sitemap')
       .expect(200);
-    const houseUrls = sitemap.body.data.houses.map((item: { url: string }) => item.url);
-    const roomUrls = sitemap.body.data.rooms.map((item: { url: string }) => item.url);
-    expect(houseUrls.some((url: string) => url.endsWith('/houses/locked-landlord-house'))).toBe(false);
-    expect(roomUrls.some((url: string) => url.endsWith(`/rooms/${roomId}`))).toBe(false);
-  });
-
-  it('blocks favorites for locked accounts using a previously issued token', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const tenant = await makeAccount('tenant');
-    const houseId = await createHouse(sequelize, landlord.userId, {
-      slug: 'locked-tenant-house',
-      listingStatus: 'published',
-    });
-    const roomId = await createRoom(sequelize, houseId, { roomNumber: 'LT-101' });
-
-    await tenant.agent
-      .put(`/api/me/favorites/${roomId}`)
-      .set('Authorization', bearer(tenant.accessToken))
-      .expect(200);
-
-    await sequelize.query('UPDATE users SET status = ? WHERE id = ?', {
-      replacements: ['locked', tenant.userId],
-    });
-
-    const list = await tenant.agent
-      .get('/api/me/favorites')
-      .set('Authorization', bearer(tenant.accessToken))
-      .expect(403);
-    expectError(list, 'ACCOUNT_NOT_ACTIVE');
-
-    const add = await tenant.agent
-      .put(`/api/me/favorites/${roomId}`)
-      .set('Authorization', bearer(tenant.accessToken))
-      .expect(403);
-    expectError(add, 'ACCOUNT_NOT_ACTIVE');
-
-    const remove = await tenant.agent
-      .delete(`/api/me/favorites/${roomId}`)
-      .set('Authorization', bearer(tenant.accessToken))
-      .expect(403);
-    expectError(remove, 'ACCOUNT_NOT_ACTIVE');
-  });
-
-  it('builds a sitemap from published houses and bookable rooms only', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const visibleHouse = await createHouse(sequelize, landlord.userId, {
-      slug: 'sitemap-visible-house',
-      listingStatus: 'published',
-    });
-    const visibleRoom = await createRoom(sequelize, visibleHouse, { roomNumber: 'S-101' });
-
-    const hiddenHouse = await createHouse(sequelize, landlord.userId, {
-      slug: 'sitemap-hidden-house',
-      listingStatus: 'hidden',
-    });
-    await createRoom(sequelize, hiddenHouse, { roomNumber: 'S-201' });
-
-    const fullHouse = await createHouse(sequelize, landlord.userId, {
-      slug: 'sitemap-full-house',
-      listingStatus: 'published',
-    });
-    const fullRoom = await createRoom(sequelize, fullHouse, { roomNumber: 'S-301', status: 'full' });
-
-    const sitemap = await createApiClient()
-      .get('/api/public/sitemap')
-      .expect(200);
-
-    const houseUrls = sitemap.body.data.houses.map((item: { url: string }) => item.url);
-    const roomUrls = sitemap.body.data.rooms.map((item: { url: string }) => item.url);
-
-    expect(houseUrls.some((url: string) => url.endsWith('/houses/sitemap-visible-house'))).toBe(true);
-    expect(houseUrls.some((url: string) => url.endsWith('/houses/sitemap-full-house'))).toBe(true);
-    expect(houseUrls.some((url: string) => url.endsWith('/houses/sitemap-hidden-house'))).toBe(false);
-    expect(roomUrls.some((url: string) => url.endsWith(`/rooms/${visibleRoom}`))).toBe(true);
-    expect(roomUrls.some((url: string) => url.endsWith(`/rooms/${fullRoom}`))).toBe(false);
+    const urls = sitemap.body.data.listings.map((item: { url: string }) => item.url);
+    expect(urls.some((url: string) => url.endsWith('/tin/locked-landlord-listing'))).toBe(false);
   });
 });
 
-describe('Public search filters and pagination API', () => {
-  it('filters by price, area and amenities', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const houseId = await createHouse(sequelize, landlord.userId, {
-      name: 'Căn Hộ Sunrise',
-      listingStatus: 'published',
-    });
-    const roomId = await createRoom(sequelize, houseId, { priceRoom: '3000000.00' });
-    await updateRow(sequelize, 'rooms', roomId, { area: '25.00' });
-
-    const amenities = await sequelize.query<{ id: number }>(
-      'SELECT id FROM amenities ORDER BY id LIMIT 2',
-      { type: QueryTypes.SELECT },
-    );
-    const [firstAmenity, secondAmenity] = amenities.map((row) => Number(row.id));
-    if (firstAmenity === undefined || secondAmenity === undefined) throw new Error('No amenities');
-    await createRoomAmenity(sequelize, { roomId, amenityId: firstAmenity });
-    await createRoomAmenity(sequelize, { roomId, amenityId: secondAmenity });
-
-    const matching = await createApiClient()
-      .get('/api/public/houses')
-      .query({
-        q: 'sunrise',
-        minPrice: '1000000',
-        maxPrice: '4000000',
-        minArea: '20',
-        maxArea: '30',
-        amenities: `${firstAmenity},${secondAmenity}`,
-      })
-      .expect(200);
-    expect(matching.body.data.items.map((item: { id: number }) => item.id)).toEqual([houseId]);
-
-    const tooExpensive = await createApiClient()
-      .get('/api/public/houses')
-      .query({ q: 'sunrise', maxPrice: '2000000' })
-      .expect(200);
-    expect(tooExpensive.body.data.items).toEqual([]);
-
-    const missingAmenity = await createApiClient()
-      .get('/api/public/houses')
-      .query({ q: 'sunrise', amenities: `${firstAmenity},999999` })
-      .expect(200);
-    expect(missingAmenity.body.data.items).toEqual([]);
-  });
-
-  it('paginates with a cursor without duplicates', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const firstHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
-    await createRoom(sequelize, firstHouse);
-    const secondHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
-    await createRoom(sequelize, secondHouse);
-
-    const pageOne = await createApiClient()
-      .get('/api/public/houses')
-      .query({ limit: 1 })
-      .expect(200);
-    expect(pageOne.body.data.items).toHaveLength(1);
-    expect(pageOne.body.data.nextCursor).not.toBeNull();
-
-    const pageTwo = await createApiClient()
-      .get('/api/public/houses')
-      .query({ limit: 1, cursor: pageOne.body.data.nextCursor })
-      .expect(200);
-    expect(pageTwo.body.data.items).toHaveLength(1);
-    expect(pageTwo.body.data.items[0].id).not.toBe(pageOne.body.data.items[0].id);
-    expect(pageTwo.body.data.nextCursor).toBeNull();
-  });
-
-  it('rejects invalid search parameters', async () => {
-    for (const query of [
-      { limit: 0 },
-      { limit: 51 },
-      { cursor: 'bad!' },
-      { minPrice: '100', maxPrice: '50' },
-      { amenities: '0' },
-    ]) {
-      const response = await createApiClient().get('/api/public/houses').query(query).expect(400);
-      expectError(response, 'VALIDATION_ERROR');
-    }
-  });
-});
-
-describe('Public detail and favorite media API', () => {
-  it('unlocks a room for its owner and for a tenant with a confirmed request', async () => {
+describe('Listing favorites API', () => {
+  it('manages listing favorites idempotently', async () => {
     const landlord = await makeAccount('landlord_manager');
     const tenant = await makeAccount('tenant');
-    const houseId = await createHouse(sequelize, landlord.userId, {
-      slug: 'room-unlock-house',
-      listingStatus: 'published',
+    const listingId = await createListing(sequelize, landlord.userId, {
+      slug: 'favorite-listing',
+      title: 'Tin được lưu',
+      status: 'published',
+      publishedAt: new Date(),
     });
-    const roomId = await createRoom(sequelize, houseId);
 
-    const anonymous = await createApiClient()
-      .get(`/api/public/rooms/${roomId}`)
-      .expect(200);
-    expect(anonymous.body.data.locked).toBe(true);
-
-    const owner = await landlord.agent
-      .get(`/api/public/rooms/${roomId}`)
-      .set('Authorization', bearer(landlord.accessToken))
-      .expect(200);
-    expect(owner.body.data.locked).toBe(false);
-
-    await createRentalRequest(sequelize, { userId: tenant.userId, roomId }, { status: 'confirmed' });
-    const tenantView = await tenant.agent
-      .get(`/api/public/rooms/${roomId}`)
-      .set('Authorization', bearer(tenant.accessToken))
-      .expect(200);
-    expect(tenantView.body.data.locked).toBe(false);
-  });
-
-  it('returns the primary image for favorites and house detail', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const tenant = await makeAccount('tenant');
-    const houseId = await createHouse(sequelize, landlord.userId, {
-      slug: 'media-house',
-      listingStatus: 'published',
-    });
-    const roomId = await createRoom(sequelize, houseId);
-    const houseMedia = await createMediaAsset(sequelize, landlord.userId, { purpose: 'house' });
-    await createHouseImage(sequelize, houseId, houseMedia, { isPrimary: true });
-    const roomMedia = await createMediaAsset(sequelize, landlord.userId, { purpose: 'room' });
-    await createRoomImage(sequelize, roomId, roomMedia, { isPrimary: true });
+    await createApiClient()
+      .post(`/api/listings/${listingId}/favorite`)
+      .expect(401);
 
     await tenant.agent
-      .put(`/api/me/favorites/${roomId}`)
+      .post(`/api/listings/${listingId}/favorite`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(200);
+    await tenant.agent
+      .post(`/api/listings/${listingId}/favorite`)
       .set('Authorization', bearer(tenant.accessToken))
       .expect(200);
 
     const favorites = await tenant.agent
-      .get('/api/me/favorites')
+      .get('/api/me/listing-favorites')
       .set('Authorization', bearer(tenant.accessToken))
       .expect(200);
-    expect(favorites.body.data.rooms[0].primaryImageUrl).toMatch(
-      /^https:\/\/cdn\.test\/test\/room\//,
-    );
+    expect(favorites.body.data.listings).toEqual([
+      expect.objectContaining({ id: listingId, slug: 'favorite-listing' }),
+    ]);
 
-    const detail = await createApiClient()
-      .get('/api/public/houses/media-house')
+    await tenant.agent
+      .delete(`/api/listings/${listingId}/favorite`)
+      .set('Authorization', bearer(tenant.accessToken))
       .expect(200);
-    expect(detail.body.data.images[0].url).toMatch(/^https:\/\/cdn\.test\/test\/house\//);
+
+    const empty = await tenant.agent
+      .get('/api/me/listing-favorites')
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(200);
+    expect(empty.body.data.listings).toEqual([]);
   });
 
   it('drops a favorite once the room stops being bookable', async () => {
@@ -541,36 +378,163 @@ describe('Public detail and favorite media API', () => {
       slug: 'favorite-full-house',
       listingStatus: 'published',
     });
-    const roomId = await createRoom(sequelize, houseId);
+    const roomId = await createRoom(sequelize, houseId, { paidListing: false });
+    const listingId = await publishListing(landlord.userId, {
+      houseId,
+      roomId,
+      slug: 'favorite-room-listing',
+      title: 'Tin phòng sắp kín',
+    });
 
     await tenant.agent
-      .put(`/api/me/favorites/${roomId}`)
+      .post(`/api/listings/${listingId}/favorite`)
       .set('Authorization', bearer(tenant.accessToken))
       .expect(200);
 
     await updateRow(sequelize, 'rooms', roomId, { status: 'full' });
 
     const favorites = await tenant.agent
-      .get('/api/me/favorites')
+      .get('/api/me/listing-favorites')
       .set('Authorization', bearer(tenant.accessToken))
       .expect(200);
-    expect(favorites.body.data.rooms).toEqual([]);
+    expect(favorites.body.data.listings).toEqual([]);
   });
 
-  it('validates public room ids and favorite params', async () => {
+  it('blocks favorites for locked accounts using a previously issued token', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const tenant = await makeAccount('tenant');
+    const listingId = await createListing(sequelize, landlord.userId, {
+      slug: 'locked-tenant-listing',
+      title: 'Tin lưu bởi tài khoản khóa',
+      status: 'published',
+      publishedAt: new Date(),
+    });
+
+    await tenant.agent
+      .post(`/api/listings/${listingId}/favorite`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(200);
+
+    await sequelize.query('UPDATE users SET status = ? WHERE id = ?', {
+      replacements: ['locked', tenant.userId],
+    });
+
+    const list = await tenant.agent
+      .get('/api/me/listing-favorites')
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(403);
+    expectError(list, 'ACCOUNT_NOT_ACTIVE');
+
+    const add = await tenant.agent
+      .post(`/api/listings/${listingId}/favorite`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(403);
+    expectError(add, 'ACCOUNT_NOT_ACTIVE');
+
+    const remove = await tenant.agent
+      .delete(`/api/listings/${listingId}/favorite`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(403);
+    expectError(remove, 'ACCOUNT_NOT_ACTIVE');
+  });
+});
+
+describe('Public listing search filters and pagination API', () => {
+  it('filters by price, area and amenities', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    const houseId = await createHouse(sequelize, landlord.userId, {
+      name: 'Căn Hộ Sunrise',
+      listingStatus: 'published',
+    });
+    const roomId = await createRoom(sequelize, houseId, {
+      priceRoom: '3000000.00',
+      paidListing: false,
+    });
+    await updateRow(sequelize, 'rooms', roomId, { area: '25.00' });
+    await publishListing(landlord.userId, {
+      houseId,
+      roomId,
+      slug: 'sunrise-room',
+      title: 'Căn hộ Sunrise',
+    });
+
+    const firstAmenity = 1;
+    const amenityRows = await sequelize.query<{ id: number }>(
+      'SELECT id FROM amenities ORDER BY id LIMIT 1',
+      { type: QueryTypes.SELECT },
+    );
+    const amenityId = Number(amenityRows[0]?.id ?? firstAmenity);
+    await sequelize.query(
+      'INSERT INTO listing_amenities (listingId, amenityId) SELECT id, ? FROM listings WHERE slug = ?',
+      { replacements: [amenityId, 'sunrise-room'] },
+    );
+
+    const matching = await createApiClient()
+      .get('/api/public/listings')
+      .query({
+        q: 'sunrise',
+        minPrice: '1000000',
+        maxPrice: '4000000',
+        minArea: '20',
+        maxArea: '30',
+        amenities: String(firstAmenity),
+      })
+      .expect(200);
+    expect(matching.body.data.map((item: { slug: string }) => item.slug)).toEqual([
+      'sunrise-room',
+    ]);
+
+    const tooExpensive = await createApiClient()
+      .get('/api/public/listings')
+      .query({ q: 'sunrise', maxPrice: '2000000' })
+      .expect(200);
+    expect(tooExpensive.body.data).toEqual([]);
+  });
+
+  it('paginates without duplicates', async () => {
+    const landlord = await makeAccount('landlord_manager');
+    await publishListing(landlord.userId, { slug: 'page-one', title: 'Tin trang một' });
+    await publishListing(landlord.userId, { slug: 'page-two', title: 'Tin trang hai' });
+
+    const pageOne = await createApiClient()
+      .get('/api/public/listings')
+      .query({ page: 1, limit: 1 })
+      .expect(200);
+    expect(pageOne.body.data).toHaveLength(1);
+    expect(pageOne.body.pagination).toMatchObject({ page: 1, limit: 1, total: 2, totalPages: 2 });
+
+    const pageTwo = await createApiClient()
+      .get('/api/public/listings')
+      .query({ page: 2, limit: 1 })
+      .expect(200);
+    expect(pageTwo.body.data).toHaveLength(1);
+    expect(pageTwo.body.data[0].id).not.toBe(pageOne.body.data[0].id);
+  });
+
+  it('rejects invalid search parameters', async () => {
+    for (const query of [
+      { limit: 0 },
+      { limit: 51 },
+      { page: 0 },
+      { minPrice: '100', maxPrice: '50' },
+      { amenities: '0' },
+    ]) {
+      const response = await createApiClient().get('/api/public/listings').query(query).expect(400);
+      expectError(response, 'VALIDATION_ERROR');
+    }
+  });
+
+  it('validates listing favorite ids', async () => {
     const tenant = await makeAccount('tenant');
 
-    const badRoom = await createApiClient().get('/api/public/rooms/abc').expect(400);
-    expectError(badRoom, 'VALIDATION_ERROR');
-
     const badAdd = await tenant.agent
-      .put('/api/me/favorites/abc')
+      .post('/api/listings/abc/favorite')
       .set('Authorization', bearer(tenant.accessToken))
       .expect(400);
     expectError(badAdd, 'VALIDATION_ERROR');
 
     const badRemove = await tenant.agent
-      .delete('/api/me/favorites/0')
+      .delete('/api/listings/0/favorite')
       .set('Authorization', bearer(tenant.accessToken))
       .expect(400);
     expectError(badRemove, 'VALIDATION_ERROR');

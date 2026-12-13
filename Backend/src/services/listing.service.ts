@@ -23,6 +23,7 @@ import type {
 import { appError } from '../utils/AppError';
 import { resolveMediaUrls } from './media/media.service';
 import { getAccessSnapshot } from './rbac.service';
+import { bumpPublicCatalogCache } from './publicCatalogCache.service';
 import {
   amountMatches,
   buildPaymentUrl,
@@ -363,6 +364,7 @@ export const updateListing = async (
 
   const updated = await repository.getListing(listingId);
   if (updated === null) throw appError('LISTING_NOT_FOUND');
+  void bumpPublicCatalogCache();
   return detailOf(updated);
 };
 
@@ -411,6 +413,7 @@ export const deleteListing = async (userId: number, listingId: number): Promise<
 
   await repository.saveListing(listingId, { status: 'canceled' });
   await repository.softDeleteListing(listingId);
+  void bumpPublicCatalogCache();
 };
 
 export const setListingVisibility = async (
@@ -438,6 +441,7 @@ export const setListingVisibility = async (
 
   const updated = await repository.getListing(listingId);
   if (updated === null) throw appError('LISTING_NOT_FOUND');
+  void bumpPublicCatalogCache();
   return detailOf(updated);
 };
 
@@ -685,13 +689,14 @@ const applyOrderFailure = async (
       );
     }
   });
+  void bumpPublicCatalogCache();
 };
 
 const applyOrderSuccess = async (
   orderCode: string,
   gatewayTxnId: string,
-): Promise<boolean> =>
-  sequelize.transaction(async (transaction) => {
+): Promise<boolean> => {
+  const applied = await sequelize.transaction(async (transaction) => {
     const locked = await repository.getOrderByCodeForUpdate(orderCode, transaction);
     if (locked === null || locked.status !== 'pending') return false;
 
@@ -755,6 +760,9 @@ const applyOrderSuccess = async (
 
     return true;
   });
+  if (applied) void bumpPublicCatalogCache();
+  return applied;
+};
 
 export const handleVnpayIpn = async (
   query: Record<string, unknown>,
@@ -878,6 +886,7 @@ export const approveListing = async (adminId: number, listingId: number) => {
 
   const updated = await repository.getListing(result.id);
   if (updated === null) throw appError('LISTING_NOT_FOUND');
+  void bumpPublicCatalogCache();
   return detailOf(updated);
 };
 
@@ -916,6 +925,7 @@ export const rejectListing = async (
 
   const updated = await repository.getListing(listingId);
   if (updated === null) throw appError('LISTING_NOT_FOUND');
+  void bumpPublicCatalogCache();
   return detailOf(updated);
 };
 
@@ -972,7 +982,10 @@ export const getPublicListingDetail = async (
   slug: string,
   viewerId: number | undefined,
 ) => {
-  const row = await repository.getPublicListingBySlug(slug);
+  const row = await repository.getPublicListingBySlug(
+    slug,
+    env.public.includePartiallyRented,
+  );
   if (row === null) throw appError('LISTING_NOT_FOUND');
 
   const [images, amenities, isFavorite] = await Promise.all([
@@ -1007,8 +1020,8 @@ export const getPublicListingDetail = async (
         longitude: row.longitude ?? null,
       },
       contact: {
-        name: row.contactName ?? null,
-        phone: row.contactPhone ?? null,
+        name: expired ? null : (row.contactName ?? null),
+        phone: expired ? null : (row.contactPhone ?? null),
       },
       tier: row.tier,
       status: row.status,
@@ -1021,6 +1034,22 @@ export const getPublicListingDetail = async (
       viewCount: Number(row.viewCount) + 1,
       isFavorite,
     },
+    room:
+      row.roomId === null || row.roomId === undefined
+        ? null
+        : {
+            id: row.roomId,
+            roomNumber: row.roomNumber ?? '',
+            floor: row.roomFloor ?? null,
+            status: row.roomStatus ?? 'available',
+            maxPeople: row.roomMaxPeople ?? 0,
+            currentPeople: row.roomCurrentPeople ?? 0,
+            houseId: row.houseId ?? null,
+            houseName: row.houseName ?? '',
+            houseSlug: row.houseSlug ?? '',
+            allowDirectPayment:
+              row.allowDirectPayment === true || Number(row.allowDirectPayment) === 1,
+          },
     images: images.map((image) => ({
       id: image.id,
       mediaId: image.mediaId,
@@ -1032,6 +1061,48 @@ export const getPublicListingDetail = async (
       id: amenity.id,
       name: amenity.name,
       icon: amenity.icon,
+    })),
+  };
+};
+
+export const listFavoriteListings = async (userId: number) => {
+  const rows = await repository.listFavoriteListings(
+    userId,
+    env.public.includePartiallyRented,
+  );
+  const primaryIds = rows
+    .map((row) => row.primaryMediaId)
+    .filter((id): id is number => id !== null);
+  const primaryUrls = await resolveMediaUrls(primaryIds);
+
+  return {
+    listings: await Promise.all(rows.map((row) => toPublicCard(row, primaryUrls))),
+  };
+};
+
+export const listListingSources = async (userId: number) => {
+  const [houses, rooms] = await Promise.all([
+    repository.listMyListingSourceHouses(userId),
+    repository.listMyListingSourceRooms(userId),
+  ]);
+
+  return {
+    houses: houses.map((house) => ({
+      ...house,
+      rooms: rooms
+        .filter((room) => room.houseId === house.id)
+        .map((room) => ({
+          id: room.id,
+          roomNumber: room.roomNumber,
+          floor: room.floor,
+          priceRoom: room.priceRoom,
+          depositAmount: room.depositAmount,
+          area: room.area,
+          maxPeople: room.maxPeople,
+          currentPeople: room.currentPeople,
+          status: room.status,
+          propertyType: room.propertyType,
+        })),
     })),
   };
 };
@@ -1080,6 +1151,7 @@ export const submitListing = async (userId: number, listingId: number) => {
 
   const updated = await repository.getListing(listingId);
   if (updated === null) throw appError('LISTING_NOT_FOUND');
+  void bumpPublicCatalogCache();
   return detailOf(updated);
 };
 
@@ -1124,6 +1196,7 @@ export const adminHideListing = async (
 
   const updated = await repository.getListing(listingId);
   if (updated === null) throw appError('LISTING_NOT_FOUND');
+  void bumpPublicCatalogCache();
   return detailOf(updated);
 };
 

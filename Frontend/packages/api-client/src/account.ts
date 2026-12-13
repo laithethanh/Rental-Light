@@ -1,6 +1,5 @@
 import type {
   CursorPage,
-  FavoriteRoom,
   MeResponse,
   NotificationItem,
   NotificationType,
@@ -65,13 +64,6 @@ export const createMeApi = (api: ApiClient) => ({
     api.delete<unknown>("/me", { data: { currentPassword } }),
 });
 
-export const createFavoriteApi = (api: ApiClient) => ({
-  list: () => api.get<{ rooms: FavoriteRoom[] }>("/me/favorites"),
-  add: (roomId: number) =>
-    api.post<{ roomId: number; favorited: true }>(`/me/favorites/${roomId}`),
-  remove: (roomId: number) => api.delete<void>(`/me/favorites/${roomId}`),
-});
-
 export const createNotificationApi = (api: ApiClient) => {
   const toParams = (query: NotificationListQuery) => ({
     ...query,
@@ -95,5 +87,4 @@ export const createNotificationApi = (api: ApiClient) => {
 };
 
 export type MeApi = ReturnType<typeof createMeApi>;
-export type FavoriteApi = ReturnType<typeof createFavoriteApi>;
 export type NotificationApi = ReturnType<typeof createNotificationApi>;

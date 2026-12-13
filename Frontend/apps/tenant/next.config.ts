@@ -4,6 +4,13 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  async redirects() {
+    return [
+      { source: "/tim-phong", destination: "/tin-dang", permanent: true },
+      { source: "/nha/:path*", destination: "/tin-dang", permanent: true },
+      { source: "/phong/:path*", destination: "/tin-dang", permanent: true },
+    ];
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "res.cloudinary.com" },

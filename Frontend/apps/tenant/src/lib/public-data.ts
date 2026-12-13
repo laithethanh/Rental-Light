@@ -1,7 +1,5 @@
 import type {
   AmenityListItem,
-  HouseCard,
-  HouseSearchResult,
   RegionCatalog,
 } from "@repo/types";
 import { cacheLife } from "next/cache";
@@ -37,21 +35,6 @@ async function loadEnvelope<T>(path: string): Promise<LoadResult<T>> {
   } catch {
     return { ok: false };
   }
-}
-
-export async function getLatestHouses(limit = 6): Promise<LoadResult<HouseCard[]>> {
-  "use cache";
-  cacheLife("minutes");
-
-  const result = await loadEnvelope<HouseSearchResult>(
-    `/public/houses?limit=${limit}`,
-  );
-
-  if (!result.ok) {
-    return { ok: false };
-  }
-
-  return { ok: true, data: result.data.items.slice(0, limit) };
 }
 
 export async function getPopularAmenities(

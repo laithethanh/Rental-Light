@@ -1,6 +1,5 @@
 import { QueryTypes } from 'sequelize';
 import {
-  Favorite,
   House,
   HouseImage,
   MediaAsset,
@@ -415,29 +414,6 @@ const seedRoomServices = async (
   await insertRows(RoomService, rows);
 };
 
-const seedFavorites = async (auth: AuthSeedResult, rooms: RoomRef[]): Promise<void> => {
-  const rows: Array<Record<string, unknown>> = [];
-  const seen = new Set<string>();
-
-  for (const tenant of auth.tenants) {
-    const count = faker.number.int({ min: 0, max: 3 });
-    for (let index = 0; index < count; index += 1) {
-      const room = pick(rooms);
-      const key = `${tenant.id}:${room.id}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        rows.push({
-          userId: tenant.id,
-          roomId: room.id,
-          createdAt: dateAgo(faker.number.int({ min: 1, max: 200 })),
-        });
-      }
-    }
-  }
-
-  await insertRows(Favorite, rows);
-};
-
 const seedStaffRoles = async (auth: AuthSeedResult, houses: HouseRef[]): Promise<void> => {
   const roleIds = auth.roleIds;
   const staffRoleIds = [
@@ -479,7 +455,6 @@ export const seedProperty = async (auth: AuthSeedResult): Promise<PropertySeedRe
   const roomAssets = await seedRoomAssets(rooms);
   const services = await seedServices(houses);
   await seedRoomServices(rooms, services);
-  await seedFavorites(auth, rooms);
   await seedStaffRoles(auth, houses);
 
   return { houses, rooms, services, roomAssets };

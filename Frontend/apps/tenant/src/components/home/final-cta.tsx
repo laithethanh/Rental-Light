@@ -29,7 +29,7 @@ export function FinalCta() {
           <div className="mt-7 flex justify-center">
             <Button
               nativeButton={false}
-              render={<Link href="/tim-phong" />}
+              render={<Link href="/tin-dang" />}
               className="h-11 gap-2 bg-white px-6 text-sm font-semibold text-primary hover:bg-white/90"
             >
               Bắt đầu tìm phòng

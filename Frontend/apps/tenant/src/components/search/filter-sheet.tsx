@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import {
   countPanelFilters,
   hasActiveFilters,
+  type FilterMode,
   type SearchFilters,
 } from "@/lib/search-filters";
 
@@ -19,6 +20,7 @@ interface FilterSheetProps {
   regions: RegionCatalog;
   onChange: (filters: SearchFilters) => void;
   onClear: () => void;
+  mode?: FilterMode;
 }
 
 export function FilterSheet({
@@ -29,6 +31,7 @@ export function FilterSheet({
   regions,
   onChange,
   onClear,
+  mode = "houses",
 }: FilterSheetProps) {
   const filterCount = countPanelFilters(filters);
 
@@ -61,6 +64,7 @@ export function FilterSheet({
               regions={regions}
               onChange={onChange}
               onClear={onClear}
+              mode={mode}
             />
           </div>
 

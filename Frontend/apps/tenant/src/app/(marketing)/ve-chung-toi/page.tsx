@@ -96,7 +96,7 @@ export default function AboutPage() {
               <Button
                 variant="outline"
                 nativeButton={false}
-                render={<Link href="/tim-phong" />}
+                render={<Link href="/tin-dang" />}
                 className="mt-8 gap-1.5"
               >
                 Khám phá phòng đang cho thuê

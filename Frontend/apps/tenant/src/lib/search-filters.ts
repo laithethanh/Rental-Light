@@ -1,8 +1,22 @@
-import type { PublicSearchQuery } from "@repo/types";
-import { publicSearchQuerySchema } from "@/lib/validation";
+import type {
+  ListingCategory,
+  ListingSearchQuery,
+  PublicSearchQuery,
+} from "@repo/types";
+import { LISTING_CATEGORY_META } from "@/lib/listing-categories";
+import {
+  publicListingSearchQuerySchema,
+  publicSearchQuerySchema,
+} from "@/lib/validation";
 
-export const SEARCH_PATH = "/tim-phong";
+export const SEARCH_PATH = "/tin-dang";
+export const LISTINGS_PATH = "/tin-dang";
 export const SEARCH_PAGE_SIZE = 20;
+export const LISTINGS_PAGE_SIZE = 18;
+
+export type FilterMode = "houses" | "listings";
+export type SortValue = "newest" | "price_asc" | "price_desc" | "vip";
+export type PropertyTypeValue = ListingCategory | "";
 
 export interface SearchFilters {
   q: string;
@@ -13,6 +27,8 @@ export interface SearchFilters {
   minArea: string;
   maxArea: string;
   amenities: number[];
+  category: PropertyTypeValue;
+  sort: SortValue;
 }
 
 export type SearchFilterErrors = Partial<
@@ -24,7 +40,9 @@ export type SearchFilterErrors = Partial<
     | "maxPrice"
     | "minArea"
     | "maxArea"
-    | "amenities",
+    | "amenities"
+    | "category"
+    | "sort",
     string
   >
 >;
@@ -47,6 +65,46 @@ const QUERY_FIELDS = [
   "minArea",
   "maxArea",
 ] as const;
+
+export const CATEGORY_OPTIONS: ReadonlyArray<{
+  value: ListingCategory;
+  label: string;
+}> = LISTING_CATEGORY_META.map((item) => ({
+  value: item.value,
+  label: item.label,
+}));
+
+export const HOUSE_SORT_OPTIONS: ReadonlyArray<{
+  value: SortValue;
+  label: string;
+}> = [
+  { value: "newest", label: "Mới nhất" },
+  { value: "price_asc", label: "Giá thấp đến cao" },
+  { value: "price_desc", label: "Giá cao đến thấp" },
+];
+
+export const LISTING_SORT_OPTIONS: ReadonlyArray<{
+  value: SortValue;
+  label: string;
+}> = [
+  { value: "newest", label: "Mới nhất" },
+  { value: "vip", label: "Tin VIP trước" },
+  { value: "price_asc", label: "Giá thấp đến cao" },
+  { value: "price_desc", label: "Giá cao đến thấp" },
+];
+
+export function sortOptionsFor(
+  mode: FilterMode,
+): ReadonlyArray<{ value: SortValue; label: string }> {
+  return mode === "listings" ? LISTING_SORT_OPTIONS : HOUSE_SORT_OPTIONS;
+}
+
+export function categoryLabel(value: PropertyTypeValue): string {
+  if (value === "") return "";
+  return (
+    LISTING_CATEGORY_META.find((item) => item.value === value)?.label ?? value
+  );
+}
 
 export const PRICE_PRESETS: readonly RangePreset[] = [
   { label: "Dưới 2 triệu", min: "", max: "2000000" },
@@ -77,6 +135,18 @@ const normalizeRegionName = (value: string | undefined): string => {
   return trimmed !== "" && trimmed.length <= REGION_NAME_MAX_LENGTH ? trimmed : "";
 };
 
+const isCategory = (value: string | undefined): value is ListingCategory =>
+  LISTING_CATEGORY_META.some((item) => item.value === value);
+
+const readCategory = (value: string | undefined): PropertyTypeValue =>
+  isCategory(value) ? value : "";
+
+const readSort = (value: string | undefined, mode: FilterMode): SortValue => {
+  if (value === "price_asc" || value === "price_desc") return value;
+  if (value === "vip") return mode === "listings" ? "vip" : "newest";
+  return "newest";
+};
+
 const readAmenityIds = (value: string | string[] | undefined): number[] => {
   const raw = Array.isArray(value) ? value : value === undefined ? [] : [value];
 
@@ -100,12 +170,17 @@ export function createEmptyFilters(): SearchFilters {
     minArea: "",
     maxArea: "",
     amenities: [],
+    category: "",
+    sort: "newest",
   };
 }
 
 export function parseSearchFilters(
   params: Record<string, string | string[] | undefined>,
+  mode: FilterMode = "houses",
 ): SearchFilters {
+  const categoryKey = mode === "listings" ? "category" : "propertyType";
+
   return {
     q: (firstValue(params.q) ?? "").trim().slice(0, 200),
     provinceName: normalizeRegionName(firstValue(params.provinceName)),
@@ -115,10 +190,15 @@ export function parseSearchFilters(
     minArea: normalizeMoney(firstValue(params.minArea)),
     maxArea: normalizeMoney(firstValue(params.maxArea)),
     amenities: readAmenityIds(params.amenities),
+    category: readCategory(firstValue(params[categoryKey])),
+    sort: readSort(firstValue(params.sort), mode),
   };
 }
 
-function toRecord(filters: SearchFilters): Record<string, unknown> {
+function toRecord(
+  filters: SearchFilters,
+  mode: FilterMode,
+): Record<string, unknown> {
   const record: Record<string, unknown> = {};
 
   for (const field of QUERY_FIELDS) {
@@ -133,13 +213,22 @@ function toRecord(filters: SearchFilters): Record<string, unknown> {
     record.amenities = filters.amenities;
   }
 
+  if (filters.category !== "") {
+    record[mode === "listings" ? "category" : "propertyType"] = filters.category;
+  }
+
+  record.sort = filters.sort;
+
   return record;
 }
 
 export function validateSearchFilters(
   filters: SearchFilters,
+  mode: FilterMode = "houses",
 ): SearchFilterErrors {
-  const result = publicSearchQuerySchema.safeParse(toRecord(filters));
+  const schema =
+    mode === "listings" ? publicListingSearchQuerySchema : publicSearchQuerySchema;
+  const result = schema.safeParse(toRecord(filters, mode));
 
   if (result.success) {
     return {};
@@ -169,9 +258,10 @@ function pickRange(
   return { min, max };
 }
 
-export function toApiQuery(filters: SearchFilters): PublicSearchQuery {
-  const query: PublicSearchQuery = { limit: SEARCH_PAGE_SIZE };
-
+function applyCommonQuery(
+  query: PublicSearchQuery | ListingSearchQuery,
+  filters: SearchFilters,
+): void {
   const q = filters.q.trim();
 
   if (q !== "" && q.length <= 200) {
@@ -215,12 +305,55 @@ export function toApiQuery(filters: SearchFilters): PublicSearchQuery {
   if (filters.amenities.length > 0) {
     query.amenities = filters.amenities;
   }
+}
+
+export function toHouseApiQuery(
+  filters: SearchFilters,
+  page = 1,
+): PublicSearchQuery {
+  const query: PublicSearchQuery = {
+    page: page > 0 ? page : 1,
+    limit: SEARCH_PAGE_SIZE,
+    sort: filters.sort === "vip" ? "newest" : filters.sort,
+  };
+
+  applyCommonQuery(query, filters);
+
+  if (filters.category !== "") {
+    query.propertyType = filters.category;
+  }
 
   return query;
 }
 
-export function buildSearchPath(filters: SearchFilters): string {
-  const query = toApiQuery(filters);
+export function toListingApiQuery(
+  filters: SearchFilters,
+  page = 1,
+): ListingSearchQuery {
+  const query: ListingSearchQuery = {
+    page: page > 0 ? page : 1,
+    limit: LISTINGS_PAGE_SIZE,
+    sort: filters.sort,
+  };
+
+  applyCommonQuery(query, filters);
+
+  if (filters.category !== "") {
+    query.category = filters.category;
+  }
+
+  return query;
+}
+
+export function buildSearchPath(
+  filters: SearchFilters,
+  mode: FilterMode = "houses",
+): string {
+  const houseMode = mode !== "listings";
+  const base = houseMode ? SEARCH_PATH : LISTINGS_PATH;
+  const query = houseMode
+    ? toHouseApiQuery(filters)
+    : toListingApiQuery(filters);
   const params = new URLSearchParams();
 
   if (query.q !== undefined) {
@@ -255,9 +388,17 @@ export function buildSearchPath(filters: SearchFilters): string {
     params.set("amenities", query.amenities.join(","));
   }
 
+  if (filters.category !== "") {
+    params.set(houseMode ? "propertyType" : "category", filters.category);
+  }
+
+  if (filters.sort !== "newest") {
+    params.set("sort", filters.sort);
+  }
+
   const search = params.toString();
 
-  return search === "" ? SEARCH_PATH : `${SEARCH_PATH}?${search}`;
+  return search === "" ? base : `${base}?${search}`;
 }
 
 export function countActiveFilters(filters: SearchFilters): number {
@@ -279,6 +420,10 @@ export function countActiveFilters(filters: SearchFilters): number {
     count += 1;
   }
 
+  if (filters.category !== "") {
+    count += 1;
+  }
+
   return count + filters.amenities.length;
 }
 
@@ -290,6 +435,6 @@ export function countPanelFilters(filters: SearchFilters): number {
   return countActiveFilters(filters) - (filters.q.trim() === "" ? 0 : 1);
 }
 
-export function searchQueryKey(filters: SearchFilters) {
-  return ["public", "houses", toApiQuery(filters)] as const;
+export function searchQueryKey(filters: SearchFilters, page = 1) {
+  return ["public", "houses", toHouseApiQuery(filters, page)] as const;
 }

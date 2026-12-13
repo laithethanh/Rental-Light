@@ -12,6 +12,7 @@ import {
   type RoomCreationAttributes,
 } from '../models';
 import type { ModelInstance } from '../models/types';
+import * as publicRepository from '../repositories/public.repository';
 import * as repository from '../repositories/rentalRequest.repository';
 import { appError } from '../utils/AppError';
 import { vietnamTimeToUtc } from '../utils/dateTime';
@@ -174,17 +175,21 @@ const assertAppointmentTime = (appointmentDate: Date): void => {
   }
 };
 
-const assertRoomBookable = (
+const assertRoomBookable = async (
   room: RoomInstance,
   house: HouseInstance,
   quantityPeople: number,
-): void => {
+): Promise<void> => {
   if (
     !room.isListed ||
     !BOOKABLE_ROOM_STATUSES.has(room.status) ||
     room.currentPeople >= room.maxPeople ||
     house.listingStatus !== 'published'
   ) {
+    throw appError('ROOM_NOT_AVAILABLE');
+  }
+
+  if (!(await publicRepository.hasActivePaidListingForRoom(room.id))) {
     throw appError('ROOM_NOT_AVAILABLE');
   }
 
@@ -262,7 +267,7 @@ export const createRentalRequest = async (
       throw appError('ROOM_NOT_FOUND');
     }
 
-    assertRoomBookable(room, house, input.quantityPeople);
+    await assertRoomBookable(room, house, input.quantityPeople);
 
     const duplicate = await RentalRequest.findOne({
       where: {

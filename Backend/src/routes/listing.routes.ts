@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import { PERMISSION_CODES } from '../constants/rbac';
 import * as controller from '../controllers/listing.controller';
+import { requireActiveUser } from '../middleware/activeUser.middleware';
 import { authenticate } from '../middleware/auth.middleware';
 import { optionalAuthenticate } from '../middleware/optionalAuth.middleware';
 import {
@@ -73,6 +74,20 @@ router.get('/public/payments/vnpay/ipn', controller.vnpayIpn);
 router.post('/public/payments/vnpay/ipn', controller.vnpayIpn);
 router.get('/public/payments/vnpay/return', controller.vnpayReturn);
 
+router.get(
+  '/me/listing-favorites',
+  authenticate,
+  requireActiveUser,
+  controller.listFavorites,
+);
+router.get(
+  '/me/listing-sources',
+  authenticate,
+  requireActiveUser,
+  requireListingCreate,
+  controller.listSources,
+);
+
 router.post(
   '/listings',
   authenticate,
@@ -124,6 +139,7 @@ router.patch(
 router.post(
   '/listings/:listingId/favorite',
   authenticate,
+  requireActiveUser,
   requireListingView,
   validateParams(listingIdParamSchema),
   controller.addFavorite,
@@ -131,6 +147,7 @@ router.post(
 router.delete(
   '/listings/:listingId/favorite',
   authenticate,
+  requireActiveUser,
   requireListingView,
   validateParams(listingIdParamSchema),
   controller.removeFavorite,
