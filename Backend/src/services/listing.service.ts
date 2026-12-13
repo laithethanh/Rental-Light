@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Op } from 'sequelize';
 import Decimal from 'decimal.js';
 import { sequelize } from '../config/database';
+import { env } from '../config/env';
 import { PERMISSION_CODES } from '../constants/rbac';
 import { matchingPermissionGrants } from '../middleware/permissionPolicy';
 import {
@@ -946,7 +947,10 @@ const toPublicCard = async (
 });
 
 export const searchPublicListings = async (query: PublicListingSearchQuery) => {
-  const result = await repository.searchPublicListings(query);
+  const result = await repository.searchPublicListings(
+    query,
+    env.public.includePartiallyRented,
+  );
 
   const primaryIds = result.rows
     .map((row) => row.primaryMediaId)

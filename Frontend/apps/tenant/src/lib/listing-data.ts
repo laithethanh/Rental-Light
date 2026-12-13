@@ -5,7 +5,8 @@ import type {
   ListingPackageCatalog,
   ListingSearchQuery,
 } from "@repo/types";
-import { API_BASE_URL } from "@/lib/public-data";
+import { cacheLife } from "next/cache";
+import { API_BASE_URL, type LoadResult } from "@/lib/public-data";
 
 export { LISTING_CATEGORY_META, categoryLabel } from "@/lib/listing-categories";
 
@@ -69,6 +70,42 @@ export async function searchListings(
       totalPages: 1,
     },
   };
+}
+
+export async function getLatestListings(
+  limit = 6,
+): Promise<LoadResult<ListingCard[]>> {
+  "use cache";
+  cacheLife("minutes");
+
+  try {
+    const params = new URLSearchParams({
+      page: "1",
+      limit: String(Math.min(limit * 3, 50)),
+      sort: "vip",
+    });
+    const response = await fetch(
+      `${API_BASE_URL}/public/listings?${params.toString()}`,
+      { headers: { Accept: "application/json" } },
+    );
+
+    if (!response.ok) {
+      return { ok: false };
+    }
+
+    const body = (await response.json()) as Envelope<ListingCard[]>;
+
+    if (body.success !== true || body.data === undefined) {
+      return { ok: false };
+    }
+
+    return {
+      ok: true,
+      data: body.data.filter((listing) => !listing.expired).slice(0, limit),
+    };
+  } catch {
+    return { ok: false };
+  }
 }
 
 export async function getListingDetail(slug: string): Promise<ListingDetail | null> {

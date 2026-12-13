@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Megaphone } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -9,6 +9,10 @@ import {
   LatestHousesGrid,
   LatestHousesSkeleton,
 } from "@/components/home/latest-houses";
+import {
+  LatestListingsGrid,
+  LatestListingsSkeleton,
+} from "@/components/home/latest-listings";
 import { HowItWorks } from "@/components/home/how-it-works";
 import { ValueProps } from "@/components/home/value-props";
 import { Container } from "@/components/layout/container";
@@ -70,14 +74,18 @@ export default function HomePage() {
         <Container>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+                Nhà trọ từ chủ nhà
+              </p>
               <h2
                 id="home-latest-title"
-                className="text-h1 font-extrabold text-foreground"
+                className="mt-2 text-h1 font-extrabold text-foreground"
               >
                 Chỗ ở mới nhất
               </h2>
               <p className="mt-3 text-body text-muted-foreground">
-                Những tin đăng vừa được cập nhật, sẵn sàng để bạn xem.
+                Những nhà trọ vừa cập nhật và còn phòng trống, sẵn sàng để bạn
+                đặt lịch xem.
               </p>
             </div>
             <Button
@@ -94,6 +102,47 @@ export default function HomePage() {
           <div className="mt-8">
             <Suspense fallback={<LatestHousesSkeleton />}>
               <LatestHousesGrid />
+            </Suspense>
+          </div>
+        </Container>
+      </section>
+
+      <section
+        aria-labelledby="home-listings-title"
+        className="border-y border-border bg-secondary/40 py-[var(--section-y)]"
+      >
+        <Container>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-amber-600">
+                <Megaphone className="size-4" aria-hidden />
+                Tin đăng từ người dùng
+              </p>
+              <h2
+                id="home-listings-title"
+                className="mt-2 text-h1 font-extrabold text-foreground"
+              >
+                Tin cho thuê nổi bật
+              </h2>
+              <p className="mt-3 text-body text-muted-foreground">
+                Tin mới nhất từ người đăng, ưu tiên tin VIP lên trước. Xem chi
+                tiết và liên hệ trực tiếp người cho thuê.
+              </p>
+            </div>
+            <Button
+              variant="ghost"
+              nativeButton={false}
+              render={<Link href="/tin-dang" />}
+              className="gap-1.5 text-amber-600 hover:text-amber-700"
+            >
+              Xem tất cả tin đăng
+              <ArrowRight className="size-4" aria-hidden />
+            </Button>
+          </div>
+
+          <div className="mt-8">
+            <Suspense fallback={<LatestListingsSkeleton />}>
+              <LatestListingsGrid />
             </Suspense>
           </div>
         </Container>

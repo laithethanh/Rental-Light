@@ -78,7 +78,7 @@ export interface PublicHouseSearchInput {
   includePartiallyRented: boolean;
 }
 
-const roomPublicPredicate = (alias: string, includePartiallyRented: boolean): string => {
+export const roomPublicPredicate = (alias: string, includePartiallyRented: boolean): string => {
   const statuses = includePartiallyRented
     ? "('available','partially_rented')"
     : "('available')";

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ListingSearchScreen } from "@/components/marketplace/listing-search-screen";
+import { SearchScreen } from "@/components/search/search-screen";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -18,14 +18,14 @@ export async function generateMetadata({
 
   const title =
     query === ""
-      ? "Tìm phòng trọ, căn hộ cho thuê | NhàTrọ"
-      : `Tìm phòng trọ "${query.slice(0, 60)}" | NhàTrọ`;
+      ? "Tìm nhà trọ, phòng còn trống | NhàTrọ"
+      : `Tìm nhà trọ "${query.slice(0, 60)}" | NhàTrọ`;
   const description =
     query === ""
-      ? "Duyệt tin cho thuê phòng trọ, ở ghép, nhà nguyên căn và căn hộ dịch vụ. Lọc theo khu vực, giá và loại hình."
-      : `Tin cho thuê phù hợp với "${query.slice(0, 80)}": lọc theo giá, khu vực và loại hình để chọn nơi ở ưng ý.`;
+      ? "Duyệt danh sách nhà trọ và phòng còn trống của chủ nhà. Lọc theo khu vực, giá và tiện ích để chọn nơi ở ưng ý."
+      : `Nhà trọ còn phòng phù hợp với "${query.slice(0, 80)}": lọc theo giá, khu vực và tiện ích để chọn nơi ở.`;
 
-  const canonical = `${SITE_URL}/tin-dang`;
+  const canonical = `${SITE_URL}/tim-phong`;
 
   return {
     title,
@@ -53,5 +53,5 @@ export default function SearchPage({
 }: {
   searchParams: SearchParams;
 }) {
-  return <ListingSearchScreen searchParams={searchParams} />;
+  return <SearchScreen searchParams={searchParams} />;
 }

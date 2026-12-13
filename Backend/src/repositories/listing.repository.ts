@@ -41,6 +41,7 @@ import type {
   UpdateBoostPriceInput,
   UpdateListingPackageInput,
 } from '../validators/listing.validator';
+import { roomPublicPredicate } from './public.repository';
 
 export interface PageResult<T> {
   rows: T[];
@@ -501,19 +502,19 @@ const publicListingConditions = (
     replacements.wardName = query.wardName;
   }
   if (query.minPrice !== undefined) {
-    clauses.push('l.price >= :minPrice');
+    clauses.push('COALESCE(r.priceRoom, l.price) >= :minPrice');
     replacements.minPrice = query.minPrice;
   }
   if (query.maxPrice !== undefined) {
-    clauses.push('l.price <= :maxPrice');
+    clauses.push('COALESCE(r.priceRoom, l.price) <= :maxPrice');
     replacements.maxPrice = query.maxPrice;
   }
   if (query.minArea !== undefined) {
-    clauses.push('l.area >= :minArea');
+    clauses.push('COALESCE(r.area, l.area) >= :minArea');
     replacements.minArea = query.minArea;
   }
   if (query.maxArea !== undefined) {
-    clauses.push('l.area <= :maxArea');
+    clauses.push('COALESCE(r.area, l.area) <= :maxArea');
     replacements.maxArea = query.maxArea;
   }
 
@@ -521,8 +522,8 @@ const publicListingConditions = (
 };
 
 const publicListingOrder = (sort: PublicListingSearchQuery['sort']): string => {
-  if (sort === 'price_asc') return 'l.price ASC, l.id DESC';
-  if (sort === 'price_desc') return 'l.price DESC, l.id DESC';
+  if (sort === 'price_asc') return 'COALESCE(r.priceRoom, l.price) ASC, l.id DESC';
+  if (sort === 'price_desc') return 'COALESCE(r.priceRoom, l.price) DESC, l.id DESC';
   if (sort === 'vip') {
     return "(l.tier = 'vip') DESC, COALESCE(l.publishedAt, l.createdAt) DESC, l.id DESC";
   }
@@ -531,26 +532,32 @@ const publicListingOrder = (sort: PublicListingSearchQuery['sort']): string => {
 
 export const searchPublicListings = async (
   query: PublicListingSearchQuery,
+  includePartiallyRented: boolean,
 ): Promise<PageResult<PublicListingRow>> => {
   const { sql, replacements } = publicListingConditions(query);
   const offset = (query.page - 1) * query.limit;
+  const fromListings = `FROM listings l LEFT JOIN rooms r ON r.id = l.roomId`;
+  const availability = `(l.roomId IS NULL OR (${roomPublicPredicate('r', includePartiallyRented)}))`;
 
   const rows = await sequelize.query<PublicListingRow>(
-    `SELECT l.id, l.slug, l.title, l.category, l.price, l.depositAmount, l.area,
+    `SELECT l.id, l.slug, l.title, l.category,
+            COALESCE(r.priceRoom, l.price) AS price,
+            COALESCE(r.depositAmount, l.depositAmount) AS depositAmount,
+            COALESCE(r.area, l.area) AS area,
             l.address, l.provinceName, l.districtName, l.wardName, l.tier, l.status,
             l.publishedAt, l.expiresAt, l.viewCount,
             (l.status = 'expired' OR (l.expiresAt IS NOT NULL AND l.expiresAt < NOW())) AS isExpired,
             (SELECT li.mediaId FROM listing_images li WHERE li.listingId = l.id
               ORDER BY li.isPrimary DESC, li.sortOrder ASC, li.id ASC LIMIT 1) AS primaryMediaId
-       FROM listings l
-      WHERE ${sql}
+       ${fromListings}
+      WHERE ${sql} AND ${availability}
       ORDER BY ${publicListingOrder(query.sort)}
       LIMIT :limit OFFSET :offset`,
     { replacements: { ...replacements, limit: query.limit, offset }, type: QueryTypes.SELECT },
   );
 
   const countRows = await sequelize.query<{ total: number | string }>(
-    `SELECT COUNT(*) AS total FROM listings l WHERE ${sql}`,
+    `SELECT COUNT(*) AS total ${fromListings} WHERE ${sql} AND ${availability}`,
     { replacements, type: QueryTypes.SELECT },
   );
 
@@ -561,14 +568,18 @@ export const getPublicListingBySlug = async (
   slug: string,
 ): Promise<PublicListingRow | null> => {
   const rows = await sequelize.query<PublicListingRow>(
-    `SELECT l.id, l.userId, l.slug, l.title, l.category, l.description, l.price,
-            l.depositAmount, l.area, l.address, l.provinceName, l.districtName, l.wardName,
+    `SELECT l.id, l.userId, l.slug, l.title, l.category, l.description,
+            COALESCE(r.priceRoom, l.price) AS price,
+            COALESCE(r.depositAmount, l.depositAmount) AS depositAmount,
+            COALESCE(r.area, l.area) AS area,
+            l.address, l.provinceName, l.districtName, l.wardName,
             l.latitude, l.longitude, l.contactName, l.contactPhone, l.tier, l.status,
             l.publishedAt, l.expiresAt, l.viewCount,
             (l.status = 'expired' OR (l.expiresAt IS NOT NULL AND l.expiresAt < NOW())) AS isExpired,
             (SELECT li.mediaId FROM listing_images li WHERE li.listingId = l.id
               ORDER BY li.isPrimary DESC, li.sortOrder ASC, li.id ASC LIMIT 1) AS primaryMediaId
        FROM listings l
+       LEFT JOIN rooms r ON r.id = l.roomId
       WHERE l.slug = :slug AND l.deletedAt IS NULL
         AND l.status IN ('published','expired')
         AND EXISTS (SELECT 1 FROM users u WHERE u.id = l.userId AND u.status = 'active' AND u.deletedAt IS NULL)
