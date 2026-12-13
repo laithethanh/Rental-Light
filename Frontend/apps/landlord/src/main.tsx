@@ -1,10 +1,6 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.tsx'
+import { mountConsoleApp } from "@repo/ui/vite";
+import App from "./App.tsx";
+import "./index.css";
+import { api } from "./lib/api";
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+mountConsoleApp({ api, app: App });

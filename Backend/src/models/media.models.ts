@@ -24,6 +24,7 @@ export const MEDIA_PURPOSES = [
   'chat_attachment',
   'app_logo',
   'bank_qr',
+  'listing',
 ] as const;
 export type MediaPurpose = (typeof MEDIA_PURPOSES)[number];
 

@@ -29,7 +29,10 @@ export function formatMoney(
   }
 
   const negative = amount.isNegative();
-  const [integerPart, fractionPart] = amount.abs().toFixed(2).split(".");
+  const [integerPart = "0", fractionPart = "00"] = amount
+    .abs()
+    .toFixed(2)
+    .split(".");
   const fraction =
     fractionPart === "00" ? "" : `,${fractionPart}`;
   const digits = groupThousands(integerPart);
@@ -76,7 +79,7 @@ export function formatDecimal(
     return "—";
   }
 
-  const [integerPart, fractionPart] = amount
+  const [integerPart = "0", fractionPart] = amount
     .toFixed(fractionDigits)
     .split(".");
 

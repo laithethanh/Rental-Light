@@ -6,6 +6,7 @@ import * as propertyService from '../../services/property.service';
 import { listHousesQuerySchema } from '../../validators/property.validator';
 import { resetDatabase } from '../helpers/database';
 import {
+  createBankAccount,
   createHouse,
   createHouseImage,
   createMediaAsset,
@@ -46,18 +47,20 @@ const countRows = async (sql: string, replacements: unknown[]): Promise<number> 
 };
 
 const createReadyHouse = async (
-  options: { allowDirectPayment?: boolean; listingStatus?: 'draft' | 'published' } = {},
+  options: { listingStatus?: 'draft' | 'published' } = {},
 ) => {
   const landlordId = await createUser(sequelize);
   const houseId = await createHouse(sequelize, landlordId, {
     listingStatus: options.listingStatus ?? 'draft',
-    allowDirectPayment: options.allowDirectPayment ?? false,
+    allowDirectPayment: true,
   });
   await createRoom(sequelize, houseId);
+  const bankAccountId = await createBankAccount(sequelize, landlordId, { isDefault: true });
   await updateRow(sequelize, 'houses', houseId, {
     description: 'Nhà đầy đủ tiện nghi',
     latitude: 10.7769,
     longitude: 106.7009,
+    defaultBankAccountId: bankAccountId,
   });
   const mediaId = await createMediaAsset(sequelize, landlordId, { purpose: 'house' });
   await createHouseImage(sequelize, houseId, mediaId, { isPrimary: true });

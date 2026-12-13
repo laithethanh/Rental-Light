@@ -2,8 +2,9 @@
 -- =====================================================================
 
 INSERT INTO app_settings (id, appName, currency, timeZone, defaultCommissionPercent, depositHoldHours,
-                          lateFeePercent, lateFeeGraceDays)
-VALUES (1, 'Rental Management System', 'VND', 'Asia/Ho_Chi_Minh', 0, 24, 0, 0);
+                          lateFeePercent, lateFeeGraceDays, vatPercent, subscriptionPricePerRoom,
+                          subscriptionGraceDays, subscriptionWarnDaysBefore)
+VALUES (1, 'Rental Management System', 'VND', 'Asia/Ho_Chi_Minh', 0, 24, 0, 0, 8, 10000, 3, 3);
 
 INSERT INTO amenities (name, icon) VALUES
     ('Điều hòa', 'air-conditioner'),
@@ -21,7 +22,7 @@ INSERT INTO amenities (name, icon) VALUES
     ('Camera an ninh', 'camera');
 
 -- =====================================================================
--- SEED RBAC: 6 ROLES + 48 PERMISSIONS + ROLE-PERMISSION MAPPINGS
+-- SEED RBAC: 6 ROLES + 55 PERMISSIONS + ROLE-PERMISSION MAPPINGS
 -- =====================================================================
 INSERT INTO roles (id, name, displayName, description, isSystem, scopeType) VALUES
 (1, 'admin',             'Quản trị hệ thống', 'Toàn quyền hệ thống, duyệt KYC, quản lý tài khoản, xem mọi dữ liệu tài chính', TRUE, 'platform'),
@@ -77,7 +78,14 @@ INSERT INTO permissions (id, code, module, action, description) VALUES
 (45, 'role:view',                    'role', 'view',    'Xem vai trò và quyền'),
 (46, 'move_out:create',              'move_out', 'create', 'Gửi/hủy yêu cầu trả phòng'),
 (47, 'move_out:handle',              'move_out', 'handle', 'Duyệt/từ chối yêu cầu trả phòng'),
-(48, 'settlement:manage',            'settlement', 'manage', 'Lập và hoàn tất quyết toán trả phòng');
+(48, 'settlement:manage',            'settlement', 'manage', 'Lập và hoàn tất quyết toán trả phòng'),
+(49, 'listing:create',               'listing', 'create', 'Đăng tin cho thuê'),
+(50, 'listing:update',               'listing', 'update', 'Sửa tin cho thuê của mình'),
+(51, 'listing:view',                 'listing', 'view',   'Xem tin cho thuê'),
+(52, 'listing:moderate',             'listing', 'moderate', 'Kiểm duyệt tin cho thuê'),
+(53, 'listing:price_manage',         'listing', 'price_manage', 'Quản lý bảng giá tin đăng'),
+(54, 'subscription:manage',          'subscription', 'manage', 'Quản lý phí quản lý và khóa tài khoản chủ trọ'),
+(55, 'subscription:view',            'subscription', 'view', 'Xem tình trạng phí quản lý');
 
 -- Gán quyền theo TÊN role và MÃ permission (không hard-code id)
 INSERT INTO role_permissions (roleId, permissionId)
@@ -317,6 +325,53 @@ SELECT r.id, p.id FROM (
     SELECT 'house_caretaker' AS rn, 'move_out:handle' AS pc
     UNION ALL
     SELECT 'house_accountant' AS rn, 'settlement:manage' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'listing:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'listing:moderate' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'listing:price_manage' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'subscription:manage' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'subscription:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'listing:create' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'listing:update' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'listing:view' AS pc
+    UNION ALL
+    SELECT 'landlord_manager' AS rn, 'subscription:view' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'listing:create' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'listing:update' AS pc
+    UNION ALL
+    SELECT 'tenant' AS rn, 'listing:view' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'listing:create' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'listing:update' AS pc
+    UNION ALL
+    SELECT 'house_manager' AS rn, 'listing:view' AS pc
+    UNION ALL
+    SELECT 'house_caretaker' AS rn, 'listing:view' AS pc
+    UNION ALL
+    SELECT 'house_accountant' AS rn, 'listing:view' AS pc
 ) m
 JOIN roles r ON r.name = m.rn
 JOIN permissions p ON p.code = m.pc;
+
+-- Gói đăng tin mặc định (giá chưa VAT; admin có thể sửa qua API)
+INSERT INTO listing_packages (code, name, tier, category, durationDays, price, isActive, sortOrder) VALUES
+('normal_7',  'Tin thường 7 ngày',  'normal', NULL, 7,  20000,  TRUE, 10),
+('normal_30', 'Tin thường 30 ngày', 'normal', NULL, 30, 50000,  TRUE, 20),
+('vip_7',     'Tin VIP 7 ngày',     'vip',    NULL, 7,  100000, TRUE, 30),
+('vip_30',    'Tin VIP 30 ngày',    'vip',    NULL, 30, 300000, TRUE, 40);
+
+-- Giá đẩy tin mặc định cho gói VIP (giá chưa VAT)
+INSERT INTO listing_boost_prices (packageId, price, durationDays, isActive)
+SELECT id, 30000, 7, TRUE FROM listing_packages WHERE code = 'vip_7'
+UNION ALL
+SELECT id, 50000, 7, TRUE FROM listing_packages WHERE code = 'vip_30';

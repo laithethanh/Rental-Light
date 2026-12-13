@@ -25,7 +25,7 @@ export type MaintenanceCostBearer = (typeof MAINTENANCE_COST_BEARERS)[number];
 export const REVIEW_STATUSES = ['visible', 'hidden'] as const;
 export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 
-export const REPORT_TARGET_TYPES = ['house', 'room', 'review', 'user'] as const;
+export const REPORT_TARGET_TYPES = ['house', 'room', 'review', 'user', 'listing'] as const;
 export type ReportTargetType = (typeof REPORT_TARGET_TYPES)[number];
 
 export const REPORT_REASONS = [

@@ -41,7 +41,7 @@ Table media_assets {
   width "int unsigned"
   height "int unsigned"
   sha256 char(64)
-  purpose enum('avatar','house','room','maintenance','payment_proof','meter_reading','kyc','contract_pdf','handover','chat_attachment','app_logo','bank_qr') [not null]
+  purpose enum('avatar','house','room','listing','maintenance','payment_proof','meter_reading','kyc','contract_pdf','handover','chat_attachment','app_logo','bank_qr') [not null]
   status enum('pending','uploaded','attached','delete_pending','deleted','failed') [not null, default: 'pending']
   uploadedBy "bigint unsigned"
   errorMessage varchar(500)
@@ -262,6 +262,10 @@ Table app_settings {
   depositHoldHours "int unsigned" [not null, default: 24, note: 'Thời gian giữ cọc cho thanh toán']
   lateFeePercent decimal(5,2) [not null, default: 0, note: 'Phí phạt quá hạn (% trên tổng hóa đơn)']
   lateFeeGraceDays "tinyint unsigned" [not null, default: 0, note: 'Số ngày được miễn phạt']
+  vatPercent decimal(5,2) [not null, default: 8]
+  subscriptionPricePerRoom decimal(15,2) [not null, default: 10000]
+  subscriptionGraceDays "tinyint unsigned" [not null, default: 3]
+  subscriptionWarnDaysBefore "tinyint unsigned" [not null, default: 3]
   updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
 
   // CHECK constraints are documented here because DBML does not support checks blocks.
@@ -992,7 +996,7 @@ Table reviews {
 Table reports {
   id "bigint unsigned" [increment, pk]
   reporterId "bigint unsigned" [not null]
-  targetType enum('house','room','review','user') [not null]
+  targetType enum('house','room','review','user','listing') [not null]
   targetId "bigint unsigned" [not null]
   reason enum('fraud','wrong_info','inappropriate','spam','other') [not null]
   description text
@@ -1078,6 +1082,216 @@ Table activity_logs {
     (userId, createdAt) [name: 'idx_log_user']
     (entityType, entityId, createdAt) [name: 'idx_log_entity']
     (createdAt) [name: 'idx_log_created']
+  }
+}
+
+Table listing_packages {
+  id "bigint unsigned" [increment, pk]
+  code varchar(50) [not null, unique]
+  name varchar(100) [not null]
+  tier enum('normal','vip') [not null, default: 'normal']
+  category enum('phong_tro','o_ghep','nha_nguyen_can','can_ho_chung_cu','can_ho_mini','can_ho_dich_vu')
+  durationDays "smallint unsigned" [not null]
+  price decimal(15,2) [not null]
+  isActive boolean [not null, default: true]
+  sortOrder "smallint unsigned" [not null, default: 0]
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (isActive, category, sortOrder) [name: 'idx_listing_package_active']
+  }
+}
+
+Table listings {
+  id "bigint unsigned" [increment, pk]
+  userId "bigint unsigned" [not null]
+  houseId "bigint unsigned"
+  roomId "bigint unsigned"
+  category enum('phong_tro','o_ghep','nha_nguyen_can','can_ho_chung_cu','can_ho_mini','can_ho_dich_vu') [not null]
+  title varchar(255) [not null]
+  slug varchar(280) [not null]
+  description text [not null]
+  price decimal(15,2) [not null]
+  depositAmount decimal(15,2)
+  area decimal(7,2)
+  address varchar(255) [not null]
+  provinceName varchar(100) [not null]
+  districtName varchar(100)
+  wardName varchar(100)
+  latitude decimal(10,7)
+  longitude decimal(10,7)
+  contactName varchar(100) [not null]
+  contactPhone varchar(20) [not null]
+  status enum('draft','pending_payment','pending_review','published','rejected','expired','hidden','canceled') [not null, default: 'draft']
+  tier enum('normal','vip') [not null, default: 'normal']
+  packageId "bigint unsigned"
+  publishedAt datetime
+  expiresAt datetime
+  boostUntil datetime
+  rejectReason varchar(500)
+  reviewedBy "bigint unsigned"
+  reviewedAt datetime
+  viewCount "int unsigned" [not null, default: 0]
+  deletedAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  activeKey tinyint [note: 'Generated: IF(deletedAt IS NULL, 1, NULL) STORED']
+
+  indexes {
+    (slug, activeKey) [unique, name: 'uq_listing_slug']
+    (userId, status, createdAt) [name: 'idx_listing_owner']
+    (status, tier, publishedAt, id) [name: 'idx_listing_public']
+    (category, provinceName, status, price) [name: 'idx_listing_category']
+    (houseId) [name: 'idx_listing_house']
+    (roomId) [name: 'idx_listing_room']
+    (status, expiresAt) [name: 'idx_listing_expiry']
+  }
+}
+
+Table listing_images {
+  id "bigint unsigned" [increment, pk]
+  listingId "bigint unsigned" [not null]
+  mediaId "bigint unsigned" [not null]
+  isPrimary boolean [not null, default: false]
+  sortOrder "smallint unsigned" [not null, default: 0]
+
+  indexes {
+    (listingId, isPrimary, sortOrder) [name: 'idx_listing_images']
+  }
+}
+
+Table listing_amenities {
+  listingId "bigint unsigned" [not null]
+  amenityId "bigint unsigned" [not null]
+
+  indexes {
+    (listingId, amenityId) [pk]
+  }
+}
+
+Table listing_favorites {
+  userId "bigint unsigned" [not null]
+  listingId "bigint unsigned" [not null]
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (userId, listingId) [pk]
+    (listingId) [name: 'idx_listing_favorite_listing']
+  }
+}
+
+Table listing_orders {
+  id "bigint unsigned" [increment, pk]
+  orderCode varchar(40) [not null, unique]
+  listingId "bigint unsigned" [not null]
+  userId "bigint unsigned" [not null]
+  packageId "bigint unsigned" [not null]
+  tier enum('normal','vip') [not null]
+  durationDays "smallint unsigned" [not null]
+  amount decimal(15,2) [not null]
+  vatPercent decimal(5,2) [not null, default: 0]
+  vatAmount decimal(15,2) [not null, default: 0]
+  totalAmount decimal(15,2) [not null]
+  status enum('pending','success','failed','canceled') [not null, default: 'pending']
+  provider enum('vnpay') [not null, default: 'vnpay']
+  idempotencyKey varchar(64) [not null, unique]
+  gatewayTxnId varchar(100)
+  paidAt datetime
+  expiresAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (listingId, status) [name: 'idx_listing_order_listing']
+    (userId, createdAt) [name: 'idx_listing_order_user']
+    (provider, gatewayTxnId) [name: 'idx_listing_order_provider']
+  }
+}
+
+Table payment_webhook_events {
+  id "bigint unsigned" [increment, pk]
+  provider enum('vnpay') [not null]
+  eventId varchar(150) [not null]
+  txnRef varchar(100)
+  status enum('received','processed','failed') [not null, default: 'received']
+  attempts "smallint unsigned" [not null, default: 0]
+  lastError varchar(500)
+  payload json
+  receivedAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  processedAt datetime
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (provider, eventId) [unique, name: 'uq_webhook_event']
+    (status, receivedAt) [name: 'idx_webhook_status']
+    (txnRef) [name: 'idx_webhook_txn']
+  }
+}
+
+Table landlord_subscriptions {
+  id "bigint unsigned" [increment, pk]
+  houseId "bigint unsigned" [not null, unique]
+  landlordId "bigint unsigned" [not null]
+  pricePerRoom decimal(15,2) [not null]
+  roomCount "smallint unsigned" [not null]
+  monthlyAmount decimal(15,2) [not null]
+  status enum('active','warning','locked','canceled') [not null, default: 'active']
+  currentPeriodStart date [not null]
+  currentPeriodEnd date [not null]
+  nextDueDate date [not null]
+  warnDaysBefore "tinyint unsigned" [not null, default: 3]
+  graceDays "tinyint unsigned" [not null, default: 3]
+  lockedAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (status, nextDueDate) [name: 'idx_subscription_due']
+    (landlordId) [name: 'idx_subscription_landlord']
+  }
+}
+
+Table subscription_invoices {
+  id "bigint unsigned" [increment, pk]
+  subscriptionId "bigint unsigned" [not null]
+  periodStart date [not null]
+  periodEnd date [not null]
+  roomCount "smallint unsigned" [not null]
+  pricePerRoom decimal(15,2) [not null]
+  amount decimal(15,2) [not null]
+  status enum('pending','paid','overdue','canceled') [not null, default: 'pending']
+  dueDate date [not null]
+  paidAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (subscriptionId, periodStart) [unique, name: 'uq_subscription_invoice_period']
+    (status, dueDate) [name: 'idx_subscription_invoice_due']
+  }
+}
+
+Table subscription_payments {
+  id "bigint unsigned" [increment, pk]
+  paymentCode varchar(40) [not null, unique]
+  invoiceId "bigint unsigned" [not null]
+  subscriptionId "bigint unsigned" [not null]
+  landlordId "bigint unsigned" [not null]
+  amount decimal(15,2) [not null]
+  status enum('pending','success','failed','canceled') [not null, default: 'pending']
+  provider enum('vnpay') [not null, default: 'vnpay']
+  idempotencyKey varchar(64) [not null, unique]
+  gatewayTxnId varchar(100)
+  paidAt datetime
+  expiresAt datetime
+  createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (invoiceId, status) [name: 'idx_subscription_payment_invoice']
+    (landlordId, createdAt) [name: 'idx_subscription_payment_landlord']
+    (provider, gatewayTxnId) [name: 'idx_subscription_payment_provider']
   }
 }
 
@@ -1197,3 +1411,23 @@ Ref: messages.senderId > users.id [delete: cascade]
 Ref: messages.attachmentMediaId > media_assets.id [delete: restrict]
 Ref: notifications.userId > users.id [delete: cascade]
 Ref: activity_logs.userId > users.id [delete: set null]
+Ref: listings.userId > users.id [delete: restrict]
+Ref: listings.houseId > houses.id [delete: set null]
+Ref: listings.roomId > rooms.id [delete: set null]
+Ref: listings.packageId > listing_packages.id [delete: set null]
+Ref: listings.reviewedBy > users.id [delete: set null]
+Ref: listing_images.listingId > listings.id [delete: cascade]
+Ref: listing_images.mediaId > media_assets.id [delete: restrict]
+Ref: listing_amenities.listingId > listings.id [delete: cascade]
+Ref: listing_amenities.amenityId > amenities.id [delete: cascade]
+Ref: listing_favorites.userId > users.id [delete: cascade]
+Ref: listing_favorites.listingId > listings.id [delete: cascade]
+Ref: listing_orders.listingId > listings.id [delete: restrict]
+Ref: listing_orders.userId > users.id [delete: restrict]
+Ref: listing_orders.packageId > listing_packages.id [delete: restrict]
+Ref: landlord_subscriptions.houseId > houses.id [delete: cascade]
+Ref: landlord_subscriptions.landlordId > users.id [delete: restrict]
+Ref: subscription_invoices.subscriptionId > landlord_subscriptions.id [delete: cascade]
+Ref: subscription_payments.invoiceId > subscription_invoices.id [delete: cascade]
+Ref: subscription_payments.subscriptionId > landlord_subscriptions.id [delete: cascade]
+Ref: subscription_payments.landlordId > users.id [delete: restrict]

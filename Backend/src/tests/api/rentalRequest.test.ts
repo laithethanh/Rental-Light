@@ -33,6 +33,7 @@ const makeAccount = async (
   const userId = await createUser(sequelize, {
     phone: toE164Phone(phone),
     password: passwordHash,
+    emailVerifiedAt: new Date(),
   });
 
   await createRoleAssignment(sequelize, {

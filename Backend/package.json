@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "seed:fake": "tsx src/seeds/seed.ts",
+    "seed:backfill-listings": "tsx src/seeds/backfillListings.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:unit": "vitest run --project unit",

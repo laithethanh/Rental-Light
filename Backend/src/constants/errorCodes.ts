@@ -11,6 +11,7 @@ export const ERROR_CODES = {
   LANDLORD_KYC_REQUIRED: { http: 403, message: "Bạn cần được duyệt hồ sơ chủ trọ trước." },
   LANDLORD_SUSPENDED: { http: 403, message: "Tài khoản chủ trọ đang bị đình chỉ." },
   FEATURE_DISABLED: { http: 422, message: "Tính năng này hiện chưa được bật." },
+  EXTERNAL_SERVICE_ERROR: { http: 502, message: "Dịch vụ bên ngoài đang gặp sự cố, vui lòng thử lại sau." },
   NOT_FOUND: { http: 404, message: "Không tìm thấy dữ liệu." },
   ROUTE_NOT_FOUND: { http: 404, message: "Đường dẫn không tồn tại." },
   METHOD_NOT_ALLOWED: { http: 405, message: "Phương thức không được hỗ trợ." },
@@ -132,6 +133,14 @@ export const ERROR_CODES = {
     // Nhóm G. Duyệt tin, tìm kiếm, yêu thích: 2 mã
   LISTING_NOT_SUBMITTABLE: { http: 422, message: "Tin chưa đủ điều kiện để gửi duyệt." },
   LISTING_INVALID_STATE: { http: 409, message: "Trạng thái tin không cho phép thao tác này." },
+  LISTING_NOT_FOUND: { http: 404, message: "Không tìm thấy tin đăng." },
+  LISTING_PACKAGE_NOT_FOUND: { http: 404, message: "Không tìm thấy gói đăng tin." },
+  LISTING_SOURCE_NOT_APPROVED: { http: 422, message: "Nhà nguồn chưa được duyệt để đăng tin." },
+  PAYMENT_SIGNATURE_INVALID: { http: 400, message: "Chữ ký thanh toán không hợp lệ." },
+  PAYMENT_ORDER_NOT_FOUND: { http: 404, message: "Không tìm thấy đơn thanh toán." },
+  PAYMENT_AMOUNT_MISMATCH: { http: 422, message: "Số tiền thanh toán không khớp đơn hàng." },
+  SUBSCRIPTION_NOT_FOUND: { http: 404, message: "Không tìm thấy thông tin phí quản lý." },
+  SUBSCRIPTION_LOCKED: { http: 403, message: "Tài khoản đang bị khóa do chưa thanh toán phí quản lý." },
     // Nhóm H. Thông báo và lịch xem phòng: 9 mã
   NOTIFICATION_NOT_FOUND: { http: 404, message: "Không tìm thấy thông báo." },
   DEVICE_TOKEN_INVALID: { http: 422, message: "Token thiết bị không hợp lệ." },

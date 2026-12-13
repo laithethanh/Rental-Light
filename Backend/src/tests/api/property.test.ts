@@ -469,6 +469,15 @@ describe('House API', () => {
       .send({ roomNumber: 'A-101', priceRoom: '3500000', maxPeople: 2 })
       .expect(201);
 
+    const lifecycleBankId = await createBankAccount(sequelize, landlord.userId, {
+      isDefault: true,
+    });
+    await landlord.agent
+      .patch(`/api/landlord/houses/${houseId}/payment-settings`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ allowDirectPayment: true, defaultBankAccountId: lifecycleBankId })
+      .expect(200);
+
     const submitted = await landlord.agent
       .post(`/api/landlord/houses/${houseId}/submit-review`)
       .set('Authorization', bearer(landlord.accessToken))
@@ -1581,6 +1590,13 @@ describe('Admin house queue and moderation shortcuts', () => {
       sortOrder: 0,
     });
     await createRoom(sequelize, pendingHouse);
+    const pendingBankId = await createBankAccount(sequelize, landlord.userId, {
+      isDefault: true,
+    });
+    await updateRow(sequelize, 'houses', pendingHouse, {
+      allowDirectPayment: true,
+      defaultBankAccountId: pendingBankId,
+    });
     const publishedHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
     await createHouse(sequelize, landlord.userId, { listingStatus: 'draft' });
 
@@ -1722,6 +1738,11 @@ describe('Admin review endpoint and pending-review queue', () => {
       sortOrder: 0,
     });
     await createRoom(sequelize, houseId);
+    const bankId = await createBankAccount(sequelize, landlordId, { isDefault: true });
+    await updateRow(sequelize, 'houses', houseId, {
+      allowDirectPayment: true,
+      defaultBankAccountId: bankId,
+    });
     return houseId;
   };
 

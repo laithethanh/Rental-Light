@@ -1,6 +1,10 @@
 import { DataTypes } from 'sequelize';
 import { ROLE_SCOPE_TYPES, type RoleScopeType } from './auth.models';
 import {
+  PLATFORM_PAYMENT_PROVIDERS,
+  type PlatformPaymentProvider,
+} from './listing.models';
+import {
   defineModel,
   type CreationOf,
   type Timestamps,
@@ -22,6 +26,11 @@ export interface AppSettingAttributes extends UpdatedAtOnly {
   depositHoldHours: number;
   lateFeePercent: string;
   lateFeeGraceDays: number;
+  vatPercent: string;
+  subscriptionPricePerRoom: string;
+  subscriptionGraceDays: number;
+  subscriptionWarnDaysBefore: number;
+  paymentProvider: PlatformPaymentProvider;
 }
 
 export type AppSettingCreationAttributes = CreationOf<
@@ -33,6 +42,11 @@ export type AppSettingCreationAttributes = CreationOf<
   | 'depositHoldHours'
   | 'lateFeePercent'
   | 'lateFeeGraceDays'
+  | 'vatPercent'
+  | 'subscriptionPricePerRoom'
+  | 'subscriptionGraceDays'
+  | 'subscriptionWarnDaysBefore'
+  | 'paymentProvider'
   | 'updatedAt'
 >;
 
@@ -71,6 +85,27 @@ export const AppSetting = defineModel<AppSettingAttributes, AppSettingCreationAt
       type: DataTypes.TINYINT.UNSIGNED,
       allowNull: false,
       defaultValue: 0,
+    },
+    vatPercent: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 8 },
+    subscriptionPricePerRoom: {
+      type: DataTypes.DECIMAL(15, 2),
+      allowNull: false,
+      defaultValue: 10000,
+    },
+    subscriptionGraceDays: {
+      type: DataTypes.TINYINT.UNSIGNED,
+      allowNull: false,
+      defaultValue: 3,
+    },
+    subscriptionWarnDaysBefore: {
+      type: DataTypes.TINYINT.UNSIGNED,
+      allowNull: false,
+      defaultValue: 3,
+    },
+    paymentProvider: {
+      type: DataTypes.ENUM(...PLATFORM_PAYMENT_PROVIDERS),
+      allowNull: false,
+      defaultValue: 'vnpay',
     },
     updatedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },

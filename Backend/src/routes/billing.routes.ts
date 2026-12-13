@@ -1,4 +1,4 @@
-import { Router, type Request } from 'express';
+﻿import { Router, type Request } from 'express';
 import { PERMISSION_CODES } from '../constants/rbac';
 import * as controller from '../controllers/billing.controller';
 import { requireActiveUser } from '../middleware/activeUser.middleware';
@@ -10,6 +10,7 @@ import {
   meterWriteRateLimiter,
 } from '../middleware/rateLimit.middleware';
 import { requirePermission } from '../middleware/requirePermission';
+import { requireHouseSubscriptionWritable } from '../middleware/requireHouseSubscriptionActive';
 import {
   validateBody,
   validateParams,
@@ -113,13 +114,18 @@ const requireBillList = requirePermission(PERMISSION_CODES.BILL_VIEW, {
   allowAnyScope: true,
 });
 
+const requireSubscriptionHouse = requireHouseSubscriptionWritable(houseScope);
+const requireSubscriptionRoom = requireHouseSubscriptionWritable(roomScope);
+const requireSubscriptionBill = requireHouseSubscriptionWritable(billScope);
+const requireSubscriptionContract = requireHouseSubscriptionWritable(contractScope);
+
 router.get(
   '/houses/:houseId/meter-readings',
   authenticate,
   requireActiveUser,
   meterReadRateLimiter,
   validateParams(houseParamSchema),
-  requireMeterRecordHouse,
+  requireMeterRecordHouse, requireSubscriptionHouse,
   validateQuery(listReadingsQuerySchema),
   controller.listHouseReadings,
 );
@@ -130,7 +136,7 @@ router.put(
   requireActiveUser,
   meterWriteRateLimiter,
   validateParams(roomParamSchema),
-  requireMeterRecordRoom,
+  requireMeterRecordRoom, requireSubscriptionRoom,
   validateBody(upsertRoomReadingsSchema),
   controller.upsertRoomReadings,
 );
@@ -141,7 +147,7 @@ router.post(
   requireActiveUser,
   meterWriteRateLimiter,
   validateParams(houseParamSchema),
-  requireMeterRecordHouse,
+  requireMeterRecordHouse, requireSubscriptionHouse,
   validateBody(bulkReadingsSchema),
   controller.upsertBulkReadings,
 );
@@ -152,7 +158,7 @@ router.post(
   requireActiveUser,
   billWriteRateLimiter,
   validateParams(houseParamSchema),
-  requireBillManageHouse,
+  requireBillManageHouse, requireSubscriptionHouse,
   validateBody(generateBillsSchema),
   controller.generateBills,
 );
@@ -194,7 +200,7 @@ router.patch(
   requireActiveUser,
   billWriteRateLimiter,
   validateParams(billParamSchema),
-  requireBillManageBill,
+  requireBillManageBill, requireSubscriptionBill,
   validateBody(updateBillSchema),
   controller.updateBill,
 );
@@ -205,7 +211,7 @@ router.post(
   requireActiveUser,
   billWriteRateLimiter,
   validateParams(billParamSchema),
-  requireBillManageBill,
+  requireBillManageBill, requireSubscriptionBill,
   controller.issueBill,
 );
 
@@ -215,7 +221,7 @@ router.post(
   requireActiveUser,
   billWriteRateLimiter,
   validateParams(houseParamSchema),
-  requireBillManageHouse,
+  requireBillManageHouse, requireSubscriptionHouse,
   validateBody(issueBillsSchema),
   controller.issueHouseBills,
 );
@@ -226,7 +232,7 @@ router.post(
   requireActiveUser,
   billWriteRateLimiter,
   validateParams(billParamSchema),
-  requireBillManageBill,
+  requireBillManageBill, requireSubscriptionBill,
   validateBody(cancelBillSchema),
   controller.cancelBill,
 );
@@ -237,7 +243,7 @@ router.post(
   requireActiveUser,
   billWriteRateLimiter,
   validateParams(contractParamSchema),
-  requireBillManageContract,
+  requireBillManageContract, requireSubscriptionContract,
   validateBody(createAdhocBillSchema),
   controller.createAdhocBill,
 );

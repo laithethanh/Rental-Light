@@ -98,6 +98,14 @@ export const IMAGE_UPLOAD_TARGETS: Record<MediaPurpose, UploadTarget> = {
     fit: 'inside',
     forcePng: true,
   },
+  listing: {
+    purpose: 'listing',
+    deliveryType: 'upload',
+    maxWidth: 1600,
+    maxHeight: 1600,
+    fit: 'inside',
+    forcePng: false,
+  },
 };
 
 export const IMAGE_QUALITY_LADDER = [82, 76, 70, 64, 58, 52, 46, 40] as const;

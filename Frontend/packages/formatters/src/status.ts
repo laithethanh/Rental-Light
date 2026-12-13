@@ -91,6 +91,38 @@ const REFUND_TRANSFER: Record<string, StatusMeta> = {
   canceled: { label: "Đã huỷ", variant: "gray" },
 };
 
+const LISTING: Record<string, StatusMeta> = {
+  draft: { label: "Bản nháp", variant: "gray" },
+  pending_payment: { label: "Chờ thanh toán", variant: "yellow" },
+  pending_review: { label: "Chờ duyệt", variant: "indigo" },
+  published: { label: "Đã đăng", variant: "green" },
+  rejected: { label: "Bị từ chối", variant: "red" },
+  expired: { label: "Hết hạn", variant: "gray" },
+  hidden: { label: "Đã ẩn", variant: "gray" },
+  canceled: { label: "Đã huỷ", variant: "gray" },
+};
+
+const LISTING_ORDER: Record<string, StatusMeta> = {
+  pending: { label: "Chờ thanh toán", variant: "yellow" },
+  success: { label: "Thành công", variant: "green" },
+  failed: { label: "Thất bại", variant: "red" },
+  canceled: { label: "Đã huỷ", variant: "gray" },
+};
+
+const SUBSCRIPTION: Record<string, StatusMeta> = {
+  active: { label: "Đang hoạt động", variant: "green" },
+  warning: { label: "Sắp đến hạn", variant: "yellow" },
+  locked: { label: "Đã khoá", variant: "red" },
+  canceled: { label: "Đã huỷ", variant: "gray" },
+};
+
+const SUBSCRIPTION_INVOICE: Record<string, StatusMeta> = {
+  pending: { label: "Chờ thanh toán", variant: "yellow" },
+  paid: { label: "Đã thanh toán", variant: "green" },
+  overdue: { label: "Quá hạn", variant: "red" },
+  canceled: { label: "Đã huỷ", variant: "gray" },
+};
+
 const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   bill: BILL,
   payment: PAYMENT,
@@ -102,6 +134,10 @@ const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   maintenance_priority: MAINTENANCE_PRIORITY,
   settlement: SETTLEMENT,
   refund_transfer: REFUND_TRANSFER,
+  listing: LISTING,
+  listing_order: LISTING_ORDER,
+  subscription: SUBSCRIPTION,
+  subscription_invoice: SUBSCRIPTION_INVOICE,
 };
 
 export function getStatusMeta(domain: StatusDomain, status: string): StatusMeta {

@@ -55,6 +55,19 @@ import {
   Review,
 } from './support.models';
 import { MediaAsset } from './media.models';
+import {
+  LandlordSubscription,
+  Listing,
+  ListingAmenity,
+  ListingBoostPrice,
+  ListingFavorite,
+  ListingImage,
+  ListingOrder,
+  ListingPackage,
+  SubscriptionInvoice,
+  SubscriptionInvoiceItem,
+  SubscriptionPayment,
+} from './listing.models';
 
 export * from './auth.models';
 export * from './account.models';
@@ -63,6 +76,7 @@ export * from './lease.models';
 export * from './billing.models';
 export * from './support.models';
 export * from './media.models';
+export * from './listing.models';
 export { sequelize } from '../config/database';
 
 User.belongsTo(MediaAsset, { foreignKey: 'avatarMediaId', as: 'avatarMedia' });
@@ -404,3 +418,107 @@ Notification.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 
 User.hasMany(ActivityLog, { foreignKey: 'userId', as: 'activityLogs' });
 ActivityLog.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+
+User.hasMany(Listing, { foreignKey: 'userId', as: 'listings' });
+Listing.belongsTo(User, { foreignKey: 'userId', as: 'poster' });
+User.hasMany(Listing, { foreignKey: 'reviewedBy', as: 'reviewedListings' });
+Listing.belongsTo(User, { foreignKey: 'reviewedBy', as: 'reviewer' });
+House.hasMany(Listing, { foreignKey: 'houseId', as: 'listings' });
+Listing.belongsTo(House, { foreignKey: 'houseId', as: 'house' });
+Room.hasMany(Listing, { foreignKey: 'roomId', as: 'listings' });
+Listing.belongsTo(Room, { foreignKey: 'roomId', as: 'room' });
+ListingPackage.hasMany(Listing, { foreignKey: 'packageId', as: 'listings' });
+Listing.belongsTo(ListingPackage, { foreignKey: 'packageId', as: 'package' });
+
+Listing.hasMany(ListingImage, { foreignKey: 'listingId', as: 'images' });
+ListingImage.belongsTo(Listing, { foreignKey: 'listingId', as: 'listing' });
+ListingImage.belongsTo(MediaAsset, { foreignKey: 'mediaId', as: 'media' });
+
+Listing.belongsToMany(Amenity, {
+  through: ListingAmenity,
+  foreignKey: 'listingId',
+  otherKey: 'amenityId',
+  as: 'amenities',
+});
+Amenity.belongsToMany(Listing, {
+  through: ListingAmenity,
+  foreignKey: 'amenityId',
+  otherKey: 'listingId',
+  as: 'listings',
+});
+Listing.hasMany(ListingAmenity, { foreignKey: 'listingId', as: 'listingAmenities' });
+ListingAmenity.belongsTo(Listing, { foreignKey: 'listingId', as: 'listing' });
+Amenity.hasMany(ListingAmenity, { foreignKey: 'amenityId', as: 'listingAmenities' });
+ListingAmenity.belongsTo(Amenity, { foreignKey: 'amenityId', as: 'amenity' });
+
+User.belongsToMany(Listing, {
+  through: ListingFavorite,
+  foreignKey: 'userId',
+  otherKey: 'listingId',
+  as: 'favoriteListings',
+});
+Listing.belongsToMany(User, {
+  through: ListingFavorite,
+  foreignKey: 'listingId',
+  otherKey: 'userId',
+  as: 'favoritedByUsers',
+});
+User.hasMany(ListingFavorite, { foreignKey: 'userId', as: 'listingFavorites' });
+ListingFavorite.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+Listing.hasMany(ListingFavorite, { foreignKey: 'listingId', as: 'favorites' });
+ListingFavorite.belongsTo(Listing, { foreignKey: 'listingId', as: 'listing' });
+
+Listing.hasMany(ListingOrder, { foreignKey: 'listingId', as: 'orders' });
+ListingOrder.belongsTo(Listing, { foreignKey: 'listingId', as: 'listing' });
+User.hasMany(ListingOrder, { foreignKey: 'userId', as: 'listingOrders' });
+ListingOrder.belongsTo(User, { foreignKey: 'userId', as: 'buyer' });
+ListingPackage.hasMany(ListingOrder, { foreignKey: 'packageId', as: 'orders' });
+ListingOrder.belongsTo(ListingPackage, { foreignKey: 'packageId', as: 'package' });
+
+ListingPackage.hasOne(ListingBoostPrice, { foreignKey: 'packageId', as: 'boostPrice' });
+ListingBoostPrice.belongsTo(ListingPackage, { foreignKey: 'packageId', as: 'package' });
+
+House.hasOne(LandlordSubscription, { foreignKey: 'houseId', as: 'subscription' });
+LandlordSubscription.belongsTo(House, { foreignKey: 'houseId', as: 'house' });
+User.hasMany(LandlordSubscription, { foreignKey: 'landlordId', as: 'subscriptions' });
+LandlordSubscription.belongsTo(User, { foreignKey: 'landlordId', as: 'landlord' });
+LandlordSubscription.hasMany(SubscriptionInvoice, {
+  foreignKey: 'subscriptionId',
+  as: 'invoices',
+});
+SubscriptionInvoice.belongsTo(LandlordSubscription, {
+  foreignKey: 'subscriptionId',
+  as: 'subscription',
+});
+
+SubscriptionInvoice.hasMany(SubscriptionInvoiceItem, {
+  foreignKey: 'invoiceId',
+  as: 'items',
+});
+SubscriptionInvoiceItem.belongsTo(SubscriptionInvoice, {
+  foreignKey: 'invoiceId',
+  as: 'invoice',
+});
+SubscriptionInvoiceItem.belongsTo(House, { foreignKey: 'houseId', as: 'house' });
+
+SubscriptionInvoice.hasMany(SubscriptionPayment, {
+  foreignKey: 'invoiceId',
+  as: 'payments',
+});
+SubscriptionPayment.belongsTo(SubscriptionInvoice, {
+  foreignKey: 'invoiceId',
+  as: 'invoice',
+});
+LandlordSubscription.hasMany(SubscriptionPayment, {
+  foreignKey: 'subscriptionId',
+  as: 'payments',
+});
+SubscriptionPayment.belongsTo(LandlordSubscription, {
+  foreignKey: 'subscriptionId',
+  as: 'subscription',
+});
+User.hasMany(SubscriptionPayment, {
+  foreignKey: 'landlordId',
+  as: 'subscriptionPayments',
+});
+SubscriptionPayment.belongsTo(User, { foreignKey: 'landlordId', as: 'landlord' });

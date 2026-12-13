@@ -20,6 +20,9 @@ const RULES: Record<MediaPurpose, UploadPurposeRule> = {
     permissions: [PERMISSION_CODES.HOUSE_CREATE, PERMISSION_CODES.HOUSE_UPDATE],
   },
   room: { permissions: [PERMISSION_CODES.ROOM_MANAGE] },
+  listing: {
+    permissions: [PERMISSION_CODES.LISTING_CREATE, PERMISSION_CODES.LISTING_UPDATE],
+  },
   maintenance: {
     permissions: [
       PERMISSION_CODES.MAINTENANCE_CREATE,

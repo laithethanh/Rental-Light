@@ -60,6 +60,18 @@ export function SiteHeader() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            <Link
+              href="/dang-tin"
+              className="hidden items-center rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover sm:inline-flex"
+            >
+              Đăng tin
+            </Link>
+            <Link
+              href="/bang-gia"
+              className="hidden rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-primary/40 md:inline-flex"
+            >
+              Bảng giá
+            </Link>
             {status === "authenticated" && <NotificationBell />}
             <ThemeToggle />
             {status === "authenticated" ? (

@@ -1,9 +1,11 @@
+/// <reference lib="dom" />
 import type { ApiClient } from "./client";
 
 export type UploadPurpose =
   | "avatar"
   | "house"
   | "room"
+  | "listing"
   | "maintenance"
   | "payment_proof"
   | "meter_reading"

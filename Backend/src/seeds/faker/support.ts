@@ -51,7 +51,7 @@ const seedMaintenance = async (
   const active = tenancy.activeContracts;
   const rows: Array<Record<string, unknown>> = [];
 
-  for (let index = 0; index < 220; index += 1) {
+  for (let index = 0; index < 450; index += 1) {
     const contract = active[index % Math.max(1, active.length)];
     if (contract === undefined) {
       continue;
@@ -225,7 +225,7 @@ const seedReports = async (
   const rows: Array<Record<string, unknown>> = [];
   const seen = new Set<string>();
 
-  for (let index = 0; index < 80; index += 1) {
+  for (let index = 0; index < 160; index += 1) {
     const targetType = targetTypes[index % targetTypes.length] ?? 'house';
     let targetId: number | undefined;
     if (targetType === 'house') {
@@ -284,7 +284,7 @@ const seedNotifications = async (auth: AuthSeedResult): Promise<number> => {
   ] as const;
   const rows: Array<Record<string, unknown>> = [];
 
-  for (let index = 0; index < 140; index += 1) {
+  for (let index = 0; index < 400; index += 1) {
     const type = types[index % types.length] ?? 'system';
     const channel = channels[index % channels.length] ?? ['in_app'];
     const read = chance(0.55);
@@ -328,7 +328,7 @@ const seedActivityLogs = async (auth: AuthSeedResult): Promise<number> => {
   ];
   const rows: Array<Record<string, unknown>> = [];
 
-  for (let index = 0; index < 120; index += 1) {
+  for (let index = 0; index < 400; index += 1) {
     rows.push({
       userId: chance(0.9) ? pick(auth.users).id : null,
       actionType: actions[index % actions.length],

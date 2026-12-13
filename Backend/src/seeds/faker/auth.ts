@@ -33,9 +33,9 @@ import {
 } from './context';
 
 const DEMO_PASSWORD = 'Demo@12345';
-const LANDLORD_COUNT = 30;
-const TENANT_COUNT = 250;
-const STAFF_COUNT = 60;
+const LANDLORD_COUNT = 40;
+const TENANT_COUNT = 600;
+const STAFF_COUNT = 120;
 
 export interface MediaPools {
   house: number[];
@@ -652,6 +652,8 @@ const seedAuthFixtures = async (users: SeedUser[], sessions: SeedUser[]): Promis
     'reset_password',
     'change_phone',
     'change_email',
+    'verify_phone',
+    'verify_email',
     'bank_account_change',
   ] as const;
   await insertRows(

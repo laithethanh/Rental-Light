@@ -84,6 +84,7 @@ export const UPLOAD_POLICIES: Record<MediaPurpose, UploadPolicy> = {
     transformation: settingTransformation,
     scan: false,
   },
+  listing: imagePolicy('listing', 'upload'),
 };
 
 export const normalizeMimeType = (mimeType: string): string => {

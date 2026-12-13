@@ -1,0 +1,257 @@
+import type {
+  AmenitySummary,
+  ListingDetail,
+  ListingOrder,
+  ListingOrderResult,
+  ListingOrderType,
+  ListingPackageCatalog,
+  ListingSearchQuery,
+  ListingStatus,
+  MyListing,
+} from "@repo/types";
+import type { ApiClient } from "./client";
+
+export interface CreateListingInput {
+  category: string;
+  title: string;
+  description: string;
+  price: string;
+  depositAmount?: string;
+  area?: string;
+  address: string;
+  provinceName: string;
+  districtName?: string;
+  wardName?: string;
+  latitude?: number;
+  longitude?: number;
+  contactName: string;
+  contactPhone: string;
+  houseId?: number;
+  roomId?: number;
+  amenities?: number[];
+  mediaIds?: number[];
+}
+
+export interface CreatedListing {
+  id: number;
+  slug: string;
+  title: string;
+  status: string;
+}
+
+export interface AdminListingQuery {
+  page?: number;
+  limit?: number;
+  status?: ListingStatus;
+  category?: string;
+  search?: string;
+  userId?: number;
+}
+
+export interface AdminListingPackage {
+  id: number;
+  code: string;
+  name: string;
+  tier: "normal" | "vip";
+  category: string | null;
+  durationDays: number;
+  price: string;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UpdateAdminPackageInput {
+  name?: string;
+  tier?: "normal" | "vip";
+  category?: string | null;
+  durationDays?: number;
+  price?: string;
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
+export interface AdminListingDetail extends MyListing {
+  latitude: string | null;
+  longitude: string | null;
+  boostUntil: string | null;
+  images: Array<{
+    id: number;
+    mediaId: number;
+    isPrimary: boolean;
+    sortOrder: number;
+    url: string | null;
+  }>;
+  amenities: AmenitySummary[];
+  orders: ListingOrder[];
+}
+
+export interface AdminListingOrder extends ListingOrder {
+  userId: number;
+  listing: { id: number; title: string; slug: string; status: string } | null;
+  package: { id: number; code: string; name: string; tier: string } | null;
+}
+
+export interface AdminListingOrderQuery {
+  page?: number;
+  limit?: number;
+  status?: ListingOrder["status"];
+  orderType?: ListingOrderType;
+  listingId?: number;
+  userId?: number;
+  search?: string;
+}
+
+export interface AdminBoostPrice {
+  packageId: number;
+  packageCode: string;
+  packageName: string;
+  tier: "normal" | "vip";
+  price: string | null;
+  durationDays: number;
+  isActive: boolean;
+}
+
+export interface UpdateBoostPriceInput {
+  price: string;
+  durationDays?: number;
+  isActive?: boolean;
+}
+
+interface ListingEnvelope {
+  listing: CreatedListing;
+}
+
+export const createListingApi = (api: ApiClient) => ({
+  listMine: (query: { page?: number; limit?: number; status?: ListingStatus } = {}) =>
+    api.paginated<MyListing>({
+      method: "GET",
+      url: "/listings/mine",
+      params: query,
+    }),
+  search: (query: ListingSearchQuery = {}) =>
+    api.paginated<ListingDetail["listing"]>({
+      method: "GET",
+      url: "/public/listings",
+      params: query,
+    }),
+  get: async (slug: string): Promise<ListingDetail> => {
+    const response = await api.get<ListingDetail>(
+      `/public/listings/${encodeURIComponent(slug)}`,
+    );
+
+    return response;
+  },
+  getAdminDetail: (listingId: number) =>
+    api.get<AdminListingDetail>(`/listings/${listingId}`),
+  packages: (category?: string) =>
+    api.get<ListingPackageCatalog>("/public/listing-packages", {
+      params: category === undefined ? {} : { category },
+    }),
+  create: async (input: CreateListingInput): Promise<CreatedListing> => {
+    const response = await api.post<ListingEnvelope>("/listings", input);
+
+    return response.listing;
+  },
+  purchase: (
+    listingId: number,
+    packageId: number,
+    idempotencyKey: string,
+    type: ListingOrderType = "new",
+  ) =>
+    api.post<ListingOrderResult>(
+      `/listings/${listingId}/orders`,
+      { packageId, type },
+      { idempotencyKey },
+    ),
+  submit: async (listingId: number): Promise<MyListing> => {
+    const response = await api.post<{ listing: MyListing }>(
+      `/listings/${listingId}/submit`,
+    );
+
+    return response.listing;
+  },
+  favorite: (listingId: number) =>
+    api.post<null>(`/listings/${listingId}/favorite`),
+  unfavorite: (listingId: number) =>
+    api.delete<null>(`/listings/${listingId}/favorite`),
+  setVisibility: (listingId: number, hidden: boolean) =>
+    api.patch<{ listing: MyListing }>(`/listings/${listingId}/visibility`, {
+      hidden,
+    }),
+  remove: (listingId: number) => api.delete<null>(`/listings/${listingId}`),
+  listAdmin: (query: AdminListingQuery = {}) =>
+    api.paginated<MyListing>({
+      method: "GET",
+      url: "/admin/listings",
+      params: query,
+    }),
+  approve: async (listingId: number): Promise<MyListing> => {
+    const response = await api.post<{ listing: MyListing }>(
+      `/admin/listings/${listingId}/approve`,
+    );
+
+    return response.listing;
+  },
+  reject: async (listingId: number, reason: string): Promise<MyListing> => {
+    const response = await api.post<{ listing: MyListing }>(
+      `/admin/listings/${listingId}/reject`,
+      { reason },
+    );
+
+    return response.listing;
+  },
+  adminHide: async (listingId: number, reason?: string): Promise<MyListing> => {
+    const response = await api.post<{ listing: MyListing }>(
+      `/admin/listings/${listingId}/hide`,
+      reason === undefined ? {} : { reason },
+    );
+
+    return response.listing;
+  },
+  listAdminOrders: (query: AdminListingOrderQuery = {}) =>
+    api.paginated<AdminListingOrder>({
+      method: "GET",
+      url: "/admin/orders",
+      params: query,
+    }),
+  listAdminBoostPrices: async (): Promise<AdminBoostPrice[]> => {
+    const response = await api.get<{ prices: AdminBoostPrice[] }>(
+      "/admin/listing-boost-prices",
+    );
+
+    return response.prices;
+  },
+  updateAdminBoostPrice: async (
+    packageId: number,
+    input: UpdateBoostPriceInput,
+  ): Promise<AdminBoostPrice> => {
+    const response = await api.patch<{ price: AdminBoostPrice }>(
+      `/admin/listing-boost-prices/${packageId}`,
+      input,
+    );
+
+    return response.price;
+  },
+  listAdminPackages: async (): Promise<AdminListingPackage[]> => {
+    const response = await api.get<{ packages: AdminListingPackage[] }>(
+      "/admin/listing-packages",
+    );
+
+    return response.packages;
+  },
+  updateAdminPackage: async (
+    packageId: number,
+    input: UpdateAdminPackageInput,
+  ): Promise<AdminListingPackage> => {
+    const response = await api.patch<{ package: AdminListingPackage }>(
+      `/admin/listing-packages/${packageId}`,
+      input,
+    );
+
+    return response.package;
+  },
+});
+
+export type ListingApi = ReturnType<typeof createListingApi>;

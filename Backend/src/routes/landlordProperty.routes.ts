@@ -1,10 +1,11 @@
-import { Router, type Request } from 'express';
+﻿import { Router, type Request } from 'express';
 import { PERMISSION_CODES } from '../constants/rbac';
 import * as controller from '../controllers/property.controller';
 import { authenticate } from '../middleware/auth.middleware';
 import { adminWriteRateLimiter } from '../middleware/rateLimit.middleware';
 import { requirePermission } from '../middleware/requirePermission';
 import { requireLandlordActive } from '../middleware/requireLandlordActive';
+import { requireHouseSubscriptionWritable } from '../middleware/requireHouseSubscriptionActive';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate.middleware';
 import { getResourceScope } from '../services/resourceScope.service';
 import type { ResourceScope } from '../types/rbac';
@@ -98,54 +99,58 @@ const requireRoomLandlordActive = requireLandlordActive(roomScope);
 const requireServiceLandlordActive = requireLandlordActive(serviceScope);
 const requireHouseOwnerLandlordActive = requireLandlordActive(houseStrictOwnerScope);
 
+const requireHouseSubscription = requireHouseSubscriptionWritable(houseScope);
+const requireRoomSubscription = requireHouseSubscriptionWritable(roomScope);
+const requireServiceSubscription = requireHouseSubscriptionWritable(serviceScope);
+
 router.get('/landlord/houses', authenticate, requirePermission(PERMISSION_CODES.HOUSE_VIEW, { resolveScope: selfScope, allowAnyScope: true }), validateQuery(listHousesQuerySchema), controller.listHouses);
 router.post('/landlord/houses', authenticate, adminWriteRateLimiter, requireHouseCreate, requireSelfLandlordActive, validateBody(createHouseSchema), controller.createHouse);
 router.get('/landlord/houses/:houseId', authenticate, validateParams(houseIdParamSchema), requireHouseView, controller.getHouse);
-router.patch('/landlord/houses/:houseId', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseUpdate, requireHouseLandlordActive, validateBody(updateHouseSchema), controller.updateHouse);
-router.patch('/landlord/houses/:houseId/payment-settings', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, validateBody(updateHousePaymentSettingsSchema), controller.updateHousePaymentSettings);
-router.delete('/landlord/houses/:houseId', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, controller.deleteHouse);
-router.post('/landlord/houses/:houseId/submit-review', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, controller.submitHouseForReview);
-router.patch('/landlord/houses/:houseId/visibility', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, validateBody(houseVisibilitySchema), controller.setHouseVisibility);
-router.post('/landlord/houses/:houseId/submit', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, controller.submitHouseForReview);
-router.post('/landlord/houses/:houseId/hide', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, controller.hideHouse);
-router.post('/landlord/houses/:houseId/unhide', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, controller.unhideHouse);
+router.patch('/landlord/houses/:houseId', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseUpdate, requireHouseLandlordActive, requireHouseSubscription, validateBody(updateHouseSchema), controller.updateHouse);
+router.patch('/landlord/houses/:houseId/payment-settings', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, requireHouseSubscription, validateBody(updateHousePaymentSettingsSchema), controller.updateHousePaymentSettings);
+router.delete('/landlord/houses/:houseId', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, requireHouseSubscription, controller.deleteHouse);
+router.post('/landlord/houses/:houseId/submit-review', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, requireHouseSubscription, controller.submitHouseForReview);
+router.patch('/landlord/houses/:houseId/visibility', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, requireHouseSubscription, validateBody(houseVisibilitySchema), controller.setHouseVisibility);
+router.post('/landlord/houses/:houseId/submit', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, requireHouseSubscription, controller.submitHouseForReview);
+router.post('/landlord/houses/:houseId/hide', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, requireHouseSubscription, controller.hideHouse);
+router.post('/landlord/houses/:houseId/unhide', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseOwnerUpdate, requireHouseOwnerLandlordActive, requireHouseSubscription, controller.unhideHouse);
 
-router.post('/landlord/houses/:houseId/images', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseUpdate, requireHouseLandlordActive, validateBody(attachImageSchema), controller.addHouseImage);
-router.put('/landlord/houses/:houseId/images/:imageId/primary', authenticate, adminWriteRateLimiter, validateParams(houseImageParamSchema), requireHouseUpdate, requireHouseLandlordActive, controller.setHousePrimaryImage);
-router.patch('/landlord/houses/:houseId/images/:imageId', authenticate, adminWriteRateLimiter, validateParams(houseImageParamSchema), requireHouseUpdate, requireHouseLandlordActive, validateBody(updateImageSchema), controller.updateHouseImage);
-router.delete('/landlord/houses/:houseId/images/:imageId', authenticate, adminWriteRateLimiter, validateParams(houseImageParamSchema), requireHouseUpdate, requireHouseLandlordActive, controller.deleteHouseImage);
+router.post('/landlord/houses/:houseId/images', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireHouseUpdate, requireHouseLandlordActive, requireHouseSubscription, validateBody(attachImageSchema), controller.addHouseImage);
+router.put('/landlord/houses/:houseId/images/:imageId/primary', authenticate, adminWriteRateLimiter, validateParams(houseImageParamSchema), requireHouseUpdate, requireHouseLandlordActive, requireHouseSubscription, controller.setHousePrimaryImage);
+router.patch('/landlord/houses/:houseId/images/:imageId', authenticate, adminWriteRateLimiter, validateParams(houseImageParamSchema), requireHouseUpdate, requireHouseLandlordActive, requireHouseSubscription, validateBody(updateImageSchema), controller.updateHouseImage);
+router.delete('/landlord/houses/:houseId/images/:imageId', authenticate, adminWriteRateLimiter, validateParams(houseImageParamSchema), requireHouseUpdate, requireHouseLandlordActive, requireHouseSubscription, controller.deleteHouseImage);
 
 router.get('/landlord/houses/:houseId/rooms', authenticate, validateParams(houseIdParamSchema), requireRoomViewInHouse, validateQuery(listRoomsQuerySchema), controller.listRooms);
-router.post('/landlord/houses/:houseId/rooms', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireRoomManageInHouse, requireHouseLandlordActive, validateBody(createRoomSchema), controller.createRoom);
+router.post('/landlord/houses/:houseId/rooms', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireRoomManageInHouse, requireHouseLandlordActive, requireHouseSubscription, validateBody(createRoomSchema), controller.createRoom);
 router.get('/landlord/houses/:houseId/amenities', authenticate, validateParams(houseIdParamSchema), requireRoomViewInHouse, validateQuery(listAmenitiesQuerySchema), controller.listHouseAmenities);
 router.get('/landlord/rooms/:roomId', authenticate, validateParams(roomIdParamSchema), requireRoomView, controller.getRoom);
-router.patch('/landlord/rooms/:roomId', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, validateBody(updateRoomSchema), controller.updateRoom);
-router.patch('/landlord/rooms/:roomId/status', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, validateBody(updateRoomStatusSchema), controller.updateRoomStatus);
-router.delete('/landlord/rooms/:roomId', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, controller.deleteRoom);
+router.patch('/landlord/rooms/:roomId', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, validateBody(updateRoomSchema), controller.updateRoom);
+router.patch('/landlord/rooms/:roomId/status', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, validateBody(updateRoomStatusSchema), controller.updateRoomStatus);
+router.delete('/landlord/rooms/:roomId', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, controller.deleteRoom);
 
-router.post('/landlord/rooms/:roomId/images', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, validateBody(attachImageSchema), controller.addRoomImage);
-router.put('/landlord/rooms/:roomId/images/:imageId/primary', authenticate, adminWriteRateLimiter, validateParams(roomImageParamSchema), requireRoomManage, requireRoomLandlordActive, controller.setRoomPrimaryImage);
-router.patch('/landlord/rooms/:roomId/images/:imageId', authenticate, adminWriteRateLimiter, validateParams(roomImageParamSchema), requireRoomManage, requireRoomLandlordActive, validateBody(updateImageSchema), controller.updateRoomImage);
-router.delete('/landlord/rooms/:roomId/images/:imageId', authenticate, adminWriteRateLimiter, validateParams(roomImageParamSchema), requireRoomManage, requireRoomLandlordActive, controller.deleteRoomImage);
+router.post('/landlord/rooms/:roomId/images', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, validateBody(attachImageSchema), controller.addRoomImage);
+router.put('/landlord/rooms/:roomId/images/:imageId/primary', authenticate, adminWriteRateLimiter, validateParams(roomImageParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, controller.setRoomPrimaryImage);
+router.patch('/landlord/rooms/:roomId/images/:imageId', authenticate, adminWriteRateLimiter, validateParams(roomImageParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, validateBody(updateImageSchema), controller.updateRoomImage);
+router.delete('/landlord/rooms/:roomId/images/:imageId', authenticate, adminWriteRateLimiter, validateParams(roomImageParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, controller.deleteRoomImage);
 
-router.put('/landlord/rooms/:roomId/amenities', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, validateBody(replaceRoomAmenitiesSchema), controller.replaceRoomAmenities);
+router.put('/landlord/rooms/:roomId/amenities', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, validateBody(replaceRoomAmenitiesSchema), controller.replaceRoomAmenities);
 router.get('/landlord/rooms/:roomId/assets', authenticate, validateParams(roomIdParamSchema), requireRoomView, controller.listRoomAssets);
-router.post('/landlord/rooms/:roomId/assets', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, validateBody(createRoomAssetSchema), controller.createRoomAsset);
-router.patch('/landlord/rooms/:roomId/assets/:assetId', authenticate, adminWriteRateLimiter, validateParams(roomAssetParamSchema), requireRoomManage, requireRoomLandlordActive, validateBody(updateRoomAssetSchema), controller.updateRoomAsset);
-router.delete('/landlord/rooms/:roomId/assets/:assetId', authenticate, adminWriteRateLimiter, validateParams(roomAssetParamSchema), requireRoomManage, requireRoomLandlordActive, controller.deleteRoomAsset);
+router.post('/landlord/rooms/:roomId/assets', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, validateBody(createRoomAssetSchema), controller.createRoomAsset);
+router.patch('/landlord/rooms/:roomId/assets/:assetId', authenticate, adminWriteRateLimiter, validateParams(roomAssetParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, validateBody(updateRoomAssetSchema), controller.updateRoomAsset);
+router.delete('/landlord/rooms/:roomId/assets/:assetId', authenticate, adminWriteRateLimiter, validateParams(roomAssetParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, controller.deleteRoomAsset);
 
 router.get('/landlord/rooms/:roomId/services', authenticate, validateParams(roomIdParamSchema), requireRoomView, controller.listRoomServices);
-router.post('/landlord/rooms/:roomId/services', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, validateBody(assignRoomServiceSchema), controller.assignRoomService);
-router.put('/landlord/rooms/:roomId/services', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, validateBody(replaceRoomServicesSchema), controller.replaceRoomServices);
-router.patch('/landlord/rooms/:roomId/services/:serviceId', authenticate, adminWriteRateLimiter, validateParams(roomServiceParamSchema), requireRoomManage, requireRoomLandlordActive, validateBody(updateRoomServiceSchema), controller.updateAssignedRoomService);
-router.delete('/landlord/rooms/:roomId/services/:serviceId', authenticate, adminWriteRateLimiter, validateParams(roomServiceParamSchema), requireRoomManage, requireRoomLandlordActive, controller.removeAssignedRoomService);
+router.post('/landlord/rooms/:roomId/services', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, validateBody(assignRoomServiceSchema), controller.assignRoomService);
+router.put('/landlord/rooms/:roomId/services', authenticate, adminWriteRateLimiter, validateParams(roomIdParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, validateBody(replaceRoomServicesSchema), controller.replaceRoomServices);
+router.patch('/landlord/rooms/:roomId/services/:serviceId', authenticate, adminWriteRateLimiter, validateParams(roomServiceParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, validateBody(updateRoomServiceSchema), controller.updateAssignedRoomService);
+router.delete('/landlord/rooms/:roomId/services/:serviceId', authenticate, adminWriteRateLimiter, validateParams(roomServiceParamSchema), requireRoomManage, requireRoomLandlordActive, requireRoomSubscription, controller.removeAssignedRoomService);
 
 router.get('/landlord/houses/:houseId/services', authenticate, validateParams(houseIdParamSchema), requireServiceViewInHouse, validateQuery(listServicesQuerySchema), controller.listServices);
-router.post('/landlord/houses/:houseId/services', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireServiceManageInHouse, requireHouseLandlordActive, validateBody(createServiceSchema), controller.createService);
+router.post('/landlord/houses/:houseId/services', authenticate, adminWriteRateLimiter, validateParams(houseIdParamSchema), requireServiceManageInHouse, requireHouseLandlordActive, requireHouseSubscription, validateBody(createServiceSchema), controller.createService);
 router.get('/landlord/services/:serviceId', authenticate, validateParams(serviceIdParamSchema), requireServiceView, controller.getService);
-router.patch('/landlord/services/:serviceId', authenticate, adminWriteRateLimiter, validateParams(serviceIdParamSchema), requireServiceManage, requireServiceLandlordActive, validateBody(updateServiceSchema), controller.updateService);
-router.delete('/landlord/services/:serviceId', authenticate, adminWriteRateLimiter, validateParams(serviceIdParamSchema), requireServiceManage, requireServiceLandlordActive, controller.deleteService);
+router.patch('/landlord/services/:serviceId', authenticate, adminWriteRateLimiter, validateParams(serviceIdParamSchema), requireServiceManage, requireServiceLandlordActive, requireServiceSubscription, validateBody(updateServiceSchema), controller.updateService);
+router.delete('/landlord/services/:serviceId', authenticate, adminWriteRateLimiter, validateParams(serviceIdParamSchema), requireServiceManage, requireServiceLandlordActive, requireServiceSubscription, controller.deleteService);
 router.get('/landlord/services/:serviceId/price-history', authenticate, validateParams(serviceIdParamSchema), requireServiceView, controller.listServicePriceHistory);
-router.post('/landlord/services/:serviceId/price-history', authenticate, adminWriteRateLimiter, validateParams(serviceIdParamSchema), requireServiceManage, requireServiceLandlordActive, validateBody(createServicePriceSchema), controller.addServicePrice);
+router.post('/landlord/services/:serviceId/price-history', authenticate, adminWriteRateLimiter, validateParams(serviceIdParamSchema), requireServiceManage, requireServiceLandlordActive, requireServiceSubscription, validateBody(createServicePriceSchema), controller.addServicePrice);
 
 export default router;

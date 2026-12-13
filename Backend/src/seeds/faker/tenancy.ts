@@ -32,12 +32,12 @@ import {
 } from './context';
 
 const CONTRACT_COUNTS = {
-  active: 500,
-  finished: 80,
-  terminated: 40,
-  liquidated: 30,
-  draft: 20,
-  pending_signature: 20,
+  active: 1000,
+  finished: 160,
+  terminated: 80,
+  liquidated: 60,
+  draft: 40,
+  pending_signature: 40,
 } as const;
 
 export interface TenancySeedResult {
@@ -131,7 +131,7 @@ const seedRentalRequests = async (
   ] as const;
   const rows: Array<Record<string, unknown>> = [];
 
-  for (let index = 0; index < 220; index += 1) {
+  for (let index = 0; index < 500; index += 1) {
     const status = statuses[index % statuses.length] ?? 'pending';
     const room = pick(rooms);
     const tenant = pick(auth.tenants);
@@ -453,7 +453,7 @@ const seedMoveOutRequests = async (contracts: ContractRef[]): Promise<void> => {
   );
   const rows: Array<Record<string, unknown>> = [];
 
-  for (let index = 0; index < 120; index += 1) {
+  for (let index = 0; index < 300; index += 1) {
     const contract = candidates[index % candidates.length];
     if (contract === undefined) {
       continue;

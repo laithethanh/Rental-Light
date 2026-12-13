@@ -451,6 +451,14 @@ if (isProduction && directUploadEnabled) {
   throw new Error('UPLOAD_DIRECT_ENABLED must be false in production');
 }
 
+const vnpayEnabled = readBoolean('VNPAY_ENABLED', false);
+const vnpayTmnCode = readString('VNPAY_TMN_CODE', '');
+const vnpayHashSecret = readString('VNPAY_HASH_SECRET', '');
+
+if (vnpayEnabled && (vnpayTmnCode === '' || vnpayHashSecret === '')) {
+  throw new Error('VNPAY_TMN_CODE and VNPAY_HASH_SECRET are required when VNPAY_ENABLED is true');
+}
+
 export const env = {
   nodeEnv,
   isProduction,
@@ -770,9 +778,31 @@ export const env = {
   },
   public: {
     webBaseUrl: readString('PUBLIC_WEB_BASE_URL', 'http://localhost:3000').replace(/\/+$/, ''),
+    landlordWebBaseUrl: readString('LANDLORD_WEB_BASE_URL', 'http://localhost:5174').replace(
+      /\/+$/,
+      '',
+    ),
     includePartiallyRented: readBoolean('PUBLIC_INCLUDE_PARTIALLY_RENTED', false),
     cacheTtlSeconds: readInteger('PUBLIC_CACHE_TTL_SECONDS', 60, { min: 1, max: 3600 }),
     searchMaxLimit: readInteger('PUBLIC_SEARCH_MAX_LIMIT', 50, { min: 1, max: 100 }),
+  },
+  payment: {
+    vnpay: {
+      enabled: vnpayEnabled,
+      tmnCode: vnpayTmnCode,
+      hashSecret: vnpayHashSecret,
+      paymentUrl: readString(
+        'VNPAY_PAYMENT_URL',
+        'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
+      ),
+      returnUrl: readString(
+        'VNPAY_RETURN_URL',
+        `${readString('PUBLIC_WEB_BASE_URL', 'http://localhost:3000').replace(/\/+$/, '')}/thanh-toan/ket-qua`,
+      ),
+      ipnUrl: readString('VNPAY_IPN_URL', ''),
+      queryUrl: readString('VNPAY_QUERY_URL', ''),
+      expireMinutes: readInteger('VNPAY_EXPIRE_MINUTES', 15, { min: 5, max: 1440 }),
+    },
   },
   viewCount: {
     flushIntervalMs: readInteger('VIEW_COUNT_FLUSH_INTERVAL_MS', 60_000, { min: 10_000 }),

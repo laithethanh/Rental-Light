@@ -7,10 +7,21 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./styles.css": "./src/styles/theme.css"
+    "./styles.css": "./src/styles/theme.css",
+    "./console.css": "./src/styles/console.css",
+    "./vite": "./src/vite/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@repo/api-client": "workspace:*",
+    "@repo/formatters": "workspace:*",
+    "@repo/types": "workspace:*",
+    "@tanstack/react-query": "^5.108.6",
+    "clsx": "^2.1.1",
+    "react-router-dom": "^7.18.7",
+    "tailwind-merge": "^3.7.3"
   },
   "peerDependencies": {
     "react": ">=19",

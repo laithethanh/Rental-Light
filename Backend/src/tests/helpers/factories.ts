@@ -661,6 +661,113 @@ export const createRoleAssignment = async (
   });
 };
 
+export interface ListingPackageOverrides {
+  code?: string;
+  name?: string;
+  tier?: 'normal' | 'vip';
+  category?: string | null;
+  durationDays?: number;
+  price?: string;
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
+export const createListingPackage = async (
+  sequelize: Sequelize,
+  overrides: ListingPackageOverrides = {},
+): Promise<number> => {
+  const n = nextSequence();
+
+  return insertRow(sequelize, 'listing_packages', {
+    code: overrides.code ?? `pkg_${n}`,
+    name: overrides.name ?? `Listing Package ${n}`,
+    tier: overrides.tier ?? 'normal',
+    category: overrides.category ?? null,
+    durationDays: overrides.durationDays ?? 30,
+    price: overrides.price ?? '50000.00',
+    isActive: overrides.isActive ?? true,
+    sortOrder: overrides.sortOrder ?? 0,
+  });
+};
+
+export const createListingBoostPrice = async (
+  sequelize: Sequelize,
+  packageId: number,
+  overrides: { price?: string; durationDays?: number; isActive?: boolean } = {},
+): Promise<number> => {
+  return insertRow(sequelize, 'listing_boost_prices', {
+    packageId,
+    price: overrides.price ?? '30000.00',
+    durationDays: overrides.durationDays ?? 7,
+    isActive: overrides.isActive ?? true,
+  });
+};
+
+export interface ListingOverrides {
+  houseId?: number | null;
+  roomId?: number | null;
+  category?: string;
+  title?: string;
+  slug?: string;
+  description?: string;
+  price?: string;
+  depositAmount?: string | null;
+  area?: string | null;
+  address?: string;
+  provinceName?: string;
+  districtName?: string | null;
+  wardName?: string | null;
+  contactName?: string;
+  contactPhone?: string;
+  status?:
+    | 'draft'
+    | 'pending_payment'
+    | 'pending_review'
+    | 'published'
+    | 'rejected'
+    | 'expired'
+    | 'hidden'
+    | 'canceled';
+  tier?: 'normal' | 'vip';
+  packageId?: number | null;
+  publishedAt?: Date | null;
+  expiresAt?: Date | null;
+  boostUntil?: Date | null;
+}
+
+export const createListing = async (
+  sequelize: Sequelize,
+  userId: number,
+  overrides: ListingOverrides = {},
+): Promise<number> => {
+  const n = nextSequence();
+
+  return insertRow(sequelize, 'listings', {
+    userId,
+    houseId: overrides.houseId ?? null,
+    roomId: overrides.roomId ?? null,
+    category: overrides.category ?? 'phong_tro',
+    title: overrides.title ?? `Test Listing ${n}`,
+    slug: overrides.slug ?? `test-listing-${n}`,
+    description: overrides.description ?? 'Test listing description',
+    price: overrides.price ?? '3000000.00',
+    depositAmount: overrides.depositAmount ?? null,
+    area: overrides.area ?? null,
+    address: overrides.address ?? '123 Test Street',
+    provinceName: overrides.provinceName ?? 'Ha Noi',
+    districtName: overrides.districtName ?? null,
+    wardName: overrides.wardName ?? null,
+    contactName: overrides.contactName ?? 'Test Contact',
+    contactPhone: overrides.contactPhone ?? '0900000000',
+    status: overrides.status ?? 'draft',
+    tier: overrides.tier ?? 'normal',
+    packageId: overrides.packageId ?? null,
+    publishedAt: overrides.publishedAt ?? null,
+    expiresAt: overrides.expiresAt ?? null,
+    boostUntil: overrides.boostUntil ?? null,
+  });
+};
+
 export const findRoleId = async (
   sequelize: Sequelize,
   name: 'admin' | 'landlord_manager' | 'tenant' | 'house_manager' | 'house_caretaker' | 'house_accountant',

@@ -50,6 +50,18 @@ vi.mock('../../services/payment.service', () => ({
   startPaymentReminderJob: vi.fn(),
   stopPaymentReminderJob: vi.fn(),
 }));
+vi.mock('../../services/listingJobs.service', () => ({
+  startListingJobs: vi.fn(),
+  stopListingJobs: vi.fn(),
+}));
+vi.mock('../../services/platformJobs.service', () => ({
+  startPlatformJobs: vi.fn(),
+  stopPlatformJobs: vi.fn(),
+}));
+vi.mock('../../services/subscriptionJobs.service', () => ({
+  startSubscriptionJobs: vi.fn(),
+  stopSubscriptionJobs: vi.fn(),
+}));
 vi.mock('../../jobs/notificationDelivery.worker', () => ({
   startNotificationDeliveryWorker: vi.fn(),
   stopNotificationDeliveryWorker: vi.fn(),

@@ -30,6 +30,10 @@ const TEST_ENV: Record<string, string> = {
   CLOUDINARY_FOLDER_PREFIX: 'rms/test',
   CLAMAV_ENABLED: 'false',
   MEDIA_CLEANUP_ENABLED: 'false',
+  VNPAY_ENABLED: 'true',
+  VNPAY_TMN_CODE: 'TESTTMN',
+  VNPAY_HASH_SECRET: 'integration-test-vnpay-secret',
+  VNPAY_RETURN_URL: 'https://example.test/vnpay/return',
 };
 
 for (const [key, value] of Object.entries(TEST_ENV)) {

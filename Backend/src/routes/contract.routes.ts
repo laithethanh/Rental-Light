@@ -1,4 +1,4 @@
-import { Router, type Request } from 'express';
+﻿import { Router, type Request } from 'express';
 import { PERMISSION_CODES } from '../constants/rbac';
 import * as controller from '../controllers/contract.controller';
 import { requireActiveUser } from '../middleware/activeUser.middleware';
@@ -8,6 +8,7 @@ import {
   contractWriteRateLimiter,
 } from '../middleware/rateLimit.middleware';
 import { requirePermission } from '../middleware/requirePermission';
+import { requireHouseSubscriptionWritable } from '../middleware/requireHouseSubscriptionActive';
 import {
   validateBody,
   validateParams,
@@ -147,6 +148,9 @@ const requireSign = requirePermission(PERMISSION_CODES.CONTRACT_VIEW, {
   resolveScope: handoverScope,
 });
 
+const requireContractSubscription = requireHouseSubscriptionWritable(contractScope);
+const requireHouseSubscription = requireHouseSubscriptionWritable(houseScope);
+
 router.post(
   '/houses/:houseId/contracts',
   authenticate,
@@ -154,6 +158,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(houseContractParamSchema),
   requireCreate,
+  requireHouseSubscription,
   validateBody(createContractSchema),
   controller.createContract,
 );
@@ -185,6 +190,7 @@ router.patch(
   contractWriteRateLimiter,
   validateParams(contractIdParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(updateContractSchema),
   controller.updateContract,
 );
@@ -196,6 +202,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(contractIdParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(sendForSignatureSchema),
   controller.sendForSignature,
 );
@@ -207,6 +214,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(contractIdParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(uploadSignedContractSchema),
   controller.uploadSigned,
 );
@@ -218,6 +226,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(contractIdParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(activateContractSchema),
   controller.activateContract,
 );
@@ -229,6 +238,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(contractIdParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(cancelContractSchema),
   controller.cancelContract,
 );
@@ -240,6 +250,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(contractIdParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(finishContractSchema),
   controller.finishContract,
 );
@@ -251,6 +262,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(contractIdParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(terminateContractSchema),
   controller.terminateContract,
 );
@@ -262,6 +274,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(contractIdParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(liquidateContractSchema),
   controller.liquidateContract,
 );
@@ -273,6 +286,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(contractIdParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(extendContractSchema),
   controller.extendContract,
 );
@@ -294,6 +308,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(contractIdParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(addOccupantSchema),
   controller.addOccupant,
 );
@@ -305,6 +320,7 @@ router.patch(
   contractWriteRateLimiter,
   validateParams(occupantParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(updateOccupantSchema),
   controller.updateOccupant,
 );
@@ -316,6 +332,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(occupantParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(moveOutOccupantSchema),
   controller.moveOutOccupant,
 );
@@ -327,6 +344,7 @@ router.patch(
   contractWriteRateLimiter,
   validateParams(occupantParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(updateOccupantResidenceSchema),
   controller.updateOccupantResidence,
 );
@@ -348,6 +366,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(contractIdParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(createRentChangeSchema),
   controller.createRentChange,
 );
@@ -369,6 +388,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(contractIdParamSchema),
   requireManage,
+  requireContractSubscription,
   validateBody(createHandoverSchema),
   controller.createHandover,
 );

@@ -44,7 +44,7 @@ CREATE TABLE media_assets (
     width          INT UNSIGNED NULL,
     height         INT UNSIGNED NULL,
     sha256         CHAR(64) NULL,
-    purpose        ENUM('avatar','house','room','maintenance','payment_proof','meter_reading','kyc','contract_pdf','handover','chat_attachment','app_logo','bank_qr') NOT NULL,
+    purpose        ENUM('avatar','house','room','maintenance','payment_proof','meter_reading','kyc','contract_pdf','handover','chat_attachment','app_logo','bank_qr','listing') NOT NULL,
     status         ENUM('pending','verifying','uploaded','attached','delete_pending','deleted','failed') NOT NULL DEFAULT 'pending',
     uploadedBy     BIGINT UNSIGNED NULL,
     errorMessage   VARCHAR(500) NULL,
@@ -273,6 +273,11 @@ CREATE TABLE app_settings (
     depositHoldHours           INT UNSIGNED NOT NULL DEFAULT 24 COMMENT 'Thời gian giữ cọc cho thanh toán',
     lateFeePercent             DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT 'Phí phạt quá hạn (% trên tổng hóa đơn)',
     lateFeeGraceDays           TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Số ngày được miễn phạt',
+    vatPercent                 DECIMAL(5,2) NOT NULL DEFAULT 8 COMMENT 'VAT áp dụng cho tin đăng/dịch vụ nền tảng',
+    subscriptionPricePerRoom   DECIMAL(15,2) NOT NULL DEFAULT 10000 COMMENT 'Phí quản lý mỗi phòng mỗi tháng',
+    subscriptionGraceDays      TINYINT UNSIGNED NOT NULL DEFAULT 3 COMMENT 'Số ngày ân hạn sau khi đến hạn trước khi khóa',
+    subscriptionWarnDaysBefore TINYINT UNSIGNED NOT NULL DEFAULT 3 COMMENT 'Số ngày cảnh báo trước khi đến hạn',
+    paymentProvider            ENUM('vnpay') NOT NULL DEFAULT 'vnpay' COMMENT 'Cổng thanh toán nền tảng đang dùng',
     updatedAt                  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_settings_single_row CHECK (id = 1),
     CONSTRAINT chk_settings_commission CHECK (defaultCommissionPercent BETWEEN 0 AND 100),
@@ -1045,7 +1050,7 @@ CREATE TABLE reviews (
 CREATE TABLE reports (
     id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     reporterId  BIGINT UNSIGNED NOT NULL,
-    targetType  ENUM('house','room','review','user') NOT NULL,
+    targetType  ENUM('house','room','review','user','listing') NOT NULL,
     targetId    BIGINT UNSIGNED NOT NULL,
     reason      ENUM('fraud','wrong_info','inappropriate','spam','other') NOT NULL,
     description TEXT NULL,
@@ -1132,4 +1137,259 @@ CREATE TABLE activity_logs (
     KEY idx_log_entity (entityType, entityId, createdAt),
     KEY idx_log_created (createdAt),
     FOREIGN KEY (userId) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 12: MARKETPLACE TIN ĐĂNG & THU PHÍ NỀN TẢNG
+-- Người dùng bất kỳ (đã đăng ký) có thể đăng tin thuê. Tin phải trả phí
+-- mới được hiển thị. Tin VIP duyệt tự động, tin thường chờ kiểm duyệt.
+-- =====================================================================
+
+CREATE TABLE listing_packages (
+    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    code          VARCHAR(50) NOT NULL,
+    name          VARCHAR(100) NOT NULL,
+    tier          ENUM('normal','vip') NOT NULL DEFAULT 'normal' COMMENT 'VIP tự động duyệt và ưu tiên hiển thị',
+    category      ENUM('phong_tro','o_ghep','nha_nguyen_can','can_ho_chung_cu','can_ho_mini','can_ho_dich_vu') NULL COMMENT 'NULL = áp dụng mọi loại tin',
+    durationDays  SMALLINT UNSIGNED NOT NULL,
+    price         DECIMAL(15,2) NOT NULL COMMENT 'Giá chưa VAT',
+    isActive      BOOLEAN NOT NULL DEFAULT TRUE,
+    sortOrder     SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_listing_package_code (code),
+    KEY idx_listing_package_active (isActive, category, sortOrder),
+    CONSTRAINT chk_listing_package_duration CHECK (durationDays BETWEEN 1 AND 365),
+    CONSTRAINT chk_listing_package_price CHECK (price >= 0)
+) ENGINE=InnoDB;
+
+-- Phí đẩy tin theo hạng gói (VIP). Mỗi gói có một mức giá đẩy tin.
+CREATE TABLE listing_boost_prices (
+    packageId     BIGINT UNSIGNED PRIMARY KEY,
+    price         DECIMAL(15,2) NOT NULL COMMENT 'Phí đẩy tin chưa VAT',
+    durationDays  SMALLINT UNSIGNED NOT NULL DEFAULT 7 COMMENT 'Số ngày được đẩy',
+    isActive      BOOLEAN NOT NULL DEFAULT TRUE,
+    updatedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_listing_boost_price CHECK (price >= 0),
+    CONSTRAINT chk_listing_boost_duration CHECK (durationDays BETWEEN 1 AND 365),
+    FOREIGN KEY (packageId) REFERENCES listing_packages(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE listings (
+    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    userId          BIGINT UNSIGNED NOT NULL COMMENT 'Người đăng tin',
+    houseId         BIGINT UNSIGNED NULL COMMENT 'Nhà nguồn nếu tin gắn với nhà đã duyệt',
+    roomId          BIGINT UNSIGNED NULL COMMENT 'Phòng nguồn nếu tin gắn với phòng cụ thể',
+    category        ENUM('phong_tro','o_ghep','nha_nguyen_can','can_ho_chung_cu','can_ho_mini','can_ho_dich_vu') NOT NULL,
+    title           VARCHAR(255) NOT NULL,
+    slug            VARCHAR(280) NOT NULL,
+    description     TEXT NOT NULL,
+    price           DECIMAL(15,2) NOT NULL,
+    depositAmount   DECIMAL(15,2) NULL,
+    area            DECIMAL(7,2) NULL,
+    address         VARCHAR(255) NOT NULL,
+    provinceName    VARCHAR(100) NOT NULL,
+    districtName    VARCHAR(100) NULL,
+    wardName        VARCHAR(100) NULL,
+    latitude        DECIMAL(10,7) NULL,
+    longitude       DECIMAL(10,7) NULL,
+    contactName     VARCHAR(100) NOT NULL,
+    contactPhone    VARCHAR(20) NOT NULL,
+    status          ENUM('draft','pending_payment','pending_review','published','rejected','expired','hidden','canceled')
+                    NOT NULL DEFAULT 'draft',
+    tier            ENUM('normal','vip') NOT NULL DEFAULT 'normal',
+    packageId       BIGINT UNSIGNED NULL COMMENT 'Gói đã mua gần nhất',
+    publishedAt     DATETIME NULL,
+    expiresAt       DATETIME NULL,
+    boostUntil      DATETIME NULL COMMENT 'Hạn đẩy tin (nếu có)',
+    rejectReason    VARCHAR(500) NULL,
+    reviewedBy      BIGINT UNSIGNED NULL,
+    reviewedAt      DATETIME NULL,
+    viewCount       INT UNSIGNED NOT NULL DEFAULT 0,
+    deletedAt       DATETIME NULL,
+    createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    activeKey       TINYINT AS (IF(deletedAt IS NULL, 1, NULL)) STORED,
+    UNIQUE KEY uq_listing_slug (slug, activeKey),
+    KEY idx_listing_owner (userId, status, createdAt),
+    KEY idx_listing_public (status, tier, publishedAt, id),
+    KEY idx_listing_category (category, provinceName, status, price),
+    KEY idx_listing_house (houseId),
+    KEY idx_listing_room (roomId),
+    KEY idx_listing_expiry (status, expiresAt),
+    CONSTRAINT chk_listing_price CHECK (price >= 0),
+    CONSTRAINT chk_listing_deposit CHECK (depositAmount IS NULL OR depositAmount >= 0),
+    CONSTRAINT chk_listing_area CHECK (area IS NULL OR area > 0),
+    CONSTRAINT chk_listing_lat CHECK (latitude IS NULL OR latitude BETWEEN -90 AND 90),
+    CONSTRAINT chk_listing_lng CHECK (longitude IS NULL OR longitude BETWEEN -180 AND 180),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE SET NULL,
+    FOREIGN KEY (roomId) REFERENCES rooms(id) ON DELETE SET NULL,
+    FOREIGN KEY (packageId) REFERENCES listing_packages(id) ON DELETE SET NULL,
+    FOREIGN KEY (reviewedBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE listing_images (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    listingId  BIGINT UNSIGNED NOT NULL,
+    mediaId    BIGINT UNSIGNED NOT NULL,
+    isPrimary  BOOLEAN NOT NULL DEFAULT FALSE,
+    sortOrder  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    KEY idx_listing_images (listingId, isPrimary, sortOrder),
+    FOREIGN KEY (listingId) REFERENCES listings(id) ON DELETE CASCADE,
+    FOREIGN KEY (mediaId) REFERENCES media_assets(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE listing_amenities (
+    listingId  BIGINT UNSIGNED NOT NULL,
+    amenityId  BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (listingId, amenityId),
+    FOREIGN KEY (listingId) REFERENCES listings(id) ON DELETE CASCADE,
+    FOREIGN KEY (amenityId) REFERENCES amenities(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE listing_favorites (
+    userId     BIGINT UNSIGNED NOT NULL,
+    listingId  BIGINT UNSIGNED NOT NULL,
+    createdAt  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (userId, listingId),
+    KEY idx_listing_favorite_listing (listingId),
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (listingId) REFERENCES listings(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE listing_orders (
+    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    orderCode       VARCHAR(40) NOT NULL COMMENT 'Mã đơn hàng, cũng là vnp_TxnRef',
+    listingId       BIGINT UNSIGNED NOT NULL,
+    userId          BIGINT UNSIGNED NOT NULL,
+    packageId       BIGINT UNSIGNED NOT NULL,
+    tier            ENUM('normal','vip') NOT NULL,
+    durationDays    SMALLINT UNSIGNED NOT NULL,
+    orderType       ENUM('new','renew','boost') NOT NULL DEFAULT 'new' COMMENT 'new=đăng mới, renew=gia hạn, boost=đẩy tin',
+    boostDays       SMALLINT UNSIGNED NULL COMMENT 'Số ngày đẩy tin khi orderType=boost',
+    amount          DECIMAL(15,2) NOT NULL COMMENT 'Tiền hàng chưa VAT',
+    vatPercent      DECIMAL(5,2) NOT NULL DEFAULT 0,
+    vatAmount       DECIMAL(15,2) NOT NULL DEFAULT 0,
+    totalAmount     DECIMAL(15,2) NOT NULL COMMENT 'Số tiền thu thực tế',
+    status          ENUM('pending','success','failed','canceled') NOT NULL DEFAULT 'pending',
+    provider        ENUM('vnpay') NOT NULL DEFAULT 'vnpay',
+    idempotencyKey  VARCHAR(64) NOT NULL,
+    gatewayTxnId    VARCHAR(100) NULL,
+    paidAt          DATETIME NULL,
+    expiresAt       DATETIME NULL COMMENT 'Hạn thanh toán đơn',
+    createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_listing_order_code (orderCode),
+    UNIQUE KEY uq_listing_order_idempotency (idempotencyKey),
+    KEY idx_listing_order_listing (listingId, status),
+    KEY idx_listing_order_user (userId, createdAt),
+    KEY idx_listing_order_provider (provider, gatewayTxnId),
+    CONSTRAINT chk_listing_order_amount CHECK (amount >= 0 AND vatAmount >= 0 AND totalAmount > 0),
+    CONSTRAINT chk_listing_order_vat CHECK (vatPercent BETWEEN 0 AND 100),
+    FOREIGN KEY (listingId) REFERENCES listings(id) ON DELETE RESTRICT,
+    FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (packageId) REFERENCES listing_packages(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE payment_webhook_events (
+    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    provider      ENUM('vnpay') NOT NULL,
+    eventId       VARCHAR(150) NOT NULL COMMENT 'Khóa duy nhất từ cổng (vnp_TransactionNo / TxnRef+ResponseCode)',
+    txnRef        VARCHAR(100) NULL,
+    status        ENUM('received','processed','failed') NOT NULL DEFAULT 'received',
+    attempts      SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    lastError     VARCHAR(500) NULL,
+    payload       JSON NULL,
+    receivedAt    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    processedAt   DATETIME NULL,
+    updatedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_webhook_event (provider, eventId),
+    KEY idx_webhook_status (status, receivedAt),
+    KEY idx_webhook_txn (txnRef)
+) ENGINE=InnoDB;
+
+CREATE TABLE landlord_subscriptions (
+    id                 BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    houseId            BIGINT UNSIGNED NOT NULL,
+    landlordId         BIGINT UNSIGNED NOT NULL,
+    pricePerRoom       DECIMAL(15,2) NOT NULL,
+    roomCount          SMALLINT UNSIGNED NOT NULL,
+    monthlyAmount      DECIMAL(15,2) NOT NULL,
+    status             ENUM('active','warning','locked','canceled') NOT NULL DEFAULT 'active',
+    currentPeriodStart DATE NOT NULL,
+    currentPeriodEnd   DATE NOT NULL,
+    nextDueDate        DATE NOT NULL,
+    warnDaysBefore     TINYINT UNSIGNED NOT NULL DEFAULT 3,
+    graceDays          TINYINT UNSIGNED NOT NULL DEFAULT 3,
+    lockedAt           DATETIME NULL,
+    createdAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_subscription_house (houseId),
+    KEY idx_subscription_due (status, nextDueDate),
+    KEY idx_subscription_landlord (landlordId),
+    CONSTRAINT chk_subscription_amount CHECK (pricePerRoom >= 0 AND monthlyAmount >= 0),
+    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE CASCADE,
+    FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE subscription_invoices (
+    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    subscriptionId  BIGINT UNSIGNED NOT NULL,
+    periodStart     DATE NOT NULL,
+    periodEnd       DATE NOT NULL,
+    roomCount       SMALLINT UNSIGNED NOT NULL,
+    pricePerRoom    DECIMAL(15,2) NOT NULL,
+    amount          DECIMAL(15,2) NOT NULL COMMENT 'Tiền phí quản lý chưa VAT',
+    vatPercent      DECIMAL(5,2) NOT NULL DEFAULT 0,
+    vatAmount       DECIMAL(15,2) NOT NULL DEFAULT 0,
+    totalAmount     DECIMAL(15,2) NOT NULL DEFAULT 0 COMMENT 'Tổng phải trả (amount + VAT)',
+    status          ENUM('pending','paid','overdue','canceled') NOT NULL DEFAULT 'pending',
+    dueDate         DATE NOT NULL,
+    paidAt          DATETIME NULL,
+    createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_subscription_invoice_period (subscriptionId, periodStart),
+    KEY idx_subscription_invoice_due (status, dueDate),
+    CONSTRAINT chk_subscription_invoice_amount CHECK (amount > 0),
+    CONSTRAINT chk_subscription_invoice_total CHECK (totalAmount >= amount),
+    CONSTRAINT chk_subscription_invoice_vat CHECK (vatPercent BETWEEN 0 AND 100),
+    FOREIGN KEY (subscriptionId) REFERENCES landlord_subscriptions(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE subscription_invoice_items (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    invoiceId  BIGINT UNSIGNED NOT NULL,
+    houseId    BIGINT UNSIGNED NOT NULL,
+    roomCount  SMALLINT UNSIGNED NOT NULL,
+    amount     DECIMAL(15,2) NOT NULL,
+    UNIQUE KEY uq_subscription_invoice_item_house (invoiceId, houseId),
+    FOREIGN KEY (invoiceId) REFERENCES subscription_invoices(id) ON DELETE CASCADE,
+    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE subscription_payments (
+    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    paymentCode     VARCHAR(40) NOT NULL COMMENT 'Mã giao dịch, cũng là vnp_TxnRef',
+    invoiceId       BIGINT UNSIGNED NOT NULL,
+    subscriptionId  BIGINT UNSIGNED NOT NULL,
+    landlordId      BIGINT UNSIGNED NOT NULL,
+    amount          DECIMAL(15,2) NOT NULL,
+    status          ENUM('pending','success','failed','canceled') NOT NULL DEFAULT 'pending',
+    provider        ENUM('vnpay') NOT NULL DEFAULT 'vnpay',
+    idempotencyKey  VARCHAR(64) NOT NULL,
+    gatewayTxnId    VARCHAR(100) NULL,
+    paidAt          DATETIME NULL,
+    expiresAt       DATETIME NULL COMMENT 'Hạn thanh toán giao dịch',
+    createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_subscription_payment_code (paymentCode),
+    UNIQUE KEY uq_subscription_payment_idempotency (idempotencyKey),
+    KEY idx_subscription_payment_invoice (invoiceId, status),
+    KEY idx_subscription_payment_landlord (landlordId, createdAt),
+    KEY idx_subscription_payment_provider (provider, gatewayTxnId),
+    CONSTRAINT chk_subscription_payment_amount CHECK (amount > 0),
+    FOREIGN KEY (invoiceId) REFERENCES subscription_invoices(id) ON DELETE CASCADE,
+    FOREIGN KEY (subscriptionId) REFERENCES landlord_subscriptions(id) ON DELETE CASCADE,
+    FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;

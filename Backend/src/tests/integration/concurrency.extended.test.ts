@@ -212,8 +212,14 @@ describe('concurrent account status changes', () => {
 
 describe('concurrent contact confirmation', () => {
   it('assigns a shared new email to only one user', async () => {
-    const firstUser = await createUser(sequelize, { email: 'first-old@example.com' });
-    const secondUser = await createUser(sequelize, { email: 'second-old@example.com' });
+    const firstUser = await createUser(sequelize, {
+      email: 'first-old@example.com',
+      emailVerifiedAt: new Date(),
+    });
+    const secondUser = await createUser(sequelize, {
+      email: 'second-old@example.com',
+      emailVerifiedAt: new Date(),
+    });
     const sharedEmail = 'shared-new@example.com';
     const firstCode = await createOtp(firstUser, sharedEmail, 'email', 'change_email');
     const secondCode = await createOtp(secondUser, sharedEmail, 'email', 'change_email');
@@ -249,7 +255,10 @@ describe('concurrent contact confirmation', () => {
   });
 
   it('allows only one redemption of the same contact-change OTP', async () => {
-    const userId = await createUser(sequelize, { email: 'before@example.com' });
+    const userId = await createUser(sequelize, {
+      email: 'before@example.com',
+      emailVerifiedAt: new Date(),
+    });
     const newEmail = 'after@example.com';
     const code = await createOtp(userId, newEmail, 'email', 'change_email');
 

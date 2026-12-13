@@ -5,6 +5,7 @@ import {
   createFavoriteApi,
   createFileApi,
   createHandoverApi,
+  createListingApi,
   createMaintenanceApi,
   createMeApi,
   createMoveOutApi,
@@ -29,4 +30,5 @@ export const moveOutApi = createMoveOutApi(api);
 export const billingApi = createBillingApi(api);
 export const paymentApi = createPaymentApi(api);
 export const maintenanceApi = createMaintenanceApi(api);
+export const listingApi = createListingApi(api);
 export const uploadApi = createUploadApi(api);

@@ -113,5 +113,9 @@ export const STATUS_DOMAINS = [
   "maintenance_priority",
   "settlement",
   "refund_transfer",
+  "listing",
+  "listing_order",
+  "subscription",
+  "subscription_invoice",
 ] as const;
 export type StatusDomain = (typeof STATUS_DOMAINS)[number];

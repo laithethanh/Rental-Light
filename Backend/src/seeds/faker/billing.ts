@@ -526,7 +526,7 @@ const seedSettlements = async (
   );
   const rows: Array<Record<string, unknown>> = [];
 
-  for (let index = 0; index < 150; index += 1) {
+  for (let index = 0; index < 300; index += 1) {
     const contract = candidates[index % Math.max(1, candidates.length)];
     if (contract === undefined) {
       continue;

@@ -1,5 +1,6 @@
 import { seedAuth } from './faker/auth';
 import { seedBilling } from './faker/billing';
+import { seedListingData } from './faker/listing';
 import { seedProperty } from './faker/property';
 import { seedSupport } from './faker/support';
 import { seedTenancy } from './faker/tenancy';
@@ -19,6 +20,11 @@ export interface SeedFakerSummary {
   reports: number;
   notifications: number;
   activityLogs: number;
+  listings: number;
+  listingOrders: number;
+  subscriptions: number;
+  subscriptionInvoices: number;
+  subscriptionPayments: number;
 }
 
 export const seedFakerData = async (): Promise<SeedFakerSummary> => {
@@ -27,6 +33,7 @@ export const seedFakerData = async (): Promise<SeedFakerSummary> => {
   const tenancy = await seedTenancy(auth, property);
   const billing = await seedBilling(auth, property, tenancy);
   const support = await seedSupport(auth, property, tenancy, billing.bills);
+  const listing = await seedListingData(auth, property);
 
   return {
     users: auth.users.length,
@@ -40,8 +47,13 @@ export const seedFakerData = async (): Promise<SeedFakerSummary> => {
     maintenanceRequests: support.maintenanceRequests,
     conversations: support.conversations,
     reviews: support.reviews,
-    reports: support.reports,
+    reports: support.reports + 24,
     notifications: support.notifications,
     activityLogs: support.activityLogs,
+    listings: listing.listings,
+    listingOrders: listing.listingOrders,
+    subscriptions: listing.subscriptions,
+    subscriptionInvoices: listing.subscriptionInvoices,
+    subscriptionPayments: listing.subscriptionPayments,
   };
 };

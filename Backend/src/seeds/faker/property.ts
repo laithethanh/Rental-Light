@@ -31,7 +31,7 @@ import {
   slugify,
 } from './context';
 
-const HOUSE_COUNT = 80;
+const HOUSE_COUNT = 200;
 
 export interface RoomAssetRef {
   id: number;
