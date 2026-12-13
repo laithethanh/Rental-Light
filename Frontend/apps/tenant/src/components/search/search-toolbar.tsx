@@ -62,7 +62,7 @@ export function SearchToolbar({
         className,
       )}
     >
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex min-w-0 flex-1 items-center">
           <Search
             className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
@@ -82,22 +82,29 @@ export function SearchToolbar({
             className="h-11 w-full rounded-xl border border-transparent bg-transparent pl-9 pr-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
           />
         </div>
-        <Button type="submit" className="h-11 sm:w-24">
-          Tìm
-        </Button>
-      </div>
 
-      <Button
-        type="button"
-        variant="outline"
-        onClick={onOpenFilters}
-        aria-haspopup="dialog"
-        aria-expanded={filtersOpen}
-        className="mt-2 h-11 w-full gap-2 lg:hidden"
-      >
-        <SlidersHorizontal className="size-4" aria-hidden />
-        Lọc{filterCount > 0 ? ` (${filterCount})` : ""}
-      </Button>
+        <div className="flex items-stretch gap-2">
+          <Button type="submit" className="h-11 flex-1 sm:w-24 sm:flex-none">
+            Tìm
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onOpenFilters}
+            aria-haspopup="dialog"
+            aria-expanded={filtersOpen}
+            className="h-11 flex-1 gap-2 sm:flex-none"
+          >
+            <SlidersHorizontal className="size-4" aria-hidden />
+            Bộ lọc
+            {filterCount > 0 && (
+              <span className="grid size-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[0.7rem] font-semibold text-primary-foreground">
+                {filterCount}
+              </span>
+            )}
+          </Button>
+        </div>
+      </div>
     </form>
   );
 }

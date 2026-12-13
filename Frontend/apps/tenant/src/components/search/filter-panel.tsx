@@ -30,6 +30,7 @@ interface FilterPanelProps {
   onClear: () => void;
   mode?: FilterMode;
   className?: string;
+  showFooter?: boolean;
 }
 
 type Draft = Omit<SearchFilters, "q" | "amenities" | "category" | "sort">;
@@ -203,6 +204,7 @@ export function FilterPanel({
   onClear,
   mode = "houses",
   className,
+  showFooter = true,
 }: FilterPanelProps) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(filters));
   const syncKey = draftSyncKey(filters);
@@ -530,21 +532,23 @@ export function FilterPanel({
         )}
       </fieldset>
 
-      <div className="flex items-center justify-between gap-2 border-t border-border pt-5">
-        <p className="text-xs text-muted-foreground">
-          Áp dụng ngay khi thay đổi
-        </p>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={handleClear}
-          disabled={!hasActiveFilters(filters)}
-          className="h-10 gap-1.5 px-2.5 text-xs"
-        >
-          <RotateCcw className="size-3.5" aria-hidden />
-          Xoá lọc
-        </Button>
-      </div>
+      {showFooter && (
+        <div className="flex items-center justify-between gap-2 border-t border-border pt-5">
+          <p className="text-xs text-muted-foreground">
+            Áp dụng ngay khi thay đổi
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={handleClear}
+            disabled={!hasActiveFilters(filters)}
+            className="h-10 gap-1.5 px-2.5 text-xs"
+          >
+            <RotateCcw className="size-3.5" aria-hidden />
+            Xoá lọc
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
