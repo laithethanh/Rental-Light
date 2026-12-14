@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import {
   clearRefreshCookie,
   REFRESH_COOKIE_PATH,
+  resolveRefreshCookieName,
   setRefreshCookie,
 } from '../../utils/cookie';
 
@@ -70,5 +71,30 @@ describe('Cookie utils', () => {
     cookieModule.clearRefreshCookie(res);
 
     expect(res.clearCookie).toHaveBeenCalledWith('custom_cookie', expect.any(Object));
+  });
+
+  it('keeps the admin cookie separate from the portal cookie', () => {
+    expect(resolveRefreshCookieName('admin')).toBe('rms_refresh_token_admin');
+    expect(resolveRefreshCookieName('ADMIN')).toBe('rms_refresh_token_admin');
+    expect(resolveRefreshCookieName('tenant')).toBe('rms_refresh_token');
+    expect(resolveRefreshCookieName('landlord')).toBe('rms_refresh_token');
+    expect(resolveRefreshCookieName()).toBe('rms_refresh_token');
+  });
+
+  it('writes and clears the refresh cookie by explicit name', () => {
+    const res = createResponse();
+
+    setRefreshCookie(res, 'token', 60, 'rms_refresh_token_admin');
+    clearRefreshCookie(res, 'rms_refresh_token_admin');
+
+    expect(res.cookie).toHaveBeenCalledWith(
+      'rms_refresh_token_admin',
+      'token',
+      expect.any(Object),
+    );
+    expect(res.clearCookie).toHaveBeenCalledWith(
+      'rms_refresh_token_admin',
+      expect.any(Object),
+    );
   });
 });

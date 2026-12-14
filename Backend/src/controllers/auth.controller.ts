@@ -16,7 +16,7 @@ import type { IssuedTokens } from '../services/session.service';
 import { verifyTurnstileToken } from '../services/turnstile.service';
 import { AppError, appError } from '../utils/AppError';
 import { ApiResponse } from '../utils/ApiResponse';
-import { clearRefreshCookie, setRefreshCookie } from '../utils/cookie';
+import { clearRefreshCookie, resolveRefreshCookieName, setRefreshCookie } from '../utils/cookie';
 import { getRequestContext } from '../utils/requestContext';
 import { isValidAttemptKey } from '../utils/token';
 import type {
@@ -29,6 +29,10 @@ import type {
 } from '../validators/auth.validator';
 
 const REFRESH_ATTEMPT_HEADER = 'x-refresh-attempt-id';
+const CLIENT_APP_HEADER = 'x-client-app';
+
+const refreshCookieNameOf = (req: Request): string =>
+  resolveRefreshCookieName(req.get(CLIENT_APP_HEADER));
 
 const FATAL_REFRESH_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
   'REFRESH_TOKEN_INVALID',
@@ -72,6 +76,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     res,
     result.tokens.refreshToken,
     result.tokens.refreshTokenExpiresIn,
+    refreshCookieNameOf(req),
   );
 
   ApiResponse.success(
@@ -87,7 +92,8 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 };
 
 export const refresh = async (req: Request, res: Response): Promise<void> => {
-  const cookieValue: unknown = req.cookies?.[env.auth.refreshToken.cookieName];
+  const cookieName = refreshCookieNameOf(req);
+  const cookieValue: unknown = req.cookies?.[cookieName];
   const rawAttemptKey = req.get(REFRESH_ATTEMPT_HEADER);
   const attemptKey = typeof rawAttemptKey === 'string' ? rawAttemptKey.trim() : null;
 
@@ -102,7 +108,7 @@ export const refresh = async (req: Request, res: Response): Promise<void> => {
       isValidAttemptKey(attemptKey) ? attemptKey : null,
     );
 
-    setRefreshCookie(res, tokens.refreshToken, tokens.refreshTokenExpiresIn);
+    setRefreshCookie(res, tokens.refreshToken, tokens.refreshTokenExpiresIn, cookieName);
 
     ApiResponse.success(
       res,
@@ -116,7 +122,7 @@ export const refresh = async (req: Request, res: Response): Promise<void> => {
       error.code !== undefined &&
       FATAL_REFRESH_CODES.has(error.code)
     ) {
-      clearRefreshCookie(res);
+      clearRefreshCookie(res, cookieName);
     }
 
     throw error;
@@ -130,7 +136,7 @@ export const logout = async (req: Request, res: Response): Promise<void> => {
 
   await logoutUser(req.auth, getRequestContext(req));
 
-  clearRefreshCookie(res);
+  clearRefreshCookie(res, refreshCookieNameOf(req));
 
   ApiResponse.success(res, null, 'Đăng xuất thành công.', 200);
 };
@@ -142,7 +148,7 @@ export const logoutAll = async (req: Request, res: Response): Promise<void> => {
 
   const revokedSessions = await logoutAllUser(req.auth.userId, getRequestContext(req));
 
-  clearRefreshCookie(res);
+  clearRefreshCookie(res, refreshCookieNameOf(req));
 
   ApiResponse.success(
     res,
@@ -172,7 +178,7 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
 
   await resetPasswordUser(payload, getRequestContext(req));
 
-  clearRefreshCookie(res);
+  clearRefreshCookie(res, refreshCookieNameOf(req));
 
   ApiResponse.success(
     res,

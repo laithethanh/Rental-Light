@@ -708,6 +708,7 @@ export const listContracts = async (
   const { rows, total } = await repository.listContracts({
     userId,
     canViewAll,
+    as: input.as,
     houseId: input.houseId,
     status: input.status,
     limit: input.limit,

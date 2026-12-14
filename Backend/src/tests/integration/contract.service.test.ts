@@ -14,6 +14,7 @@ import {
   finishContract,
   getContractDetail,
   liquidateContract,
+  listContracts,
   listOccupants,
   moveOutOccupant,
   sendContractForSignature,
@@ -858,5 +859,41 @@ describe('contract.service', () => {
     expect(
       houseStaffView.find((occupant) => occupant.userId === other.id)?.phone,
     ).toBe(other.phone);
+  });
+
+  it('lists contracts by participation context', async () => {
+    const { landlord, tenant, room } = await setup();
+
+    const draft = await createDraft({
+      landlordId: landlord.id,
+      tenantPhone: tenant.phone,
+      roomId: room,
+    });
+
+    const asTenantOfTenant = await listContracts(tenant.id, false, {
+      as: 'tenant',
+      page: 1,
+      limit: 20,
+    });
+    const asTenantOfLandlord = await listContracts(landlord.id, false, {
+      as: 'tenant',
+      page: 1,
+      limit: 20,
+    });
+    const asLandlordOfLandlord = await listContracts(landlord.id, false, {
+      as: 'landlord',
+      page: 1,
+      limit: 20,
+    });
+    const asLandlordOfTenant = await listContracts(tenant.id, false, {
+      as: 'landlord',
+      page: 1,
+      limit: 20,
+    });
+
+    expect(asTenantOfTenant.items.map((item) => item.id)).toContain(draft.id);
+    expect(asTenantOfLandlord.items).toHaveLength(0);
+    expect(asLandlordOfLandlord.items.map((item) => item.id)).toContain(draft.id);
+    expect(asLandlordOfTenant.items).toHaveLength(0);
   });
 });

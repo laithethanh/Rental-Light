@@ -47,6 +47,7 @@ export const handoverIdParamSchema = z.object({ handoverId: positiveId });
 export const listContractsQuerySchema = z.object({
   status: z.enum(CONTRACT_STATUSES).optional(),
   houseId: positiveId.optional(),
+  as: z.enum(['tenant', 'landlord']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });

@@ -94,8 +94,20 @@ describe('POST /api/auth/login', () => {
     expect(setCookie).toContain('Path=/api/auth');
   });
 
-  it('logs in with an email identifier', async () => {
-    const email = 'email-login@example.com';
+  it('issues a separate refresh cookie for the admin client', async () => {
+    const phone = '0912000010';
+    await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
+
+    const response = await createApiClient()
+      .post('/api/auth/login')
+      .set('X-Client-App', 'admin')
+      .send(loginBody(phone, PASSWORD))
+      .expect(200);
+
+    expect(String(response.headers['set-cookie'])).toContain(`${COOKIE}_admin=`);
+  });
+
+  it('logs in with an email identifier', async () => {    const email = 'email-login@example.com';
     await createUser(sequelize, { email, password: passwordHash });
 
     const response = await createApiClient()
@@ -202,6 +214,48 @@ describe('POST /api/auth/refresh', () => {
       .set('X-Refresh-Attempt-Id', 'attempt-key-0003')
       .expect(409);
     expect(replay.body.code).toBe('REFRESH_IN_GRACE');
+  });
+
+  it('keeps the admin session separate from the portal session', async () => {
+    const phone = '0912000011';
+    await createUser(sequelize, { phone: toE164Phone(phone), password: passwordHash });
+
+    const adminLogin = await createApiClient()
+      .post('/api/auth/login')
+      .set('X-Client-App', 'admin')
+      .send(loginBody(phone, PASSWORD))
+      .expect(200);
+    const portalLogin = await createApiClient()
+      .post('/api/auth/login')
+      .send(loginBody(phone, PASSWORD))
+      .expect(200);
+
+    const adminCookie = cookiePairOf(adminLogin);
+    const portalCookie = cookiePairOf(portalLogin);
+
+    await createApiClient()
+      .post('/api/auth/refresh')
+      .set('Cookie', adminCookie)
+      .set('X-Client-App', 'admin')
+      .set('X-Refresh-Attempt-Id', 'attempt-key-0010')
+      .expect(200);
+
+    const portalWithAdminCookie = await createApiClient()
+      .post('/api/auth/refresh')
+      .set('Cookie', adminCookie)
+      .set('X-Refresh-Attempt-Id', 'attempt-key-0011')
+      .expect(401);
+
+    expect(portalWithAdminCookie.body.code).toBe('REFRESH_TOKEN_INVALID');
+
+    const adminWithPortalCookie = await createApiClient()
+      .post('/api/auth/refresh')
+      .set('Cookie', portalCookie)
+      .set('X-Client-App', 'admin')
+      .set('X-Refresh-Attempt-Id', 'attempt-key-0012')
+      .expect(401);
+
+    expect(adminWithPortalCookie.body.code).toBe('REFRESH_TOKEN_INVALID');
   });
 });
 

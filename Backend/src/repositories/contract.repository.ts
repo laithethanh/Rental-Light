@@ -4,6 +4,7 @@ import { sequelize, type ContractStatus } from '../models';
 export interface ContractListFilter {
   userId: number;
   canViewAll: boolean;
+  as?: 'tenant' | 'landlord';
   houseId?: number;
   status?: ContractStatus;
   limit: number;
@@ -86,9 +87,50 @@ const FROM_JOINS = `
   JOIN users landlord ON landlord.id = c.landlordId
 `;
 
-const participationClause = (canViewAll: boolean): string => {
+const tenantParticipationClause = `
+    AND (
+      c.tenantId = :userId
+      OR EXISTS (
+        SELECT 1 FROM contract_occupants o
+        WHERE o.contractId = c.id
+          AND o.userId = :userId
+          AND o.moveOutDate IS NULL
+      )
+    )
+  `;
+
+const landlordParticipationClause = `
+    AND (
+      h.landlordId = :userId
+      OR EXISTS (
+        SELECT 1
+        FROM user_roles ur
+        JOIN role_permissions rp ON rp.roleId = ur.roleId
+        JOIN permissions p ON p.id = rp.permissionId AND p.isActive = TRUE
+        WHERE ur.userId = :userId
+          AND ur.scopeType = 'house'
+          AND ur.houseId = r.houseId
+          AND ur.revokedAt IS NULL
+          AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())
+          AND p.code IN ('contract:view', 'contract:manage')
+      )
+    )
+  `;
+
+const participationClause = (
+  canViewAll: boolean,
+  as?: 'tenant' | 'landlord',
+): string => {
   if (canViewAll) {
     return '';
+  }
+
+  if (as === 'tenant') {
+    return tenantParticipationClause;
+  }
+
+  if (as === 'landlord') {
+    return landlordParticipationClause;
   }
 
   return `
@@ -123,7 +165,7 @@ const buildWhere = (
   const clauses: string[] = [];
   const replacements: Record<string, unknown> = { userId: filter.userId };
 
-  clauses.push(participationClause(filter.canViewAll));
+  clauses.push(participationClause(filter.canViewAll, filter.as));
 
   if (filter.houseId !== undefined) {
     clauses.push('AND r.houseId = :houseId');

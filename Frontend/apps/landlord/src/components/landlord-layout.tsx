@@ -1,5 +1,13 @@
 import { LogoutConfirmDialog, useSession, useTheme } from "@repo/ui/vite";
-import { Building2, LogOut, Megaphone, Moon, ShieldAlert, Sun } from "lucide-react";
+import {
+  Building2,
+  ExternalLink,
+  LogOut,
+  Megaphone,
+  Moon,
+  ShieldAlert,
+  Sun,
+} from "lucide-react";
 import { useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 
@@ -7,6 +15,10 @@ const LANDLORD_ROLES = ["landlord_manager", "house_manager"];
 
 const TENANT_APP_URL = (
   import.meta.env.VITE_TENANT_URL ?? "http://localhost:3000"
+).replace(/\/+$/, "");
+
+const ADMIN_APP_URL = (
+  import.meta.env.VITE_ADMIN_URL ?? "http://localhost:5173"
 ).replace(/\/+$/, "");
 
 export function LandlordLayout() {
@@ -30,9 +42,54 @@ export function LandlordLayout() {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  const hasLandlordAccess = session.roles.some(
-    (role) =>
-      role.scopeType === "platform" || LANDLORD_ROLES.includes(role.name),
+  const isPlatformAdmin = session.roles.some(
+    (role) => role.scopeType === "platform",
+  );
+
+  if (isPlatformAdmin) {
+    return (
+      <>
+        <div className="flex min-h-screen items-center justify-center bg-background px-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-card">
+            <ShieldAlert className="mx-auto size-10 text-destructive" />
+            <h1 className="mt-3 text-lg font-semibold text-foreground">
+              Tài khoản quản trị
+            </h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Tài khoản {session.user?.fullName ?? ""} chỉ được phép sử dụng cổng
+              quản trị. Vui lòng mở cổng quản trị hoặc đăng xuất khỏi tài khoản
+              này.
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  window.open(ADMIN_APP_URL, "_blank", "noopener,noreferrer");
+                }}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover"
+              >
+                <ExternalLink className="size-4" /> Mở cổng quản trị
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmLogout(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition hover:bg-muted"
+              >
+                <LogOut className="size-4" /> Đăng xuất
+              </button>
+            </div>
+          </div>
+        </div>
+        <LogoutConfirmDialog
+          open={confirmLogout}
+          onOpenChange={setConfirmLogout}
+        />
+      </>
+    );
+  }
+
+  const hasLandlordAccess = session.roles.some((role) =>
+    LANDLORD_ROLES.includes(role.name),
   );
 
   if (!hasLandlordAccess) {

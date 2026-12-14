@@ -71,7 +71,11 @@ export function useActiveContractsForMaintenance() {
   return useApiQuery<ContractSummary[]>(
     maintenanceQueryKeys.activeContracts(),
     async () => {
-      const page = await contractApi.listMine({ status: "active", limit: 20 });
+      const page = await contractApi.listMine({
+        status: "active",
+        as: "tenant",
+        limit: 20,
+      });
 
       return page.data;
     },

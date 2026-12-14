@@ -28,7 +28,11 @@ export function useActiveContract() {
   return useApiQuery<ContractSummary | null>(
     ["overview", "active-contract"],
     async () => {
-      const page = await contractApi.listMine({ status: "active", limit: 5 });
+      const page = await contractApi.listMine({
+        status: "active",
+        as: "tenant",
+        limit: 5,
+      });
 
       return page.data.find((item) => item.status === "active") ?? null;
     },

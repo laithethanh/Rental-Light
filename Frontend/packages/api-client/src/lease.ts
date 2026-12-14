@@ -54,6 +54,7 @@ export interface ListContractsQuery {
   page?: number;
   limit?: number;
   status?: string;
+  as?: "tenant" | "landlord";
 }
 
 export const createRentalRequestApi = (api: ApiClient) => ({

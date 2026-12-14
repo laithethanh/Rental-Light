@@ -21,6 +21,7 @@ export function useContracts(status?: ContractStatus) {
     queryFn: ({ pageParam }) =>
       contractApi.listMine({
         status,
+        as: "tenant",
         page: pageParam,
         limit: CONTRACT_PAGE_SIZE,
       }),

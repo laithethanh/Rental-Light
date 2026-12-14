@@ -37,6 +37,7 @@ export interface CreateApiClientOptions {
   withCredentials?: boolean;
   timeoutMs?: number;
   refreshPath?: string;
+  clientApp?: string;
   getAccessToken?: () => string | null;
   onAccessTokenRefreshed?: (accessToken: string) => void;
   onAuthFailure?: () => void;
@@ -92,6 +93,7 @@ const unwrap = <T>(envelope: ApiEnvelope<T>): T => {
 export function createApiClient(options: CreateApiClientOptions): ApiClient {
   const baseURL = options.baseURL.replace(/\/+$/, "");
   const refreshPath = options.refreshPath ?? DEFAULT_REFRESH_PATH;
+  const clientApp = options.clientApp?.trim().toLowerCase() || undefined;
 
   const instance = axios.create({
     baseURL,
@@ -111,7 +113,10 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
     const response = await refreshClient.post<
       ApiSuccessEnvelope<{ tokens: { accessToken: string } }>
     >(refreshPath, undefined, {
-      headers: { "x-refresh-attempt-id": createAttemptKey() },
+      headers: {
+        "x-refresh-attempt-id": createAttemptKey(),
+        ...(clientApp !== undefined ? { "x-client-app": clientApp } : {}),
+      },
       withCredentials: true,
     });
     const accessToken = response.data?.data?.tokens?.accessToken;
@@ -168,6 +173,10 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
 
     if (accessToken !== null && requestConfig.skipAuth !== true) {
       requestConfig.headers.set("Authorization", `Bearer ${accessToken}`);
+    }
+
+    if (clientApp !== undefined) {
+      requestConfig.headers.set("x-client-app", clientApp);
     }
 
     if (requestConfig.idempotencyKey) {

@@ -15,6 +15,8 @@ import { Breadcrumb } from "@/components/layout/breadcrumb";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/data/status-badge";
 import { Button } from "@/components/ui/button";
+import { useSession } from "@/hooks/use-session";
+import { LANDLORD_APP_URL, hasLandlordAccess } from "@/lib/workspace";
 import {
   FinanceSection,
   GeneralSection,
@@ -62,8 +64,42 @@ function ContractFootnote() {
   );
 }
 
+function NotTenantContract({ isLandlord }: { isLandlord: boolean }) {
+  return (
+    <EmptyState
+      icon={<FileText className="size-6" aria-hidden />}
+      title="Hợp đồng không thuộc cổng người thuê"
+      description="Bạn là chủ trọ của hợp đồng này. Hãy quản lý hợp đồng trong cổng chủ trọ."
+      action={
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button
+            nativeButton={false}
+            variant="outline"
+            render={<Link href="/tai-khoan/hop-dong" />}
+            className="gap-1.5"
+          >
+            <ArrowLeft className="size-4" aria-hidden />
+            Về danh sách hợp đồng
+          </Button>
+          {isLandlord && (
+            <Button
+              nativeButton={false}
+              render={<a href={LANDLORD_APP_URL} />}
+              className="gap-1.5"
+            >
+              Sang cổng chủ trọ
+            </Button>
+          )}
+        </div>
+      }
+    />
+  );
+}
+
 export function ContractDetailPage({ contractId }: { contractId: number }) {
   const query = useContractDetail(Number.isFinite(contractId) ? contractId : null);
+  const { user, roles } = useSession();
+  const isLandlord = hasLandlordAccess(roles);
 
   if (query.isPending) {
     return <DetailSkeleton />;
@@ -111,6 +147,19 @@ export function ContractDetailPage({ contractId }: { contractId: number }) {
   }
 
   const contract = query.data;
+
+  if (user === null) {
+    return <DetailSkeleton />;
+  }
+
+  const isTenantParty =
+    user.id === contract.tenant.id ||
+    contract.occupants.some((occupant) => occupant.userId === user.id);
+
+  if (!isTenantParty) {
+    return <NotTenantContract isLandlord={isLandlord} />;
+  }
+
   const isActive = contract.status === "active";
   const hasPdf = contract.contractPdfMediaId !== null;
   const showActions = hasPdf || isActive;
