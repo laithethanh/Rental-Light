@@ -20,6 +20,7 @@ import {
   type SearchFilters,
   type SortValue,
 } from "@/lib/search-filters";
+import { getCategoryIcon } from "@/lib/listing-category-icons";
 import { cn } from "@/lib/utils";
 
 interface FilterPanelProps {
@@ -448,6 +449,7 @@ export function FilterPanel({
         <div className="mt-3 flex flex-wrap gap-1.5">
           {CATEGORY_OPTIONS.map((option) => {
             const active = filters.category === option.value;
+            const Icon = getCategoryIcon(option.value);
 
             return (
               <button
@@ -461,12 +463,13 @@ export function FilterPanel({
                   })
                 }
                 className={cn(
-                  "min-h-10 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   active
                     ? "border-primary/40 bg-secondary text-secondary-foreground"
                     : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
+                <Icon className="size-3.5 shrink-0" aria-hidden />
                 {option.label}
               </button>
             );
@@ -502,33 +505,30 @@ export function FilterPanel({
             Chưa tải được danh sách tiện ích.
           </p>
         ) : (
-          <ul className="mt-2 grid gap-0.5">
+          <div className="mt-3 flex flex-wrap gap-1.5">
             {amenities.map((amenity) => {
               const Icon = getAmenityIcon(amenity);
               const checked = filters.amenities.includes(amenity.id);
 
               return (
-                <li key={amenity.id}>
-                  <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 text-sm text-foreground transition-colors hover:bg-muted">
-                    <input
-                      id={`filter-amenity-${amenity.id}`}
-                      type="checkbox"
-                      checked={checked}
-                      onChange={(event) =>
-                        toggleAmenity(amenity.id, event.target.checked)
-                      }
-                      className="size-4 shrink-0 accent-primary"
-                    />
-                    <Icon
-                      className="size-4 shrink-0 text-muted-foreground"
-                      aria-hidden
-                    />
-                    <span className="truncate">{amenity.name}</span>
-                  </label>
-                </li>
+                <button
+                  key={amenity.id}
+                  type="button"
+                  aria-pressed={checked}
+                  onClick={() => toggleAmenity(amenity.id, !checked)}
+                  className={cn(
+                    "inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    checked
+                      ? "border-primary/40 bg-secondary text-secondary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  <Icon className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">{amenity.name}</span>
+                </button>
               );
             })}
-          </ul>
+          </div>
         )}
       </fieldset>
 

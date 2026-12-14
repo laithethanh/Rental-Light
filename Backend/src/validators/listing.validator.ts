@@ -55,7 +55,7 @@ export const createListingSchema = z
       .max(20000, 'Mô tả quá dài.'),
     price: moneySchema,
     depositAmount: moneySchema.optional(),
-    area: decimalSchema.optional(),
+    area: decimalSchema.refine((value) => Number(value) > 0, 'Diện tích phải lớn hơn 0.'),
     address: z.string().trim().min(3).max(255),
     provinceName: z.string().trim().min(1).max(100),
     districtName: z.string().trim().max(100).optional(),
@@ -134,6 +134,8 @@ export const publicListingSearchQuerySchema = z
     minArea: decimalSchema.optional(),
     maxArea: decimalSchema.optional(),
     amenities: idArraySchema,
+    tier: z.enum(LISTING_TIERS).optional(),
+    excludeExpired: z.coerce.boolean().optional(),
     sort: z.enum(['newest', 'price_asc', 'price_desc', 'vip']).default('newest'),
   })
   .superRefine((value, context) => {
@@ -161,6 +163,11 @@ export const publicListingSearchQuerySchema = z
       });
     }
   });
+
+export const similarListingsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(9),
+});
 
 export const createListingOrderSchema = z.object({
   packageId: z.coerce.number().int().positive(),
@@ -219,6 +226,7 @@ export type UpdateListingInput = z.infer<typeof updateListingSchema>;
 export type ListMyListingsQuery = z.infer<typeof listMyListingsQuerySchema>;
 export type ListAdminListingsQuery = z.infer<typeof listAdminListingsQuerySchema>;
 export type PublicListingSearchQuery = z.infer<typeof publicListingSearchQuerySchema>;
+export type SimilarListingsQuery = z.infer<typeof similarListingsQuerySchema>;
 export type UpdateListingPackageInput = z.infer<typeof updateListingPackageSchema>;
 export type ListAdminOrdersQuery = z.infer<typeof listAdminOrdersQuerySchema>;
 export type UpdateBoostPriceInput = z.infer<typeof updateBoostPriceSchema>;

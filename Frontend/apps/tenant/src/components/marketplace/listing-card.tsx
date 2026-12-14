@@ -5,7 +5,7 @@ import { SaveButton } from "@/components/property/detail/save-button";
 import { ImageWithFallback } from "@/components/property/image-with-fallback";
 import { PriceTag } from "@/components/property/price-tag";
 import { formatArea } from "@/lib/format";
-import { categoryLabel } from "@/lib/listing-categories";
+import { categoryLabel, categoryTheme } from "@/lib/listing-categories";
 import { cn } from "@/lib/utils";
 
 interface ListingCardProps {
@@ -30,16 +30,20 @@ export function ListingCard({
   className,
 }: ListingCardProps) {
   const isVip = listing.tier === "vip";
+  const theme = categoryTheme(listing.category);
 
   return (
     <Link
       href={`/tin/${listing.slug}`}
       className={cn(
         "group flex flex-col overflow-hidden rounded-xl border bg-surface-raised shadow-card transition-[transform,box-shadow] duration-300 ease-out-expo hover:-translate-y-0.5 hover:shadow-pop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        isVip ? "border-amber-300" : "border-border",
+        isVip
+          ? "border-amber-300 hover:border-amber-400 dark:border-amber-700 dark:hover:border-amber-600"
+          : cn(theme.border, theme.hoverBorder),
         className,
       )}
     >
+      <span aria-hidden className={cn("h-1 w-full shrink-0", theme.accent)} />
       <div className="relative">
         <ImageWithFallback
           src={listing.primaryImageUrl}
@@ -56,16 +60,19 @@ export function ListingCard({
         />
 
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+          {isVip && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-1 text-[11px] font-semibold text-amber-950">
+              <Sparkles className="size-3" aria-hidden />
+              Tin VIP
+            </span>
+          )}
           <span
             className={cn(
-              "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold",
-              isVip
-                ? "bg-amber-400 text-amber-950"
-                : "bg-surface-raised/95 text-foreground shadow-card",
+              "inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold",
+              theme.badge,
             )}
           >
-            {isVip && <Sparkles className="size-3" aria-hidden />}
-            {isVip ? "Tin VIP" : categoryLabel(listing.category)}
+            {categoryLabel(listing.category)}
           </span>
           {listing.expired && (
             <span className="inline-flex items-center gap-1 rounded-full bg-destructive px-2.5 py-1 text-[11px] font-semibold text-destructive-foreground">

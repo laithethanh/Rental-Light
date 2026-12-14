@@ -209,8 +209,18 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
 
   const request = async <T>(config: ApiRequestConfig): Promise<T> => {
     const response = await instance.request<ApiEnvelope<T>>(config);
+    const payload: unknown = response.data;
 
-    return unwrap(response.data);
+    if (
+      response.status === 204 ||
+      payload === undefined ||
+      payload === null ||
+      payload === ""
+    ) {
+      return undefined as T;
+    }
+
+    return unwrap(payload as ApiEnvelope<T>);
   };
 
   const paginated = async <T>(

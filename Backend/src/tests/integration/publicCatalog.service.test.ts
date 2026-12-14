@@ -136,6 +136,46 @@ describe('public listing catalog against the database', () => {
     expect(result.pagination).toMatchObject({ total: 2, totalPages: 1 });
   });
 
+  it('orders expired listings after active ones so they fall on the last pages', async () => {
+    const landlordId = await createUser(sequelize);
+    await publish(landlordId, { slug: 'active-one', title: 'Active' });
+    await publish(landlordId, { slug: 'expired-one', title: 'Expired', status: 'expired' });
+
+    const firstPage = await search({ limit: 1, page: 1 });
+    expect(firstPage.items.map((item) => item.slug)).toEqual(['active-one']);
+
+    const lastPage = await search({ limit: 1, page: 2 });
+    expect(lastPage.items.map((item) => item.slug)).toEqual(['expired-one']);
+  });
+
+  it('puts VIP first, then normal, each ordered by furthest expiry first', async () => {
+    const landlordId = await createUser(sequelize);
+    const base = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    const publishTiered = (
+      slug: string,
+      tier: 'normal' | 'vip',
+      daysLeft: number,
+    ): Promise<number> =>
+      createListing(sequelize, landlordId, {
+        slug,
+        title: slug,
+        status: 'published',
+        tier,
+        publishedAt: new Date(base),
+        expiresAt: new Date(base + daysLeft * day),
+      });
+
+    await publishTiered('normal-soon', 'normal', 5);
+    await publishTiered('normal-far', 'normal', 20);
+    await publishTiered('vip-soon', 'vip', 3);
+    await publishTiered('vip-far', 'vip', 30);
+
+    const order = (await search()).items.map((item) => item.slug);
+
+    expect(order).toEqual(['vip-far', 'vip-soon', 'normal-far', 'normal-soon']);
+  });
+
   it('excludes rooms held by an active contract, a held deposit, or a full room', async () => {
     const landlordId = await createUser(sequelize);
     const tenantId = await createUser(sequelize);

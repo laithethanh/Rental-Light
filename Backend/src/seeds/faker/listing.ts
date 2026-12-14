@@ -17,6 +17,7 @@ import {
   SubscriptionPayment,
   sequelize,
 } from '../../models';
+import { getRegionCatalog, type RegionProvince, type RegionWard } from '../../services/region.service';
 import type { AuthSeedResult } from './auth';
 import type { PropertySeedResult } from './property';
 import {
@@ -122,6 +123,26 @@ const seedPackages = async (): Promise<PackageRef[]> => {
       sortOrder: 10,
     },
     {
+      code: 'normal_10',
+      name: 'Tin thường 10 ngày',
+      tier: 'normal',
+      category: null,
+      durationDays: 10,
+      price: '30000.00',
+      isActive: true,
+      sortOrder: 15,
+    },
+    {
+      code: 'normal_15',
+      name: 'Tin thường 15 ngày',
+      tier: 'normal',
+      category: null,
+      durationDays: 15,
+      price: '40000.00',
+      isActive: true,
+      sortOrder: 17,
+    },
+    {
       code: 'normal_30',
       name: 'Tin thường 30 ngày',
       tier: 'normal',
@@ -142,6 +163,26 @@ const seedPackages = async (): Promise<PackageRef[]> => {
       sortOrder: 30,
     },
     {
+      code: 'vip_10',
+      name: 'Tin VIP 10 ngày',
+      tier: 'vip',
+      category: null,
+      durationDays: 10,
+      price: '150000.00',
+      isActive: true,
+      sortOrder: 33,
+    },
+    {
+      code: 'vip_15',
+      name: 'Tin VIP 15 ngày',
+      tier: 'vip',
+      category: null,
+      durationDays: 15,
+      price: '200000.00',
+      isActive: true,
+      sortOrder: 35,
+    },
+    {
       code: 'vip_30',
       name: 'Tin VIP 30 ngày',
       tier: 'vip',
@@ -152,19 +193,6 @@ const seedPackages = async (): Promise<PackageRef[]> => {
       sortOrder: 40,
     },
   ];
-
-  CATEGORIES.forEach((category, index) => {
-    rows.push({
-      code: `normal_30_${category}`,
-      name: `Tin thường 30 ngày - ${CATEGORY_LABEL[category]}`,
-      tier: 'normal',
-      category,
-      durationDays: 30,
-      price: money(40_000, 80_000, 10_000),
-      isActive: true,
-      sortOrder: 50 + index,
-    });
-  });
 
   await insertRows(ListingPackage, rows);
 
@@ -244,6 +272,101 @@ const seedListingMedia = async (auth: AuthSeedResult): Promise<number[]> => {
   );
 
   return dbRows.map((row) => Number(row.id));
+};
+
+const TENANT_LISTING_COUNT = 48;
+
+const TENANT_TITLE_TEMPLATES: Record<(typeof CATEGORIES)[number], string[]> = {
+  phong_tro: ['Cho thuê lại phòng trọ', 'Sang nhượng phòng trọ', 'Cho thuê phòng trọ giá rẻ'],
+  o_ghep: ['Tìm bạn ở ghép', 'Cho thuê giường ở ghép', 'Cần người ở ghép'],
+  nha_nguyen_can: ['Cho thuê lại nhà nguyên căn', 'Sang nhượng nhà nguyên căn'],
+  can_ho_chung_cu: ['Cho thuê lại căn hộ chung cư', 'Sang nhượng căn hộ chung cư'],
+  can_ho_mini: ['Sang nhượng căn hộ mini', 'Cho thuê căn hộ mini'],
+  can_ho_dich_vu: ['Cho thuê căn hộ dịch vụ', 'Sang nhượng căn hộ dịch vụ'],
+};
+
+/**
+ * Tin do người dùng thường (không phải chủ trọ) đăng: không gắn nhà/phòng
+ * (houseId = roomId = null). Đây là các tin sang nhượng / ở ghép / cho thuê lại
+ * và được public catalog hiển thị nhờ nhánh "(houseId IS NULL AND roomId IS NULL)".
+ */
+const buildTenantListingRows = (
+  auth: AuthSeedResult,
+  packages: PackageRef[],
+): Array<Record<string, unknown>> => {
+  if (auth.tenants.length === 0) return [];
+
+  const provinces = getRegionCatalog().provinces;
+  const normalPackages = packages.filter((pkg) => pkg.tier === 'normal');
+  const vipPackages = packages.filter((pkg) => pkg.tier === 'vip');
+  const rows: Array<Record<string, unknown>> = [];
+
+  for (let index = 0; index < TENANT_LISTING_COUNT; index += 1) {
+    const tenant = auth.tenants[(index * 7) % auth.tenants.length];
+    if (tenant === undefined) continue;
+
+    const category = CATEGORIES[index % CATEGORIES.length] ?? 'phong_tro';
+    const province = provinces[index % provinces.length] as RegionProvince;
+    const ward = pick(province.wards) as RegionWard;
+    const bucket = index % 10;
+    const status = bucket < 7 ? 'published' : bucket < 9 ? 'expired' : 'hidden';
+    const tier = index % 6 === 0 ? 'vip' : 'normal';
+    const hasPackage = status === 'published' || status === 'expired' || status === 'hidden';
+    const packageBucket = tier === 'vip' ? vipPackages : normalPackages;
+    const pkg =
+      hasPackage && packageBucket.length > 0
+        ? packageBucket[index % packageBucket.length]
+        : null;
+    const publishedAt = hasPackage
+      ? dateAgo(faker.number.int({ min: 1, max: 120 }))
+      : null;
+    const title = `${pick(TENANT_TITLE_TEMPLATES[category])} ${ward.name} - ${province.name}`;
+    const price = money(1_200_000, 6_500_000, 100_000);
+
+    rows.push({
+      userId: tenant.id,
+      houseId: null,
+      roomId: null,
+      category,
+      title,
+      slug: `tin-nt-${tenant.id}-${index}`,
+      description: `${faker.lorem.paragraph()} ${title}. Liên hệ ${tenant.fullName} để xem và nhận phòng.`,
+      price,
+      depositAmount: chance(0.5) ? price : null,
+      area: faker.number.int({ min: 12, max: 50 }),
+      address: faker.location.streetAddress(),
+      provinceName: province.name,
+      districtName: null,
+      wardName: ward.name,
+      latitude: null,
+      longitude: null,
+      contactName: tenant.fullName,
+      contactPhone: tenant.phone,
+      status,
+      tier,
+      packageId: pkg?.id ?? null,
+      publishedAt,
+      expiresAt:
+        status === 'published'
+          ? dateAhead(faker.number.int({ min: 1, max: 30 }))
+          : status === 'expired'
+            ? dateAgo(faker.number.int({ min: 1, max: 20 }))
+            : null,
+      boostUntil:
+        tier === 'vip' && status === 'published' && chance(0.5)
+          ? dateAhead(faker.number.int({ min: 1, max: 15 }))
+          : null,
+      rejectReason: null,
+      reviewedBy: hasPackage ? auth.admins[0]?.id ?? null : null,
+      reviewedAt: hasPackage ? dateAgo(faker.number.int({ min: 1, max: 60 })) : null,
+      viewCount: hasPackage ? faker.number.int({ min: 3, max: 4_000 }) : 0,
+      deletedAt: null,
+      createdAt: dateAgo(faker.number.int({ min: 1, max: 150 })),
+      updatedAt: dateAgo(faker.number.int({ min: 0, max: 15 })),
+    });
+  }
+
+  return rows;
 };
 
 const seedListings = async (
@@ -331,6 +454,8 @@ const seedListings = async (
       updatedAt: dateAgo(faker.number.int({ min: 0, max: 20 })),
     });
   });
+
+  rows.push(...buildTenantListingRows(auth, packages));
 
   await insertRows(Listing, rows);
   const dbRows = await sequelize.query<{

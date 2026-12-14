@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -20,14 +21,20 @@ import {
   type FormEvent,
 } from "react";
 import { getApiErrorMessage } from "@repo/api-client";
+import { createListingFormSchema } from "@repo/contracts";
+import type { CreateListingFormValues } from "@repo/contracts";
 import type {
   ListingCategory,
   ListingPackage,
   ListingPackageCatalog,
   ListingSourceHouse,
   ListingSourceRoom,
+  RegionCatalog,
 } from "@repo/types";
-import { listingApi, uploadApi } from "@/lib/api-domains";
+import { Select } from "@/components/ui/select";
+import { useSession } from "@/hooks/use-session";
+import { listingApi, publicApi, uploadApi } from "@/lib/api-domains";
+import { loginHref } from "@/lib/auth-redirect";
 import { LISTING_CATEGORY_META } from "@/lib/listing-categories";
 import { cn } from "@/lib/utils";
 
@@ -36,7 +43,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 
 type ImageItem = {
   id: string;
-  file: File;
+  file: File | null;
   previewUrl: string;
   status: "uploading" | "done" | "error";
   mediaId?: number;
@@ -63,21 +70,76 @@ const createIdempotencyKey = (): string => {
 const formatVnd = (value: string): string =>
   `${Math.round(Number(value)).toLocaleString("vi-VN")} đ`;
 
+const toInputNumber = (value: string | null): string => {
+  if (value === null) return "";
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? String(numeric) : "";
+};
+
 interface FieldErrors {
   category?: string;
   title?: string;
   description?: string;
   price?: string;
+  depositAmount?: string;
+  area?: string;
   address?: string;
   provinceName?: string;
+  wardName?: string;
   contactName?: string;
   contactPhone?: string;
   media?: string;
   form?: string;
 }
 
-export function CreateListingScreen() {
-  const [step, setStep] = useState<1 | 2>(1);
+const ISSUE_FIELD_MAP: Record<string, keyof FieldErrors> = {
+  category: "category",
+  title: "title",
+  description: "description",
+  price: "price",
+  depositAmount: "depositAmount",
+  area: "area",
+  address: "address",
+  provinceName: "provinceName",
+  wardName: "wardName",
+  contactName: "contactName",
+  contactPhone: "contactPhone",
+  mediaIds: "media",
+  houseId: "form",
+  roomId: "form",
+};
+
+const LIVE_FIELD_SCHEMAS = {
+  title: createListingFormSchema.shape.title,
+  description: createListingFormSchema.shape.description,
+  price: createListingFormSchema.shape.price,
+  depositAmount: createListingFormSchema.shape.depositAmount,
+  area: createListingFormSchema.shape.area,
+  address: createListingFormSchema.shape.address,
+  provinceName: createListingFormSchema.shape.provinceName,
+  wardName: createListingFormSchema.shape.wardName,
+  contactName: createListingFormSchema.shape.contactName,
+  contactPhone: createListingFormSchema.shape.contactPhone,
+} as const;
+
+type LiveField = keyof typeof LIVE_FIELD_SCHEMAS;
+
+const OPTIONAL_LIVE_FIELDS: ReadonlySet<LiveField> = new Set([
+  "depositAmount",
+  "wardName",
+]);
+
+export function CreateListingScreen({
+  initialListingId,
+  initialStep = 1,
+}: {
+  initialListingId?: number;
+  initialStep?: 1 | 2;
+}) {
+  const router = useRouter();
+  const { status } = useSession();
+  const editingId = initialListingId ?? null;
+  const [step, setStep] = useState<1 | 2>(initialStep);
   const [category, setCategory] = useState<ListingCategory>("phong_tro");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -86,8 +148,8 @@ export function CreateListingScreen() {
   const [area, setArea] = useState("");
   const [address, setAddress] = useState("");
   const [provinceName, setProvinceName] = useState("");
-  const [districtName, setDistrictName] = useState("");
   const [wardName, setWardName] = useState("");
+  const [regions, setRegions] = useState<RegionCatalog>({ provinces: [] });
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [sources, setSources] = useState<ListingSourceHouse[]>([]);
@@ -95,11 +157,24 @@ export function CreateListingScreen() {
   const [selectedHouseId, setSelectedHouseId] = useState<number | undefined>();
   const [images, setImages] = useState<ImageItem[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [touched, setTouched] = useState<Partial<Record<LiveField, boolean>>>(
+    {},
+  );
   const [submitting, setSubmitting] = useState(false);
-  const [created, setCreated] = useState<{ id: number; slug: string } | null>(null);
+  const [created, setCreated] = useState<{ id: number; slug: string } | null>(
+    initialStep === 2 && editingId !== null
+      ? { id: editingId, slug: "" }
+      : null,
+  );
   const [catalog, setCatalog] = useState<ListingPackageCatalog | null>(null);
-  const [loadingPackages, setLoadingPackages] = useState(false);
+  const [loadingPackages, setLoadingPackages] = useState(initialStep === 2);
   const [buying, setBuying] = useState<number | null>(null);
+  const [loadingDraft, setLoadingDraft] = useState(
+    initialStep === 1 && editingId !== null,
+  );
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [draftReloadKey, setDraftReloadKey] = useState(0);
+  const [packagesReloadKey, setPackagesReloadKey] = useState(0);
 
   const uploading = images.some((image) => image.status === "uploading");
   const uploadFailed = images.some((image) => image.status === "error");
@@ -112,7 +187,56 @@ export function CreateListingScreen() {
     [images],
   );
 
+  const setFieldError = (field: LiveField, message?: string) => {
+    setErrors((previous) => {
+      const next = { ...previous };
+      if (message === undefined) delete next[field];
+      else next[field] = message;
+      return next;
+    });
+  };
+
+  const validateLive = (field: LiveField, value: string) => {
+    const input =
+      value === "" && OPTIONAL_LIVE_FIELDS.has(field) ? undefined : value;
+    const parsed = LIVE_FIELD_SCHEMAS[field].safeParse(input);
+
+    setFieldError(
+      field,
+      parsed.success
+        ? undefined
+        : (parsed.error.issues[0]?.message ?? "Giá trị không hợp lệ."),
+    );
+  };
+
+  const handleFieldChange = (
+    field: LiveField,
+    value: string,
+    setValue: (next: string) => void,
+  ) => {
+    setValue(value);
+
+    if (touched[field] === true || errors[field] !== undefined) {
+      validateLive(field, value);
+    }
+  };
+
+  const handleFieldBlur = (field: LiveField, value: string) => {
+    setTouched((previous) =>
+      previous[field] === true ? previous : { ...previous, [field]: true },
+    );
+    validateLive(field, value);
+  };
+
   useEffect(() => {
+    if (status === "guest") {
+      router.replace(loginHref("/dang-tin"));
+    }
+  }, [status, router]);
+
+  useEffect(() => {
+    if (status !== "authenticated") return;
+
     let cancelled = false;
 
     listingApi
@@ -127,7 +251,174 @@ export function CreateListingScreen() {
     return () => {
       cancelled = true;
     };
+  }, [status]);
+
+  useEffect(() => {
+    if (status !== "guest") return;
+
+    const next =
+      editingId === null ? "/dang-tin" : `/dang-tin?listingId=${editingId}`;
+
+    router.replace(loginHref(next));
+  }, [status, editingId, router]);
+
+  useEffect(() => {
+    if (initialStep !== 1 || editingId !== null) return;
+
+    setStep(1);
+    setCreated(null);
+    setCategory("phong_tro");
+    setTitle("");
+    setDescription("");
+    setPrice("");
+    setDepositAmount("");
+    setArea("");
+    setAddress("");
+    setProvinceName("");
+    setWardName("");
+    setContactName("");
+    setContactPhone("");
+    setSelectedHouseId(undefined);
+    setSelectedRoomId("");
+    setErrors({});
+    setTouched({});
+    setDraftError(null);
+    setImages((previous) => {
+      for (const image of previous) {
+        if (image.file !== null) URL.revokeObjectURL(image.previewUrl);
+      }
+      return [];
+    });
+  }, [initialStep, editingId]);
+
+  useEffect(() => {
+    if (
+      editingId === null ||
+      status !== "authenticated" ||
+      initialStep === 2
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    setStep(1);
+    setCreated(null);
+    setDraftError(null);
+    setLoadingDraft(true);
+
+    listingApi
+      .getOwn(editingId)
+      .then((detail) => {
+        if (cancelled) return;
+
+        setCategory(detail.category);
+        setTitle(detail.title);
+        setDescription(detail.description);
+        setPrice(toInputNumber(detail.price));
+        setDepositAmount(toInputNumber(detail.depositAmount));
+        setArea(toInputNumber(detail.area));
+        setAddress(detail.address);
+        setProvinceName(detail.provinceName);
+        setWardName(detail.wardName ?? "");
+        setContactName(detail.contactName);
+        setContactPhone(detail.contactPhone);
+        setSelectedHouseId(detail.houseId ?? undefined);
+        setSelectedRoomId(detail.roomId ?? "");
+        setImages(
+          detail.images
+            .filter((image) => image.url !== null)
+            .map((image) => ({
+              id: `saved-${image.id}`,
+              file: null,
+              previewUrl: image.url as string,
+              status: "done" as const,
+              mediaId: image.mediaId,
+            })),
+        );
+      })
+      .catch((error) => {
+        if (!cancelled) setDraftError(getApiErrorMessage(error));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDraft(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [editingId, initialStep, status, draftReloadKey]);
+
+  useEffect(() => {
+    if (step !== 2 || catalog !== null) return;
+
+    let cancelled = false;
+    setLoadingPackages(true);
+
+    listingApi
+      .packages()
+      .then((result) => {
+        if (!cancelled) setCatalog(result);
+      })
+      .catch((error) => {
+        if (!cancelled) setErrors({ form: getApiErrorMessage(error) });
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPackages(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [step, catalog, packagesReloadKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    publicApi
+      .listRegions()
+      .then((catalog) => {
+        if (!cancelled) setRegions(catalog);
+      })
+      .catch(() => {
+        if (!cancelled) setRegions({ provinces: [] });
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const handleSelectProvince = (value: string) => {
+    setProvinceName(value);
+    setWardName("");
+    handleFieldBlur("provinceName", value);
+    validateLive("wardName", "");
+  };
+
+  const selectedProvince = useMemo(
+    () =>
+      regions.provinces.find((province) => province.name === provinceName) ??
+      null,
+    [provinceName, regions],
+  );
+
+  const provinceOptions = useMemo(
+    () =>
+      regions.provinces.map((province) => ({
+        value: province.name,
+        label: province.name,
+      })),
+    [regions],
+  );
+
+  const wardOptions = useMemo(
+    () =>
+      selectedProvince?.wards.map((ward) => ({
+        value: ward.name,
+        label: ward.name,
+      })) ?? [],
+    [selectedProvince],
+  );
 
   const handleSelectRoom = (value: string) => {
     if (value === "") {
@@ -152,10 +443,19 @@ export function CreateListingScreen() {
     setArea(room.area ?? "");
     setAddress(house.address);
     setProvinceName(house.provinceName);
-    setDistrictName(house.districtName ?? "");
     setWardName(house.wardName ?? "");
     if (house.contactName !== null) setContactName(house.contactName);
     if (house.contactPhone !== null) setContactPhone(house.contactPhone);
+
+    validateLive("price", room.priceRoom);
+    validateLive("depositAmount", room.depositAmount);
+    validateLive("area", room.area ?? "");
+    validateLive("address", house.address);
+    validateLive("provinceName", house.provinceName);
+    validateLive("wardName", house.wardName ?? "");
+    if (house.contactName !== null) validateLive("contactName", house.contactName);
+    if (house.contactPhone !== null)
+      validateLive("contactPhone", house.contactPhone);
   };
 
   const selectedRoom = useMemo((): ListingSourceRoom | undefined => {
@@ -167,6 +467,8 @@ export function CreateListingScreen() {
   }, [selectedRoomId, sources]);
 
   const uploadOne = useCallback(async (item: ImageItem) => {
+    if (item.file === null) return;
+
     try {
       const result = await uploadApi.upload("listing", item.file);
       setImages((previous) =>
@@ -240,83 +542,89 @@ export function CreateListingScreen() {
     });
   };
 
-  const validate = (): boolean => {
+  const validate = (): CreateListingFormValues | null => {
+    const parsed = createListingFormSchema.safeParse({
+      category,
+      title,
+      description,
+      price,
+      depositAmount: depositAmount === "" ? undefined : depositAmount,
+      area,
+      address,
+      provinceName,
+      wardName: wardName.trim() === "" ? undefined : wardName,
+      contactName,
+      contactPhone,
+      houseId: selectedHouseId,
+      roomId: selectedRoomId === "" ? undefined : selectedRoomId,
+      mediaIds:
+        mediaIds.length > 0 || editingId !== null ? mediaIds : undefined,
+    });
+
+    if (parsed.success) {
+      setErrors({});
+      return parsed.data;
+    }
+
     const next: FieldErrors = {};
 
-    if (title.trim().length < 10) {
-      next.title = "Tiêu đề cần ít nhất 10 ký tự.";
+    for (const issue of parsed.error.issues) {
+      const field = ISSUE_FIELD_MAP[String(issue.path[0])];
+
+      if (field !== undefined && next[field] === undefined) {
+        next[field] = issue.message;
+      }
     }
-    if (description.trim().length < 20) {
-      next.description = "Mô tả cần ít nhất 20 ký tự.";
-    }
-    if (!/^\d+(\.\d{1,2})?$/.test(price) || Number(price) <= 0) {
-      next.price = "Nhập giá thuê hợp lệ.";
-    }
-    if (depositAmount !== "" && !/^\d+(\.\d{1,2})?$/.test(depositAmount)) {
-      next.price = "Tiền cọc không hợp lệ.";
-    }
-    if (area !== "" && !/^\d+(\.\d{1,2})?$/.test(area)) {
-      next.form = "Diện tích không hợp lệ.";
-    }
-    if (address.trim().length < 3) {
-      next.address = "Nhập địa chỉ cụ thể.";
-    }
-    if (provinceName.trim() === "") {
-      next.provinceName = "Nhập tỉnh/thành phố.";
-    }
-    if (contactName.trim().length < 2) {
-      next.contactName = "Nhập tên người liên hệ.";
-    }
-    if (!/^\+?\d{9,15}$/.test(contactPhone.trim())) {
-      next.contactPhone = "Số điện thoại không hợp lệ.";
+
+    if (Object.keys(next).length === 0) {
+      next.form = parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ.";
     }
 
     setErrors(next);
-    return Object.keys(next).length === 0;
+    return null;
   };
 
   const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (uploading || uploadFailed || !validate()) return;
+    if (status !== "authenticated") {
+      router.replace(loginHref("/dang-tin"));
+      return;
+    }
+
+    if (uploading || uploadFailed) return;
+
+    const values = validate();
+
+    if (values === null) return;
 
     setSubmitting(true);
     setErrors({});
 
     try {
-      const listing = await listingApi.create({
-        category,
-        title: title.trim(),
-        description: description.trim(),
-        price,
-        depositAmount: depositAmount === "" ? undefined : depositAmount,
-        area: area === "" ? undefined : area,
-        address: address.trim(),
-        provinceName: provinceName.trim(),
-        districtName: districtName.trim() === "" ? undefined : districtName.trim(),
-        wardName: wardName.trim() === "" ? undefined : wardName.trim(),
-        contactName: contactName.trim(),
-        contactPhone: contactPhone.trim(),
-        houseId: selectedHouseId,
-        roomId: selectedRoomId === "" ? undefined : selectedRoomId,
-        mediaIds: mediaIds.length > 0 ? mediaIds : undefined,
-      });
+      const listing =
+        editingId === null
+          ? await listingApi.create(values)
+          : await listingApi.update(editingId, values);
 
       setCreated({ id: listing.id, slug: listing.slug });
       setStep(2);
       setLoadingPackages(true);
-      const packageCatalog = await listingApi.packages(category);
-      setCatalog(packageCatalog);
+      router.replace(`/dang-tin?listingId=${listing.id}&step=package`);
     } catch (error) {
       setErrors({ form: getApiErrorMessage(error) });
     } finally {
       setSubmitting(false);
-      setLoadingPackages(false);
     }
   };
 
   const handleBuy = async (pkg: ListingPackage) => {
     if (created === null) return;
+
+    if (status !== "authenticated") {
+      router.replace(loginHref("/dang-tin"));
+      return;
+    }
 
     setBuying(pkg.id);
     setErrors({});
@@ -343,6 +651,30 @@ export function CreateListingScreen() {
     }
   };
 
+  if (status !== "authenticated") {
+    return (
+      <div className="mx-auto flex min-h-[60vh] w-full max-w-4xl items-center justify-center px-4 py-10 sm:px-6">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          {status === "guest"
+            ? "Đang chuyển đến trang đăng nhập…"
+            : "Đang kiểm tra đăng nhập…"}
+        </p>
+      </div>
+    );
+  }
+
+  if (loadingDraft) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] w-full max-w-4xl items-center justify-center px-4 py-10 sm:px-6">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          Đang tải tin nháp…
+        </p>
+      </div>
+    );
+  }
+
   if (step === 2 && created !== null) {
     return (
       <div className="mx-auto w-full max-w-4xl px-4 py-10 sm:px-6">
@@ -350,7 +682,7 @@ export function CreateListingScreen() {
           <span className="inline-flex size-6 items-center justify-center rounded-full bg-status-green-bg text-status-green-fg">
             <Check className="size-4" aria-hidden />
           </span>
-          Đã lưu tin nháp
+          Đã lưu tin
           <span aria-hidden>→</span>
           <span className="text-foreground">Chọn gói đăng tin</span>
         </div>
@@ -374,6 +706,22 @@ export function CreateListingScreen() {
           <div className="mt-8 flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-raised p-8 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" aria-hidden />
             Đang tải bảng giá…
+          </div>
+        )}
+
+        {!loadingPackages && catalog === null && (
+          <div className="mt-8 flex flex-col items-start gap-3 rounded-xl border border-border bg-surface-raised p-5 text-sm text-muted-foreground">
+            <p>Không tải được bảng giá. Vui lòng thử lại.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setErrors({});
+                setPackagesReloadKey((key) => key + 1);
+              }}
+              className="rounded-lg border border-border px-4 py-2 font-medium text-foreground hover:border-primary/40"
+            >
+              Thử lại
+            </button>
           </div>
         )}
 
@@ -444,7 +792,7 @@ export function CreateListingScreen() {
             .
           </p>
           <Link
-            href="/tin-dang"
+            href="/tai-khoan/tin-dang"
             className="rounded-lg border border-border px-4 py-2 font-medium text-foreground hover:border-primary/40"
           >
             Để sau
@@ -454,14 +802,46 @@ export function CreateListingScreen() {
     );
   }
 
+  if (editingId !== null && draftError !== null) {
+    return (
+      <div className="mx-auto w-full max-w-2xl px-4 py-16 sm:px-6">
+        <div className="flex flex-col items-start gap-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-6">
+          <p className="flex items-center gap-2 font-semibold text-destructive">
+            <AlertCircle className="size-5" aria-hidden />
+            Không tải được tin cần chỉnh sửa
+          </p>
+          <p className="text-sm text-muted-foreground">{draftError}</p>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setDraftError(null);
+                setDraftReloadKey((key) => key + 1);
+              }}
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
+            >
+              Thử lại
+            </button>
+            <Link
+              href="/tai-khoan/tin-dang"
+              className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:border-primary/40"
+            >
+              Về Tin của tôi
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
       <header>
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-          Đăng tin cho thuê
+          {editingId === null ? "Đăng tin cho thuê" : "Chỉnh sửa tin đăng"}
         </p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">
-          Điền thông tin phòng
+          {editingId === null ? "Điền thông tin phòng" : "Cập nhật thông tin tin"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Thông tin càng rõ ràng, người thuê càng dễ liên hệ. Bạn có thể lưu nháp
@@ -498,7 +878,7 @@ export function CreateListingScreen() {
           </div>
         </section>
 
-        {sources.length > 0 && (
+        {editingId === null && sources.length > 0 && (
           <section className="rounded-2xl border border-border bg-surface-raised p-5 shadow-card">
             <h2 className="text-sm font-bold text-foreground">Gắn với phòng</h2>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -542,7 +922,10 @@ export function CreateListingScreen() {
             <Field label="Tiêu đề" error={errors.title}>
               <input
                 value={title}
-                onChange={(event) => setTitle(event.target.value)}
+                onChange={(event) =>
+                  handleFieldChange("title", event.target.value, setTitle)
+                }
+                onBlur={() => handleFieldBlur("title", title)}
                 maxLength={255}
                 placeholder="VD: Phòng trọ mới, gần ĐH Bách Khoa, có ban công"
                 className="input-base"
@@ -551,7 +934,14 @@ export function CreateListingScreen() {
             <Field label="Mô tả" error={errors.description}>
               <textarea
                 value={description}
-                onChange={(event) => setDescription(event.target.value)}
+                onChange={(event) =>
+                  handleFieldChange(
+                    "description",
+                    event.target.value,
+                    setDescription,
+                  )
+                }
+                onBlur={() => handleFieldBlur("description", description)}
                 rows={6}
                 maxLength={20000}
                 placeholder="Mô tả diện tích, nội thất, giờ giấc, chi phí điện nước…"
@@ -563,28 +953,47 @@ export function CreateListingScreen() {
                 <input
                   inputMode="numeric"
                   value={price}
-                  onChange={(event) => setPrice(event.target.value.replace(/[^\d.]/g, ""))}
-                  placeholder="3000000"
+                  onChange={(event) =>
+                    handleFieldChange(
+                      "price",
+                      event.target.value.replace(/[^\d.]/g, ""),
+                      setPrice,
+                    )
+                  }
+                  onBlur={() => handleFieldBlur("price", price)}
+                  placeholder="VD: 3000000"
                   className="input-base"
                 />
               </Field>
-              <Field label="Tiền cọc (đ)">
+              <Field label="Tiền cọc (đ)" error={errors.depositAmount}>
                 <input
                   inputMode="numeric"
                   value={depositAmount}
                   onChange={(event) =>
-                    setDepositAmount(event.target.value.replace(/[^\d.]/g, ""))
+                    handleFieldChange(
+                      "depositAmount",
+                      event.target.value.replace(/[^\d.]/g, ""),
+                      setDepositAmount,
+                    )
                   }
+                  onBlur={() => handleFieldBlur("depositAmount", depositAmount)}
                   placeholder="Không bắt buộc"
                   className="input-base"
                 />
               </Field>
-              <Field label="Diện tích (m²)">
+              <Field label="Diện tích (m²)" error={errors.area}>
                 <input
                   inputMode="decimal"
                   value={area}
-                  onChange={(event) => setArea(event.target.value.replace(/[^\d.]/g, ""))}
-                  placeholder="25"
+                  onChange={(event) =>
+                    handleFieldChange(
+                      "area",
+                      event.target.value.replace(/[^\d.]/g, ""),
+                      setArea,
+                    )
+                  }
+                  onBlur={() => handleFieldBlur("area", area)}
+                  placeholder="VD: 25"
                   className="input-base"
                 />
               </Field>
@@ -598,36 +1007,78 @@ export function CreateListingScreen() {
             <Field label="Địa chỉ cụ thể" error={errors.address}>
               <input
                 value={address}
-                onChange={(event) => setAddress(event.target.value)}
+                onChange={(event) =>
+                  handleFieldChange("address", event.target.value, setAddress)
+                }
+                onBlur={() => handleFieldBlur("address", address)}
                 placeholder="Số nhà, tên đường, hẻm…"
                 className="input-base"
               />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Tỉnh / thành phố" error={errors.provinceName}>
-                <input
-                  value={provinceName}
-                  onChange={(event) => setProvinceName(event.target.value)}
-                  placeholder="TP. Hồ Chí Minh"
-                  className="input-base"
-                />
-              </Field>
-              <Field label="Quận / huyện">
-                <input
-                  value={districtName}
-                  onChange={(event) => setDistrictName(event.target.value)}
-                  placeholder="Quận 10"
-                  className="input-base"
-                />
-              </Field>
-              <Field label="Phường / xã">
-                <input
-                  value={wardName}
-                  onChange={(event) => setWardName(event.target.value)}
-                  placeholder="Phường 12"
-                  className="input-base"
-                />
-              </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label
+                  htmlFor="listing-province"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Tỉnh / thành phố
+                </label>
+                <div className="mt-1">
+                  <Select
+                    id="listing-province"
+                    value={provinceName}
+                    onValueChange={handleSelectProvince}
+                    disabled={regions.provinces.length === 0}
+                    placeholder={
+                      regions.provinces.length === 0
+                        ? "Đang tải danh mục địa bàn…"
+                        : "Chọn tỉnh / thành phố"
+                    }
+                    options={provinceOptions}
+                    size="lg"
+                    aria-invalid={errors.provinceName !== undefined}
+                    className="rounded-xl bg-background"
+                  />
+                </div>
+                {errors.provinceName !== undefined && (
+                  <p className="mt-1 text-xs text-destructive">
+                    {errors.provinceName}
+                  </p>
+                )}
+              </div>
+              <div className="min-w-0">
+                <label
+                  htmlFor="listing-ward"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Phường / xã
+                </label>
+                <div className="mt-1">
+                  <Select
+                    id="listing-ward"
+                    value={wardName}
+                    onValueChange={(value) => {
+                      setWardName(value);
+                      handleFieldBlur("wardName", value);
+                    }}
+                    disabled={selectedProvince === null}
+                    placeholder={
+                      selectedProvince === null
+                        ? "Chọn tỉnh / thành phố trước"
+                        : "Chọn phường / xã"
+                    }
+                    options={wardOptions}
+                    size="lg"
+                    aria-invalid={errors.wardName !== undefined}
+                    className="rounded-xl bg-background"
+                  />
+                </div>
+                {errors.wardName !== undefined && (
+                  <p className="mt-1 text-xs text-destructive">
+                    {errors.wardName}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </section>
@@ -638,7 +1089,14 @@ export function CreateListingScreen() {
             <Field label="Tên người liên hệ" error={errors.contactName}>
               <input
                 value={contactName}
-                onChange={(event) => setContactName(event.target.value)}
+                onChange={(event) =>
+                  handleFieldChange(
+                    "contactName",
+                    event.target.value,
+                    setContactName,
+                  )
+                }
+                onBlur={() => handleFieldBlur("contactName", contactName)}
                 className="input-base"
               />
             </Field>
@@ -647,8 +1105,13 @@ export function CreateListingScreen() {
                 inputMode="tel"
                 value={contactPhone}
                 onChange={(event) =>
-                  setContactPhone(event.target.value.replace(/[^\d+]/g, ""))
+                  handleFieldChange(
+                    "contactPhone",
+                    event.target.value.replace(/[^\d+]/g, ""),
+                    setContactPhone,
+                  )
                 }
+                onBlur={() => handleFieldBlur("contactPhone", contactPhone)}
                 placeholder="0901234567"
                 className="input-base"
               />
@@ -733,7 +1196,7 @@ export function CreateListingScreen() {
 
         <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Link
-            href="/tin-dang"
+            href="/tai-khoan/tin-dang"
             className="text-sm font-medium text-muted-foreground hover:text-foreground"
           >
             Hủy
@@ -748,7 +1211,7 @@ export function CreateListingScreen() {
             ) : (
               <ImagePlus className="size-4" aria-hidden />
             )}
-            Lưu nháp và chọn gói
+            {editingId === null ? "Lưu nháp và chọn gói" : "Lưu thay đổi và chọn gói"}
             <ArrowRight className="size-4" aria-hidden />
           </button>
         </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { X } from "lucide-react";
+import { LogIn, UserPlus, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -81,6 +81,7 @@ export function SiteHeaderSheet({
                 render={<Link href="/tai-khoan" />}
                 className="w-full"
               >
+                <UserRound className="size-4" aria-hidden />
                 Vào tài khoản
               </Button>
             ) : (
@@ -92,6 +93,7 @@ export function SiteHeaderSheet({
                   render={<Link href={loginHref(pathname)} />}
                   className="w-full"
                 >
+                  <LogIn className="size-4" aria-hidden />
                   Đăng nhập
                 </Button>
                 <Button
@@ -101,6 +103,7 @@ export function SiteHeaderSheet({
                   render={<Link href={registerHref(pathname)} />}
                   className="w-full"
                 >
+                  <UserPlus className="size-4" aria-hidden />
                   Đăng ký
                 </Button>
               </>

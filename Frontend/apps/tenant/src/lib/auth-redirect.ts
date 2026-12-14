@@ -82,6 +82,10 @@ export function nextIntentMessage(next: string): string {
     return "Đăng nhập để tiếp tục đặt lịch xem phòng.";
   }
 
+  if (next.startsWith("/dang-tin")) {
+    return "Đăng nhập để đăng tin cho thuê.";
+  }
+
   if (next.startsWith("/tai-khoan")) {
     return "Đăng nhập để tiếp tục vào tài khoản của bạn.";
   }

@@ -40,9 +40,6 @@ async function loadEnvelope<T>(path: string): Promise<LoadResult<T>> {
 export async function getPopularAmenities(
   limit = 8,
 ): Promise<LoadResult<AmenityListItem[]>> {
-  "use cache";
-  cacheLife("hours");
-
   const result = await loadEnvelope<{ amenities: AmenityListItem[] }>(
     "/public/amenities",
   );
@@ -55,9 +52,6 @@ export async function getPopularAmenities(
 }
 
 export async function getAmenities(): Promise<LoadResult<AmenityListItem[]>> {
-  "use cache";
-  cacheLife("hours");
-
   const result = await loadEnvelope<{ amenities: AmenityListItem[] }>(
     "/public/amenities",
   );

@@ -366,8 +366,12 @@ JOIN permissions p ON p.code = m.pc;
 -- Gói đăng tin mặc định (giá chưa VAT; admin có thể sửa qua API)
 INSERT INTO listing_packages (code, name, tier, category, durationDays, price, isActive, sortOrder) VALUES
 ('normal_7',  'Tin thường 7 ngày',  'normal', NULL, 7,  20000,  TRUE, 10),
+('normal_10', 'Tin thường 10 ngày', 'normal', NULL, 10, 30000,  TRUE, 15),
+('normal_15', 'Tin thường 15 ngày', 'normal', NULL, 15, 40000,  TRUE, 17),
 ('normal_30', 'Tin thường 30 ngày', 'normal', NULL, 30, 50000,  TRUE, 20),
 ('vip_7',     'Tin VIP 7 ngày',     'vip',    NULL, 7,  100000, TRUE, 30),
+('vip_10',    'Tin VIP 10 ngày',    'vip',    NULL, 10, 150000, TRUE, 33),
+('vip_15',    'Tin VIP 15 ngày',    'vip',    NULL, 15, 200000, TRUE, 35),
 ('vip_30',    'Tin VIP 30 ngày',    'vip',    NULL, 30, 300000, TRUE, 40);
 
 -- Giá đẩy tin mặc định cho gói VIP (giá chưa VAT)

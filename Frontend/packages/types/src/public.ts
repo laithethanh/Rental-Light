@@ -204,6 +204,8 @@ export interface ListingSearchQuery {
   minArea?: string;
   maxArea?: string;
   amenities?: number[];
+  tier?: ListingTier;
+  excludeExpired?: boolean;
   sort?: "newest" | "price_asc" | "price_desc" | "vip";
 }
 

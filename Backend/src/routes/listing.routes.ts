@@ -26,6 +26,7 @@ import {
   listingSlugParamSchema,
   publicListingSearchQuerySchema,
   rejectListingSchema,
+  similarListingsQuerySchema,
   updateBoostPriceSchema,
   updateListingPackageSchema,
   updateListingSchema,
@@ -56,6 +57,13 @@ router.get(
   publicReadRateLimiter,
   validateQuery(publicListingSearchQuerySchema),
   controller.searchPublicListings,
+);
+router.get(
+  '/public/listings/:slug/similar',
+  publicReadRateLimiter,
+  validateParams(listingSlugParamSchema),
+  validateQuery(similarListingsQuerySchema),
+  controller.listSimilarListings,
 );
 router.get(
   '/public/listings/:slug',

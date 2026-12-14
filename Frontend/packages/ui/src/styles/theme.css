@@ -104,3 +104,37 @@
     background: transparent;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Con trỏ bàn tay cho mọi phần tử tương tác.
+ * Tailwind v4 đã bỏ `cursor: pointer` mặc định của button trong preflight,
+ * nên khai báo lại ở layer base cho toàn bộ 3 app (admin/landlord/tenant).
+ * Utility `cursor-*` vẫn thắng vì nằm ở layer utilities.
+ * ------------------------------------------------------------------------- */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="menuitem"]:not([aria-disabled="true"]),
+  [role="option"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]),
+  [role="checkbox"]:not([aria-disabled="true"]),
+  [role="radio"]:not([aria-disabled="true"]),
+  a[href],
+  label[for],
+  summary,
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="file"]:not(:disabled),
+  [data-clickable="true"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"],
+  a[aria-disabled="true"],
+  select:disabled {
+    cursor: not-allowed;
+  }
+}

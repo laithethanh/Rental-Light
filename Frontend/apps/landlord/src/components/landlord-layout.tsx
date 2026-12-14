@@ -1,5 +1,6 @@
-import { useSession, useTheme } from "@repo/ui/vite";
+import { LogoutConfirmDialog, useSession, useTheme } from "@repo/ui/vite";
 import { Building2, LogOut, Megaphone, Moon, ShieldAlert, Sun } from "lucide-react";
+import { useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 
 const LANDLORD_ROLES = ["landlord_manager", "house_manager"];
@@ -12,6 +13,7 @@ export function LandlordLayout() {
   const session = useSession();
   const location = useLocation();
   const { dark, toggle } = useTheme();
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   if (session.status === "loading") {
     return (
@@ -35,25 +37,31 @@ export function LandlordLayout() {
 
   if (!hasLandlordAccess) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-card">
-          <ShieldAlert className="mx-auto size-10 text-destructive" />
-          <h1 className="mt-3 text-lg font-semibold text-foreground">
-            Không có quyền truy cập
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Tài khoản {session.user?.fullName ?? ""} chưa có vai trò chủ trọ hoặc
-            quản lý nhà.
-          </p>
-          <button
-            type="button"
-            onClick={() => void session.logout()}
-            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover"
-          >
-            <LogOut className="size-4" /> Đăng xuất
-          </button>
+      <>
+        <div className="flex min-h-screen items-center justify-center bg-background px-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-card">
+            <ShieldAlert className="mx-auto size-10 text-destructive" />
+            <h1 className="mt-3 text-lg font-semibold text-foreground">
+              Không có quyền truy cập
+            </h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Tài khoản {session.user?.fullName ?? ""} chưa có vai trò chủ trọ hoặc
+              quản lý nhà.
+            </p>
+            <button
+              type="button"
+              onClick={() => setConfirmLogout(true)}
+              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover"
+            >
+              <LogOut className="size-4" /> Đăng xuất
+            </button>
+          </div>
         </div>
-      </div>
+        <LogoutConfirmDialog
+          open={confirmLogout}
+          onOpenChange={setConfirmLogout}
+        />
+      </>
     );
   }
 
@@ -91,7 +99,7 @@ export function LandlordLayout() {
           </button>
           <button
             type="button"
-            onClick={() => void session.logout()}
+            onClick={() => setConfirmLogout(true)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-2 text-sm font-medium text-foreground transition hover:bg-muted"
           >
             <LogOut className="size-4" /> Đăng xuất
@@ -102,6 +110,11 @@ export function LandlordLayout() {
       <main className="mx-auto w-full max-w-5xl px-4 py-6 md:px-6">
         <Outlet />
       </main>
+
+      <LogoutConfirmDialog
+        open={confirmLogout}
+        onOpenChange={setConfirmLogout}
+      />
     </div>
   );
 }

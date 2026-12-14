@@ -9,6 +9,7 @@ import type {
   ListAdminOrdersQuery,
   ListMyListingsQuery,
   PublicListingSearchQuery,
+  SimilarListingsQuery,
   UpdateBoostPriceInput,
   UpdateListingInput,
   UpdateListingPackageInput,
@@ -164,6 +165,20 @@ export const getPublicListing = async (req: Request, res: Response): Promise<voi
   const { slug } = param<{ slug: string }>(req);
   const result = await listingService.getPublicListingDetail(slug, req.auth?.userId);
   ApiResponse.success(res, result, 'Lấy thông tin tin đăng thành công.', 200);
+};
+
+export const listSimilarListings = async (req: Request, res: Response): Promise<void> => {
+  const { slug } = param<{ slug: string }>(req);
+  const query = req.validatedQuery as SimilarListingsQuery;
+  const result = await listingService.getSimilarPublicListings(slug, query.page, query.limit);
+  ApiResponse.paginated(
+    res,
+    result.items,
+    query.page,
+    query.limit,
+    result.pagination.total,
+    'Lấy danh sách tin tương tự thành công.',
+  );
 };
 
 export const listAdminListings = async (req: Request, res: Response): Promise<void> => {

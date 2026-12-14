@@ -1,8 +1,18 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { Bell, ChevronDown, Heart, LogOut, Settings, UserRound } from "lucide-react";
+import {
+  Bell,
+  ChevronDown,
+  ClipboardList,
+  Heart,
+  LogOut,
+  Settings,
+  UserRound,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useSession } from "@/hooks/use-session";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +30,7 @@ const itemClass =
 export function UserMenu({ className }: { className?: string }) {
   const { user, logout } = useSession();
   const router = useRouter();
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   if (user === null) {
     return null;
@@ -57,6 +68,13 @@ export function UserMenu({ className }: { className?: string }) {
             </Menu.Item>
             <Menu.Item
               className={itemClass}
+              onClick={() => router.push("/tai-khoan/tin-dang")}
+            >
+              <ClipboardList className="size-4" aria-hidden />
+              Tin của tôi
+            </Menu.Item>
+            <Menu.Item
+              className={itemClass}
               onClick={() => router.push("/tai-khoan/yeu-thich")}
             >
               <Heart className="size-4" aria-hidden />
@@ -77,13 +95,28 @@ export function UserMenu({ className }: { className?: string }) {
               Cài đặt
             </Menu.Item>
             <div className="my-1 h-px bg-border" />
-            <Menu.Item className={itemClass} onClick={() => void logout()}>
+            <Menu.Item
+              className={itemClass}
+              onClick={() => setConfirmLogout(true)}
+            >
               <LogOut className="size-4" aria-hidden />
               Đăng xuất
             </Menu.Item>
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
+      <ConfirmDialog
+        open={confirmLogout}
+        onOpenChange={setConfirmLogout}
+        title="Đăng xuất"
+        description="Bạn có chắc muốn đăng xuất khỏi tài khoản?"
+        confirmLabel="Đăng xuất"
+        destructive
+        onConfirm={() => {
+          setConfirmLogout(false);
+          void logout();
+        }}
+      />
     </Menu.Root>
   );
 }

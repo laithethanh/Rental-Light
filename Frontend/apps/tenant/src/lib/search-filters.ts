@@ -107,18 +107,23 @@ export function categoryLabel(value: PropertyTypeValue): string {
 }
 
 export const PRICE_PRESETS: readonly RangePreset[] = [
-  { label: "Dưới 2 triệu", min: "", max: "2000000" },
-  { label: "2 – 3 triệu", min: "2000000", max: "3000000" },
-  { label: "3 – 5 triệu", min: "3000000", max: "5000000" },
-  { label: "5 – 7 triệu", min: "5000000", max: "7000000" },
-  { label: "Trên 7 triệu", min: "7000000", max: "" },
+  { label: "Dưới 1 triệu", min: "", max: "1000000" },
+  { label: "1 - 2 triệu", min: "1000000", max: "2000000" },
+  { label: "2 - 3 triệu", min: "2000000", max: "3000000" },
+  { label: "3 - 5 triệu", min: "3000000", max: "5000000" },
+  { label: "5 - 7 triệu", min: "5000000", max: "7000000" },
+  { label: "7 - 10 triệu", min: "7000000", max: "10000000" },
+  { label: "10 - 15 triệu", min: "10000000", max: "15000000" },
+  { label: "Trên 15 triệu", min: "15000000", max: "" },
 ];
 
 export const AREA_PRESETS: readonly RangePreset[] = [
-  { label: "Dưới 15 m²", min: "", max: "15" },
-  { label: "15 – 25 m²", min: "15", max: "25" },
-  { label: "25 – 40 m²", min: "25", max: "40" },
-  { label: "Trên 40 m²", min: "40", max: "" },
+  { label: "Dưới 20m²", min: "", max: "20" },
+  { label: "Từ 20m² - 30m²", min: "20", max: "30" },
+  { label: "Từ 30m² - 50m²", min: "30", max: "50" },
+  { label: "Từ 50m² - 70m²", min: "50", max: "70" },
+  { label: "Từ 70m² - 90m²", min: "70", max: "90" },
+  { label: "Trên 90m²", min: "90", max: "" },
 ];
 
 const firstValue = (

@@ -107,7 +107,7 @@ export function Select({
                   value={option.value}
                   disabled={option.disabled}
                   className={cn(
-                    "grid cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-lg py-2 pl-2.5 pr-3 text-sm outline-none select-none",
+                    "grid cursor-pointer grid-cols-[1rem_1fr] items-center gap-2 rounded-lg py-2 pl-2.5 pr-3 text-sm outline-none select-none",
                     "data-highlighted:bg-muted data-highlighted:text-foreground",
                     "data-disabled:cursor-not-allowed data-disabled:opacity-50",
                   )}

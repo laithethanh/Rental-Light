@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Brand } from "@/components/layout/brand";
 import { Container } from "@/components/layout/container";
+import { ListingCtaLinks } from "@/components/layout/listing-cta-links";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { UserMenu } from "@/components/layout/user-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -33,6 +34,7 @@ export function PortalHeader() {
           </p>
         )}
         <div className="ml-auto flex items-center gap-2">
+          <ListingCtaLinks />
           <NotificationBell />
           <ThemeToggle />
           <UserMenu />

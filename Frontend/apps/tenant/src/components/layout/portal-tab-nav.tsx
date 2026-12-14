@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { label: "Tổng quan", href: "/tai-khoan" },
   { label: "Yêu thích", href: "/tai-khoan/yeu-thich" },
+  { label: "Tin của tôi", href: "/tai-khoan/tin-dang" },
   { label: "Yêu cầu thuê", href: "/tai-khoan/yeu-cau-thue" },
   { label: "Cọc", href: "/tai-khoan/coc" },
   { label: "Hợp đồng", href: "/tai-khoan/hop-dong" },

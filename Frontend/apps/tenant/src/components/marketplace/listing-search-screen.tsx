@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buildPaginationRange } from "@repo/ui/pagination";
 import { ListingCard } from "@/components/marketplace/listing-card";
 import { ListingFilterExperience } from "@/components/marketplace/listing-filter-experience";
 import { searchListings } from "@/lib/listing-data";
@@ -107,7 +108,7 @@ export async function ListingSearchScreen({
             {totalPages > 1 && (
               <nav
                 aria-label="Phân trang"
-                className="mt-10 flex items-center justify-center gap-2"
+                className="mt-10 flex flex-wrap items-center justify-center gap-2"
               >
                 <Link
                   aria-disabled={page <= 1}
@@ -121,9 +122,33 @@ export async function ListingSearchScreen({
                 >
                   Trước
                 </Link>
-                <span className="px-2 text-sm text-muted-foreground">
-                  Trang {page}/{totalPages}
-                </span>
+
+                {buildPaginationRange(page, totalPages).map((item, index) =>
+                  item === "ellipsis" ? (
+                    <span
+                      key={`ellipsis-${index}`}
+                      aria-hidden
+                      className="px-2 text-sm text-muted-foreground"
+                    >
+                      …
+                    </span>
+                  ) : (
+                    <Link
+                      key={item}
+                      href={listingHref(filters, item)}
+                      aria-current={item === page ? "page" : undefined}
+                      className={cn(
+                        "min-w-9 rounded-lg border px-3 py-2 text-center text-sm",
+                        item === page
+                          ? "border-primary bg-primary font-semibold text-primary-foreground"
+                          : "border-border hover:border-primary/40",
+                      )}
+                    >
+                      {item}
+                    </Link>
+                  ),
+                )}
+
                 <Link
                   aria-disabled={page >= totalPages}
                   href={listingHref(filters, Math.min(totalPages, page + 1))}
@@ -143,10 +168,7 @@ export async function ListingSearchScreen({
       </ListingFilterExperience>
 
       <p className="mt-10 text-xs text-muted-foreground">
-        {LISTINGS_PAGE_SIZE} tin mỗi trang ·{" "}
-        <Link href="/tin-dang" className="font-medium text-primary hover:underline">
-          Hoặc xem nhà & phòng đã xác thực
-        </Link>
+        {LISTINGS_PAGE_SIZE} tin mỗi trang
       </p>
     </div>
   );

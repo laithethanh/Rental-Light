@@ -106,6 +106,7 @@ export type {
   CreatedListing,
   CreateListingInput,
   ListingApi,
+  ListingPaymentResult,
   UpdateAdminPackageInput,
   UpdateBoostPriceInput,
 } from "./listing";

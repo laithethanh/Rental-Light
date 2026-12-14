@@ -1,11 +1,12 @@
 "use client";
 
-import { Menu } from "lucide-react";
+import { ChevronDown, LogIn, Menu, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Brand } from "@/components/layout/brand";
 import { Container } from "@/components/layout/container";
+import { ListingCtaLinks } from "@/components/layout/listing-cta-links";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import {
   SiteHeaderSheet,
@@ -16,6 +17,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/hooks/use-session";
 import { loginHref, registerHref } from "@/lib/auth-redirect";
+import { getCategoryIcon } from "@/lib/listing-category-icons";
+import { LISTING_CATEGORY_META } from "@/lib/listing-categories";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS: NavItem[] = [
@@ -23,6 +26,85 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Về chúng tôi", href: "/ve-chung-toi" },
   { label: "Liên hệ", href: "/lien-he" },
 ];
+
+function FindRoomMenu({ pathname }: { pathname: string }) {
+  const [open, setOpen] = useState(false);
+  const active = pathname === "/tin-dang" || pathname.startsWith("/tin-dang/");
+
+  return (
+    <div
+      className="relative"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setOpen(false);
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          setOpen(false);
+        }
+      }}
+    >
+      <Link
+        href="/tin-dang"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-current={active ? "page" : undefined}
+        onClick={() => setOpen(false)}
+        className={cn(
+          "relative inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          active ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
+        Tìm phòng
+        <ChevronDown
+          className={cn(
+            "size-3.5 transition-transform duration-200",
+            open && "rotate-180",
+          )}
+          aria-hidden
+        />
+        {active && (
+          <span className="absolute inset-x-3 -bottom-0.5 h-0.5 rounded-full bg-primary" />
+        )}
+      </Link>
+
+      <div
+        className={cn(
+          "absolute left-0 top-full z-dropdown w-64 pt-2 transition-opacity duration-150",
+          open ? "visible opacity-100" : "invisible opacity-0",
+        )}
+      >
+        <ul
+          role="menu"
+          aria-label="Loại hình cho thuê"
+          className="overflow-hidden rounded-xl border border-border bg-popover p-1.5 shadow-pop"
+        >
+          {LISTING_CATEGORY_META.map((category) => {
+            const Icon = getCategoryIcon(category.value);
+
+            return (
+              <li key={category.value} role="none">
+                <Link
+                  role="menuitem"
+                  href={`/tin-dang?category=${category.value}`}
+                  onClick={() => setOpen(false)}
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                >
+                  <Icon className="size-4 text-muted-foreground" aria-hidden />
+                  {category.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
+  );
+}
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -37,6 +119,10 @@ export function SiteHeader() {
 
           <nav aria-label="Chính" className="ml-4 hidden items-center gap-1 lg:flex">
             {NAV_ITEMS.map((item) => {
+              if (item.href === "/tin-dang") {
+                return <FindRoomMenu key={item.href} pathname={pathname} />;
+              }
+
               const active =
                 pathname === item.href || pathname.startsWith(`${item.href}/`);
 
@@ -60,18 +146,7 @@ export function SiteHeader() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
-            <Link
-              href="/dang-tin"
-              className="hidden items-center rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover sm:inline-flex"
-            >
-              Đăng tin
-            </Link>
-            <Link
-              href="/bang-gia"
-              className="hidden rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-primary/40 md:inline-flex"
-            >
-              Bảng giá
-            </Link>
+            <ListingCtaLinks />
             {status === "authenticated" && <NotificationBell />}
             <ThemeToggle />
             {status === "authenticated" ? (
@@ -83,9 +158,11 @@ export function SiteHeader() {
                   nativeButton={false}
                   render={<Link href={loginHref(pathname)} />}
                 >
+                  <LogIn className="size-4" aria-hidden />
                   Đăng nhập
                 </Button>
                 <Button nativeButton={false} render={<Link href={registerHref(pathname)} />}>
+                  <UserPlus className="size-4" aria-hidden />
                   Đăng ký
                 </Button>
               </div>

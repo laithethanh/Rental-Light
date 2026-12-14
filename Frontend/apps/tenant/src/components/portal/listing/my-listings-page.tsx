@@ -9,6 +9,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  RefreshCw,
   Rocket,
   Trash2,
   X,
@@ -21,6 +22,7 @@ import type {
   MyListing,
 } from "@repo/types";
 import { useApiQuery } from "@/hooks/use-api-query";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { listingApi } from "@/lib/api-domains";
 import { createIdempotencyKey } from "@/lib/idempotency";
 import {
@@ -65,6 +67,7 @@ const FILTERS: Array<{ value: "all" | ListingStatus; label: string }> = [
 export function MyListingsPage() {
   const [status, setStatus] = useState<"all" | ListingStatus>("all");
   const [error, setError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MyListing | null>(null);
   const [boostTarget, setBoostTarget] = useState<MyListing | null>(null);
   const [boostCatalog, setBoostCatalog] = useState<ListingPackageCatalog | null>(
     null,
@@ -103,8 +106,14 @@ export function MyListingsPage() {
   const removeMutation = useMutation({
     mutationFn: (listing: MyListing) => listingApi.remove(listing.id),
     onMutate: () => setError(null),
-    onSuccess: refresh,
-    onError: (mutationError) => setError(getApiErrorMessage(mutationError)),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      void refresh();
+    },
+    onError: (mutationError) => {
+      setError(getApiErrorMessage(mutationError));
+      setDeleteTarget(null);
+    },
   });
 
   const busyId =
@@ -119,8 +128,7 @@ export function MyListingsPage() {
   };
 
   const remove = (listing: MyListing) => {
-    if (!window.confirm(`Xóa tin "${listing.title}"?`)) return;
-    removeMutation.mutate(listing);
+    setDeleteTarget(listing);
   };
 
   const closeBoost = () => {
@@ -258,7 +266,8 @@ export function MyListingsPage() {
           {items.map((listing) => {
             const meta = STATUS_META[listing.status];
             const busy = busyId === listing.id;
-            const canView = listing.status !== "draft" && listing.status !== "canceled";
+            const canView =
+              listing.status === "published" || listing.status === "expired";
 
             return (
               <li
@@ -320,6 +329,16 @@ export function MyListingsPage() {
                         Xem tin
                       </Link>
                     )}
+                    {listing.status === "pending_payment" && (
+                      <button
+                        type="button"
+                        onClick={() => void refresh()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                      >
+                        <RefreshCw className="size-3.5" aria-hidden />
+                        Kiểm tra thanh toán
+                      </button>
+                    )}
                     {listing.status === "published" && (
                       <button
                         type="button"
@@ -357,7 +376,7 @@ export function MyListingsPage() {
                       listing.status === "rejected" ||
                       listing.status === "expired") && (
                       <Link
-                        href="/dang-tin"
+                        href={`/dang-tin?listingId=${listing.id}`}
                         className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
                       >
                         <Pencil className="size-3.5" aria-hidden />
@@ -455,6 +474,26 @@ export function MyListingsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !removeMutation.isPending) setDeleteTarget(null);
+        }}
+        title="Xóa tin đăng?"
+        description={
+          deleteTarget === null
+            ? undefined
+            : `Tin "${deleteTarget.title}" sẽ bị gỡ khỏi hệ thống và không thể khôi phục. Nếu chỉ muốn tạm ẩn, hãy dùng nút "Ẩn tin".`
+        }
+        confirmLabel="Xóa tin"
+        cancelLabel="Giữ lại"
+        destructive
+        loading={removeMutation.isPending}
+        onConfirm={() => {
+          if (deleteTarget !== null) removeMutation.mutate(deleteTarget);
+        }}
+      />
     </div>
   );
 }

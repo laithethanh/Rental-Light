@@ -8,3 +8,7 @@ export {
   type StatusBadgeProps,
 } from "./components/status-badge";
 export { cn } from "./lib/cn";
+export {
+  buildPaginationRange,
+  type PaginationItem,
+} from "./lib/pagination";

@@ -125,6 +125,13 @@ interface ListingEnvelope {
   listing: CreatedListing;
 }
 
+export interface ListingPaymentResult {
+  valid: boolean;
+  orderCode: string | null;
+  status: string | null;
+  success: boolean;
+}
+
 export const createListingApi = (api: ApiClient) => ({
   listMine: (query: { page?: number; limit?: number; status?: ListingStatus } = {}) =>
     api.paginated<MyListing>({
@@ -149,14 +156,37 @@ export const createListingApi = (api: ApiClient) => ({
     api.get<{ listings: ListingCard[] }>("/me/listing-favorites"),
   listSources: () =>
     api.get<{ houses: ListingSourceHouse[] }>("/me/listing-sources"),
-  getAdminDetail: (listingId: number) =>
-    api.get<AdminListingDetail>(`/listings/${listingId}`),
+  getAdminDetail: async (listingId: number): Promise<AdminListingDetail> => {
+    const response = await api.get<{ listing: AdminListingDetail }>(
+      `/listings/${listingId}`,
+    );
+
+    return response.listing;
+  },
+  getOwn: async (listingId: number): Promise<AdminListingDetail> => {
+    const response = await api.get<{ listing: AdminListingDetail }>(
+      `/listings/${listingId}`,
+    );
+
+    return response.listing;
+  },
   packages: (category?: string) =>
     api.get<ListingPackageCatalog>("/public/listing-packages", {
       params: category === undefined ? {} : { category },
     }),
   create: async (input: CreateListingInput): Promise<CreatedListing> => {
     const response = await api.post<ListingEnvelope>("/listings", input);
+
+    return response.listing;
+  },
+  update: async (
+    listingId: number,
+    input: CreateListingInput,
+  ): Promise<CreatedListing> => {
+    const response = await api.patch<ListingEnvelope>(
+      `/listings/${listingId}`,
+      input,
+    );
 
     return response.listing;
   },
@@ -171,6 +201,12 @@ export const createListingApi = (api: ApiClient) => ({
       { packageId, type },
       { idempotencyKey },
     ),
+  verifyVnpayReturn: (query: Record<string, string>) =>
+    api.get<ListingPaymentResult>("/public/payments/vnpay/return", {
+      params: query,
+      skipAuth: true,
+      skipRefresh: true,
+    }),
   submit: async (listingId: number): Promise<MyListing> => {
     const response = await api.post<{ listing: MyListing }>(
       `/listings/${listingId}/submit`,

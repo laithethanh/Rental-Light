@@ -1,4 +1,4 @@
-import { useSession, useTheme } from "@repo/ui/vite";
+import { LogoutConfirmDialog, useSession, useTheme } from "@repo/ui/vite";
 import {
   Building2,
   FileText,
@@ -12,7 +12,7 @@ import {
   Sun,
   Wallet,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Navigate,
   NavLink,
@@ -48,6 +48,7 @@ export function AdminLayout() {
   const session = useSession();
   const location = useLocation();
   const { dark, toggle } = useTheme();
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   if (session.status === "loading") {
     return (
@@ -66,25 +67,31 @@ export function AdminLayout() {
 
   if (!session.hasPlatformAccess) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-card">
-          <ShieldAlert className="mx-auto size-10 text-destructive" />
-          <h1 className="mt-3 text-lg font-semibold text-foreground">
-            Không có quyền truy cập
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Tài khoản {session.user?.fullName ?? ""} không có vai trò quản trị
-            nền tảng. Vui lòng đăng nhập bằng tài khoản admin.
-          </p>
-          <button
-            type="button"
-            onClick={() => void session.logout()}
-            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover"
-          >
-            <LogOut className="size-4" /> Đăng xuất
-          </button>
+      <>
+        <div className="flex min-h-screen items-center justify-center bg-background px-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-card">
+            <ShieldAlert className="mx-auto size-10 text-destructive" />
+            <h1 className="mt-3 text-lg font-semibold text-foreground">
+              Không có quyền truy cập
+            </h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Tài khoản {session.user?.fullName ?? ""} không có vai trò quản trị
+              nền tảng. Vui lòng đăng nhập bằng tài khoản admin.
+            </p>
+            <button
+              type="button"
+              onClick={() => setConfirmLogout(true)}
+              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary-hover"
+            >
+              <LogOut className="size-4" /> Đăng xuất
+            </button>
+          </div>
         </div>
-      </div>
+        <LogoutConfirmDialog
+          open={confirmLogout}
+          onOpenChange={setConfirmLogout}
+        />
+      </>
     );
   }
 
@@ -125,7 +132,7 @@ export function AdminLayout() {
           </div>
           <button
             type="button"
-            onClick={() => void session.logout()}
+            onClick={() => setConfirmLogout(true)}
             className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm transition hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           >
             <LogOut className="size-4" /> Đăng xuất
@@ -153,7 +160,7 @@ export function AdminLayout() {
           </button>
           <button
             type="button"
-            onClick={() => void session.logout()}
+            onClick={() => setConfirmLogout(true)}
             className="rounded-lg border border-border p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground md:hidden"
             aria-label="Đăng xuất"
           >
@@ -173,6 +180,11 @@ export function AdminLayout() {
           <Outlet />
         </main>
       </div>
+
+      <LogoutConfirmDialog
+        open={confirmLogout}
+        onOpenChange={setConfirmLogout}
+      />
     </div>
   );
 }

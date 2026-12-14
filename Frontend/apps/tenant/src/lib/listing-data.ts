@@ -78,17 +78,20 @@ export async function searchListings(
   };
 }
 
-export async function getLatestListings(
-  limit = 6,
-): Promise<LoadResult<ListingCard[]>> {
+export async function getFeaturedVipListings(
+  page = 1,
+  limit = 9,
+): Promise<LoadResult<ListingSearchResult>> {
   "use cache";
   cacheLife("minutes");
 
   try {
     const params = new URLSearchParams({
-      page: "1",
-      limit: String(Math.min(limit * 3, 50)),
+      page: String(page),
+      limit: String(limit),
       sort: "vip",
+      tier: "vip",
+      excludeExpired: "true",
     });
     const response = await fetch(
       `${API_BASE_URL}/public/listings?${params.toString()}`,
@@ -107,7 +110,50 @@ export async function getLatestListings(
 
     return {
       ok: true,
-      data: body.data.filter((listing) => !listing.expired).slice(0, limit),
+      data: {
+        items: body.data,
+        pagination: body.pagination ?? {
+          page,
+          limit,
+          total: body.data.length,
+          totalPages: 1,
+        },
+      },
+    };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function getSimilarListings(
+  slug: string,
+  page = 1,
+  limit = 9,
+): Promise<LoadResult<ListingSearchResult>> {
+  try {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+    });
+    const body = await requestEnvelope<ListingCard[]>(
+      `/public/listings/${encodeURIComponent(slug)}/similar?${params.toString()}`,
+    );
+
+    if (body.success !== true || body.data === undefined) {
+      return { ok: false };
+    }
+
+    return {
+      ok: true,
+      data: {
+        items: body.data,
+        pagination: body.pagination ?? {
+          page,
+          limit,
+          total: body.data.length,
+          totalPages: 1,
+        },
+      },
     };
   } catch {
     return { ok: false };

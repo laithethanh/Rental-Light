@@ -4,11 +4,15 @@ import Link from "next/link";
 import { Container } from "@/components/layout/container";
 import { QuickSearch } from "@/components/home/quick-search";
 import { HERO_MAIN_IMAGE, HERO_SIDE_IMAGE } from "@/lib/home-images";
-import { getRegions } from "@/lib/public-data";
+import { getAmenities, getRegions } from "@/lib/public-data";
 
 export async function HomeHero() {
-  const regions = await getRegions();
-  const provinces = regions.ok ? regions.data.provinces : [];
+  const [regions, amenities] = await Promise.all([
+    getRegions(),
+    getAmenities(),
+  ]);
+  const regionCatalog = regions.ok ? regions.data : { provinces: [] };
+  const amenityList = amenities.ok ? amenities.data : [];
 
   return (
     <section
@@ -64,7 +68,7 @@ export async function HomeHero() {
           </p>
 
           <div className="home-rise mt-7" style={{ animationDelay: "300ms" }}>
-            <QuickSearch provinces={provinces} />
+            <QuickSearch regions={regionCatalog} amenities={amenityList} />
             <p className="mt-3 text-sm text-white/80 lg:text-muted-foreground">
               Muốn xem tin đăng tự do?{" "}
               <Link

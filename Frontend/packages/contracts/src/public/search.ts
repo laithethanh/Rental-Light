@@ -84,6 +84,8 @@ export const publicListingSearchQuerySchema = z
     sort: z
       .enum(["newest", "price_asc", "price_desc", "vip"])
       .default("newest"),
+    tier: z.enum(["normal", "vip"]).optional(),
+    excludeExpired: z.coerce.boolean().optional(),
     category: z.enum(PROPERTY_TYPES).optional(),
     q: z.string().trim().max(200).optional(),
     provinceName: regionNameSchema.optional(),

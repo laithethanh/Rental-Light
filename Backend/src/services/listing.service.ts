@@ -978,6 +978,48 @@ export const searchPublicListings = async (query: PublicListingSearchQuery) => {
   };
 };
 
+export const getSimilarPublicListings = async (
+  slug: string,
+  page: number,
+  limit: number,
+) => {
+  const base = await repository.getPublicListingBySlug(
+    slug,
+    env.public.includePartiallyRented,
+  );
+  if (base === null) throw appError('LISTING_NOT_FOUND');
+
+  const result = await repository.findSimilarListings(
+    {
+      id: base.id,
+      category: base.category,
+      provinceName: base.provinceName,
+      districtName: base.districtName,
+      wardName: base.wardName,
+      price: base.price,
+      area: base.area,
+    },
+    page,
+    limit,
+    env.public.includePartiallyRented,
+  );
+
+  const primaryIds = result.rows
+    .map((row) => row.primaryMediaId)
+    .filter((id): id is number => id !== null);
+  const primaryUrls = await resolveMediaUrls(primaryIds);
+
+  return {
+    items: await Promise.all(result.rows.map((row) => toPublicCard(row, primaryUrls))),
+    pagination: {
+      page,
+      limit,
+      total: result.total,
+      totalPages: Math.max(1, Math.ceil(result.total / limit)),
+    },
+  };
+};
+
 export const getPublicListingDetail = async (
   slug: string,
   viewerId: number | undefined,

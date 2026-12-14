@@ -53,7 +53,21 @@ const jsonLd = {
   },
 };
 
-export default function HomePage() {
+type HomePageProps = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+const readVipPage = (
+  params: Record<string, string | string[] | undefined>,
+): number => {
+  const raw = params.vipPage;
+  const value = Number(Array.isArray(raw) ? raw[0] : raw);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 1;
+};
+
+export default async function HomePage({ searchParams }: HomePageProps) {
+  const vipPage = readVipPage(await searchParams);
+
   return (
     <>
       <script
@@ -81,8 +95,9 @@ export default function HomePage() {
                 Tin cho thuê nổi bật
               </h2>
               <p className="mt-3 text-body text-muted-foreground">
-                Tin mới nhất từ người đăng, ưu tiên tin VIP lên trước. Xem chi
-                tiết và liên hệ trực tiếp người cho thuê.
+                Tin VIP còn hiệu lực từ người đăng, ưu tiên tin còn nhiều ngày
+                gia hạn lên trước. Xem chi tiết và liên hệ trực tiếp người cho
+                thuê.
               </p>
             </div>
             <Button
@@ -97,8 +112,8 @@ export default function HomePage() {
           </div>
 
           <div className="mt-8">
-            <Suspense fallback={<LatestListingsSkeleton />}>
-              <LatestListingsGrid />
+            <Suspense key={vipPage} fallback={<LatestListingsSkeleton />}>
+              <LatestListingsGrid page={vipPage} />
             </Suspense>
           </div>
         </Container>

@@ -532,6 +532,14 @@ const publicListingConditions = (
     clauses.push('l.category = :category');
     replacements.category = query.category;
   }
+  if (query.tier !== undefined) {
+    clauses.push('l.tier = :tier');
+    replacements.tier = query.tier;
+  }
+  if (query.excludeExpired === true) {
+    clauses.push("l.status <> 'expired'");
+    clauses.push('(l.expiresAt IS NULL OR l.expiresAt >= NOW())');
+  }
   if (query.provinceName !== undefined) {
     clauses.push('l.provinceName = :provinceName');
     replacements.provinceName = query.provinceName;
@@ -569,13 +577,22 @@ const publicListingConditions = (
   return { sql: clauses.join(' AND '), replacements };
 };
 
+const listingExpiredExpr =
+  "(l.status = 'expired' OR (l.expiresAt IS NOT NULL AND l.expiresAt < NOW()))";
+
 const publicListingOrder = (sort: PublicListingSearchQuery['sort']): string => {
-  if (sort === 'price_asc') return 'COALESCE(r.priceRoom, l.price) ASC, l.id DESC';
-  if (sort === 'price_desc') return 'COALESCE(r.priceRoom, l.price) DESC, l.id DESC';
-  if (sort === 'vip') {
-    return "(l.tier = 'vip') DESC, COALESCE(l.publishedAt, l.createdAt) DESC, l.id DESC";
+  const vipFirst = "(l.tier = 'vip') DESC";
+  const expiryDesc =
+    "(l.expiresAt IS NULL) ASC, l.expiresAt DESC, COALESCE(l.publishedAt, l.createdAt) DESC, l.id DESC";
+  let by: string;
+  if (sort === 'price_asc') {
+    by = 'COALESCE(r.priceRoom, l.price) ASC, l.id DESC';
+  } else if (sort === 'price_desc') {
+    by = 'COALESCE(r.priceRoom, l.price) DESC, l.id DESC';
+  } else {
+    by = expiryDesc;
   }
-  return 'COALESCE(l.publishedAt, l.createdAt) DESC, l.id DESC';
+  return `${listingExpiredExpr} ASC, ${vipFirst}, ${by}`;
 };
 
 export const searchPublicListings = async (
@@ -606,6 +623,108 @@ export const searchPublicListings = async (
 
   const countRows = await sequelize.query<{ total: number | string }>(
     `SELECT COUNT(*) AS total ${fromListings} WHERE ${sql} AND ${availability}`,
+    { replacements, type: QueryTypes.SELECT },
+  );
+
+  return { rows, total: Number(countRows[0]?.total ?? 0) };
+};
+
+export interface SimilarListingBase {
+  id: number;
+  category: ListingCategory;
+  provinceName: string;
+  districtName: string | null;
+  wardName: string | null;
+  price: string;
+  area: string | null;
+}
+
+const similarListingWhere = (includePartiallyRented: boolean): string => `
+  l.deletedAt IS NULL
+  AND l.status = 'published'
+  AND (l.expiresAt IS NULL OR l.expiresAt >= NOW())
+  AND l.id <> :baseId
+  AND l.provinceName = :baseProvince
+  AND l.category = :baseCategory
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = l.userId AND u.status = 'active' AND u.deletedAt IS NULL)
+  AND ((l.houseId IS NULL AND l.roomId IS NULL) OR EXISTS (
+    SELECT 1 FROM houses h
+     WHERE h.id = COALESCE(r.houseId, l.houseId)
+       AND h.listingStatus = 'published' AND h.deletedAt IS NULL
+  ))
+  AND (l.roomId IS NULL OR (${roomPublicPredicate('r', includePartiallyRented)}))
+`;
+
+const similarListingLocationRank = `
+  (CASE
+     WHEN :baseWard IS NOT NULL AND l.wardName = :baseWard THEN 3
+     WHEN :baseDistrict IS NOT NULL AND l.districtName = :baseDistrict THEN 2
+     ELSE 1
+   END)
+`;
+
+const similarListingScore = `
+  ROUND(30 * (1 - ABS(COALESCE(r.priceRoom, l.price) - CAST(:basePrice AS DECIMAL(15,2)))
+      / GREATEST(COALESCE(r.priceRoom, l.price), CAST(:basePrice AS DECIMAL(15,2)), 1)))
+  + (CASE
+       WHEN :baseArea IS NULL OR COALESCE(r.area, l.area) IS NULL THEN 0
+       ELSE ROUND(20 * (1 - ABS(COALESCE(r.area, l.area) - CAST(:baseArea AS DECIMAL(15,2)))
+         / GREATEST(COALESCE(r.area, l.area), CAST(:baseArea AS DECIMAL(15,2)), 1)))
+     END)
+  + LEAST(20, 5 * (
+       SELECT COUNT(*)
+         FROM listing_amenities la2
+        WHERE la2.listingId = l.id
+          AND la2.amenityId IN (
+            SELECT la3.amenityId FROM listing_amenities la3 WHERE la3.listingId = :baseId
+          )
+     ))
+  + (CASE WHEN l.tier = 'vip' THEN 10 ELSE 0 END)
+  + LEAST(10, ROUND(10 * (1 - LEAST(DATEDIFF(NOW(), COALESCE(l.publishedAt, l.createdAt)), 30) / 30)))
+`;
+
+export const findSimilarListings = async (
+  base: SimilarListingBase,
+  page: number,
+  limit: number,
+  includePartiallyRented: boolean,
+): Promise<PageResult<PublicListingRow>> => {
+  const offset = (page - 1) * limit;
+  const where = similarListingWhere(includePartiallyRented);
+  const replacements = {
+    baseId: base.id,
+    baseCategory: base.category,
+    baseProvince: base.provinceName,
+    baseDistrict: base.districtName,
+    baseWard: base.wardName,
+    basePrice: base.price,
+    baseArea: base.area,
+    limit,
+    offset,
+  };
+
+  const rows = await sequelize.query<PublicListingRow>(
+    `SELECT l.id, l.slug, l.title, l.category,
+            COALESCE(r.priceRoom, l.price) AS price,
+            COALESCE(r.depositAmount, l.depositAmount) AS depositAmount,
+            COALESCE(r.area, l.area) AS area,
+            l.address, l.provinceName, l.districtName, l.wardName, l.tier, l.status,
+            l.publishedAt, l.expiresAt, l.viewCount,
+            (l.status = 'expired' OR (l.expiresAt IS NOT NULL AND l.expiresAt < NOW())) AS isExpired,
+            (SELECT li.mediaId FROM listing_images li WHERE li.listingId = l.id
+              ORDER BY li.isPrimary DESC, li.sortOrder ASC, li.id ASC LIMIT 1) AS primaryMediaId,
+            ${similarListingLocationRank} AS locationRank,
+            ${similarListingScore} AS similarityScore
+       FROM listings l
+       LEFT JOIN rooms r ON r.id = l.roomId
+      WHERE ${where}
+      ORDER BY locationRank DESC, similarityScore DESC, l.publishedAt DESC, l.id DESC
+      LIMIT :limit OFFSET :offset`,
+    { replacements, type: QueryTypes.SELECT },
+  );
+
+  const countRows = await sequelize.query<{ total: number | string }>(
+    `SELECT COUNT(*) AS total FROM listings l LEFT JOIN rooms r ON r.id = l.roomId WHERE ${where}`,
     { replacements, type: QueryTypes.SELECT },
   );
 

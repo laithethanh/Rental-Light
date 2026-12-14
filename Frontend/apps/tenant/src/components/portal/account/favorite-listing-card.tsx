@@ -6,7 +6,7 @@ import type { ListingCard } from "@repo/types";
 import { ImageWithFallback } from "@/components/property/image-with-fallback";
 import { PriceTag } from "@/components/property/price-tag";
 import { formatArea, formatMoney } from "@/lib/format";
-import { categoryLabel } from "@/lib/listing-categories";
+import { categoryLabel, categoryTheme } from "@/lib/listing-categories";
 import { cn } from "@/lib/utils";
 
 interface FavoriteListingCardProps {
@@ -31,9 +31,11 @@ export function FavoriteListingCard({
   onRemove,
 }: FavoriteListingCardProps) {
   const isVip = listing.tier === "vip";
+  const theme = categoryTheme(listing.category);
 
   return (
     <li className="group relative overflow-hidden rounded-2xl border border-border bg-surface-raised shadow-card transition-[transform,box-shadow] duration-300 ease-out-expo hover:-translate-y-0.5 hover:shadow-pop focus-within:ring-2 focus-within:ring-ring">
+      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", theme.accent)} />
       <Link
         href={`/tin/${listing.slug}`}
         className="flex gap-3 p-3 focus-visible:outline-none sm:gap-4 sm:p-4"
@@ -51,7 +53,7 @@ export function FavoriteListingCard({
               "absolute left-2 top-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
               isVip
                 ? "bg-amber-400 text-amber-950"
-                : "bg-surface-raised/95 text-foreground shadow-card",
+                : theme.badge,
             )}
           >
             {isVip && <Sparkles className="size-3" aria-hidden />}

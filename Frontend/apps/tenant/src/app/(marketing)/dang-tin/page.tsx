@@ -11,6 +11,38 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-export default function CreateListingPage() {
-  return <CreateListingScreen />;
+type PageProps = {
+  searchParams: Promise<{
+    listingId?: string | string[];
+    step?: string | string[];
+  }>;
+};
+
+const readListingId = (
+  value: string | string[] | undefined,
+): number | undefined => {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const parsed = Number(raw);
+
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+};
+
+const readStep = (value: string | string[] | undefined): 1 | 2 => {
+  const raw = Array.isArray(value) ? value[0] : value;
+
+  return raw === "package" ? 2 : 1;
+};
+
+export default async function CreateListingPage({ searchParams }: PageProps) {
+  const params = await searchParams;
+  const listingId = readListingId(params.listingId);
+  const initialStep = listingId === undefined ? 1 : readStep(params.step);
+
+  return (
+    <CreateListingScreen
+      key={`${listingId ?? "new"}-${initialStep}`}
+      initialListingId={listingId}
+      initialStep={initialStep}
+    />
+  );
 }

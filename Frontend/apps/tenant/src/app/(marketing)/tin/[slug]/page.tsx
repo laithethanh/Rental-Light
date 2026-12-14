@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { buildPaginationRange } from "@repo/ui/pagination";
 import {
   AlertTriangle,
   CalendarDays,
@@ -19,16 +20,32 @@ import { SaveButton } from "@/components/property/detail/save-button";
 import {
   categoryLabel,
   getListingDetail,
-  searchListings,
+  getSimilarListings,
 } from "@/lib/listing-data";
+import { categoryTheme } from "@/lib/listing-categories";
 import { formatArea, formatDate } from "@/lib/format";
 import { ListingCard } from "@/components/marketplace/listing-card";
+import { cn } from "@/lib/utils";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
+type SearchParams = Record<string, string | string[] | undefined>;
+
 type PageProps = {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<SearchParams>;
 };
+
+const readSimilarPage = (params: SearchParams): number => {
+  const raw = params.similarPage;
+  const value = Number(Array.isArray(raw) ? raw[0] : raw);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 1;
+};
+
+const similarHref = (slug: string, page: number): string =>
+  page <= 1
+    ? `/tin/${slug}#tin-tuong-tu`
+    : `/tin/${slug}?similarPage=${page}#tin-tuong-tu`;
 
 export async function generateMetadata({
   params,
@@ -69,13 +86,17 @@ export async function generateMetadata({
   };
 }
 
-export default async function ListingDetailPage({ params }: PageProps) {
+export default async function ListingDetailPage({
+  params,
+  searchParams,
+}: PageProps) {
   const { slug } = await params;
   const detail = await getListingDetail(slug);
 
   if (detail === null) notFound();
 
   const { listing, room, images, amenities } = detail;
+  const theme = categoryTheme(listing.category);
   const primary = images.find((image) => image.isPrimary) ?? images[0];
   const gallery = images.filter((image) => image.id !== primary?.id).slice(0, 4);
   const locationText = [
@@ -87,18 +108,12 @@ export default async function ListingDetailPage({ params }: PageProps) {
     .filter((part): part is string => part !== null && part !== "")
     .join(", ");
 
-  let related: Awaited<ReturnType<typeof searchListings>>["items"] = [];
-
-  try {
-    const result = await searchListings({
-      category: listing.category,
-      limit: 3,
-      sort: "newest",
-    });
-    related = result.items.filter((item) => item.id !== listing.id).slice(0, 3);
-  } catch {
-    related = [];
-  }
+  const similarPage = readSimilarPage(await searchParams);
+  const similarResult = await getSimilarListings(listing.slug, similarPage, 9);
+  const similarItems = similarResult.ok ? similarResult.data.items : [];
+  const similarTotalPages = similarResult.ok
+    ? similarResult.data.pagination.totalPages
+    : 1;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:py-10">
@@ -135,7 +150,12 @@ export default async function ListingDetailPage({ params }: PageProps) {
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary-foreground">
+            <span
+              className={cn(
+                "rounded-full px-3 py-1 text-xs font-semibold",
+                theme.badge,
+              )}
+            >
               {categoryLabel(listing.category)}
             </span>
             {listing.tier === "vip" && (
@@ -361,24 +381,87 @@ export default async function ListingDetailPage({ params }: PageProps) {
         </aside>
       </div>
 
-      {related.length > 0 && (
-        <section className="mt-12">
+      {similarItems.length > 0 && (
+        <section id="tin-tuong-tu" className="mt-12 scroll-mt-24">
           <div className="mb-4 flex items-end justify-between gap-3">
             <h2 className="text-xl font-bold text-foreground">
               Tin tương tự
             </h2>
             <Link
-              href={`/tin-dang?category=${listing.category}`}
+              href={`/tin-dang?category=${listing.category}&provinceName=${encodeURIComponent(listing.location.provinceName)}`}
               className="text-sm font-medium text-primary hover:underline"
             >
               Xem tất cả
             </Link>
           </div>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {related.map((item) => (
+            {similarItems.map((item) => (
               <ListingCard key={item.id} listing={item} />
             ))}
           </div>
+
+          {similarTotalPages > 1 && (
+            <nav
+              aria-label="Phân trang tin tương tự"
+              className="mt-8 flex flex-wrap items-center justify-center gap-2"
+            >
+              <Link
+                aria-disabled={similarPage <= 1}
+                href={similarHref(listing.slug, Math.max(1, similarPage - 1))}
+                className={cn(
+                  "rounded-lg border border-border px-3 py-2 text-sm",
+                  similarPage <= 1
+                    ? "pointer-events-none opacity-40"
+                    : "hover:border-primary/40",
+                )}
+              >
+                Trước
+              </Link>
+
+              {buildPaginationRange(similarPage, similarTotalPages).map(
+                (item, index) =>
+                  item === "ellipsis" ? (
+                    <span
+                      key={`ellipsis-${index}`}
+                      aria-hidden
+                      className="px-2 text-sm text-muted-foreground"
+                    >
+                      …
+                    </span>
+                  ) : (
+                    <Link
+                      key={item}
+                      href={similarHref(listing.slug, item)}
+                      aria-current={item === similarPage ? "page" : undefined}
+                      className={cn(
+                        "min-w-9 rounded-lg border px-3 py-2 text-center text-sm",
+                        item === similarPage
+                          ? "border-primary bg-primary font-semibold text-primary-foreground"
+                          : "border-border hover:border-primary/40",
+                      )}
+                    >
+                      {item}
+                    </Link>
+                  ),
+              )}
+
+              <Link
+                aria-disabled={similarPage >= similarTotalPages}
+                href={similarHref(
+                  listing.slug,
+                  Math.min(similarTotalPages, similarPage + 1),
+                )}
+                className={cn(
+                  "rounded-lg border border-border px-3 py-2 text-sm",
+                  similarPage >= similarTotalPages
+                    ? "pointer-events-none opacity-40"
+                    : "hover:border-primary/40",
+                )}
+              >
+                Sau
+              </Link>
+            </nav>
+          )}
         </section>
       )}
     </div>
