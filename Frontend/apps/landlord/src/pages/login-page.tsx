@@ -18,10 +18,16 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthShell } from "../components/auth/auth-shell";
 import { FormErrorBanner, SubmitButton } from "../components/auth/feedback";
 import { PasswordField, TextField } from "../components/auth/field";
+import {
+  forgotPasswordHref,
+  registerHref,
+  safeInternalPath,
+  safeLoginNextPath,
+} from "../lib/auth-redirect";
 import { login } from "../lib/auth-api";
 import {
   isTurnstileEnabled,
@@ -42,7 +48,7 @@ const isLoginField = (value: string): value is (typeof LOGIN_FIELDS)[number] =>
 function describeLoginError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === "AUTH_WRONG_PORTAL") {
-      return "Tài khoản này không thuộc cổng chủ trọ. Hãy đăng nhập tại cổng dành cho người thuê.";
+      return "Tài khoản này không thuộc cổng chủ trọ.";
     }
 
     if (error.code === "AUTH_ACCOUNT_LOCKED") {
@@ -61,7 +67,13 @@ export function LoginPage() {
   const session = useSession();
   const navigate = useNavigate();
   const location = useLocation();
-  const registered = (location.state as LoginLocationState | null)?.registered === true;
+  const [searchParams] = useSearchParams();
+
+  const nextPath = safeInternalPath(searchParams.get("next"));
+  const redirectTarget = safeLoginNextPath(nextPath);
+  const registered =
+    (location.state as LoginLocationState | null)?.registered === true ||
+    searchParams.get("registered") === "1";
 
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [formError, setFormError] = useState<string | null>(null);
@@ -79,12 +91,15 @@ export function LoginPage() {
   useEffect(() => {
     if (status !== "success") return;
 
-    const timer = window.setTimeout(() => navigate("/", { replace: true }), 720);
+    const timer = window.setTimeout(
+      () => navigate(redirectTarget, { replace: true }),
+      720,
+    );
     return () => window.clearTimeout(timer);
-  }, [status, navigate]);
+  }, [status, navigate, redirectTarget]);
 
   if (session.status === "authenticated") {
-    return <Navigate to="/" replace />;
+    return <Navigate to={redirectTarget} replace />;
   }
 
   const submit = async (values: LoginInput) => {
@@ -195,7 +210,7 @@ export function LoginPage() {
                   error={errors.password?.message}
                   action={
                     <Link
-                      to="/forgot-password"
+                      to={forgotPasswordHref(nextPath)}
                       className="text-xs font-semibold text-primary transition-colors hover:text-primary-hover hover:underline"
                     >
                       Quên mật khẩu?
@@ -240,7 +255,7 @@ export function LoginPage() {
               <p className="text-center text-sm text-muted-foreground">
                 Chưa có tài khoản chủ trọ?{" "}
                 <Link
-                  to="/register"
+                  to={registerHref(nextPath)}
                   className="font-semibold text-primary transition-colors hover:text-primary-hover hover:underline"
                 >
                   Đăng ký ngay

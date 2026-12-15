@@ -3,6 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export interface UseCountdownOptions {
   /** Mốc epoch (ms) bộ đếm bắt đầu; mặc định là thời điểm effect chạy lần đầu. */
   startedAt?: number;
+  /**
+   * Tính sẵn số giây còn lại từ `startedAt` ngay lần render đầu. Chỉ nên bật ở
+   * ứng dụng client-only (SPA) để tránh nháy giá trị đầy đủ sau khi F5; không
+   * bật ở nơi render phía server để tránh lệch hydration do đồng hồ khác nhau.
+   */
+  seedFromStartedAt?: boolean;
 }
 
 export interface UseCountdownResult {
@@ -26,9 +32,17 @@ const toWholeSeconds = (value: number): number =>
  */
 export function useCountdown(
   initialSeconds: number,
-  { startedAt }: UseCountdownOptions = {},
+  { startedAt, seedFromStartedAt = false }: UseCountdownOptions = {},
 ): UseCountdownResult {
-  const [secondsLeft, setSecondsLeft] = useState(() => toWholeSeconds(initialSeconds));
+  const [secondsLeft, setSecondsLeft] = useState(() => {
+    if (!seedFromStartedAt || startedAt === undefined) {
+      return toWholeSeconds(initialSeconds);
+    }
+
+    const elapsedSeconds = Math.max(0, (Date.now() - startedAt) / 1000);
+
+    return toWholeSeconds(initialSeconds - elapsedSeconds);
+  });
   const deadlineRef = useRef<number | null>(null);
 
   const sync = useCallback(() => {
