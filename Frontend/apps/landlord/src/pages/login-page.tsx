@@ -1,129 +1,264 @@
-import { getApiErrorMessage, setAccessToken } from "@repo/api-client";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  ApiError,
+  extractValidationIssues,
+  getApiErrorMessage,
+  setAccessToken,
+} from "@repo/api-client";
+import { loginSchema, type LoginInput } from "@repo/contracts";
+import { TurnstileWidget, type TurnstileWidgetHandle } from "@repo/ui";
 import { useSession } from "@repo/ui/vite";
-import { Building2, Loader2, Lock, UserRound } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Loader2,
+  Lock,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { AuthShell } from "../components/auth/auth-shell";
+import { FormErrorBanner, SubmitButton } from "../components/auth/feedback";
+import { PasswordField, TextField } from "../components/auth/field";
 import { login } from "../lib/auth-api";
+import {
+  isTurnstileEnabled,
+  TURNSTILE_LOAD_ERROR_MESSAGE,
+  TURNSTILE_REQUIRED_MESSAGE,
+  TURNSTILE_SITE_KEY,
+} from "../lib/turnstile";
+
+interface LoginLocationState {
+  registered?: boolean;
+}
+
+const LOGIN_FIELDS = ["identifier", "password"] as const;
+
+const isLoginField = (value: string): value is (typeof LOGIN_FIELDS)[number] =>
+  (LOGIN_FIELDS as readonly string[]).includes(value);
+
+function describeLoginError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === "AUTH_WRONG_PORTAL") {
+      return "Tài khoản này không thuộc cổng chủ trọ. Hãy đăng nhập tại cổng dành cho người thuê.";
+    }
+
+    if (error.code === "AUTH_ACCOUNT_LOCKED") {
+      return "Tài khoản đang bị khoá. Vui lòng liên hệ bộ phận hỗ trợ để mở lại.";
+    }
+
+    if (error.code === "AUTH_INVALID_CREDENTIALS") {
+      return "Số điện thoại/email hoặc mật khẩu chưa đúng. Vui lòng thử lại.";
+    }
+  }
+
+  return getApiErrorMessage(error);
+}
 
 export function LoginPage() {
   const session = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
+  const registered = (location.state as LoginLocationState | null)?.registered === true;
 
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+
+  const form = useForm<LoginInput>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { identifier: "", password: "" },
+    mode: "onTouched",
+  });
+
+  const { errors } = form.formState;
+
+  useEffect(() => {
+    if (status !== "success") return;
+
+    const timer = window.setTimeout(() => navigate("/", { replace: true }), 720);
+    return () => window.clearTimeout(timer);
+  }, [status, navigate]);
 
   if (session.status === "authenticated") {
     return <Navigate to="/" replace />;
   }
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError(null);
+  const submit = async (values: LoginInput) => {
+    setFormError(null);
 
-    if (identifier.trim() === "" || password === "") {
-      setError("Vui lòng nhập đầy đủ tài khoản và mật khẩu.");
+    if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
+      setFormError(TURNSTILE_REQUIRED_MESSAGE);
       return;
     }
 
-    setLoading(true);
+    setStatus("loading");
 
     try {
-      const result = await login({ identifier: identifier.trim(), password });
+      const result = await login({
+        identifier: values.identifier,
+        password: values.password,
+        turnstileToken: turnstileToken ?? "",
+      });
+
       setAccessToken(result.tokens.accessToken);
       await session.refetch();
-      navigate("/", { replace: true });
-    } catch (loginError) {
-      setError(getApiErrorMessage(loginError));
-    } finally {
-      setLoading(false);
+      form.reset();
+      setTurnstileToken(null);
+      turnstileRef.current?.reset();
+      setStatus("success");
+    } catch (error) {
+      setStatus("idle");
+      turnstileRef.current?.reset();
+
+      if (error instanceof ApiError) {
+        for (const issue of extractValidationIssues(error)) {
+          if (isLoginField(issue.path)) {
+            form.setError(issue.path, { message: issue.message });
+          }
+        }
+      }
+
+      setFormError(describeLoginError(error));
     }
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 flex items-center gap-3">
-          <span className="grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground">
-            <Building2 className="size-6" />
-          </span>
-          <div>
-            <p className="text-lg font-semibold text-foreground">Trọ Tốt</p>
-            <p className="text-xs text-muted-foreground">Cổng chủ trọ</p>
-          </div>
+    <AuthShell>
+      <div className="animate-auth-rise mx-auto w-full max-w-[430px]">
+        <div className="relative rounded-2xl border border-border/70 bg-card/85 p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_28px_64px_-32px_rgba(15,23,42,0.32)] backdrop-blur-xl sm:p-8">
+          {status === "success" ? (
+            <div className="animate-auth-pop py-8 text-center">
+              <div className="relative mx-auto grid size-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                <span className="animate-auth-ping absolute inset-0 rounded-full bg-emerald-500/25" />
+                <CheckCircle2 className="relative size-9" strokeWidth={1.8} aria-hidden />
+              </div>
+              <h1 className="mt-6 text-2xl font-extrabold tracking-tight text-foreground">
+                Đăng nhập thành công
+              </h1>
+              <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">
+                Đang mở bảng điều khiển nhà trọ của bạn…
+              </p>
+              <div className="mt-6 flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+                Vui lòng chờ trong giây lát
+              </div>
+            </div>
+          ) : (
+            <>
+              <header className="mb-6">
+                <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-foreground">
+                  Chào mừng trở lại
+                </h1>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  Đăng nhập để tiếp tục quản lý phòng, hợp đồng và hoá đơn của
+                  nhà trọ.
+                </p>
+              </header>
+
+              {registered ? (
+                <div
+                  role="status"
+                  className="animate-auth-fade mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300"
+                >
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden />
+                  <span>Tạo tài khoản thành công. Đăng nhập để bắt đầu sử dụng.</span>
+                </div>
+              ) : null}
+
+              <form
+                onSubmit={form.handleSubmit(submit)}
+                noValidate
+                className="space-y-4"
+              >
+                <FormErrorBanner message={formError} />
+
+                <TextField
+                  id="identifier"
+                  label="Số điện thoại hoặc email"
+                  icon={UserRound}
+                  placeholder="0912 345 678 hoặc ban@email.com"
+                  autoComplete="username"
+                  error={errors.identifier?.message}
+                  {...form.register("identifier")}
+                />
+
+                <PasswordField
+                  id="password"
+                  label="Mật khẩu"
+                  icon={Lock}
+                  placeholder="Nhập mật khẩu"
+                  autoComplete="current-password"
+                  error={errors.password?.message}
+                  action={
+                    <Link
+                      to="/forgot-password"
+                      className="text-xs font-semibold text-primary transition-colors hover:text-primary-hover hover:underline"
+                    >
+                      Quên mật khẩu?
+                    </Link>
+                  }
+                  {...form.register("password")}
+                />
+
+                <TurnstileWidget
+                  ref={turnstileRef}
+                  siteKey={TURNSTILE_SITE_KEY}
+                  onToken={setTurnstileToken}
+                  onError={() => setFormError(TURNSTILE_LOAD_ERROR_MESSAGE)}
+                />
+
+                <div className="pt-1">
+                  <SubmitButton loading={status === "loading"}>
+                    {status === "loading" ? (
+                      "Đang đăng nhập…"
+                    ) : (
+                      <>
+                        Đăng nhập
+                        <ArrowRight
+                          className="size-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                          aria-hidden
+                        />
+                      </>
+                    )}
+                  </SubmitButton>
+                </div>
+              </form>
+
+              <div className="relative my-6">
+                <div className="absolute inset-0 flex items-center" aria-hidden>
+                  <span className="w-full border-t border-border" />
+                </div>
+                <div className="relative flex justify-center text-xs">
+                  <span className="bg-card px-3 text-muted-foreground">hoặc</span>
+                </div>
+              </div>
+
+              <p className="text-center text-sm text-muted-foreground">
+                Chưa có tài khoản chủ trọ?{" "}
+                <Link
+                  to="/register"
+                  className="font-semibold text-primary transition-colors hover:text-primary-hover hover:underline"
+                >
+                  Đăng ký ngay
+                </Link>
+              </p>
+
+              <div className="mt-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                <ShieldCheck
+                  className="size-4 text-emerald-600 dark:text-emerald-400"
+                  strokeWidth={1.9}
+                  aria-hidden
+                />
+                Phiên đăng nhập được mã hoá và bảo vệ.
+              </div>
+            </>
+          )}
         </div>
-
-        <h2 className="text-xl font-semibold text-foreground">Đăng nhập</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Theo dõi phí quản lý và hoá đơn của nhà trọ.
-        </p>
-
-        <form onSubmit={submit} className="mt-6 space-y-4">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="identifier"
-              className="text-sm font-medium text-foreground"
-            >
-              Số điện thoại hoặc email
-            </label>
-            <div className="relative">
-              <UserRound className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                id="identifier"
-                value={identifier}
-                onChange={(event) => setIdentifier(event.target.value)}
-                autoComplete="username"
-                className="w-full rounded-lg border border-border bg-card py-2.5 pr-3 pl-9 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
-                placeholder="09xx xxx xxx"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="password"
-              className="text-sm font-medium text-foreground"
-            >
-              Mật khẩu
-            </label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                autoComplete="current-password"
-                className="w-full rounded-lg border border-border bg-card py-2.5 pr-3 pl-9 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
-                placeholder="••••••••"
-              />
-            </div>
-          </div>
-
-          {error ? (
-            <p className="rounded-lg bg-status-red-bg px-3 py-2 text-sm text-status-red-fg">
-              {error}
-            </p>
-          ) : null}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary-hover disabled:opacity-70"
-          >
-            {loading ? <Loader2 className="size-4 animate-spin" /> : null}
-            {loading ? "Đang đăng nhập…" : "Đăng nhập"}
-          </button>
-        </form>
-
-        <p className="mt-4 text-center text-sm text-muted-foreground">
-          Chưa có tài khoản chủ trọ?{" "}
-          <Link to="/register" className="font-medium text-primary hover:underline">
-            Đăng ký ngay
-          </Link>
-        </p>
       </div>
-    </div>
+    </AuthShell>
   );
 }

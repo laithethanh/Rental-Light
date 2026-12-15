@@ -6,22 +6,42 @@ import {
   setAccessToken,
 } from "@repo/api-client";
 import { landlordRegisterSchema } from "@repo/contracts";
+import { TurnstileWidget, type TurnstileWidgetHandle } from "@repo/ui";
 import { useSession } from "@repo/ui/vite";
 import {
   ArrowLeft,
-  Building2,
+  ArrowRight,
+  BadgeCheck,
   KeyRound,
   Loader2,
   Lock,
   Mail,
   Phone,
+  ShieldCheck,
+  Smartphone,
   UserRound,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import type { z } from "zod";
+import { AuthShell } from "../components/auth/auth-shell";
+import {
+  FormErrorBanner,
+  StepIndicator,
+  SubmitButton,
+} from "../components/auth/feedback";
+import { PasswordField, TextField } from "../components/auth/field";
+import { OtpInput } from "../components/auth/otp-input";
+import { PasswordStrength } from "../components/auth/password-strength";
+import { cn } from "../lib/cn";
 import { login, registerLandlord, requestRegistrationOtp } from "../lib/auth-api";
+import {
+  isTurnstileEnabled,
+  TURNSTILE_LOAD_ERROR_MESSAGE,
+  TURNSTILE_REQUIRED_MESSAGE,
+  TURNSTILE_SITE_KEY,
+} from "../lib/turnstile";
 
 type RegisterValues = z.infer<typeof landlordRegisterSchema>;
 
@@ -37,25 +57,36 @@ const FIELD_NAMES = [
 const isRegisterField = (value: string): value is (typeof FIELD_NAMES)[number] =>
   (FIELD_NAMES as readonly string[]).includes(value);
 
-const OTP_ERROR_CODES = new Set(["OTP_INVALID", "OTP_EXPIRED", "OTP_TOO_MANY_ATTEMPTS"]);
+const OTP_ERROR_CODES = new Set([
+  "OTP_INVALID",
+  "OTP_EXPIRED",
+  "OTP_TOO_MANY_ATTEMPTS",
+]);
 
-const inputClass =
-  "w-full rounded-lg border border-border bg-card py-2.5 pr-3 pl-9 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30";
+interface PendingRegistration {
+  values: RegisterValues;
+  targetMasked: string;
+  resendAfter: number;
+  expiresIn: number;
+  channel: RegisterValues["otpChannel"];
+}
+
+const waitLabel = (seconds: number): string =>
+  seconds >= 60 ? `${Math.ceil(seconds / 60)} phút` : `${seconds} giây`;
 
 export function RegisterPage() {
   const session = useSession();
   const navigate = useNavigate();
+
   const [step, setStep] = useState<"form" | "verify">("form");
-  const [pending, setPending] = useState<{
-    values: RegisterValues;
-    targetMasked: string;
-    resendAfter: number;
-  } | null>(null);
+  const [pending, setPending] = useState<PendingRegistration | null>(null);
   const [otp, setOtp] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [resending, setResending] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const verifyingRef = useRef(false);
 
   const form = useForm<RegisterValues>({
@@ -70,6 +101,10 @@ export function RegisterPage() {
     },
     mode: "onTouched",
   });
+
+  const { errors } = form.formState;
+  const password = form.watch("password");
+  const otpChannel = form.watch("otpChannel");
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -107,25 +142,39 @@ export function RegisterPage() {
     }
   };
 
-  const sendOtp = async (values: RegisterValues, isResend: boolean) => {
+  const resetTurnstile = () => {
+    setTurnstileToken(null);
+    turnstileRef.current?.reset();
+  };
+
+  const ensureTurnstile = (): string | null => {
+    if (!isTurnstileEnabled) return "";
+
+    if (turnstileToken === null || turnstileToken === "") {
+      setError(TURNSTILE_REQUIRED_MESSAGE);
+      return null;
+    }
+
+    return turnstileToken;
+  };
+
+  const sendOtp = async (values: RegisterValues, token: string) => {
     try {
       const result = await requestRegistrationOtp({
         channel: values.otpChannel,
         phone: values.phone,
         email: values.email,
-        turnstileToken: "",
+        turnstileToken: token,
       });
 
       setPending({
         values,
         targetMasked: result.targetMasked,
         resendAfter: result.resendAfter,
+        expiresIn: result.expiresIn,
+        channel: result.channel,
       });
       setSecondsLeft(result.resendAfter);
-
-      if (!isResend) {
-        setStep("verify");
-      }
 
       return true;
     } catch (otpError) {
@@ -133,7 +182,11 @@ export function RegisterPage() {
         setSecondsLeft(otpError.retryAfterSeconds);
       }
 
-      if (otpError instanceof ApiError && otpError.code === "OTP_RESEND_TOO_SOON" && pending) {
+      if (
+        otpError instanceof ApiError &&
+        otpError.code === "OTP_RESEND_TOO_SOON" &&
+        pending !== null
+      ) {
         setSecondsLeft(otpError.retryAfterSeconds ?? pending.resendAfter);
         return false;
       }
@@ -143,29 +196,39 @@ export function RegisterPage() {
     }
   };
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const onRequestOtp = form.handleSubmit(async (values) => {
     setError(null);
+
+    const token = ensureTurnstile();
+    if (token === null) return;
+
     setSubmitting(true);
 
     try {
-      await sendOtp(values, false);
-    } catch (submitError) {
-      applyServerIssues(submitError);
+      const sent = await sendOtp(values, token);
+      if (sent) {
+        setStep("verify");
+      }
     } finally {
       setSubmitting(false);
+      resetTurnstile();
     }
   });
 
   const handleResend = async () => {
     if (pending === null || secondsLeft > 0 || resending) return;
 
+    const token = ensureTurnstile();
+    if (token === null) return;
+
     setError(null);
     setResending(true);
 
     try {
-      await sendOtp(pending.values, true);
+      await sendOtp(pending.values, token);
     } finally {
       setResending(false);
+      resetTurnstile();
     }
   };
 
@@ -175,7 +238,7 @@ export function RegisterPage() {
     if (pending === null || verifyingRef.current) return;
 
     if (!/^\d{6}$/.test(otp)) {
-      setError("Vui lòng nhập đủ 6 chữ số xác thực.");
+      setError("Vui lòng nhập đủ 6 chữ số của mã xác thực.");
       return;
     }
 
@@ -211,12 +274,24 @@ export function RegisterPage() {
       verifyingRef.current = false;
     }
 
+    const token = turnstileToken ?? "";
+
+    if (isTurnstileEnabled && token === "") {
+      navigate("/login", { replace: true, state: { registered: true } });
+      return;
+    }
+
     try {
-      const result = await login({ identifier: values.phone, password: values.password });
+      const result = await login({
+        identifier: values.phone,
+        password: values.password,
+        turnstileToken: token,
+      });
       setAccessToken(result.tokens.accessToken);
       await session.refetch();
       navigate("/", { replace: true });
     } catch {
+      resetTurnstile();
       navigate("/login", { replace: true, state: { registered: true } });
     }
   };
@@ -227,238 +302,285 @@ export function RegisterPage() {
     setError(null);
   };
 
+  const channelLabel = pending?.channel === "email" ? "email" : "tin nhắn SMS";
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 flex items-center gap-3">
-          <span className="grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground">
-            <Building2 className="size-6" />
-          </span>
-          <div>
-            <p className="text-lg font-semibold text-foreground">Trọ Tốt</p>
-            <p className="text-xs text-muted-foreground">Cổng chủ trọ</p>
+    <AuthShell>
+      <div className="animate-auth-rise mx-auto w-full max-w-[560px]">
+        <div className="relative rounded-2xl border border-border/70 bg-card/85 p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_28px_64px_-32px_rgba(15,23,42,0.32)] backdrop-blur-xl sm:p-8">
+          <div className="mb-6">
+            <StepIndicator
+              steps={["Thông tin", "Xác thực"]}
+              current={step === "form" ? 0 : 1}
+            />
           </div>
-        </div>
 
-        {step === "form" ? (
-          <>
-            <h2 className="text-xl font-semibold text-foreground">Đăng ký tài khoản chủ trọ</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Tạo tài khoản riêng cho cổng chủ trọ. Tài khoản người thuê không dùng được ở đây.
-            </p>
+          {step === "form" ? (
+            <>
+              <header className="mb-5">
+                <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-foreground">
+                  Tạo tài khoản chủ trọ
+                </h1>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  Tài khoản chủ trọ chỉ dùng cho cổng quản lý nhà trọ. Tài khoản
+                  người thuê không đăng nhập được tại đây.
+                </p>
+              </header>
 
-            <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
-              <div className="space-y-1.5">
-                <label htmlFor="fullName" className="text-sm font-medium text-foreground">
-                  Họ và tên
-                </label>
-                <div className="relative">
-                  <UserRound className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    id="fullName"
-                    autoComplete="name"
-                    className={inputClass}
-                    placeholder="Nguyễn Văn An"
-                    {...form.register("fullName")}
-                  />
-                </div>
-                {form.formState.errors.fullName ? (
-                  <p className="text-xs text-status-red-fg">
-                    {form.formState.errors.fullName.message}
-                  </p>
-                ) : null}
-              </div>
+              <form onSubmit={onRequestOtp} className="space-y-4" noValidate>
+                <FormErrorBanner message={error} />
 
-              <div className="space-y-1.5">
-                <label htmlFor="phone" className="text-sm font-medium text-foreground">
-                  Số điện thoại
-                </label>
-                <div className="relative">
-                  <Phone className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <input
+                <TextField
+                  id="fullName"
+                  label="Họ và tên"
+                  icon={UserRound}
+                  placeholder="Nguyễn Văn An"
+                  autoComplete="name"
+                  error={errors.fullName?.message}
+                  {...form.register("fullName")}
+                />
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextField
                     id="phone"
+                    label="Số điện thoại"
+                    icon={Phone}
+                    placeholder="0912 345 678"
                     autoComplete="tel"
-                    className={inputClass}
-                    placeholder="09xx xxx xxx"
+                    inputMode="tel"
+                    error={errors.phone?.message}
                     {...form.register("phone")}
                   />
-                </div>
-                {form.formState.errors.phone ? (
-                  <p className="text-xs text-status-red-fg">
-                    {form.formState.errors.phone.message}
-                  </p>
-                ) : null}
-              </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="email" className="text-sm font-medium text-foreground">
-                  Email
-                </label>
-                <div className="relative">
-                  <Mail className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <input
+                  <TextField
                     id="email"
-                    type="email"
+                    label="Email"
+                    icon={Mail}
+                    placeholder="ban@email.com"
                     autoComplete="email"
-                    className={inputClass}
-                    placeholder="ban@example.com"
+                    inputMode="email"
+                    type="email"
+                    error={errors.email?.message}
                     {...form.register("email")}
                   />
                 </div>
-                {form.formState.errors.email ? (
-                  <p className="text-xs text-status-red-fg">
-                    {form.formState.errors.email.message}
-                  </p>
-                ) : null}
-              </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="password" className="text-sm font-medium text-foreground">
-                  Mật khẩu
-                </label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <input
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <PasswordField
                     id="password"
-                    type="password"
+                    label="Mật khẩu"
+                    icon={Lock}
+                    placeholder="Tối thiểu 8 ký tự"
                     autoComplete="new-password"
-                    className={inputClass}
-                    placeholder="••••••••"
+                    error={errors.password?.message}
                     {...form.register("password")}
                   />
-                </div>
-                {form.formState.errors.password ? (
-                  <p className="text-xs text-status-red-fg">
-                    {form.formState.errors.password.message}
-                  </p>
-                ) : null}
-              </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="confirmPassword" className="text-sm font-medium text-foreground">
-                  Nhập lại mật khẩu
-                </label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <input
+                  <PasswordField
                     id="confirmPassword"
-                    type="password"
+                    label="Nhập lại mật khẩu"
+                    icon={Lock}
+                    placeholder="Nhập lại mật khẩu"
                     autoComplete="new-password"
-                    className={inputClass}
-                    placeholder="••••••••"
+                    error={errors.confirmPassword?.message}
                     {...form.register("confirmPassword")}
                   />
                 </div>
-                {form.formState.errors.confirmPassword ? (
-                  <p className="text-xs text-status-red-fg">
-                    {form.formState.errors.confirmPassword.message}
-                  </p>
-                ) : null}
-              </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="otpChannel" className="text-sm font-medium text-foreground">
-                  Nhận mã xác thực qua
-                </label>
-                <select
-                  id="otpChannel"
-                  className="w-full rounded-lg border border-border bg-card px-3 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
-                  {...form.register("otpChannel")}
-                >
-                  <option value="sms">SMS</option>
-                  <option value="email">Email</option>
-                </select>
-              </div>
+                <PasswordStrength value={password} />
 
-              {error ? (
-                <p className="rounded-lg bg-status-red-bg px-3 py-2 text-sm text-status-red-fg">
-                  {error}
-                </p>
-              ) : null}
+                <div className="space-y-1.5">
+                  <span className="text-sm font-semibold text-foreground">
+                    Nhận mã xác thực qua
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label="Kênh nhận mã xác thực"
+                    className="grid grid-cols-2 gap-2 rounded-xl border border-border/70 bg-muted/40 p-1"
+                  >
+                    {(
+                      [
+                        { value: "sms", label: "Tin nhắn SMS", icon: Smartphone },
+                        { value: "email", label: "Email", icon: Mail },
+                      ] as const
+                    ).map((option) => {
+                      const selected = otpChannel === option.value;
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary-hover disabled:opacity-70"
-              >
-                {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
-                {submitting ? "Đang gửi mã…" : "Gửi mã xác thực"}
-              </button>
-            </form>
-
-            <p className="mt-4 text-center text-sm text-muted-foreground">
-              Đã có tài khoản?{" "}
-              <Link to="/login" className="font-medium text-primary hover:underline">
-                Đăng nhập
-              </Link>
-            </p>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              onClick={backToForm}
-              className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-            >
-              <ArrowLeft className="size-4" /> Sửa thông tin
-            </button>
-
-            <h2 className="text-xl font-semibold text-foreground">Xác thực tài khoản</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Nhập mã 6 chữ số đã gửi tới {pending?.targetMasked ?? "số điện thoại/email"}.
-            </p>
-
-            <form onSubmit={handleVerify} className="mt-6 space-y-4" noValidate>
-              <div className="space-y-1.5">
-                <label htmlFor="otp" className="text-sm font-medium text-foreground">
-                  Mã xác thực
-                </label>
-                <div className="relative">
-                  <KeyRound className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    id="otp"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    value={otp}
-                    onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))}
-                    className={inputClass}
-                    placeholder="123456"
-                  />
+                      return (
+                        <label
+                          key={option.value}
+                          className={cn(
+                            "flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-all duration-200 select-none",
+                            selected
+                              ? "bg-card text-foreground shadow-sm ring-1 ring-border"
+                              : "text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          <input
+                            type="radio"
+                            value={option.value}
+                            className="sr-only"
+                            {...form.register("otpChannel")}
+                          />
+                          <option.icon
+                            className={cn(
+                              "size-4",
+                              selected ? "text-primary" : "text-muted-foreground/70",
+                            )}
+                            strokeWidth={1.9}
+                            aria-hidden
+                          />
+                          {option.label}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {errors.otpChannel ? (
+                    <p className="text-xs font-medium text-destructive">
+                      {errors.otpChannel.message}
+                    </p>
+                  ) : null}
                 </div>
-              </div>
 
-              {error ? (
-                <p className="rounded-lg bg-status-red-bg px-3 py-2 text-sm text-status-red-fg">
-                  {error}
-                </p>
-              ) : null}
+                <TurnstileWidget
+                  ref={turnstileRef}
+                  siteKey={TURNSTILE_SITE_KEY}
+                  onToken={setTurnstileToken}
+                  onError={() => setError(TURNSTILE_LOAD_ERROR_MESSAGE)}
+                />
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary-hover disabled:opacity-70"
-              >
-                {submitting ? <Loader2 className="size-4 animate-spin" /> : null}
-                {submitting ? "Đang xác thực…" : "Hoàn tất đăng ký"}
-              </button>
+                <div className="pt-1">
+                  <SubmitButton loading={submitting}>
+                    {submitting ? (
+                      "Đang gửi mã…"
+                    ) : (
+                      <>
+                        Tiếp tục
+                        <ArrowRight
+                          className="size-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                          aria-hidden
+                        />
+                      </>
+                    )}
+                  </SubmitButton>
+                </div>
+              </form>
 
+              <p className="mt-5 text-center text-sm text-muted-foreground">
+                Đã có tài khoản?{" "}
+                <Link
+                  to="/login"
+                  className="font-semibold text-primary transition-colors hover:text-primary-hover hover:underline"
+                >
+                  Đăng nhập
+                </Link>
+              </p>
+            </>
+          ) : (
+            <>
               <button
                 type="button"
-                onClick={handleResend}
-                disabled={secondsLeft > 0 || resending}
-                className="w-full rounded-lg border border-border py-2.5 text-sm font-medium text-foreground transition hover:bg-muted disabled:opacity-60"
+                onClick={backToForm}
+                className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
-                {resending
-                  ? "Đang gửi lại…"
-                  : secondsLeft > 0
-                    ? `Gửi lại mã sau ${secondsLeft}s`
-                    : "Gửi lại mã"}
+                <ArrowLeft className="size-4" aria-hidden />
+                Sửa thông tin
               </button>
-            </form>
-          </>
-        )}
+
+              <header className="mb-5">
+                <div className="mb-4 inline-flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                  <KeyRound className="size-6" strokeWidth={1.8} aria-hidden />
+                </div>
+                <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-foreground">
+                  Xác thực tài khoản
+                </h1>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  Nhập mã gồm 6 chữ số vừa gửi tới{" "}
+                  <span className="font-semibold text-foreground">
+                    {pending?.targetMasked ?? "số điện thoại/email của bạn"}
+                  </span>{" "}
+                  qua {channelLabel}.
+                </p>
+              </header>
+
+              <form onSubmit={handleVerify} className="space-y-4" noValidate>
+                <FormErrorBanner message={error} />
+
+                <OtpInput
+                  value={otp}
+                  onChange={(next) => {
+                    setOtp(next);
+                    if (error) setError(null);
+                  }}
+                  disabled={submitting}
+                  invalid={error !== null}
+                  autoFocus
+                />
+
+                <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShieldCheck className="size-3.5" aria-hidden />
+                    {pending ? `Mã có hiệu lực ${waitLabel(pending.expiresIn)}` : "Mã có hiệu lực trong vài phút"}
+                  </span>
+                  {secondsLeft > 0 ? (
+                    <span>Gửi lại sau {secondsLeft}s</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleResend}
+                      disabled={resending}
+                      className="font-semibold text-primary transition-colors hover:text-primary-hover hover:underline disabled:opacity-60"
+                    >
+                      {resending ? "Đang gửi…" : "Gửi lại mã"}
+                    </button>
+                  )}
+                </div>
+
+                <TurnstileWidget
+                  ref={turnstileRef}
+                  siteKey={TURNSTILE_SITE_KEY}
+                  onToken={setTurnstileToken}
+                  onError={() => setError(TURNSTILE_LOAD_ERROR_MESSAGE)}
+                />
+
+                {isTurnstileEnabled ? (
+                  <p className="text-center text-xs text-muted-foreground">
+                    Hoàn tất captcha để được tự động đăng nhập sau khi xác thực.
+                  </p>
+                ) : null}
+
+                <div className="pt-1">
+                  <SubmitButton loading={submitting}>
+                    {submitting ? (
+                      "Đang xác thực…"
+                    ) : (
+                      <>
+                        Hoàn tất đăng ký
+                        <ArrowRight className="size-4" aria-hidden />
+                      </>
+                    )}
+                  </SubmitButton>
+                </div>
+              </form>
+
+              <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-border/70 bg-muted/40 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
+                <BadgeCheck className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                <p>
+                  Sau khi xác thực, tài khoản của bạn sẵn sàng để tạo nhà trọ đầu
+                  tiên và gửi duyệt tin đăng.
+                </p>
+              </div>
+
+              {submitting ? (
+                <p className="mt-3 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                  Đang tạo tài khoản…
+                </p>
+              ) : null}
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </AuthShell>
   );
 }

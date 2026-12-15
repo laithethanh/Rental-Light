@@ -138,3 +138,31 @@
     cursor: not-allowed;
   }
 }
+
+.turnstile-widget {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 65px;
+}
+
+.turnstile-widget > div {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+}
+
+.turnstile-widget > div > div {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+}
+
+.turnstile-widget iframe {
+  max-width: 100%;
+}
+
+.turnstile-widget--flexible iframe {
+  width: 100% !important;
+}
