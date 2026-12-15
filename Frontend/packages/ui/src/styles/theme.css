@@ -4,6 +4,11 @@
  * Chỉ chứa token giống nhau mọi app; semantic (primary, background...) do từng app khai báo.
  */
 
+/* Tell Tailwind to scan the shared UI package so utility classes that are
+ * only used inside @repo/ui components (e.g. fixed/inset-0 overlays) get
+ * generated for every app that imports this stylesheet. */
+@source "../";
+
 :root {
   --success-solid: #15803d;
 

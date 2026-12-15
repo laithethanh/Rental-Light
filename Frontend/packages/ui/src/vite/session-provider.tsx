@@ -99,11 +99,13 @@ export function SessionProvider({ api, children }: SessionProviderProps) {
       await api.post("/auth/logout");
     } catch {
       // Best effort: clear the local session even if the server call fails.
+    } finally {
+      // Always end the local session so the UI never stays signed in,
+      // even when the request fails or the refresh token already expired.
+      clearAuth();
+      setAccessToken(null);
+      reset();
     }
-
-    clearAuth();
-    setAccessToken(null);
-    reset();
   }, [api, reset]);
 
   const value = useMemo(
