@@ -8,7 +8,7 @@ export interface UserAccessSnapshot {
 }
 
 /**
- * Phạm vi của một tài nguyên, dùng để kiểm tra quyền theo scope `self`/`house`.
+ * Phạm vi của một tài nguyên, dùng để kiểm tra quyền theo scope `self`.
  * - houseId: nhà chứa tài nguyên.
  * - ownerUserIds: chủ trọ sở hữu tài nguyên (landlordId).
  * - subjectUserIds: người thuê/chủ thể của tài nguyên (tenantId, payerId, userId...).
@@ -44,7 +44,6 @@ export interface RoleAssignmentSummary {
   roleName: string;
   roleDisplayName: string;
   scopeType: RoleScopeType;
-  houseId: number | null;
   grantedBy: number | null;
   grantedAt: Date;
   expiresAt: Date | null;
@@ -57,7 +56,6 @@ export interface NewRoleAssignment {
   roleName: string;
   roleDisplayName: string;
   scopeType: RoleScopeType;
-  houseId: number | null;
   grantedBy: number | null;
   grantedAt: Date;
   expiresAt: Date | null;

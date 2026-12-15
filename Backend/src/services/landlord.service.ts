@@ -1,4 +1,5 @@
 import { UniqueConstraintError } from 'sequelize';
+import { portalOfRoles } from '../constants/rbac';
 import { withTransactionRetry } from '../utils/transaction';
 import { assertUserActive } from '../utils/userStatus';
 import { appError } from '../utils/AppError';
@@ -16,6 +17,7 @@ import {
 } from './identity.service';
 import { createNotification } from './notification.service';
 import { bumpPublicCatalogCache } from './publicCatalogCache.service';
+import { getActiveRoleNames } from './rbac.service';
 import type { RequestContext } from './session.service';
 import { getAuthenticatedUser } from './user.service';
 
@@ -86,6 +88,12 @@ export const submitLandlordApplication = async (
       lockForUpdate: true,
     });
     assertUserActive(user);
+
+    const portal = portalOfRoles(await getActiveRoleNames(userId));
+
+    if (portal !== 'landlord') {
+      throw appError('AUTH_WRONG_PORTAL');
+    }
 
     if (user.phoneVerifiedAt === null) {
       throw appError('PHONE_NOT_VERIFIED');

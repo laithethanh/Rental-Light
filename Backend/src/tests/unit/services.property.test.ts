@@ -33,7 +33,6 @@ const mocks = vi.hoisted(() => ({
   landlordProfileFindByPk: vi.fn(),
   createNotification: vi.fn(),
   mediaUpdate: vi.fn(),
-  userRoleCount: vi.fn(),
   contractCount: vi.fn(),
   depositCount: vi.fn(),
   rentalRequestCount: vi.fn(),
@@ -121,7 +120,6 @@ vi.mock('../../models', () => ({
     findOne: mocks.priceHistoryFindOne,
   },
   LandlordProfile: { findByPk: mocks.landlordProfileFindByPk },
-  UserRole: { count: mocks.userRoleCount },
 }));
 
 vi.mock('../../repositories/property.repository', () => ({
@@ -293,7 +291,6 @@ beforeEach(() => {
   mocks.priceHistoryCreate.mockResolvedValue(undefined);
   mocks.priceHistoryFindOne.mockResolvedValue(null);
   mocks.mediaUpdate.mockResolvedValue([1]);
-  mocks.userRoleCount.mockResolvedValue(0);
   mocks.contractCount.mockResolvedValue(0);
   mocks.depositCount.mockResolvedValue(0);
   mocks.rentalRequestCount.mockResolvedValue(0);
@@ -393,9 +390,6 @@ describe('property service house lifecycle', () => {
     await expect(deleteHouse(7, 3, context)).rejects.toMatchObject({ code: 'HOUSE_DELETE_BLOCKED' });
 
     mocks.serviceCount.mockResolvedValueOnce(0);
-    mocks.userRoleCount.mockResolvedValueOnce(1);
-    await expect(deleteHouse(7, 3, context)).rejects.toMatchObject({ code: 'HOUSE_DELETE_BLOCKED' });
-
     await deleteHouse(7, 3, context);
     expect(mocks.houseImageDestroy).toHaveBeenCalledWith({ where: { houseId: 3 }, transaction: tx });
     expect(mocks.mediaUpdate).not.toHaveBeenCalled();

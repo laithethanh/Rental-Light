@@ -58,7 +58,7 @@ const seedMaintenance = async (
     }
     const status = statuses[index % statuses.length] ?? 'open';
     const assigned = status === 'assigned' || status === 'processing' || status === 'fixed';
-    const staff = pick(auth.staff);
+    const assignee = pick(auth.landlords);
     const createdAt = dateAgo(faker.number.int({ min: 1, max: 180 }));
     rows.push({
       roomId: contract.roomId,
@@ -68,7 +68,7 @@ const seedMaintenance = async (
       description: faker.lorem.paragraph(),
       priority: priorities[index % priorities.length],
       status,
-      assignedTo: assigned ? staff.id : null,
+      assignedTo: assigned ? assignee.id : null,
       rejectReason: status === 'rejected' ? 'Không thuộc phạm vi bảo trì' : null,
       estimatedCost: status === 'fixed' ? '250000.00' : null,
       actualCost: status === 'fixed' ? '230000.00' : null,
@@ -93,7 +93,7 @@ const seedMaintenance = async (
     if (mediaId !== undefined) {
       imageRows.push({ requestId: Number(request.id), mediaId, createdAt: dateAgo(5) });
     }
-    const commenter = index % 2 === 0 ? Number(request.tenantId) : pick(auth.staff).id;
+    const commenter = index % 2 === 0 ? Number(request.tenantId) : pick(auth.landlords).id;
     commentRows.push({
       requestId: Number(request.id),
       userId: commenter,

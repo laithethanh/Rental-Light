@@ -24,7 +24,7 @@ const vnDate = (offsetDays: number): string => {
   return new Date(ms).toISOString().slice(0, 10);
 };
 
-const makeAccount = async (roleName: 'landlord_manager' | 'tenant') => {
+const makeAccount = async (roleName: 'landlord' | 'tenant') => {
   const phone = `090${String(nextSequence()).padStart(7, '0').slice(-7)}`;
   const userId = await createUser(sequelize, {
     phone: toE164Phone(phone),
@@ -57,7 +57,7 @@ afterAll(async () => {
 
 describe('Move-out & settlement API', () => {
   it('runs the move-out request lifecycle and enforces permissions', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId);
     const room = await createRoom(sequelize, house, {
@@ -100,7 +100,7 @@ describe('Move-out & settlement API', () => {
   });
 
   it('lets the landlord create one settlement and both parties read it', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId);
     const room = await createRoom(sequelize, house, {

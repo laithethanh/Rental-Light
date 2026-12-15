@@ -7,13 +7,11 @@ import { isPermissionGranted, matchingPermissionGrants } from '../../middleware/
 const permission = (
   code: string,
   scopeType: EffectivePermission['scopeType'],
-  houseId: number | null = null,
 ): EffectivePermission => ({
   code,
   module: 'test',
   action: 'test',
   scopeType,
-  houseId,
 });
 
 describe('Permission policy', () => {
@@ -21,28 +19,6 @@ describe('Permission policy', () => {
     const grants = [permission(PERMISSION_CODES.ACCOUNTS_VIEW, 'platform')];
 
     expect(isPermissionGranted(grants, 1)).toBe(true);
-  });
-
-  it('house grant only matches the same house', () => {
-    const grants = [permission(PERMISSION_CODES.ROOM_MANAGE, 'house', 10)];
-
-    expect(
-      isPermissionGranted(grants, 1, {
-        houseId: 10,
-        ownerUserIds: [],
-        subjectUserIds: [],
-      }),
-    ).toBe(true);
-
-    expect(
-      isPermissionGranted(grants, 1, {
-        houseId: 11,
-        ownerUserIds: [],
-        subjectUserIds: [],
-      }),
-    ).toBe(false);
-
-    expect(isPermissionGranted(grants, 1)).toBe(false);
   });
 
   it('self grant matches owner or subject user only', () => {
@@ -78,60 +54,30 @@ describe('Permission policy', () => {
   it('matchingPermissionGrants filters by code and keeps all scopes', () => {
     const permissions = [
       permission(PERMISSION_CODES.BILL_VIEW, 'self'),
-      permission(PERMISSION_CODES.BILL_VIEW, 'house', 5),
-      permission(PERMISSION_CODES.BILL_MANAGE, 'house', 5),
+      permission(PERMISSION_CODES.BILL_VIEW, 'platform'),
+      permission(PERMISSION_CODES.BILL_MANAGE, 'self'),
     ];
 
     const grants = matchingPermissionGrants(permissions, PERMISSION_CODES.BILL_VIEW);
 
     expect(grants.length).toBe(2);
-    expect(grants.map((grant) => grant.scopeType)).toEqual(['self', 'house']);
+    expect(grants.map((grant) => grant.scopeType)).toEqual(['self', 'platform']);
   });
 
-  it('staff policy allows landlord to assign house staff role to own house', () => {
-    const actorPermissions = [permission(PERMISSION_CODES.STAFF_MANAGE, 'self')];
-
+  it('rejects role assignment without a platform role:assign grant', () => {
     expect(
       canAssignRole({
         actorId: 1,
-        actorPermissions,
-        role: { name: 'house_manager', scopeType: 'house' },
-        houseId: 4,
-        houseOwnerId: 1,
-      }),
-    ).toBe(true);
-
-    expect(
-      canAssignRole({
-        actorId: 1,
-        actorPermissions,
-        role: { name: 'house_manager', scopeType: 'house' },
-        houseId: 4,
-        houseOwnerId: 2,
-      }),
-    ).toBe(false);
-  });
-
-  it('staff policy rejects non-staff roles and missing house', () => {
-    const actorPermissions = [permission(PERMISSION_CODES.STAFF_MANAGE, 'self')];
-
-    expect(
-      canAssignRole({
-        actorId: 1,
-        actorPermissions,
-        role: { name: 'landlord_manager', scopeType: 'self' },
-        houseId: null,
-        houseOwnerId: null,
+        actorPermissions: [permission(PERMISSION_CODES.ROLE_ASSIGN, 'self')],
+        role: { name: 'landlord', scopeType: 'self' },
       }),
     ).toBe(false);
 
     expect(
       canAssignRole({
         actorId: 1,
-        actorPermissions,
-        role: { name: 'house_manager', scopeType: 'house' },
-        houseId: null,
-        houseOwnerId: 1,
+        actorPermissions: [permission(PERMISSION_CODES.ACCOUNTS_VIEW, 'platform')],
+        role: { name: 'tenant', scopeType: 'self' },
       }),
     ).toBe(false);
   });
@@ -142,8 +88,6 @@ describe('Permission policy', () => {
         actorId: 1,
         actorPermissions: [permission(PERMISSION_CODES.ROLE_ASSIGN, 'platform')],
         role: { name: 'admin', scopeType: 'platform' },
-        houseId: null,
-        houseOwnerId: null,
       }),
     ).toBe(true);
   });

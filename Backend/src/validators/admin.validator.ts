@@ -42,12 +42,6 @@ export const assignRoleSchema = z.object({
     .number()
     .int('Vai trò không hợp lệ.')
     .positive('Vai trò không hợp lệ.'),
-  houseId: z.coerce
-    .number()
-    .int('Nhà không hợp lệ.')
-    .positive('Nhà không hợp lệ.')
-    .nullable()
-    .optional(),
   expiresAt: z.coerce.date().nullable().optional(),
 });
 

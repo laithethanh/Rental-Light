@@ -19,7 +19,6 @@ import { createTestOtp, getTestOtp } from '../helpers/otp';
 
 type UserState = {
   status: string;
-  statusBeforeLock: string | null;
   lockedUntil: Date | null;
   failedLoginCount: number;
 };
@@ -161,12 +160,11 @@ describe('concurrent account status changes', () => {
 
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(2);
     const state = await select<UserState>(
-      'SELECT status, statusBeforeLock, lockedUntil, failedLoginCount FROM users WHERE id = ?',
+      'SELECT status, lockedUntil, failedLoginCount FROM users WHERE id = ?',
       [target],
     );
 
     expect(state[0]?.status).toBe('locked');
-    expect(state[0]?.statusBeforeLock).toBe('active');
     expect(
       await countRows(
         "SELECT COUNT(*) AS total FROM activity_logs WHERE actionType = 'account.status_change' AND entityId = ?",
@@ -186,16 +184,13 @@ describe('concurrent account status changes', () => {
 
     expect(rejectedCodes(results)).toEqual([]);
     const state = await select<UserState>(
-      'SELECT status, statusBeforeLock, lockedUntil, failedLoginCount FROM users WHERE id = ?',
+      'SELECT status, lockedUntil, failedLoginCount FROM users WHERE id = ?',
       [target],
     );
 
     expect(['active', 'locked']).toContain(state[0]?.status);
 
-    if (state[0]?.status === 'locked') {
-      expect(state[0].statusBeforeLock).toBe('active');
-    } else {
-      expect(state[0]?.statusBeforeLock).toBeNull();
+    if (state[0]?.status === 'active') {
       expect(state[0]?.lockedUntil).toBeNull();
       expect(state[0]?.failedLoginCount).toBe(0);
     }

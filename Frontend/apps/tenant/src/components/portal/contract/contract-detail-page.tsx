@@ -16,7 +16,6 @@ import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/data/status-badge";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/hooks/use-session";
-import { LANDLORD_APP_URL, hasLandlordAccess } from "@/lib/workspace";
 import {
   FinanceSection,
   GeneralSection,
@@ -64,12 +63,12 @@ function ContractFootnote() {
   );
 }
 
-function NotTenantContract({ isLandlord }: { isLandlord: boolean }) {
+function NotTenantContract() {
   return (
     <EmptyState
       icon={<FileText className="size-6" aria-hidden />}
-      title="Hợp đồng không thuộc cổng người thuê"
-      description="Bạn là chủ trọ của hợp đồng này. Hãy quản lý hợp đồng trong cổng chủ trọ."
+      title="Hợp đồng không thuộc tài khoản của bạn"
+      description="Hợp đồng này không gắn với tài khoản người thuê của bạn."
       action={
         <div className="flex flex-wrap items-center justify-center gap-2">
           <Button
@@ -81,15 +80,6 @@ function NotTenantContract({ isLandlord }: { isLandlord: boolean }) {
             <ArrowLeft className="size-4" aria-hidden />
             Về danh sách hợp đồng
           </Button>
-          {isLandlord && (
-            <Button
-              nativeButton={false}
-              render={<a href={LANDLORD_APP_URL} />}
-              className="gap-1.5"
-            >
-              Sang cổng chủ trọ
-            </Button>
-          )}
         </div>
       }
     />
@@ -98,8 +88,7 @@ function NotTenantContract({ isLandlord }: { isLandlord: boolean }) {
 
 export function ContractDetailPage({ contractId }: { contractId: number }) {
   const query = useContractDetail(Number.isFinite(contractId) ? contractId : null);
-  const { user, roles } = useSession();
-  const isLandlord = hasLandlordAccess(roles);
+  const { user } = useSession();
 
   if (query.isPending) {
     return <DetailSkeleton />;
@@ -157,7 +146,7 @@ export function ContractDetailPage({ contractId }: { contractId: number }) {
     contract.occupants.some((occupant) => occupant.userId === user.id);
 
   if (!isTenantParty) {
-    return <NotTenantContract isLandlord={isLandlord} />;
+    return <NotTenantContract />;
   }
 
   const isActive = contract.status === "active";

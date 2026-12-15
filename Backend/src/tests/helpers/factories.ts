@@ -89,7 +89,7 @@ export interface UserOverrides {
   phone?: string;
   email?: string | null;
   password?: string;
-  status?: 'active' | 'locked' | 'pending_landlord_upgrade';
+  status?: 'active' | 'locked';
   phoneVerifiedAt?: Date | null;
   emailVerifiedAt?: Date | null;
 }
@@ -647,15 +647,13 @@ export const createRoleAssignment = async (
   params: {
     userId: number;
     roleId: number;
-    scopeType: 'platform' | 'self' | 'house';
-    houseId?: number | null;
+    scopeType: 'platform' | 'self';
   },
 ): Promise<number> => {
   return insertRow(sequelize, 'user_roles', {
     userId: params.userId,
     roleId: params.roleId,
     scopeType: params.scopeType,
-    houseId: params.scopeType === 'house' ? params.houseId : null,
   });
 };
 
@@ -823,8 +821,9 @@ export const createActivePaidListingForRoom = async (
 
 export const findRoleId = async (
   sequelize: Sequelize,
-  name: 'admin' | 'landlord_manager' | 'tenant' | 'house_manager' | 'house_caretaker' | 'house_accountant',
-): Promise<number> => {  const rows = await sequelize.query<{ id: number }>(
+  name: 'admin' | 'landlord' | 'tenant',
+): Promise<number> => {
+  const rows = await sequelize.query<{ id: number }>(
     'SELECT id FROM roles WHERE name = ? LIMIT 1',
     { replacements: [name], type: QueryTypes.SELECT },
   );

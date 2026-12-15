@@ -8,6 +8,7 @@ import {
 
 export const api = createApiClient({
   baseURL: import.meta.env.VITE_API_URL ?? DEFAULT_API_BASE_URL,
+  clientApp: "landlord",
   getAccessToken,
   onAccessTokenRefreshed: setAccessToken,
   onAuthFailure: clearAuth,

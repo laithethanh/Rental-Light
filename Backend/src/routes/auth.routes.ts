@@ -7,6 +7,7 @@ import {
   logoutAll,
   refresh,
   register,
+  registerLandlord,
   requestOtp,
   resetPassword,
 } from '../controllers/auth.controller';
@@ -46,6 +47,12 @@ router.post(
   requestOtp,
 );
 router.post('/auth/register', registerRateLimiter, validateBody(registerSchema), register);
+router.post(
+  '/auth/landlord/register',
+  registerRateLimiter,
+  validateBody(registerSchema),
+  registerLandlord,
+);
 router.post(
   '/auth/login',
   loginRateLimiter,

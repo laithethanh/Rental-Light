@@ -136,22 +136,26 @@ const seedRentalRequests = async (
     const room = pick(rooms);
     const tenant = pick(auth.tenants);
     const landlord = pick(auth.landlords);
-    const createdAt = dateAgo(faker.number.int({ min: 1, max: 180 }));
+    const createdAt =
+      status === 'pending' ? dateAgo(0) : dateAgo(faker.number.int({ min: 1, max: 180 }));
     const handled = status !== 'pending' && status !== 'canceled';
 
     rows.push({
       userId: tenant.id,
       roomId: room.id,
-      appointmentDate: dateAhead(faker.number.int({ min: -90, max: 20 })),
+      appointmentDate:
+        status === 'pending'
+          ? dateAhead(faker.number.int({ min: 1, max: 20 }))
+          : dateAhead(faker.number.int({ min: -90, max: 20 })),
       quantityPeople: faker.number.int({ min: 1, max: 4 }),
       expectedMoveInDate: chance(0.7) ? dateOnly(dateAhead(faker.number.int({ min: 1, max: 90 }))) : null,
       note: chance(0.5) ? faker.lorem.sentence() : null,
       status,
       rejectReason: status === 'rejected' ? 'Phòng đã được thuê' : null,
-      handledBy: handled ? (chance(0.5) ? landlord.id : auth.staff[0]?.id ?? null) : null,
+      handledBy: handled ? (chance(0.5) ? landlord.id : pick(auth.landlords).id) : null,
       handledAt: handled ? dateAgo(faker.number.int({ min: 0, max: 30 })) : null,
       createdAt,
-      updatedAt: dateAgo(faker.number.int({ min: 0, max: 10 })),
+      updatedAt: status === 'pending' ? createdAt : dateAgo(faker.number.int({ min: 0, max: 10 })),
     });
   }
 

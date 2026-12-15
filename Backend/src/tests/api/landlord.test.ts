@@ -47,7 +47,7 @@ const makeUser = async (phone: string): Promise<number> => {
   });
   await createRoleAssignment(sequelize, {
     userId,
-    roleId: await findRoleId(sequelize, 'tenant'),
+    roleId: await findRoleId(sequelize, 'landlord'),
     scopeType: 'self',
   });
   return userId;

@@ -27,7 +27,7 @@ import { bearer, loginAs } from '../helpers/http';
 const PASSWORD = 'correct-horse-battery';
 let passwordHash: string;
 
-type AccountRole = 'landlord_manager' | 'tenant' | 'house_manager';
+type AccountRole = 'landlord' | 'tenant';
 
 interface ApiAccount {
   userId: number;
@@ -38,7 +38,6 @@ interface ApiAccount {
 
 const makeAccount = async (
   roleName: AccountRole,
-  options: { houseId?: number } = {},
 ): Promise<ApiAccount> => {
   const phone = `093${String(nextSequence()).padStart(7, '0').slice(-7)}`;
   const userId = await createUser(sequelize, {
@@ -46,15 +45,14 @@ const makeAccount = async (
     password: passwordHash,
   });
 
-  if (roleName === 'landlord_manager') {
+  if (roleName === 'landlord') {
     await ensureLandlordProfile(sequelize, userId);
   }
 
   await createRoleAssignment(sequelize, {
     userId,
     roleId: await findRoleId(sequelize, roleName),
-    scopeType: roleName === 'house_manager' ? 'house' : 'self',
-    ...(roleName === 'house_manager' ? { houseId: options.houseId } : {}),
+    scopeType: 'self',
   });
 
   const { agent, accessToken } = await loginAs(phone, PASSWORD);
@@ -101,7 +99,7 @@ afterAll(async () => {
 
 describe('Deposit hold and direct payment API', () => {
   it('lets exactly one tenant hold a room when two deposits race', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const firstTenant = await makeAccount('tenant');
     const secondTenant = await makeAccount('tenant');
     const houseId = await createHouse(sequelize, landlord.userId);
@@ -135,7 +133,7 @@ describe('Deposit hold and direct payment API', () => {
   });
 
   it('replays an idempotent payment and confirms a deposit only once', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId, {
@@ -204,7 +202,7 @@ describe('Deposit hold and direct payment API', () => {
   });
 
   it('applies a bill payment once when confirmation is repeated', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId);
@@ -259,7 +257,7 @@ describe('Deposit hold and direct payment API', () => {
   });
 
   it('expires a stale hold and releases the room', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId, {
@@ -290,7 +288,7 @@ describe('Deposit hold and direct payment API', () => {
   });
 
   it('refuses to confirm a payment after its deposit hold expired', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId);
@@ -328,7 +326,7 @@ describe('Deposit hold and direct payment API', () => {
   });
 
   it('rejects a confirmation in the expiry window before the job runs', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId);
@@ -364,7 +362,7 @@ describe('Deposit hold and direct payment API', () => {
   });
 
   it('blocks over-refunds and settles the deposit once refunds cover the amount', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId);
@@ -426,7 +424,7 @@ describe('Deposit hold and direct payment API', () => {
   });
 
   it('releases the room when a held deposit is fully refunded', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId);
@@ -458,7 +456,7 @@ describe('Deposit hold and direct payment API', () => {
   });
 
   it('forfeits the remainder after a partial refund and frees the room', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId);
@@ -499,12 +497,10 @@ describe('Deposit hold and direct payment API', () => {
     expect(await selectStatus('rooms', roomId)).toBe('available');
   });
 
-  it('forbids staff of another house from confirming this house payment', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const otherLandlord = await makeAccount('landlord_manager');
+  it('forbids a tenant of another house from confirming this house payment', async () => {
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const houseId = await createHouse(sequelize, landlord.userId);
-    const otherHouseId = await createHouse(sequelize, otherLandlord.userId);
     const roomId = await createRoom(sequelize, houseId);
 
     const depositId = await createDeposit(sequelize, {
@@ -521,9 +517,7 @@ describe('Deposit hold and direct payment API', () => {
         method: 'bank_transfer',
       },
     );
-    const outsider = await makeAccount('house_manager', {
-      houseId: otherHouseId,
-    });
+    const outsider = await makeAccount('tenant');
 
     const denied = await outsider.agent
       .post(`/api/payments/${paymentId}/confirm`)
@@ -542,7 +536,7 @@ describe('Deposit hold and direct payment API', () => {
   });
 
   it('rejects cash collection when direct payment is disabled and cash reports at the API boundary', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
 
     const directDisabledHouseId = await createHouse(sequelize, landlord.userId, {

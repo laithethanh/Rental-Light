@@ -24,7 +24,7 @@ import { bearer, loginAs } from '../helpers/http';
 const PASSWORD = 'correct-horse-battery';
 let passwordHash: string;
 
-type AccountRole = 'landlord_manager' | 'tenant';
+type AccountRole = 'landlord' | 'tenant';
 
 interface ApiAccount {
   userId: number;
@@ -40,7 +40,7 @@ const makeAccount = async (roleName: AccountRole): Promise<ApiAccount> => {
     password: passwordHash,
   });
 
-  if (roleName === 'landlord_manager') {
+  if (roleName === 'landlord') {
     await ensureLandlordProfile(sequelize, userId);
   }
 
@@ -132,7 +132,7 @@ afterAll(async () => {
 
 describe('Bill payment API', () => {
   it('records a partial payment, updates the bill and is idempotent on confirm', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId, houseId } = await makeFixture(landlord.userId, tenant.userId);
     const billId = await createBill(sequelize, {
@@ -201,7 +201,7 @@ describe('Bill payment API', () => {
   });
 
   it('marks the bill paid and sets paidAt when the full amount is paid', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
     const billId = await createBill(sequelize, {
@@ -233,7 +233,7 @@ describe('Bill payment API', () => {
   });
 
   it('rejects a payment that exceeds the outstanding amount', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
     const billId = await createBill(sequelize, {
@@ -257,7 +257,7 @@ describe('Bill payment API', () => {
   });
 
   it('applies only one of two pending payments that target the same bill', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
     const billId = await createBill(sequelize, {
@@ -303,7 +303,7 @@ describe('Bill payment API', () => {
   });
 
   it('pays multiple bills in one payment and requires the allocations to sum to the amount', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
     const firstBillId = await createBill(
@@ -370,7 +370,7 @@ describe('Bill payment API', () => {
   });
 
   it('refuses to confirm when the bill was canceled while the payment was pending', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
     const billId = await createBill(sequelize, {
@@ -402,7 +402,7 @@ describe('Bill payment API', () => {
   });
 
   it('records a cash bill payment immediately and replays the same idempotency key', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
     const billId = await createBill(sequelize, {
@@ -444,7 +444,7 @@ describe('Bill payment API', () => {
   });
 
   it('summarizes receivables per contract and enforces house scope', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId, houseId } = await makeFixture(landlord.userId, tenant.userId);
     await createBill(
@@ -480,7 +480,7 @@ describe('Bill payment API', () => {
   });
 
   it('keeps an overdue bill overdue when it is only partially paid', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
     const billId = await createBill(
@@ -517,7 +517,7 @@ describe('Bill payment API', () => {
   });
 
   it('rejects reusing an idempotency key for a different payload or actor', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const otherTenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
@@ -554,7 +554,7 @@ describe('Bill payment API', () => {
   });
 
   it('rejects a payment that allocates bills from different contracts', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const first = await makeFixture(landlord.userId, tenant.userId);
     const second = await makeFixture(landlord.userId, tenant.userId);
@@ -586,7 +586,7 @@ describe('Bill payment API', () => {
   });
 
   it('rejects a cash payment that exceeds the outstanding amount', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
     const billId = await createBill(sequelize, {
@@ -606,7 +606,7 @@ describe('Bill payment API', () => {
   });
 
   it('only issues a receipt for a successfully paid transaction', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
     const billId = await createBill(sequelize, {
@@ -635,7 +635,7 @@ describe('Bill payment API', () => {
   });
 
   it('refuses to cancel a bill that has a payment awaiting confirmation', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
     const billId = await createBill(sequelize, {
@@ -665,7 +665,7 @@ describe('Bill payment API', () => {
   });
 
   it('applies the late-fee grace period when summarizing receivables', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId, houseId } = await makeFixture(landlord.userId, tenant.userId);
     await updateRow(sequelize, 'app_settings', 1, { lateFeeGraceDays: 3 });
@@ -694,7 +694,7 @@ describe('Bill payment API', () => {
   });
 
   it('confirms a payment exactly once under concurrent confirmations', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
     const billId = await createBill(sequelize, {
@@ -730,7 +730,7 @@ describe('Bill payment API', () => {
   });
 
   it('replays the legacy house cash endpoint by idempotency key', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId, houseId } = await makeFixture(landlord.userId, tenant.userId);
     const billId = await createBill(sequelize, {

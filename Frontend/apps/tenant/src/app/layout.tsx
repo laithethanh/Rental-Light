@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 import "./globals.css";
-import { AdminWorkspaceGate } from "@/components/layout/admin-workspace-gate";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { NavigationProgress } from "@/components/providers/navigation-progress";
 import { SessionProvider } from "@/components/providers/session-provider";
@@ -37,9 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           <QueryProvider>
             <ToastProvider>
-              <SessionProvider>
-                <AdminWorkspaceGate>{children}</AdminWorkspaceGate>
-              </SessionProvider>
+              <SessionProvider>{children}</SessionProvider>
             </ToastProvider>
           </QueryProvider>
         </ThemeProvider>

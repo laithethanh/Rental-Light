@@ -4,9 +4,9 @@ import type { ResourceScope } from '../types/rbac';
 import { appError } from '../utils/AppError';
 
 /**
- * Enforces the KYC gate for house-scoped writes using the *owner's* profile.
- * House staff act on behalf of the owner, so the owner must be approved; a
- * suspended or unapproved landlord freezes every write on their inventory.
+ * Enforces the KYC gate for house writes using the owner's profile. The
+ * landlord must be approved; a suspended or unapproved landlord freezes every
+ * write on their inventory.
  * Platform administrators are exempt (they operate through admin routes).
  */
 export const requireLandlordActive = (

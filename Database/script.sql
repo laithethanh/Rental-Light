@@ -35,9 +35,9 @@ WHERE name = 'admin' AND scopeType = 'platform';
 
 -- Gán platform admin nếu user chưa có assignment active.
 INSERT INTO user_roles
-  (userId, roleId, scopeType, houseId, grantedBy, expiresAt, revokedAt)
+  (userId, roleId, scopeType, grantedBy, expiresAt, revokedAt)
 SELECT
-  @admin_user_id, r.id, 'platform', NULL, NULL, NULL, NULL
+  @admin_user_id, r.id, 'platform', NULL, NULL, NULL
 FROM roles r
 WHERE r.name = 'admin'
   AND r.scopeType = 'platform'
@@ -46,7 +46,6 @@ WHERE r.name = 'admin'
     FROM user_roles ur
     WHERE ur.userId = @admin_user_id
       AND ur.roleId = r.id
-      AND ur.houseId IS NULL
       AND ur.revokedAt IS NULL
       AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())
   );

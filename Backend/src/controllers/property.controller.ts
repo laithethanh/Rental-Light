@@ -1,10 +1,8 @@
 import type { Request, Response } from 'express';
 import * as propertyService from '../services/property.service';
-import * as staffService from '../services/staff.service';
 import { appError } from '../utils/AppError';
 import { ApiResponse } from '../utils/ApiResponse';
 import { getRequestContext } from '../utils/requestContext';
-import type { UserAccessSnapshot } from '../types/rbac';
 import type {
   CreateHouseInput,
   CreateRoomAssetInput,
@@ -34,7 +32,7 @@ const param = <T extends Record<string, number>>(req: Request): T => req.params 
 export const listHouses = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
   const query = req.validatedQuery as ListHousesQuery;
-  const result = await propertyService.listLandlordHousesForActor(auth.userId, query);
+  const result = await propertyService.listLandlordHouses(auth.userId, query);
   ApiResponse.paginated(res, result.houses, query.page, query.limit, result.total, 'Lấy danh sách nhà thành công.');
 };
 
@@ -390,47 +388,5 @@ export const addServicePrice = async (req: Request, res: Response): Promise<void
   const { serviceId } = param<{ serviceId: number }>(req);
   const service = await propertyService.addServicePrice(auth.userId, serviceId, req.body as CreateServicePriceInput, getRequestContext(req));
   ApiResponse.success(res, { service }, 'Thêm lịch sử giá dịch vụ thành công.', 201);
-};
-
-export const listAssignableStaffRoles = async (_req: Request, res: Response): Promise<void> => {
-  const roles = await staffService.getAssignableStaffRoles();
-  ApiResponse.success(res, { roles }, 'Lấy danh sách vai trò nhân viên thành công.', 200);
-};
-
-export const listHouseStaff = async (req: Request, res: Response): Promise<void> => {
-  const { houseId } = param<{ houseId: number }>(req);
-  const query = req.validatedQuery as import('../validators/property.validator').ListStaffQuery;
-  const result = await staffService.listStaffForHouse(houseId, query);
-  ApiResponse.paginated(res, result.staff, query.page, query.limit, result.total, 'Lấy danh sách nhân viên thành công.');
-};
-
-export const assignHouseStaff = async (req: Request, res: Response): Promise<void> => {
-  const { houseId } = param<{ houseId: number }>(req);
-  const access = req.rbac;
-  if (access === undefined) throw appError('UNAUTHENTICATED');
-  const assignment = await staffService.addStaffToHouse(access as UserAccessSnapshot, houseId, req.body as import('../validators/property.validator').AssignStaffInput, getRequestContext(req));
-  ApiResponse.success(res, { assignment }, 'Phân công nhân viên thành công.', 201);
-};
-
-export const updateHouseStaffAssignment = async (req: Request, res: Response): Promise<void> => {
-  const auth = requireAuth(req);
-  const { houseId, userId, assignmentId } = param<{ houseId: number; userId: number; assignmentId: number }>(req);
-  const { expiresAt } = req.body as { expiresAt: Date | null };
-  const assignment = await staffService.updateStaffAssignment(auth.userId, houseId, userId, assignmentId, expiresAt, getRequestContext(req));
-  ApiResponse.success(res, { assignment }, 'Cập nhật phân công nhân viên thành công.', 200);
-};
-
-export const revokeHouseStaffAssignment = async (req: Request, res: Response): Promise<void> => {
-  const auth = requireAuth(req);
-  const { houseId, assignmentId } = param<{ houseId: number; assignmentId: number }>(req);
-  const assignment = await staffService.removeStaffFromHouse(auth.userId, houseId, assignmentId, getRequestContext(req));
-  ApiResponse.success(res, { assignment }, 'Đã gỡ phân công nhân viên.', 200);
-};
-
-export const revokeHouseStaffAssignmentById = async (req: Request, res: Response): Promise<void> => {
-  const auth = requireAuth(req);
-  const { houseId, userRoleId } = param<{ houseId: number; userRoleId: number }>(req);
-  const assignment = await staffService.removeStaffFromHouse(auth.userId, houseId, userRoleId, getRequestContext(req));
-  ApiResponse.success(res, { assignment }, 'Đã gỡ phân công nhân viên.', 200);
 };
 

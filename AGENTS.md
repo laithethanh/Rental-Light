@@ -26,13 +26,12 @@ Lớp mã: `route → controller → service (nghiệp vụ + transaction) → r
 
 ## 3. Kiểm tra quyền
  
-Mỗi role có `scopeType`. Một người có thể giữ nhiều role cùng lúc (ví dụ vừa là chủ trọ vừa là người thuê).
+Mỗi tài khoản chỉ giữ **một role đang hoạt động** tại một thời điểm (`uq_user_one_active_role`, cột sinh `user_roles.activeKey`); đổi role nghĩa là thu hồi role cũ rồi gán role mới.
  
 | scopeType | Ý nghĩa | Kiểm tra thêm |
 |---|---|---|
 | `platform` | Toàn hệ thống (admin) | Không |
 | `self` | Dữ liệu của chính mình | Chủ trọ: tài nguyên thuộc nhà mình sở hữu (`houses.landlordId`). Người thuê: là chủ thể của tài nguyên (`contracts.tenantId`, `payments.payerId`, `deposits.userId`...) |
-| `house` | Gắn với 1 nhà (`user_roles.houseId`) | Nhà của tài nguyên phải trùng `houseId` của role |
  
 Câu truy vấn nền (dùng khi nạp quyền, kết quả cache theo `userId`, xóa cache khi `user_roles` đổi):
  
@@ -42,11 +41,10 @@ JOIN role_permissions rp ON rp.roleId = ur.roleId
 JOIN permissions p ON p.id = rp.permissionId AND p.isActive = TRUE
 WHERE ur.userId = ? AND p.code = ?
   AND ur.revokedAt IS NULL AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())
-  AND (ur.scopeType <> 'house' OR ur.houseId = ?)
 LIMIT 1;
 ```
- 
-Quy tắc: **cho phép nếu có ít nhất một role đủ quyền và đúng phạm vi**; với phạm vi `self` phải qua thêm bước kiểm tra quyền sở hữu. Không tin `houseId` do client gửi: luôn suy ra từ tài nguyên.
+
+Quy tắc: **cho phép khi role đang hoạt động có mã quyền tương ứng**; với phạm vi `self` phải qua thêm bước kiểm tra quyền sở hữu. Không tin `houseId` do client gửi: luôn suy ra từ tài nguyên.
  
 ### Suy ra nhà và chủ sở hữu từ tài nguyên
  
@@ -76,16 +74,16 @@ Viết một hàm `getHouseIdOf(loại, id)` dùng chung, có cache trong phạm
 | Thực thể | Chuyển trạng thái | Ai thực hiện |
 |---|---|---|
 | `landlord_profiles.kycStatus` | `pending` → `approved` / `rejected`; `approved` ↔ `suspended`; `rejected` → `pending` (nộp lại) | admin |
-| `houses.listingStatus` | `draft` → `pending_review` (chủ gửi); `pending_review` → `published` / `rejected` (admin); `rejected` → `pending_review`; `published` ↔ `hidden` | chủ/nhân viên, admin |
-| `rental_requests.status` | `pending` → `confirmed` / `rejected` / `canceled`; `confirmed` → `viewed` / `no_show` / `canceled`; `viewed` → `completed` / `canceled` | người thuê, chủ/nhân viên |
-| `deposits.status` | `pending` → `held` (có thanh toán thành công) / `expired` (job) / `canceled`; `held` → `converted` (hợp đồng có hiệu lực) / `refunded` / `forfeited`; `converted` → `refunded` / `forfeited` (khi quyết toán) | hệ thống, chủ/nhân viên |
-| `contracts.status` | `draft` → `pending_signature` → `active` → `finished` → `liquidated`; `draft`/`pending_signature` → `terminated`; `active` → `terminated` → `liquidated` (xem D12) | chủ/nhân viên |
-| `bills.status` | `draft` → `unpaid` → `partial` → `paid`; `unpaid`/`partial` → `overdue` (job); `overdue` → `partial`/`paid`; `draft`/`unpaid` → `canceled` | chủ/nhân viên, job |
-| `payments.status` | `pending` → `awaiting_confirmation` (người trả báo đã chuyển) → `success` / `failed` / `canceled`; thu qua cổng: `pending` → `success` / `failed`; `success` → `refunded` | người trả, chủ/nhân viên, webhook |
-| `maintenance_requests.status` | `open` → `assigned` → `processing` → `fixed`; `open`/`assigned` → `rejected` / `canceled` | người thuê, chủ/nhân viên |
-| `move_out_requests.status` | `pending` → `approved` → `completed`; `pending` → `rejected` / `canceled` | người thuê, chủ/nhân viên |
-| `contract_settlements.status` | `draft` → `confirmed` → `completed` | chủ/nhân viên |
-| `deposit_refund_transfers.status` | `pending` → `success` / `failed` / `canceled` | chủ/nhân viên |
+| `houses.listingStatus` | `draft` → `pending_review` (chủ gửi); `pending_review` → `published` / `rejected` (admin); `rejected` → `pending_review`; `published` ↔ `hidden` | chủ trọ, admin |
+| `rental_requests.status` | `pending` → `confirmed` / `rejected` / `canceled`; `confirmed` → `viewed` / `no_show` / `canceled`; `viewed` → `completed` / `canceled` | người thuê, chủ trọ |
+| `deposits.status` | `pending` → `held` (có thanh toán thành công) / `expired` (job) / `canceled`; `held` → `converted` (hợp đồng có hiệu lực) / `refunded` / `forfeited`; `converted` → `refunded` / `forfeited` (khi quyết toán) | hệ thống, chủ trọ |
+| `contracts.status` | `draft` → `pending_signature` → `active` → `finished` → `liquidated`; `draft`/`pending_signature` → `terminated`; `active` → `terminated` → `liquidated` (xem D12) | chủ trọ |
+| `bills.status` | `draft` → `unpaid` → `partial` → `paid`; `unpaid`/`partial` → `overdue` (job); `overdue` → `partial`/`paid`; `draft`/`unpaid` → `canceled` | chủ trọ, job |
+| `payments.status` | `pending` → `awaiting_confirmation` (người trả báo đã chuyển) → `success` / `failed` / `canceled`; thu qua cổng: `pending` → `success` / `failed`; `success` → `refunded` | người trả, chủ trọ, webhook |
+| `maintenance_requests.status` | `open` → `assigned` → `processing` → `fixed`; `open`/`assigned` → `rejected` / `canceled` | người thuê, chủ trọ |
+| `move_out_requests.status` | `pending` → `approved` → `completed`; `pending` → `rejected` / `canceled` | người thuê, chủ trọ |
+| `contract_settlements.status` | `draft` → `confirmed` → `completed` | chủ trọ |
+| `deposit_refund_transfers.status` | `pending` → `success` / `failed` / `canceled` | chủ trọ |
 | `payment_refunds.status` | `pending` → `processing` → `success` / `failed`; `pending` → `canceled` | admin, hệ thống |
 | `landlord_payouts.status` | `pending` → `processing` → `paid` / `failed`; `pending` → `canceled`; `failed` → `pending` | admin |
 | `payout_refund_recoveries.status` | `pending` → `recovered` / `failed` / `canceled` | admin, hệ thống |

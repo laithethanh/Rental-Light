@@ -6,7 +6,6 @@ export const PERMISSION_CODES = {
   ACCOUNTS_KYC_REJECT: 'accounts:kyc_reject',
   ROLE_VIEW: 'role:view',
   ROLE_ASSIGN: 'role:assign',
-  STAFF_MANAGE: 'staff:manage',
   HOUSE_VIEW: 'house:view',
   HOUSE_CREATE: 'house:create',
   HOUSE_UPDATE: 'house:update',
@@ -57,19 +56,63 @@ export type PermissionCode = (typeof PERMISSION_CODES)[keyof typeof PERMISSION_C
 
 export const ROLE_NAMES = {
   ADMIN: 'admin',
-  LANDLORD_MANAGER: 'landlord_manager',
+  LANDLORD: 'landlord',
   TENANT: 'tenant',
-  HOUSE_MANAGER: 'house_manager',
-  HOUSE_CARETAKER: 'house_caretaker',
-  HOUSE_ACCOUNTANT: 'house_accountant',
 } as const;
 
 export type RoleName = (typeof ROLE_NAMES)[keyof typeof ROLE_NAMES];
 
-export const STAFF_ASSIGNABLE_ROLE_NAMES: readonly RoleName[] = [
-  ROLE_NAMES.HOUSE_MANAGER,
-  ROLE_NAMES.HOUSE_CARETAKER,
-  ROLE_NAMES.HOUSE_ACCOUNTANT,
-];
-
 export const ADMIN_ROLE_NAME = ROLE_NAMES.ADMIN;
+
+/**
+ * Mỗi tài khoản chỉ giữ duy nhất một vai trò, ứng với một cổng (tenant | landlord | admin).
+ * Cổng được suy ra từ vai trò đang hoạt động, không lưu cột riêng.
+ */
+export const CLIENT_APPS = ['tenant', 'landlord', 'admin'] as const;
+export type ClientApp = (typeof CLIENT_APPS)[number];
+
+export const CLIENT_APP_ROLE_NAMES: Readonly<Record<ClientApp, readonly RoleName[]>> = {
+  tenant: [ROLE_NAMES.TENANT],
+  landlord: [ROLE_NAMES.LANDLORD],
+  admin: [ROLE_NAMES.ADMIN],
+};
+
+export const normalizeClientApp = (value: unknown): ClientApp | null => {
+  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
+
+  return (CLIENT_APPS as readonly string[]).includes(normalized)
+    ? (normalized as ClientApp)
+    : null;
+};
+
+export const portalOfRoleName = (roleName: string): ClientApp | null => {
+  for (const app of CLIENT_APPS) {
+    if (CLIENT_APP_ROLE_NAMES[app].includes(roleName as RoleName)) {
+      return app;
+    }
+  }
+
+  return null;
+};
+
+/**
+ * Trả về cổng duy nhất của tập vai trò; `mixed` nếu tài khoản đang giữ vai trò
+ * của nhiều cổng; `null` nếu chưa có vai trò nào (tài khoản mới/không vai trò).
+ */
+export const portalOfRoles = (roleNames: readonly string[]): ClientApp | 'mixed' | null => {
+  const portals = new Set<ClientApp>();
+
+  for (const roleName of roleNames) {
+    const portal = portalOfRoleName(roleName);
+
+    if (portal !== null) {
+      portals.add(portal);
+    }
+  }
+
+  if (portals.size === 0) {
+    return null;
+  }
+
+  return portals.size === 1 ? [...portals][0] : 'mixed';
+};

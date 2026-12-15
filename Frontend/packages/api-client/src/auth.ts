@@ -97,6 +97,7 @@ export interface AuthApi {
     payload: RequestRegistrationOtpPayload,
   ): Promise<RegistrationOtpResult>;
   registerTenant(payload: RegisterTenantPayload): Promise<RegisteredTenant>;
+  registerLandlord(payload: RegisterTenantPayload): Promise<RegisteredTenant>;
   requestPasswordReset(
     payload: RequestPasswordResetPayload,
   ): Promise<PasswordResetOtpResult>;
@@ -122,6 +123,8 @@ export function createAuthApi(client: ApiClient): AuthApi {
       }),
     registerTenant: (payload) =>
       client.post<RegisteredTenant>("/auth/register", payload),
+    registerLandlord: (payload) =>
+      client.post<RegisteredTenant>("/auth/landlord/register", payload),
     requestPasswordReset: (payload) =>
       client.post<PasswordResetOtpResult>("/auth/password/forgot", {
         identifier: payload.identifier,

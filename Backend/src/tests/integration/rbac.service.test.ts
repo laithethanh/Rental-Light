@@ -12,7 +12,6 @@ import {
 } from '../../services/rbac.service';
 import { resetDatabase } from '../helpers/database';
 import {
-  createHouse,
   createRoleAssignment,
   createUser,
   findRoleId,
@@ -22,19 +21,10 @@ import {
 
 const assignSelfRole = async (
   userId: number,
-  name: 'tenant' | 'landlord_manager',
+  name: 'tenant' | 'landlord',
 ): Promise<number> => {
   const roleId = await findRoleId(sequelize, name);
   return createRoleAssignment(sequelize, { userId, roleId, scopeType: 'self' });
-};
-
-const assignHouseRole = async (
-  userId: number,
-  houseId: number,
-  name: 'house_manager' | 'house_caretaker' | 'house_accountant',
-): Promise<number> => {
-  const roleId = await findRoleId(sequelize, name);
-  return createRoleAssignment(sequelize, { userId, roleId, scopeType: 'house', houseId });
 };
 
 beforeEach(async () => {
@@ -60,7 +50,6 @@ describe('getAccessSnapshot', () => {
         module: 'bill',
         action: 'view',
         scopeType: 'self',
-        houseId: null,
       }),
     );
     expect(snapshot.permissions.some((p) => p.code === 'accounts:manage_others')).toBe(false);
@@ -68,7 +57,6 @@ describe('getAccessSnapshot', () => {
 
   it('returns platform-scoped permissions for an admin', async () => {
     const admin = await createUser(sequelize);
-    await assignSelfRole(admin, 'tenant');
     const adminRoleId = await findRoleId(sequelize, 'admin');
     await createRoleAssignment(sequelize, {
       userId: admin,
@@ -79,62 +67,30 @@ describe('getAccessSnapshot', () => {
     const permissions = await getEffectivePermissions(admin);
 
     expect(permissions).toContainEqual(
-      expect.objectContaining({ code: 'role:assign', scopeType: 'platform', houseId: null }),
+      expect.objectContaining({ code: 'role:assign', scopeType: 'platform' }),
     );
     expect(permissions.some((p) => p.code === 'system:settings')).toBe(true);
   });
 
-  it('returns house-scoped permissions bound to the assigned house', async () => {
+  it('returns self-scoped permissions for a landlord', async () => {
     const landlord = await createUser(sequelize);
-    const manager = await createUser(sequelize);
-    const house = await createHouse(sequelize, landlord);
-    await assignHouseRole(manager, house, 'house_manager');
+    await assignSelfRole(landlord, 'landlord');
 
-    const snapshot = await getAccessSnapshot(manager);
+    const snapshot = await getAccessSnapshot(landlord);
 
     expect(snapshot.permissions).toContainEqual(
-      expect.objectContaining({ code: 'bill:manage', scopeType: 'house', houseId: house }),
-    );
-    expect(snapshot.permissions.every((p) => p.houseId === house)).toBe(true);
-  });
-
-  it('unions permissions from every active role of the user', async () => {
-    const landlord = await createUser(sequelize);
-    const user = await createUser(sequelize);
-    const house = await createHouse(sequelize, landlord);
-    await assignSelfRole(user, 'tenant');
-    await assignSelfRole(user, 'landlord_manager');
-    await assignHouseRole(user, house, 'house_accountant');
-
-    const snapshot = await getAccessSnapshot(user);
-
-    expect(snapshot.permissions).toContainEqual(
-      expect.objectContaining({ code: 'bill:view', scopeType: 'self' }),
+      expect.objectContaining({ code: 'bill:manage', scopeType: 'self' }),
     );
     expect(snapshot.permissions).toContainEqual(
       expect.objectContaining({ code: 'house:create', scopeType: 'self' }),
     );
-    expect(snapshot.permissions).toContainEqual(
-      expect.objectContaining({ code: 'bill:manage', scopeType: 'house', houseId: house }),
-    );
   });
 
-  it('keeps one grant per house when the same role is assigned to two houses', async () => {
-    const landlord = await createUser(sequelize);
-    const manager = await createUser(sequelize);
-    const firstHouse = await createHouse(sequelize, landlord);
-    const secondHouse = await createHouse(sequelize, landlord);
-    await assignHouseRole(manager, firstHouse, 'house_manager');
-    await assignHouseRole(manager, secondHouse, 'house_manager');
+  it('resolves the single active role of an account', async () => {
+    const user = await createUser(sequelize);
+    await assignSelfRole(user, 'landlord');
 
-    const snapshot = await getAccessSnapshot(manager);
-    const billManageGrants = snapshot.permissions.filter((p) => p.code === 'bill:manage');
-
-    expect(billManageGrants.map((p) => p.houseId).sort((a, b) => Number(a) - Number(b))).toEqual([
-      firstHouse,
-      secondHouse,
-    ]);
-    expect(await getActiveRoleNames(manager)).toEqual(['house_manager']);
+    expect(await getActiveRoleNames(user)).toEqual(['landlord']);
   });
 
   it('excludes a revoked role assignment', async () => {
@@ -264,22 +220,14 @@ describe('getAccessSnapshot', () => {
 });
 
 describe('getActiveRoleAssignments', () => {
-  it('returns role summaries ordered by role name, scope and house', async () => {
-    const landlord = await createUser(sequelize);
+  it('returns the active role summary of the account', async () => {
     const user = await createUser(sequelize);
-    const house = await createHouse(sequelize, landlord);
     await assignSelfRole(user, 'tenant');
-    await assignHouseRole(user, house, 'house_accountant');
 
     const roles = await getActiveRoleAssignments(user);
 
     expect(roles).toEqual([
-      expect.objectContaining({
-        name: 'house_accountant',
-        scopeType: 'house',
-        houseId: house,
-      }),
-      expect.objectContaining({ name: 'tenant', scopeType: 'self', houseId: null }),
+      expect.objectContaining({ name: 'tenant', scopeType: 'self' }),
     ]);
   });
 

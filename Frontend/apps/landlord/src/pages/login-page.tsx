@@ -2,7 +2,7 @@ import { getApiErrorMessage, setAccessToken } from "@repo/api-client";
 import { useSession } from "@repo/ui/vite";
 import { Building2, Loader2, Lock, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { login } from "../lib/auth-api";
 
 export function LoginPage() {
@@ -116,6 +116,13 @@ export function LoginPage() {
             {loading ? "Đang đăng nhập…" : "Đăng nhập"}
           </button>
         </form>
+
+        <p className="mt-4 text-center text-sm text-muted-foreground">
+          Chưa có tài khoản chủ trọ?{" "}
+          <Link to="/register" className="font-medium text-primary hover:underline">
+            Đăng ký ngay
+          </Link>
+        </p>
       </div>
     </div>
   );

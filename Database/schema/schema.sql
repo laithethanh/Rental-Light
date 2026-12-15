@@ -15,8 +15,7 @@ CREATE TABLE users (
     email             VARCHAR(100) NULL,
     password          VARCHAR(255) NOT NULL COMMENT 'Hash bcrypt/argon2, KHÔNG lưu plaintext',
     avatarMediaId     BIGINT UNSIGNED NULL,
-    status            ENUM('active','locked','pending_landlord_upgrade') NOT NULL DEFAULT 'active',
-    statusBeforeLock  ENUM('active','pending_landlord_upgrade') NULL COMMENT 'Trạng thái trước khi bị quản trị viên khóa; dùng để khôi phục chính xác khi mở khóa',
+    status            ENUM('active','locked') NOT NULL DEFAULT 'active',
     phoneVerifiedAt   DATETIME NULL,
     emailVerifiedAt   DATETIME NULL,
     lastLoginAt       DATETIME NULL,
@@ -226,16 +225,16 @@ CREATE TABLE device_tokens (
 -- =====================================================================
 CREATE TABLE roles (
     id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    name          VARCHAR(50) NOT NULL UNIQUE COMMENT 'Stable identifier — không bao giờ thay (admin, landlord_manager...). Ứng dụng dùng code này để tra quyền',
+    name          VARCHAR(50) NOT NULL UNIQUE COMMENT 'Stable identifier — không bao giờ thay (admin, landlord, tenant). Ứng dụng dùng code này để tra quyền',
     displayName   VARCHAR(100) NOT NULL COMMENT 'Tên hiển thị người dùng',
     description   VARCHAR(255) NULL,
     isSystem      BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'Vai trò hệ thống: không cho xóa bằng giao diện người dùng',
-    scopeType     ENUM('platform','self','house') NOT NULL COMMENT 'platform=toàn hệ thống; self=dữ liệu của chính mình (chủ trọ/người thuê); house=gắn với 1 nhà cụ thể',
+    scopeType     ENUM('platform','self') NOT NULL COMMENT 'platform=toàn hệ thống; self=dữ liệu của chính mình (chủ trọ/người thuê)',
     createdAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updatedAt     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_role_scope (id, scopeType),
     CONSTRAINT chk_role_name CHECK (LENGTH(TRIM(name)) > 0)
-) ENGINE=InnoDB COMMENT '6 vai trò hệ thống: admin, landlord_manager, tenant, house_manager, house_caretaker, house_accountant';
+) ENGINE=InnoDB COMMENT '3 vai trò hệ thống: admin (platform), landlord (self), tenant (self)';
 
 CREATE TABLE permissions (
     id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -385,24 +384,16 @@ CREATE TABLE user_roles (
     id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     userId      BIGINT UNSIGNED NOT NULL,
     roleId      BIGINT UNSIGNED NOT NULL,
-    scopeType   ENUM('platform','self','house') NOT NULL COMMENT 'Bản sao roles.scopeType; FK kép đảm bảo luôn khớp',
-    houseId     BIGINT UNSIGNED NULL COMMENT 'Bắt buộc khi scopeType=house, NULL với scope khác',
+    scopeType   ENUM('platform','self') NOT NULL COMMENT 'Bản sao roles.scopeType; FK kép đảm bảo luôn khớp',
     grantedBy   BIGINT UNSIGNED NULL,
     grantedAt   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expiresAt   DATETIME NULL,
     revokedAt   DATETIME NULL,
-    houseKey    BIGINT UNSIGNED AS (COALESCE(houseId, 0)) STORED,
     activeKey   TINYINT AS (IF(revokedAt IS NULL, 1, NULL)) STORED,
-    UNIQUE KEY uq_user_role_active (userId, roleId, houseKey, activeKey),
-    KEY idx_ur_user (userId, activeKey),
-    KEY idx_ur_house (houseId, activeKey),
+    UNIQUE KEY uq_user_one_active_role (userId, activeKey),
     KEY idx_ur_role (roleId),
-    CONSTRAINT chk_ur_scope CHECK (
-        (scopeType = 'house' AND houseId IS NOT NULL) OR (scopeType <> 'house' AND houseId IS NULL)
-    ),
     CONSTRAINT fk_ur_role FOREIGN KEY (roleId, scopeType) REFERENCES roles(id, scopeType) ON DELETE RESTRICT,
     FOREIGN KEY (userId) REFERENCES users(id) ON DELETE RESTRICT,
-    FOREIGN KEY (houseId) REFERENCES houses(id) ON DELETE RESTRICT,
     FOREIGN KEY (grantedBy) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB COMMENT 'RBAC: gán vai trò cho người dùng, có thể gỡ bằng revokedAt';
 

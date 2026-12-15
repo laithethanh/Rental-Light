@@ -84,7 +84,6 @@ export const assignRoleToUser = async (req: Request, res: Response): Promise<voi
     {
       userId,
       roleId: payload.roleId,
-      houseId: payload.houseId ?? null,
       expiresAt: payload.expiresAt ?? null,
     },
     getRequestContext(req),

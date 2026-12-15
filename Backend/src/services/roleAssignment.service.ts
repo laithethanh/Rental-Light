@@ -1,4 +1,4 @@
-import { Op, type Transaction } from 'sequelize';
+import { type Transaction } from 'sequelize';
 import { Role, UserRole, type RoleScopeType } from '../models';
 import { appError } from '../utils/AppError';
 
@@ -6,7 +6,6 @@ export interface EnsureRoleAssignmentInput {
   userId: number;
   roleName: string;
   scopeType: RoleScopeType;
-  houseId?: number | null;
   grantedBy: number | null;
   transaction: Transaction;
 }
@@ -19,7 +18,10 @@ export interface EnsuredRoleAssignment {
 /**
  * Assigns a role inside an existing transaction without the actor permission
  * checks used by the interactive admin flow. Only call this from trusted
- * system workflows (for example, KYC approval granting `landlord_manager`).
+ * system workflows (for example, KYC approval granting `landlord`).
+ *
+ * Mỗi tài khoản chỉ giữ duy nhất một vai trò: mọi phân quyền đang mở của user
+ * sẽ bị thu hồi trước khi gán vai trò mới.
  */
 export const ensureRoleAssignmentInTransaction = async (
   input: EnsureRoleAssignmentInput,
@@ -38,36 +40,34 @@ export const ensureRoleAssignmentInTransaction = async (
     throw appError('ROLE_SCOPE_MISMATCH');
   }
 
-  const houseId = input.scopeType === 'house' ? (input.houseId ?? null) : null;
-
-  const existing = (await UserRole.findOne({
-    where: {
-      userId: input.userId,
-      roleId: role.id,
-      revokedAt: null,
-      ...(houseId === null ? { houseId: { [Op.is]: null } } : { houseId }),
-    },
+  const openAssignments = (await UserRole.findAll({
+    where: { userId: input.userId, revokedAt: null },
     transaction: input.transaction,
     lock: input.transaction.LOCK.UPDATE,
-  })) as
-    | {
-        id: number;
-        scopeType: RoleScopeType;
-        expiresAt: Date | null;
-      }
-    | null;
+  })) as unknown as {
+    id: number;
+    roleId: number;
+    scopeType: RoleScopeType;
+    expiresAt: Date | null;
+  }[];
 
-  if (existing !== null) {
-    const stillActive =
-      existing.expiresAt === null || existing.expiresAt.getTime() > Date.now();
+  const notExpired = (assignment: { expiresAt: Date | null }): boolean =>
+    assignment.expiresAt === null || assignment.expiresAt.getTime() > Date.now();
 
-    if (stillActive && existing.scopeType === input.scopeType) {
-      return { assignmentId: existing.id, created: false };
-    }
+  const existing = openAssignments.find(
+    (assignment) => assignment.roleId === role.id && notExpired(assignment),
+  );
 
+  if (existing !== undefined) {
+    return { assignmentId: existing.id, created: false };
+  }
+
+  const revokedAt = new Date();
+
+  for (const assignment of openAssignments) {
     await UserRole.update(
-      { revokedAt: new Date() },
-      { where: { id: existing.id }, transaction: input.transaction },
+      { revokedAt },
+      { where: { id: assignment.id, revokedAt: null }, transaction: input.transaction },
     );
   }
 
@@ -76,7 +76,6 @@ export const ensureRoleAssignmentInTransaction = async (
       userId: input.userId,
       roleId: role.id,
       scopeType: role.scopeType,
-      houseId,
       grantedBy: input.grantedBy,
       expiresAt: null,
       revokedAt: null,

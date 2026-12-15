@@ -70,9 +70,8 @@ const serviceScope = async (req: Request): Promise<ResourceScope> => {
   return { ...scope, subjectUserIds: [] };
 };
 
-// House-scoped grant (house_manager) matches by houseId; owner-only actions
-// must therefore resolve a scope with houseId = null so only the landlord's
-// self grant (or a platform admin) can pass.
+// Owner-only actions resolve a scope with houseId = null so only the
+// landlord's self grant (or a platform admin) can pass.
 const houseStrictOwnerScope = async (req: Request): Promise<ResourceScope> => {
   const houseId = Number(req.params.houseId);
   const scope = await getResourceScope(req, 'house', houseId);

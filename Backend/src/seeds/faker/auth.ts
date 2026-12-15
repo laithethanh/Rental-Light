@@ -35,7 +35,6 @@ import {
 const DEMO_PASSWORD = 'Demo@12345';
 const LANDLORD_COUNT = 40;
 const TENANT_COUNT = 600;
-const STAFF_COUNT = 120;
 
 export interface MediaPools {
   house: number[];
@@ -55,7 +54,6 @@ export interface AuthSeedResult {
   admins: SeedUser[];
   landlords: SeedUser[];
   tenants: SeedUser[];
-  staff: SeedUser[];
   demo: {
     admin: SeedUser;
     landlord: SeedUser;
@@ -80,7 +78,6 @@ const buildUserRows = (password: string) => {
     phone: string,
     email: string | null,
     status: SeedUser['status'],
-    statusBeforeLock: string | null,
     extra: Record<string, unknown> = {},
   ): void => {
     const createdAt = dateAgo(faker.number.int({ min: 20, max: 720 }));
@@ -91,7 +88,6 @@ const buildUserRows = (password: string) => {
       password,
       avatarMediaId: null,
       status,
-      statusBeforeLock,
       phoneVerifiedAt: chance(0.9) ? createdAt : null,
       emailVerifiedAt: email === null ? null : chance(0.8) ? createdAt : null,
       lastLoginAt: chance(0.8) ? dateAgo(faker.number.int({ min: 0, max: 60 })) : null,
@@ -113,7 +109,6 @@ const buildUserRows = (password: string) => {
     '+84900000001',
     'admin@demo.rental',
     'active',
-    null,
   );
   pushUser(
     'admin',
@@ -122,18 +117,11 @@ const buildUserRows = (password: string) => {
     '+84900000011',
     'admin2@demo.rental',
     'locked',
-    'active',
   );
 
   for (let index = 0; index < LANDLORD_COUNT; index += 1) {
     const demo = index === 0;
-    const status = demo
-      ? 'active'
-      : index === 1
-        ? 'pending_landlord_upgrade'
-        : index === 2
-          ? 'locked'
-          : 'active';
+    const status = index === 2 ? 'locked' : 'active';
     pushUser(
       'landlord',
       index,
@@ -141,11 +129,6 @@ const buildUserRows = (password: string) => {
       demo ? '+84900000002' : phoneFor(100 + index),
       demo ? 'landlord@demo.rental' : emailFor('landlord', index),
       status,
-      status === 'locked'
-        ? 'active'
-        : status === 'pending_landlord_upgrade'
-          ? 'pending_landlord_upgrade'
-          : null,
     );
   }
 
@@ -158,19 +141,6 @@ const buildUserRows = (password: string) => {
       demo ? '+84900000003' : phoneFor(1_000 + index),
       demo ? 'tenant@demo.rental' : emailFor('tenant', index),
       'active',
-      null,
-    );
-  }
-
-  for (let index = 0; index < STAFF_COUNT; index += 1) {
-    pushUser(
-      'staff',
-      index,
-      faker.person.fullName(),
-      phoneFor(2_000 + index),
-      emailFor('staff', index),
-      'active',
-      null,
     );
   }
 
@@ -514,8 +484,8 @@ const seedPrimaryRoles = async (
   admins: SeedUser[],
 ): Promise<Record<string, number>> => {
   const roles = (await Role.findAll({
-    attributes: ['id', 'name', 'scopeType'],
-  })) as unknown as Array<{ id: number; name: string; scopeType: string }>;
+    attributes: ['id', 'name'],
+  })) as unknown as Array<{ id: number; name: string }>;
   const roleIds = Object.fromEntries(roles.map((role) => [role.name, Number(role.id)]));
   const grantedBy = admins[0]?.id ?? null;
   const rows: Array<Record<string, unknown>> = [];
@@ -525,7 +495,6 @@ const seedPrimaryRoles = async (
       userId: admin.id,
       roleId: roleIds.admin,
       scopeType: 'platform',
-      houseId: null,
       grantedBy,
       grantedAt: dateAgo(500),
       expiresAt: null,
@@ -536,9 +505,8 @@ const seedPrimaryRoles = async (
   for (const landlord of users.filter((user) => user.kind === 'landlord')) {
     rows.push({
       userId: landlord.id,
-      roleId: roleIds.landlord_manager,
+      roleId: roleIds.landlord,
       scopeType: 'self',
-      houseId: null,
       grantedBy,
       grantedAt: dateAgo(faker.number.int({ min: 20, max: 450 })),
       expiresAt: null,
@@ -551,7 +519,6 @@ const seedPrimaryRoles = async (
       userId: tenant.id,
       roleId: roleIds.tenant,
       scopeType: 'self',
-      houseId: null,
       grantedBy,
       grantedAt: dateAgo(faker.number.int({ min: 1, max: 600 })),
       expiresAt: null,
@@ -711,12 +678,11 @@ export const seedAuth = async (): Promise<AuthSeedResult> => {
   const admins = users.filter((user) => user.kind === 'admin');
   const landlords = users.filter((user) => user.kind === 'landlord');
   const tenants = users.filter((user) => user.kind === 'tenant');
-  const staff = users.filter((user) => user.kind === 'staff');
   const media = await seedMedia(users);
   await seedIdentities(users, media, admins);
   const banks = await seedBankAccounts(users);
   const roleIds = await seedPrimaryRoles(users, admins);
-  await seedAuthFixtures(users, [...admins, ...landlords, ...tenants, ...staff]);
+  await seedAuthFixtures(users, [...admins, ...landlords, ...tenants]);
 
   const demoAdmin = admins[0];
   const demoLandlord = landlords[0];
@@ -730,7 +696,6 @@ export const seedAuth = async (): Promise<AuthSeedResult> => {
     admins,
     landlords,
     tenants,
-    staff,
     demo: { admin: demoAdmin, landlord: demoLandlord, tenant: demoTenant },
     roleIds,
     media,

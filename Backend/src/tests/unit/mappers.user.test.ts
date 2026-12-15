@@ -5,7 +5,7 @@ import { toPublicUser, toRoleSummary } from '../../mappers/user.mapper';
 const createdAt = new Date('2026-01-01T00:00:00.000Z');
 const updatedAt = new Date('2026-01-02T00:00:00.000Z');
 
-const userSource = (): UserAttributes & { password: string; statusBeforeLock: string } =>
+const userSource = (): UserAttributes & { password: string } =>
   ({
     id: 7,
     fullName: 'Nguyen Van A',
@@ -14,7 +14,6 @@ const userSource = (): UserAttributes & { password: string; statusBeforeLock: st
     avatarMediaId: null,
     password: '$argon2id$secret-hash',
     status: 'active',
-    statusBeforeLock: 'active',
     phoneVerifiedAt: createdAt,
     emailVerifiedAt: null,
     lastLoginAt: createdAt,
@@ -23,7 +22,7 @@ const userSource = (): UserAttributes & { password: string; statusBeforeLock: st
     deletedAt: null,
     createdAt,
     updatedAt,
-  }) as unknown as UserAttributes & { password: string; statusBeforeLock: string };
+  }) as unknown as UserAttributes & { password: string };
 
 describe('User mapper', () => {
   it('chỉ trả về các trường công khai', () => {
@@ -43,25 +42,22 @@ describe('User mapper', () => {
       updatedAt,
     });
     expect(result).not.toHaveProperty('password');
-    expect(result).not.toHaveProperty('statusBeforeLock');
     expect(result).not.toHaveProperty('failedLoginCount');
     expect(result).not.toHaveProperty('lockedUntil');
     expect(result).not.toHaveProperty('deletedAt');
   });
 
-  it('ánh xạ tóm tắt vai trò kèm houseId', () => {
+  it('ánh xạ tóm tắt vai trò', () => {
     const role = {
-      name: 'house_manager',
+      name: 'landlord',
       displayName: 'Quản lý nhà',
-      scopeType: 'house',
+      scopeType: 'self',
     } as RoleAttributes;
 
-    expect(toRoleSummary(role, 12)).toEqual({
-      name: 'house_manager',
+    expect(toRoleSummary(role)).toEqual({
+      name: 'landlord',
       displayName: 'Quản lý nhà',
-      scopeType: 'house',
-      houseId: 12,
+      scopeType: 'self',
     });
-    expect(toRoleSummary(role, null).houseId).toBeNull();
   });
 });

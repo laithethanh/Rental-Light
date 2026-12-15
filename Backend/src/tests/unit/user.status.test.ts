@@ -12,15 +12,13 @@ const getThrownError = (callback: () => void): unknown => {
 };
 
 describe('User status', () => {
-  it('từ chối thao tác ghi từ tài khoản bị khóa', () => {
+  it('rejects writes from locked accounts', () => {
     expect(getThrownError(() => assertUserActive({ status: 'locked' }))).toMatchObject({ code: 'ACCOUNT_NOT_ACTIVE' });
     expect(isUserActive({ status: 'locked' })).toBe(false);
   });
 
-  it('cho phép tài khoản active và pending_landlord_upgrade', () => {
+  it('allows active accounts', () => {
     expect(() => assertUserActive({ status: 'active' })).not.toThrow();
-    expect(() => assertUserActive({ status: 'pending_landlord_upgrade' })).not.toThrow();
     expect(isUserActive({ status: 'active' })).toBe(true);
-    expect(isUserActive({ status: 'pending_landlord_upgrade' })).toBe(true);
   });
 });

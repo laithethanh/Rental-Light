@@ -17,7 +17,6 @@ import {
   RoomService,
   Service,
   ServicePriceHistory,
-  UserRole,
 } from '../models';
 import type {
   HouseAttributes,
@@ -170,14 +169,9 @@ const toImages = async <T extends { id: number; mediaId: number; isPrimary: bool
   return rows.map((image) => ({ ...image, url: urls.get(image.mediaId) ?? null }));
 };
 
-export const listLandlordHouses = async (userId: number, query: ListHousesQuery, accessibleHouseIds: number[] = []) => {
-  const result = await repository.listHouses(userId, query, accessibleHouseIds);
+export const listLandlordHouses = async (userId: number, query: ListHousesQuery) => {
+  const result = await repository.listHouses(userId, query);
   return { houses: result.rows.map((row) => plain<Record<string, unknown>>(row)), total: result.total };
-};
-
-export const listLandlordHousesForActor = async (userId: number, query: ListHousesQuery) => {
-  const accessibleHouseIds = await repository.listAccessibleHouseIds(userId);
-  return listLandlordHouses(userId, query, accessibleHouseIds);
 };
 
 export const createHouse = async (userId: number, input: CreateHouseInput, context: RequestContext) => {
@@ -322,18 +316,9 @@ export const deleteHouse = async (actorId: number, houseId: number, context: Req
   await withTransactionRetry(async (transaction) => {
     const house = await repository.getHouseForUpdate(houseId, transaction);
     if (house === null) throw appError('HOUSE_NOT_FOUND');
-    const [roomsCount, servicesCount, staffCount] = await Promise.all([
+    const [roomsCount, servicesCount] = await Promise.all([
       Room.count({ where: { houseId }, transaction }),
       Service.count({ where: { houseId, isActive: true }, transaction }),
-      // UserRole is imported lazily through the association-independent model count below.
-      UserRole.count({
-        where: {
-          houseId,
-          revokedAt: null,
-          [Op.or]: [{ expiresAt: null }, { expiresAt: { [Op.gt]: new Date() } }],
-        },
-        transaction,
-      }),
     ]);
     const allRooms = (await Room.findAll({
       where: { houseId },
@@ -360,7 +345,7 @@ export const deleteHouse = async (actorId: number, houseId: number, context: Req
           }),
         ])
       : [0, 0];
-    if (activeContracts > 0 || activeDeposits > 0 || roomsCount > 0 || servicesCount > 0 || staffCount > 0) {
+    if (activeContracts > 0 || activeDeposits > 0 || roomsCount > 0 || servicesCount > 0) {
       throw appError('HOUSE_DELETE_BLOCKED');
     }
     const images = await HouseImage.findAll({ where: { houseId }, attributes: ['mediaId'], transaction });

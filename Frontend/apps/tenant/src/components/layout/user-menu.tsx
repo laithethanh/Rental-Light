@@ -3,7 +3,6 @@
 import { Menu } from "@base-ui/react/menu";
 import {
   Bell,
-  Building2,
   ChevronDown,
   ClipboardList,
   Heart,
@@ -15,7 +14,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useSession } from "@/hooks/use-session";
-import { LANDLORD_APP_URL, hasLandlordAccess } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 
 const initialsOf = (name: string): string =>
@@ -30,15 +28,13 @@ const itemClass =
   "flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-foreground outline-none transition-colors data-[highlighted]:bg-muted";
 
 export function UserMenu({ className }: { className?: string }) {
-  const { user, roles, logout } = useSession();
+  const { user, logout } = useSession();
   const router = useRouter();
   const [confirmLogout, setConfirmLogout] = useState(false);
 
   if (user === null) {
     return null;
   }
-
-  const isLandlord = hasLandlordAccess(roles);
 
   return (
     <Menu.Root>
@@ -63,17 +59,6 @@ export function UserMenu({ className }: { className?: string }) {
               <p className="truncate text-xs text-muted-foreground">{user.phone}</p>
             </div>
             <div className="my-1 h-px bg-border" />
-            {isLandlord && (
-              <Menu.Item
-                className={itemClass}
-                onClick={() => {
-                  window.open(LANDLORD_APP_URL, "_blank", "noopener,noreferrer");
-                }}
-              >
-                <Building2 className="size-4" aria-hidden />
-                Cổng chủ trọ
-              </Menu.Item>
-            )}
             <Menu.Item
               className={itemClass}
               onClick={() => router.push("/tai-khoan")}

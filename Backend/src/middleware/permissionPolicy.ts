@@ -23,17 +23,9 @@ export const isPermissionGranted = (
     return false;
   }
 
-  return grants.some((grant) => {
-    if (grant.scopeType === 'self') {
-      return (
-        scope.ownerUserIds.includes(userId) || scope.subjectUserIds.includes(userId)
-      );
-    }
-
-    if (grant.scopeType === 'house') {
-      return scope.houseId !== null && grant.houseId === scope.houseId;
-    }
-
-    return false;
-  });
+  return grants.some(
+    (grant) =>
+      grant.scopeType === 'self' &&
+      (scope.ownerUserIds.includes(userId) || scope.subjectUserIds.includes(userId)),
+  );
 };

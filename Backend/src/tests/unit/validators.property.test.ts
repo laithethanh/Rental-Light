@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  assignStaffSchema,
   createHouseSchema,
   createRoomSchema,
   houseVisibilitySchema,
@@ -91,18 +90,6 @@ describe('property validators', () => {
   it('deduplicates nothing silently and rejects invalid amenity ids', () => {
     expect(replaceRoomAmenitiesSchema.safeParse({ amenityIds: [1, 2, 3] }).success).toBe(true);
     expect(replaceRoomAmenitiesSchema.safeParse({ amenityIds: [1, 0] }).success).toBe(false);
-  });
-
-  it('only permits assignable house staff role IDs and valid staff IDs structurally', () => {
-    expect(assignStaffSchema.safeParse({ userId: 2, roleId: 3, expiresAt: null }).success).toBe(true);
-    expect(assignStaffSchema.safeParse({ userId: 0, roleId: 3 }).success).toBe(false);
-  });
-
-  it('requires exactly one user identity and exactly one role selector for staff assignment', () => {
-    expect(assignStaffSchema.safeParse({ roleId: 3 }).success).toBe(false);
-    expect(assignStaffSchema.safeParse({ userId: 2, phone: '0900000000', roleId: 3 }).success).toBe(false);
-    expect(assignStaffSchema.safeParse({ userId: 2 }).success).toBe(false);
-    expect(assignStaffSchema.safeParse({ userId: 2, roleId: 3, roleName: 'house_manager' }).success).toBe(false);
   });
 
   it('accepts only explicit visibility transitions', () => {

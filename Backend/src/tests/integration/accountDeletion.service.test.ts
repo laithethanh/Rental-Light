@@ -48,7 +48,7 @@ const blockerCodes = async (userId: number): Promise<AccountDeletionBlockerCode[
 
   try {
     const adminRoleId = await lockAdminRoleRow(transaction);
-    const rows = await sequelize.query<{ status: 'active' | 'locked' | 'pending_landlord_upgrade' }>(
+    const rows = await sequelize.query<{ status: 'active' | 'locked' }>(
       'SELECT status FROM users WHERE id = ?',
       { replacements: [userId], type: QueryTypes.SELECT },
     );
@@ -135,12 +135,6 @@ describe('collectAccountDeletionBlockers', () => {
     await createMoveOutRequest(sequelize, { contractId: asTenant, requestedBy: user });
     await createMaintenanceRequest(sequelize, { roomId: tenantRoom, tenantId: user });
     await createRentalRequest(sequelize, { userId: user, roomId: tenantRoom });
-    await createRoleAssignment(sequelize, {
-      userId: user,
-      roleId: await findRoleId(sequelize, 'house_caretaker'),
-      scopeType: 'house',
-      houseId: ownedHouse,
-    });
 
     expect((await blockerCodes(user)).sort()).toEqual(
       [
@@ -156,7 +150,6 @@ describe('collectAccountDeletionBlockers', () => {
         'OPEN_MAINTENANCE_REQUESTS',
         'PENDING_RENTAL_REQUESTS',
         'OWNED_HOUSES',
-        'ACTIVE_HOUSE_ROLES',
       ].sort(),
     );
   });
@@ -195,13 +188,6 @@ describe('collectAccountDeletionBlockers', () => {
       { userId: user, roomId: room },
       { status: 'rejected' },
     );
-    await insertRow(sequelize, 'user_roles', {
-      userId: user,
-      roleId: await findRoleId(sequelize, 'house_caretaker'),
-      scopeType: 'house',
-      houseId: house,
-      expiresAt: new Date(Date.now() - 1_000),
-    });
 
     expect(await blockerCodes(user)).toEqual([]);
   });

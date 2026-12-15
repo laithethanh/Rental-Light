@@ -86,7 +86,7 @@ const createVerifiedUser = async (
     email?: string;
     emailVerified?: boolean;
     phoneVerified?: boolean;
-    status?: 'active' | 'locked' | 'pending_landlord_upgrade';
+    status?: 'active' | 'locked';
   } = {},
 ): Promise<number> => {
   const userId = await insertRow(sequelize, 'users', {

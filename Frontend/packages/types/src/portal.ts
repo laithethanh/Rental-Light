@@ -43,8 +43,7 @@ export interface PublicUser {
 export interface RoleSummary {
   name: string;
   displayName: string;
-  scopeType: "platform" | "self" | "house";
-  houseId: number | null;
+  scopeType: "platform" | "self";
 }
 
 export interface MeResponse {

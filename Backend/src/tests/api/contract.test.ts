@@ -26,7 +26,7 @@ interface ApiAccount {
 }
 
 const makeAccount = async (
-  roleName: 'landlord_manager' | 'tenant',
+  roleName: 'landlord' | 'tenant',
 ): Promise<ApiAccount> => {
   const phone = `090${String(nextSequence()).padStart(7, '0').slice(-7)}`;
   const userId = await createUser(sequelize, {
@@ -67,7 +67,7 @@ const contractBody = (tenantPhone: string, overrides: Record<string, unknown> = 
 
 describe('Contract API', () => {
   it('lets the landlord create a contract and the tenant read it', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId, {
       listingStatus: 'published',
@@ -120,7 +120,7 @@ describe('Contract API', () => {
   });
 
   it('forbids tenants from creating contracts and hides other tenants contracts', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const otherTenant = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId, {
@@ -159,7 +159,7 @@ describe('Contract API', () => {
   });
 
   it('allows a linked occupant, but not an unrelated user, to read the contract', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const occupant = await makeAccount('tenant');
     const stranger = await makeAccount('tenant');
@@ -219,7 +219,7 @@ describe('Contract API', () => {
   });
 
   it('masks other occupants sensitive fields for a tenant viewer', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const occupant = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId, {
@@ -321,7 +321,7 @@ describe('Contract API', () => {
   });
 
   it('finishes, terminates and liquidates contracts through the API', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId, {
       listingStatus: 'published',

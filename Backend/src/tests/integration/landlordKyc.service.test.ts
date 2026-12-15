@@ -34,7 +34,9 @@ import { sendBankAccountChangeOtp } from '../../services/otp.service';
 import { resetDatabase } from '../helpers/database';
 import {
   createHouse,
+  createRoleAssignment,
   createUser,
+  findRoleId,
   insertRow,
   nextSequence,
   updateRow,
@@ -97,6 +99,16 @@ const createApprovedLandlord = async (
   const userId = await createUser(sequelize, { password: await hashPassword(PASSWORD) });
   await createIdentity(userId, idCardNumber);
   await approveProfile(userId);
+  return userId;
+};
+
+const createLandlordApplicant = async (): Promise<number> => {
+  const userId = await createUser(sequelize);
+  await createRoleAssignment(sequelize, {
+    userId,
+    roleId: await findRoleId(sequelize, 'landlord'),
+    scopeType: 'self',
+  });
   return userId;
 };
 
@@ -226,14 +238,14 @@ describe('identity service', () => {
 
 describe('landlord application service', () => {
   it('requires a verified phone and a complete identity', async () => {
-    const unverified = await createUser(sequelize);
+    const unverified = await createLandlordApplicant();
     await updateRow(sequelize, 'users', unverified, { phoneVerifiedAt: null });
     await expectAppError(
       submitLandlordApplication(unverified, {}, context),
       'PHONE_NOT_VERIFIED',
     );
 
-    const noIdentity = await createUser(sequelize);
+    const noIdentity = await createLandlordApplicant();
     await expectAppError(
       submitLandlordApplication(noIdentity, {}, context),
       'IDENTITY_INCOMPLETE',
@@ -241,7 +253,7 @@ describe('landlord application service', () => {
   });
 
   it('submits, approves, assigns the landlord role and blocks duplicate approval', async () => {
-    const userId = await createUser(sequelize);
+    const userId = await createLandlordApplicant();
     await createIdentity(userId);
     const adminId = await createUser(sequelize);
 
@@ -263,7 +275,7 @@ describe('landlord application service', () => {
         WHERE ur.userId = ? AND ur.revokedAt IS NULL`,
       [userId],
     );
-    expect(role?.name).toBe('landlord_manager');
+    expect(role?.name).toBe('landlord');
 
     await expectAppError(
       approveLandlordApplication(adminId, userId, context),
@@ -272,7 +284,7 @@ describe('landlord application service', () => {
   });
 
   it('rejects a pending application and allows the user to reapply', async () => {
-    const userId = await createUser(sequelize);
+    const userId = await createLandlordApplicant();
     await createIdentity(userId);
     const adminId = await createUser(sequelize);
 
@@ -288,7 +300,7 @@ describe('landlord application service', () => {
   });
 
   it('suspends an approved landlord and blocks resubmission', async () => {
-    const userId = await createUser(sequelize);
+    const userId = await createLandlordApplicant();
     await createIdentity(userId);
     const adminId = await createUser(sequelize);
     await submitLandlordApplication(userId, {}, context);
@@ -667,6 +679,11 @@ describe('identity service extras', () => {
 describe('landlord application service extras', () => {
   it('falls back to the account name and blocks duplicate submissions', async () => {
     const userId = await createUser(sequelize, { fullName: 'Nguyen Van Fallback' });
+    await createRoleAssignment(sequelize, {
+      userId,
+      roleId: await findRoleId(sequelize, 'landlord'),
+      scopeType: 'self',
+    });
     await createIdentity(userId);
     const adminId = await createUser(sequelize);
 
@@ -979,7 +996,7 @@ describe('admin landlord service extras', () => {
     );
 
     expect(detail.profile.kycStatus).toBe('approved');
-    expect(role?.name).toBe('landlord_manager');
+    expect(role?.name).toBe('landlord');
   });
 
   it('updates commission within range and rejects invalid values', async () => {

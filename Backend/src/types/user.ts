@@ -18,7 +18,6 @@ export interface RoleSummary {
   name: string;
   displayName: string;
   scopeType: RoleScopeType;
-  houseId: number | null;
 }
 
 export interface EffectivePermission {
@@ -26,7 +25,6 @@ export interface EffectivePermission {
   module: string;
   action: string;
   scopeType: RoleScopeType;
-  houseId: number | null;
 }
 
 export interface SessionSummary {

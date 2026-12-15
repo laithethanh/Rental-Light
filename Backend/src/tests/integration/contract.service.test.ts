@@ -15,7 +15,6 @@ import {
   getContractDetail,
   liquidateContract,
   listContracts,
-  listOccupants,
   moveOutOccupant,
   sendContractForSignature,
   terminateContract,
@@ -788,7 +787,7 @@ describe('contract.service', () => {
   });
 
   it('masks sensitive occupant data for other tenants', async () => {
-    const { landlord, tenant, house, room } = await setup();
+    const { landlord, tenant, room } = await setup();
     const other = await createPhoneUser('Other Occupant');
     const draft = await createDraft({
       landlordId: landlord.id,
@@ -844,21 +843,6 @@ describe('contract.service', () => {
     expect(tenantOther?.dateOfBirth).toBeNull();
     expect(tenantOther?.hometown).toBeNull();
 
-    const houseStaffView = await listOccupants(draft.id, {
-      userId: -1,
-      permissions: [
-        {
-          code: 'contract:view',
-          module: 'contract',
-          action: 'view',
-          scopeType: 'house',
-          houseId: house,
-        },
-      ],
-    });
-    expect(
-      houseStaffView.find((occupant) => occupant.userId === other.id)?.phone,
-    ).toBe(other.phone);
   });
 
   it('lists contracts by participation context', async () => {

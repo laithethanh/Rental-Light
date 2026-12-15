@@ -34,10 +34,8 @@ export const toPublicUser = (
 
 export const toRoleSummary = (
   role: Pick<RoleAttributes, 'name' | 'displayName' | 'scopeType'>,
-  houseId: number | null,
 ): RoleSummary => ({
   name: role.name,
   displayName: role.displayName,
   scopeType: role.scopeType,
-  houseId,
 });

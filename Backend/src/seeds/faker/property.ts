@@ -8,9 +8,9 @@ import {
   RoomAsset,
   RoomImage,
   RoomService,
+  ROOM_PROPERTY_TYPES,
   Service,
   ServicePriceHistory,
-  UserRole,
   sequelize,
 } from '../../models';
 import { getRegionCatalog, type RegionProvince, type RegionWard } from '../../services/region.service';
@@ -179,6 +179,9 @@ const buildRoomRows = (houses: HouseRef[]) => {
         houseId: house.id,
         roomNumber: `P${Math.floor(roomIndex / 4) + 1}${String(roomIndex + 1).padStart(2, '0')}`,
         floor: Math.floor(roomIndex / 4) + 1,
+        propertyType:
+          ROOM_PROPERTY_TYPES[(houseIndex + roomIndex) % ROOM_PROPERTY_TYPES.length] ??
+          'phong_tro',
         priceRoom: price,
         depositAmount: price,
         area: faker.number.int({ min: 15, max: 40 }),
@@ -414,38 +417,6 @@ const seedRoomServices = async (
   await insertRows(RoomService, rows);
 };
 
-const seedStaffRoles = async (auth: AuthSeedResult, houses: HouseRef[]): Promise<void> => {
-  const roleIds = auth.roleIds;
-  const staffRoleIds = [
-    roleIds.house_manager,
-    roleIds.house_caretaker,
-    roleIds.house_accountant,
-  ].filter((id): id is number => id !== undefined);
-
-  if (staffRoleIds.length === 0) {
-    throw new Error('House staff roles were not found in the reference seed');
-  }
-
-  const rows: Array<Record<string, unknown>> = [];
-  auth.staff.forEach((staff, index) => {
-    const house = houses[index % houses.length];
-    if (house !== undefined) {
-      rows.push({
-        userId: staff.id,
-        roleId: staffRoleIds[index % staffRoleIds.length],
-        scopeType: 'house',
-        houseId: house.id,
-        grantedBy: auth.admins[0]?.id ?? null,
-        grantedAt: dateAgo(faker.number.int({ min: 10, max: 300 })),
-        expiresAt: null,
-        revokedAt: null,
-      });
-    }
-  });
-
-  await insertRows(UserRole, rows);
-};
-
 export const seedProperty = async (auth: AuthSeedResult): Promise<PropertySeedResult> => {
   const houses = await seedHouses(auth);
   await seedHouseImages(houses, auth.media);
@@ -455,7 +426,6 @@ export const seedProperty = async (auth: AuthSeedResult): Promise<PropertySeedRe
   const roomAssets = await seedRoomAssets(rooms);
   const services = await seedServices(houses);
   await seedRoomServices(rooms, services);
-  await seedStaffRoles(auth, houses);
 
   return { houses, rooms, services, roomAssets };
 };

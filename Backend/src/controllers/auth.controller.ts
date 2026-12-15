@@ -8,10 +8,12 @@ import {
   logoutAll as logoutAllUser,
   refresh as refreshSession,
   register as registerUser,
+  registerLandlord as registerLandlordUser,
   requestOtp as requestOtpService,
   resetPassword as resetPasswordUser,
 } from '../services/auth.service';
 import type { ErrorCode } from '../constants/errorCodes';
+import { normalizeClientApp } from '../constants/rbac';
 import type { IssuedTokens } from '../services/session.service';
 import { verifyTurnstileToken } from '../services/turnstile.service';
 import { AppError, appError } from '../utils/AppError';
@@ -65,12 +67,21 @@ export const register = async (req: Request, res: Response): Promise<void> => {
   ApiResponse.success(res, result, 'Đăng ký thành công.', 201);
 };
 
+export const registerLandlord = async (req: Request, res: Response): Promise<void> => {
+  const payload = req.body as RegisterInput;
+
+  const result = await registerLandlordUser(payload);
+
+  ApiResponse.success(res, result, 'Đăng ký tài khoản chủ trọ thành công.', 201);
+};
+
 export const login = async (req: Request, res: Response): Promise<void> => {
   const payload = req.body as LoginInput;
+  const clientApp = normalizeClientApp(req.get(CLIENT_APP_HEADER));
 
   await verifyTurnstileToken(payload.turnstileToken, req.ip);
 
-  const result = await loginUser(payload, getRequestContext(req));
+  const result = await loginUser(payload, getRequestContext(req), clientApp);
 
   setRefreshCookie(
     res,

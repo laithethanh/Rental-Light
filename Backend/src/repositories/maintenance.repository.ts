@@ -218,21 +218,29 @@ export const hasActiveMaintenanceAssignee = async (
 ): Promise<boolean> => {
   const rows = await sequelize.query<{ ok: number }>(
     `SELECT 1 AS ok
-       FROM user_roles ur
-       JOIN roles r ON r.id = ur.roleId
-       JOIN role_permissions rp ON rp.roleId = ur.roleId
-       JOIN permissions p ON p.id = rp.permissionId
-       JOIN users u ON u.id = ur.userId
-      WHERE ur.userId = :userId
-        AND ur.houseId = :houseId
-        AND ur.scopeType = 'house'
-        AND ur.revokedAt IS NULL
-        AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())
-        AND r.scopeType = 'house'
-        AND p.code = 'maintenance:manage'
-        AND p.isActive = TRUE
+       FROM users u
+      WHERE u.id = :userId
         AND u.status = 'active'
         AND u.deletedAt IS NULL
+        AND (
+          EXISTS (
+            SELECT 1 FROM houses h
+             WHERE h.id = :houseId AND h.landlordId = :userId
+          )
+          OR EXISTS (
+            SELECT 1
+              FROM user_roles ur
+              JOIN roles r ON r.id = ur.roleId
+              JOIN role_permissions rp ON rp.roleId = ur.roleId
+              JOIN permissions p ON p.id = rp.permissionId
+             WHERE ur.userId = :userId
+               AND ur.revokedAt IS NULL
+               AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())
+               AND r.scopeType = 'platform'
+               AND p.code = 'maintenance:manage'
+               AND p.isActive = TRUE
+          )
+        )
       LIMIT 1`,
     {
       replacements: { userId, houseId },

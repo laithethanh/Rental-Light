@@ -1,8 +1,16 @@
 import { UniqueConstraintError, type Transaction } from 'sequelize';
 import { env } from '../config/env';
+import { ROLE_NAMES, portalOfRoles, type ClientApp } from '../constants/rbac';
 import { toPublicUser } from '../mappers/user.mapper';
 import { resolveMediaUrl } from './media/media.service';
-import { Role, SecurityEvent, User, UserRole, sequelize } from '../models';
+import {
+  Role,
+  SecurityEvent,
+  User,
+  UserRole,
+  sequelize,
+  type RoleScopeType,
+} from '../models';
 import type {
   RoleAttributes,
   RoleCreationAttributes,
@@ -49,9 +57,6 @@ import {
   type IssuedTokens,
   type RequestContext,
 } from './session.service';
-
-const TENANT_ROLE_NAME = 'tenant';
-const TENANT_ROLE_SCOPE = 'self';
 
 export interface RegisterUserInput {
   fullName: string;
@@ -160,7 +165,11 @@ export const requestOtp = (
   payload: SendRegistrationOtpInput,
 ): Promise<SendRegistrationOtpResult> => sendRegistrationOtp(payload);
 
-export const register = async (input: RegisterUserInput): Promise<RegisterUserResult> => {
+const registerWithRole = async (
+  input: RegisterUserInput,
+  roleName: string,
+  roleScope: RoleScopeType,
+): Promise<RegisterUserResult> => {
   await assertUserNotExists(input.phone, input.email);
 
   const target = input.otpChannel === 'sms' ? input.phone : input.email;
@@ -211,21 +220,20 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
       { transaction },
     )) as UserInstance;
 
-    const tenantRole = (await Role.findOne({
-      where: { name: TENANT_ROLE_NAME, scopeType: TENANT_ROLE_SCOPE },
+    const assignedRole = (await Role.findOne({
+      where: { name: roleName, scopeType: roleScope },
       transaction,
     })) as RoleInstance | null;
 
-    if (tenantRole === null) {
-      throw new Error('Tenant role is not seeded');
+    if (assignedRole === null) {
+      throw new Error(`Role ${roleName} is not seeded`);
     }
 
     const assignment = (await UserRole.create(
       {
         userId: user.id,
-        roleId: tenantRole.id,
-        scopeType: TENANT_ROLE_SCOPE,
-        houseId: null,
+        roleId: assignedRole.id,
+        scopeType: roleScope,
         grantedBy: null,
         expiresAt: null,
         revokedAt: null,
@@ -239,13 +247,12 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
         actionType: 'role.assign',
         entityType: 'user_role',
         entityId: assignment.id,
-        description: 'Gán vai trò tenant mặc định khi đăng ký tài khoản.',
+        description: `Gán vai trò ${roleName} mặc định khi đăng ký tài khoản.`,
         newData: {
           userId: user.id,
-          roleId: tenantRole.id,
-          roleName: TENANT_ROLE_NAME,
-          scopeType: TENANT_ROLE_SCOPE,
-          houseId: null,
+          roleId: assignedRole.id,
+          roleName,
+          scopeType: roleScope,
         },
       },
       { transaction },
@@ -272,7 +279,7 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
 
     return {
       user: toPublicUser(user, null),
-      roles: [TENANT_ROLE_NAME],
+      roles: [roleName],
     };
   } catch (error) {
     if (!transactionCommitted) {
@@ -290,12 +297,19 @@ export const register = async (input: RegisterUserInput): Promise<RegisterUserRe
   }
 };
 
+export const register = (input: RegisterUserInput): Promise<RegisterUserResult> =>
+  registerWithRole(input, ROLE_NAMES.TENANT, 'self');
+
+export const registerLandlord = (input: RegisterUserInput): Promise<RegisterUserResult> =>
+  registerWithRole(input, ROLE_NAMES.LANDLORD, 'self');
+
 type LoginFailureReason =
   | 'unknown_identifier'
   | 'invalid_password_locked'
   | 'invalid_password'
   | 'temporary_lock'
-  | 'account_locked';
+  | 'account_locked'
+  | 'wrong_portal';
 
 type LoginAttemptResult =
   | { ok: true; user: UserInstance; roles: string[]; tokens: IssuedTokens }
@@ -304,6 +318,7 @@ type LoginAttemptResult =
 export const login = async (
   input: LoginInput,
   context: RequestContext,
+  clientApp?: ClientApp | null,
 ): Promise<LoginResult> => {
   const attempt = await withTransactionRetry<LoginAttemptResult>(async (transaction) => {
     const user = (await User.findOne({
@@ -405,6 +420,29 @@ export const login = async (
 
     // Mật khẩu đúng luôn được đăng nhập: khóa tạm chỉ chặn các lần thử sai,
     // tránh việc kẻ tấn công cố tình nhập sai để khóa tài khoản của người khác.
+    const roles = await getActiveRoleNames(user.id);
+    const portal = portalOfRoles(roles);
+
+    if (
+      clientApp !== undefined &&
+      clientApp !== null &&
+      (portal === 'mixed' || (portal !== null && portal !== clientApp))
+    ) {
+      await recordLoginFailure(
+        user.id,
+        input.identifier,
+        context,
+        'wrong_portal',
+        transaction,
+      );
+
+      return {
+        ok: false,
+        error: appError('AUTH_WRONG_PORTAL'),
+        reason: 'wrong_portal',
+      };
+    }
+
     await user.update(
       {
         failedLoginCount: 0,
@@ -415,7 +453,6 @@ export const login = async (
     );
 
     const tokens = await createSessionWithTokens(user.id, context, transaction);
-    const roles = await getActiveRoleNames(user.id);
 
     await SecurityEvent.create(
       {

@@ -29,7 +29,7 @@ interface ApiAccount {
 }
 
 const makeAccount = async (
-  roleName: 'landlord_manager' | 'tenant',
+  roleName: 'landlord' | 'tenant',
 ): Promise<ApiAccount> => {
   const phone = `090${String(nextSequence()).padStart(7, '0').slice(-7)}`;
   const userId = await createUser(sequelize, {
@@ -71,7 +71,7 @@ interface BillingFixture {
 }
 
 const setupFixture = async (): Promise<BillingFixture> => {
-  const landlord = await makeAccount('landlord_manager');
+  const landlord = await makeAccount('landlord');
   const tenant = await makeAccount('tenant');
   const house = await createHouse(sequelize, landlord.userId, {
     listingStatus: 'published',

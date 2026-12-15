@@ -372,16 +372,4 @@ describe('property repository admin queue and price lookups', () => {
       transaction,
     });
   });
-
-  it('maps accessible house ids from the RBAC query', async () => {
-    mocks.sequelizeQuery.mockResolvedValueOnce([{ houseId: '3' }, { houseId: 4 }]);
-
-    await expect(repository.listAccessibleHouseIds(7)).resolves.toEqual([3, 4]);
-    expect(mocks.sequelizeQuery).toHaveBeenCalledWith(
-      expect.stringContaining('SELECT DISTINCT ur.houseId'),
-      expect.objectContaining({
-        replacements: { userId: 7, permissionCode: expect.any(String) },
-      }),
-    );
-  });
 });

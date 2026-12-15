@@ -95,7 +95,7 @@ export interface SeedUser {
   phone: string;
   email: string | null;
   status: string;
-  kind: 'admin' | 'landlord' | 'tenant' | 'staff';
+  kind: 'admin' | 'landlord' | 'tenant';
 }
 
 export interface HouseRef {

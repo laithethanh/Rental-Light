@@ -30,7 +30,7 @@ vi.mock('../../services/media/cloudinary.client', async (importOriginal) => {
 const PASSWORD = 'correct-horse-battery';
 let passwordHash: string;
 
-type AccountRole = 'landlord_manager' | 'admin' | 'tenant';
+type AccountRole = 'landlord' | 'admin' | 'tenant';
 
 interface ApiAccount {
   userId: number;
@@ -46,7 +46,7 @@ const makeAccount = async (roleName: AccountRole): Promise<ApiAccount> => {
     password: passwordHash,
   });
 
-  if (roleName === 'landlord_manager') {
+  if (roleName === 'landlord') {
     await ensureLandlordProfile(sequelize, userId);
   }
 
@@ -98,7 +98,7 @@ afterAll(async () => {
 
 describe('Public listing catalog API', () => {
   it('returns published listings, free listings, and hides listings tied to unavailable rooms', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, {
       name: 'Nhà Mặt Tiền Trung Tâm',
       slug: 'public-visible-house',
@@ -180,7 +180,7 @@ describe('Public listing catalog API', () => {
   });
 
   it('serves listing detail with room and house context', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, {
       name: 'Nhà Trọ Ánh Dương',
       slug: 'detail-house',
@@ -226,7 +226,7 @@ describe('Public listing catalog API', () => {
   });
 
   it('keeps expired listings visible while the linked room is still available', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, {
       slug: 'expired-house',
       listingStatus: 'published',
@@ -267,7 +267,7 @@ describe('Public listing catalog API', () => {
   });
 
   it('builds a sitemap from published listings only', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     await publishListing(landlord.userId, {
       slug: 'sitemap-visible',
       title: 'Tin hiển thị',
@@ -290,7 +290,7 @@ describe('Public listing catalog API', () => {
   });
 
   it('hides listings when the landlord account is locked', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, {
       name: 'Nhà Chủ Đã Khóa',
       slug: 'locked-landlord-house',
@@ -329,7 +329,7 @@ describe('Public listing catalog API', () => {
 
 describe('Listing favorites API', () => {
   it('manages listing favorites idempotently', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const listingId = await createListing(sequelize, landlord.userId, {
       slug: 'favorite-listing',
@@ -372,7 +372,7 @@ describe('Listing favorites API', () => {
   });
 
   it('drops a favorite once the room stops being bookable', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const houseId = await createHouse(sequelize, landlord.userId, {
       slug: 'favorite-full-house',
@@ -401,7 +401,7 @@ describe('Listing favorites API', () => {
   });
 
   it('blocks favorites for locked accounts using a previously issued token', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const listingId = await createListing(sequelize, landlord.userId, {
       slug: 'locked-tenant-listing',
@@ -441,7 +441,7 @@ describe('Listing favorites API', () => {
 
 describe('Public listing search filters and pagination API', () => {
   it('filters by price, area and amenities', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, {
       name: 'Căn Hộ Sunrise',
       listingStatus: 'published',
@@ -492,7 +492,7 @@ describe('Public listing search filters and pagination API', () => {
   });
 
   it('paginates without duplicates', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     await publishListing(landlord.userId, { slug: 'page-one', title: 'Tin trang một' });
     await publishListing(landlord.userId, { slug: 'page-two', title: 'Tin trang hai' });
 

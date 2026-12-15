@@ -228,36 +228,6 @@ describe('services and room_services constraints', () => {
 });
 
 describe('user_roles constraints', () => {
-  it('requires houseId when scopeType is house', async () => {
-    const user = await createUser(sequelize);
-    const roleId = await findRoleId(sequelize, 'house_manager');
-
-    await expectCheckViolation(() =>
-      insertRow(sequelize, 'user_roles', {
-        userId: user,
-        roleId,
-        scopeType: 'house',
-        houseId: null,
-      }),
-    );
-  });
-
-  it('forbids houseId when scopeType is self', async () => {
-    const user = await createUser(sequelize);
-    const landlord = await createUser(sequelize);
-    const house = await createHouse(sequelize, landlord);
-    const roleId = await findRoleId(sequelize, 'tenant');
-
-    await expectCheckViolation(() =>
-      insertRow(sequelize, 'user_roles', {
-        userId: user,
-        roleId,
-        scopeType: 'self',
-        houseId: house,
-      }),
-    );
-  });
-
   it('requires the role scopeType to match the assignment scopeType', async () => {
     const user = await createUser(sequelize);
     const tenantRoleId = await findRoleId(sequelize, 'tenant');
@@ -278,6 +248,17 @@ describe('user_roles constraints', () => {
 
     await expectDuplicateEntry(() =>
       createRoleAssignment(sequelize, { userId: user, roleId, scopeType: 'self' }),
+    );
+  });
+
+  it('rejects a second active role for the same user', async () => {
+    const user = await createUser(sequelize);
+    const tenantRoleId = await findRoleId(sequelize, 'tenant');
+    const landlordRoleId = await findRoleId(sequelize, 'landlord');
+    await createRoleAssignment(sequelize, { userId: user, roleId: tenantRoleId, scopeType: 'self' });
+
+    await expectDuplicateEntry(() =>
+      createRoleAssignment(sequelize, { userId: user, roleId: landlordRoleId, scopeType: 'self' }),
     );
   });
 
@@ -322,19 +303,6 @@ describe('user_roles constraints', () => {
     expect(Number(rows[0]?.total)).toBe(3);
   });
 
-  it('rejects a house-scoped assignment for a missing house', async () => {
-    const user = await createUser(sequelize);
-    const roleId = await findRoleId(sequelize, 'house_manager');
-
-    await expectForeignKeyViolation(() =>
-      createRoleAssignment(sequelize, {
-        userId: user,
-        roleId,
-        scopeType: 'house',
-        houseId: 999_999,
-      }),
-    );
-  });
 });
 
 describe('contracts constraints', () => {
@@ -1149,7 +1117,7 @@ describe('generated columns', () => {
     expect((await selectKeys('contracts', finished, ['openKey'])).openKey).toBeNull();
   });
 
-  it('computes user_roles.activeKey and houseKey', async () => {
+  it('computes user_roles.activeKey', async () => {
     const user = await createUser(sequelize);
     const tenantRoleId = await findRoleId(sequelize, 'tenant');
     const role = await createRoleAssignment(sequelize, {
@@ -1158,9 +1126,8 @@ describe('generated columns', () => {
       scopeType: 'self',
     });
 
-    const active = await selectKeys('user_roles', role, ['activeKey', 'houseKey']);
+    const active = await selectKeys('user_roles', role, ['activeKey']);
     expect(active.activeKey).toBe(1);
-    expect(Number(active.houseKey)).toBe(0);
 
     await updateRow(sequelize, 'user_roles', role, { revokedAt: new Date() });
     const revoked = await selectKeys('user_roles', role, ['activeKey']);

@@ -1,7 +1,6 @@
 import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import { ADMIN_ROLE_NAME } from '../constants/rbac';
 import {
-  House,
   Permission,
   Role,
   User,
@@ -49,7 +48,6 @@ interface UserRoleWithRoleRow {
   userId: number;
   roleId: number;
   scopeType: RoleScopeType;
-  houseId: number | null;
   grantedBy: number | null;
   grantedAt: Date;
   expiresAt: Date | null;
@@ -72,7 +70,6 @@ const toAssignmentSummary = (row: UserRoleWithRoleRow): RoleAssignmentSummary =>
     roleName: row.role.name,
     roleDisplayName: row.role.displayName,
     scopeType: row.scopeType,
-    houseId: row.houseId,
     grantedBy: row.grantedBy,
     grantedAt: row.grantedAt,
     expiresAt: row.expiresAt,
@@ -180,7 +177,6 @@ export const countActiveAdmins = async (
         as: 'user',
         required: true,
         attributes: [],
-        // Đồng bộ với isUserActive: pending_landlord_upgrade vẫn là tài khoản hoạt động.
         where: { status: { [Op.ne]: 'locked' } },
       },
     ],
@@ -201,7 +197,6 @@ const getRole = async (roleId: number): Promise<RoleRow> => {
 export interface AssignRoleInput {
   userId: number;
   roleId: number;
-  houseId?: number | null;
   expiresAt?: Date | null;
 }
 
@@ -211,34 +206,12 @@ export const assignRole = async (
   context: RequestContext,
 ): Promise<RoleAssignmentSummary> => {
   const role = await getRole(input.roleId);
-  const requestedHouseId = input.houseId ?? null;
-  let houseOwnerId: number | null = null;
-
-  if (role.scopeType === 'house') {
-    if (requestedHouseId === null) {
-      throw appError('ROLE_HOUSE_REQUIRED');
-    }
-
-    const house = (await House.findByPk(requestedHouseId, {
-      attributes: ['id', 'landlordId'],
-    })) as { id: number; landlordId: number } | null;
-
-    if (house === null) {
-      throw appError('HOUSE_NOT_FOUND');
-    }
-
-    houseOwnerId = house.landlordId;
-  } else if (requestedHouseId !== null) {
-    throw appError('ROLE_HOUSE_NOT_ALLOWED');
-  }
 
   if (
     !canAssignRole({
       actorId: actor.userId,
       actorPermissions: actor.permissions,
       role,
-      houseId: requestedHouseId,
-      houseOwnerId,
     })
   ) {
     throw appError('ROLE_NOT_ASSIGNABLE');
@@ -252,7 +225,6 @@ export const assignRole = async (
     }
   }
 
-  const normalizedHouseId = role.scopeType === 'house' ? requestedHouseId : null;
   let created: UserRoleWithRoleRow | null = null;
 
   try {
@@ -273,30 +245,47 @@ export const assignRole = async (
         throw appError('ACCOUNT_NOT_ACTIVE');
       }
 
-      const existing = (await UserRole.findOne({
-        where: {
-          userId: input.userId,
-          roleId: role.id,
-          revokedAt: null,
-          ...(normalizedHouseId === null
-            ? { houseId: { [Op.is]: null } }
-            : { houseId: normalizedHouseId }),
-        },
+      const activeAssignments = (await UserRole.findAll({
+        where: { userId: input.userId, revokedAt: null },
         transaction,
         lock: transaction.LOCK.UPDATE,
-      })) as UserRoleWithRoleRow | null;
+      })) as unknown as UserRoleWithRoleRow[];
 
-      if (existing !== null) {
-        const stillActive =
-          existing.expiresAt === null || existing.expiresAt.getTime() > Date.now();
+      const notExpired = (assignment: UserRoleWithRoleRow): boolean =>
+        assignment.expiresAt === null || assignment.expiresAt.getTime() > Date.now();
 
-        if (stillActive) {
-          throw appError('ROLE_ALREADY_ASSIGNED');
-        }
+      if (
+        activeAssignments.some(
+          (assignment) => assignment.roleId === role.id && notExpired(assignment),
+        )
+      ) {
+        throw appError('ROLE_ALREADY_ASSIGNED');
+      }
 
+      // Mỗi tài khoản chỉ giữ một vai trò: thu hồi vai trò đang hoạt động trước khi gán vai trò mới.
+      const revokedAt = new Date();
+
+      for (const assignment of activeAssignments) {
         await UserRole.update(
-          { revokedAt: new Date() },
-          { where: { id: existing.id }, transaction },
+          { revokedAt },
+          { where: { id: assignment.id, revokedAt: null }, transaction },
+        );
+
+        await recordActivity(
+          {
+            userId: actor.userId,
+            actionType: 'role.revoke',
+            entityType: 'user_role',
+            entityId: assignment.id,
+            description: `Thu hồi vai trò cũ (id ${assignment.roleId}) của người dùng ${input.userId} khi chuyển sang ${role.name}.`,
+            oldData: {
+              userId: input.userId,
+              roleId: assignment.roleId,
+              expiresAt: assignment.expiresAt,
+            },
+            context,
+          },
+          { transaction },
         );
       }
 
@@ -305,7 +294,6 @@ export const assignRole = async (
           userId: input.userId,
           roleId: role.id,
           scopeType: role.scopeType,
-          houseId: normalizedHouseId,
           grantedBy: actor.userId,
           expiresAt: input.expiresAt ?? null,
           revokedAt: null,
@@ -318,7 +306,6 @@ export const assignRole = async (
         userId: assignment.userId,
         roleId: assignment.roleId,
         scopeType: assignment.scopeType,
-        houseId: assignment.houseId,
         grantedBy: assignment.grantedBy,
         grantedAt: assignment.grantedAt,
         expiresAt: assignment.expiresAt,
@@ -338,7 +325,6 @@ export const assignRole = async (
             roleId: role.id,
             roleName: role.name,
             scopeType: role.scopeType,
-            houseId: normalizedHouseId,
             expiresAt: input.expiresAt ?? null,
           },
           context,
@@ -425,7 +411,6 @@ export const revokeRoleAssignment = async (
       userId: assignment.userId,
       roleId: assignment.roleId,
       scopeType: assignment.scopeType,
-      houseId: assignment.houseId,
       grantedBy: assignment.grantedBy,
       grantedAt: assignment.grantedAt,
       expiresAt: assignment.expiresAt,
@@ -444,7 +429,6 @@ export const revokeRoleAssignment = async (
           userId: assignment.userId,
           roleId: assignment.roleId,
           roleName: assignment.role?.name ?? null,
-          houseId: assignment.houseId,
           expiresAt: assignment.expiresAt,
         },
         context,

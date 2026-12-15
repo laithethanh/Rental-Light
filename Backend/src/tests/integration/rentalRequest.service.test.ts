@@ -16,10 +16,8 @@ import { resetDatabase } from '../helpers/database';
 import {
   createHouse,
   createRentalRequest as createRentalRequestRow,
-  createRoleAssignment,
   createRoom,
   createUser,
-  findRoleId,
   updateRow,
 } from '../helpers/factories';
 
@@ -84,26 +82,6 @@ describe('rentalRequest.service', () => {
     expect(notifications).toHaveLength(1);
     expect(notifications[0]?.type).toBe('request');
     expect(notifications[0]?.relatedType).toBe('rental_request');
-  });
-
-  it('notifies active house staff as well as the owner', async () => {
-    const { landlord, tenant, house, room } = await setup();
-    const staff = await createUser(sequelize);
-    await createRoleAssignment(sequelize, {
-      userId: staff,
-      roleId: await findRoleId(sequelize, 'house_manager'),
-      scopeType: 'house',
-      houseId: house,
-    });
-
-    const result = await createRentalRequest(tenant, {
-      roomId: room,
-      appointmentDate: futureAppointment(),
-      quantityPeople: 1,
-    });
-
-    expect(await notificationsFor(landlord, result.id)).toHaveLength(1);
-    expect(await notificationsFor(staff, result.id)).toHaveLength(1);
   });
 
   it('rejects a room that is not bookable', async () => {

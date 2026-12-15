@@ -4,7 +4,6 @@ import {
   User,
   UserRole,
   type RoleScopeType,
-  type UserPreLockStatus,
   type UserStatus,
 } from '../models';
 import type {
@@ -34,7 +33,6 @@ interface UserRoleRow {
   id: number;
   roleId: number;
   scopeType: RoleScopeType;
-  houseId: number | null;
   grantedBy: number | null;
   grantedAt: Date;
   expiresAt: Date | null;
@@ -71,7 +69,6 @@ const toAssignmentSummary = (row: UserRoleRow): RoleAssignmentSummary => {
     roleName: row.role.name,
     roleDisplayName: row.role.displayName,
     scopeType: row.scopeType,
-    houseId: row.houseId,
     grantedBy: row.grantedBy,
     grantedAt: row.grantedAt,
     expiresAt: row.expiresAt,
@@ -120,7 +117,6 @@ const userInclude = [
       'userId',
       'roleId',
       'scopeType',
-      'houseId',
       'grantedBy',
       'grantedAt',
       'expiresAt',
@@ -188,7 +184,6 @@ export const listAdminUsers = async (
             'userId',
             'roleId',
             'scopeType',
-            'houseId',
             'grantedBy',
             'grantedAt',
             'expiresAt',
@@ -256,13 +251,12 @@ export const updateUserStatus = async (
       input.status === 'locked' ? await lockAdminRoleRow(transaction) : null;
 
     const current = (await User.findByPk(userId, {
-      attributes: ['id', 'status', 'statusBeforeLock'],
+      attributes: ['id', 'status'],
       transaction,
       lock: transaction.LOCK.UPDATE,
     })) as {
       id: number;
       status: UserStatus;
-      statusBeforeLock: UserPreLockStatus | null;
     } | null;
 
     if (current === null) {
@@ -283,24 +277,15 @@ export const updateUserStatus = async (
         }
       }
     } else if (current.status !== 'locked') {
-      // Chỉ mở khóa tài khoản đang bị khóa; không ghi đè pending_landlord_upgrade.
       return;
     }
 
-    const previousStatus: UserPreLockStatus =
-      current.status === 'locked'
-        ? (current.statusBeforeLock ?? 'active')
-        : current.status;
-    const nextStatus: UserStatus =
-      input.status === 'locked' ? 'locked' : previousStatus;
-    const nextStatusBeforeLock: UserPreLockStatus | null =
-      input.status === 'locked' ? previousStatus : null;
+    const nextStatus: UserStatus = input.status === 'locked' ? 'locked' : 'active';
 
     // Compare-and-set trên trạng thái đọc được sau khi đã khóa row.
     const [affected] = await User.update(
       {
         status: nextStatus,
-        statusBeforeLock: nextStatusBeforeLock,
         ...(input.status === 'active'
           ? { lockedUntil: null, failedLoginCount: 0 }
           : {}),
@@ -336,11 +321,9 @@ export const updateUserStatus = async (
             : `Mở khóa tài khoản người dùng ${userId}.`,
         oldData: {
           status: current.status,
-          statusBeforeLock: current.statusBeforeLock,
         },
         newData: {
           status: nextStatus,
-          statusBeforeLock: nextStatusBeforeLock,
         },
         context,
       },

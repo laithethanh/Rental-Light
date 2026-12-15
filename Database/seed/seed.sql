@@ -19,18 +19,20 @@ INSERT INTO amenities (name, icon) VALUES
     ('Bếp', 'kitchen'),
     ('Chỗ để xe', 'parking'),
     ('Thang máy', 'elevator'),
-    ('Camera an ninh', 'camera');
+    ('Camera an ninh', 'camera'),
+    ('Đầy đủ nội thất', 'furniture'),
+    ('Không chung chủ', 'private-owner'),
+    ('Giờ giấc tự do', 'flexible-hours'),
+    ('Có bảo vệ 24/24', 'security');
 
 -- =====================================================================
--- SEED RBAC: 6 ROLES + 55 PERMISSIONS + ROLE-PERMISSION MAPPINGS
+-- SEED RBAC: 3 ROLES + PERMISSIONS + ROLE-PERMISSION MAPPINGS
 -- =====================================================================
+-- Mỗi tài khoản chỉ giữ duy nhất 1 vai trò, ứng với 1 cổng (tenant | landlord | admin).
 INSERT INTO roles (id, name, displayName, description, isSystem, scopeType) VALUES
-(1, 'admin',             'Quản trị hệ thống', 'Toàn quyền hệ thống, duyệt KYC, quản lý tài khoản, xem mọi dữ liệu tài chính', TRUE, 'platform'),
-(2, 'landlord_manager',  'Chủ trọ quản lý',  'Chủ trọ có thể thêm nhà, thêm phòng, thêm nhân viên, xem/duyệt hợp đồng, xem hóa đơn', TRUE, 'self'),
-(3, 'tenant',            'Người thuê',       'Có thể xem phòng, gửi yêu cầu xem, ký hợp đồng, xem hóa đơn, gửi bảo trì', TRUE, 'self'),
-(4, 'house_manager',     'Quản lý nhà',      'Quản lý 1 nhà cụ thể: phòng, dịch vụ, cọc, hợp đồng, hóa đơn', TRUE, 'house'),
-(5, 'house_caretaker',   'Nhân viên nhà',   'Quản lý một nhà duy nhất: phòng, dịch vụ, cọc, bàn giao, bảo trì', TRUE, 'house'),
-(6, 'house_accountant',  'Kế toán nhà',     'Xem và quản lý hóa đơn, thanh toán, cọc cho 1 nhà', TRUE, 'house');
+(1, 'admin',     'Quản trị hệ thống', 'Toàn quyền hệ thống, duyệt KYC, quản lý tài khoản, xem mọi dữ liệu tài chính', TRUE, 'platform'),
+(2, 'landlord',  'Chủ trọ',           'Chủ trọ quản lý nhà, phòng, dịch vụ, hợp đồng, hóa đơn và tin đăng của mình', TRUE, 'self'),
+(3, 'tenant',    'Người thuê',        'Người thuê xem phòng, gửi yêu cầu xem, ký hợp đồng, xem hóa đơn, gửi bảo trì', TRUE, 'self');
 
 -- Permission codes cấp cao chia theo module:action 2 tầng
 INSERT INTO permissions (id, code, module, action, description) VALUES
@@ -40,7 +42,6 @@ INSERT INTO permissions (id, code, module, action, description) VALUES
 (4,  'accounts:kyc_approve',      'accounts', 'kyc_approve', 'Duyệt KYC chủ trọ'),
 (5,  'accounts:kyc_reject',       'accounts', 'kyc_reject', 'Từ chối KYC chủ trọ'),
 (6,  'role:assign',                'role', 'assign',  'Gán vai trò cho người dùng'),
-(7,  'staff:manage',               'staff', 'manage',  'Quản lý nhân viên'),
 (8,  'house:view',                  'house', 'view',    'Xem thông tin nhà'),
 (9,  'house:create',                'house', 'create',  'Tạo nhà mới'),
 (10, 'house:update',                'house', 'update',  'Sửa thông tin nhà'),
@@ -104,8 +105,6 @@ SELECT r.id, p.id FROM (
     UNION ALL
     SELECT 'admin' AS rn, 'role:assign' AS pc
     UNION ALL
-    SELECT 'admin' AS rn, 'staff:manage' AS pc
-    UNION ALL
     SELECT 'admin' AS rn, 'house:view' AS pc
     UNION ALL
     SELECT 'admin' AS rn, 'house:review' AS pc
@@ -136,57 +135,77 @@ SELECT r.id, p.id FROM (
     UNION ALL
     SELECT 'admin' AS rn, 'system:settings' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'accounts:view' AS pc
+    SELECT 'admin' AS rn, 'listing:view' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'accounts:update' AS pc
+    SELECT 'admin' AS rn, 'listing:moderate' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'staff:manage' AS pc
+    SELECT 'admin' AS rn, 'listing:price_manage' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'house:view' AS pc
+    SELECT 'admin' AS rn, 'subscription:manage' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'house:create' AS pc
+    SELECT 'admin' AS rn, 'subscription:view' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'house:update' AS pc
+    SELECT 'landlord' AS rn, 'accounts:view' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'room:view' AS pc
+    SELECT 'landlord' AS rn, 'accounts:update' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'room:manage' AS pc
+    SELECT 'landlord' AS rn, 'house:view' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'service:view' AS pc
+    SELECT 'landlord' AS rn, 'house:create' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'service:manage' AS pc
+    SELECT 'landlord' AS rn, 'house:update' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'meter:record' AS pc
+    SELECT 'landlord' AS rn, 'room:view' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'request:view' AS pc
+    SELECT 'landlord' AS rn, 'room:manage' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'request:handle' AS pc
+    SELECT 'landlord' AS rn, 'service:view' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'deposit:view' AS pc
+    SELECT 'landlord' AS rn, 'service:manage' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'deposit:manage' AS pc
+    SELECT 'landlord' AS rn, 'meter:record' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'contract:view' AS pc
+    SELECT 'landlord' AS rn, 'request:view' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'contract:manage' AS pc
+    SELECT 'landlord' AS rn, 'request:handle' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'bill:view' AS pc
+    SELECT 'landlord' AS rn, 'deposit:view' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'bill:manage' AS pc
+    SELECT 'landlord' AS rn, 'deposit:manage' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'payment:view' AS pc
+    SELECT 'landlord' AS rn, 'contract:view' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'payment:confirm' AS pc
+    SELECT 'landlord' AS rn, 'contract:manage' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'maintenance:view' AS pc
+    SELECT 'landlord' AS rn, 'bill:view' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'maintenance:manage' AS pc
+    SELECT 'landlord' AS rn, 'bill:manage' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'review:reply' AS pc
+    SELECT 'landlord' AS rn, 'payment:view' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'report:create' AS pc
+    SELECT 'landlord' AS rn, 'payment:confirm' AS pc
     UNION ALL
-    SELECT 'landlord_manager' AS rn, 'chat:use' AS pc
+    SELECT 'landlord' AS rn, 'maintenance:view' AS pc
+    UNION ALL
+    SELECT 'landlord' AS rn, 'maintenance:manage' AS pc
+    UNION ALL
+    SELECT 'landlord' AS rn, 'review:reply' AS pc
+    UNION ALL
+    SELECT 'landlord' AS rn, 'report:create' AS pc
+    UNION ALL
+    SELECT 'landlord' AS rn, 'chat:use' AS pc
+    UNION ALL
+    SELECT 'landlord' AS rn, 'move_out:handle' AS pc
+    UNION ALL
+    SELECT 'landlord' AS rn, 'settlement:manage' AS pc
+    UNION ALL
+    SELECT 'landlord' AS rn, 'listing:create' AS pc
+    UNION ALL
+    SELECT 'landlord' AS rn, 'listing:update' AS pc
+    UNION ALL
+    SELECT 'landlord' AS rn, 'listing:view' AS pc
+    UNION ALL
+    SELECT 'landlord' AS rn, 'subscription:view' AS pc
     UNION ALL
     SELECT 'tenant' AS rn, 'accounts:view' AS pc
     UNION ALL
@@ -222,143 +241,13 @@ SELECT r.id, p.id FROM (
     UNION ALL
     SELECT 'tenant' AS rn, 'chat:use' AS pc
     UNION ALL
-    SELECT 'house_manager' AS rn, 'accounts:view' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'accounts:update' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'house:view' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'house:update' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'room:view' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'room:manage' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'service:view' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'service:manage' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'meter:record' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'request:view' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'request:handle' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'deposit:view' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'deposit:manage' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'contract:view' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'contract:manage' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'bill:view' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'bill:manage' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'payment:view' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'payment:confirm' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'maintenance:view' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'maintenance:manage' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'review:reply' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'chat:use' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'accounts:view' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'accounts:update' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'house:view' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'room:view' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'service:view' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'meter:record' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'request:view' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'request:handle' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'contract:view' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'bill:view' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'maintenance:view' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'maintenance:manage' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'chat:use' AS pc
-    UNION ALL
-    SELECT 'house_accountant' AS rn, 'accounts:view' AS pc
-    UNION ALL
-    SELECT 'house_accountant' AS rn, 'accounts:update' AS pc
-    UNION ALL
-    SELECT 'house_accountant' AS rn, 'house:view' AS pc
-    UNION ALL
-    SELECT 'house_accountant' AS rn, 'contract:view' AS pc
-    UNION ALL
-    SELECT 'house_accountant' AS rn, 'deposit:view' AS pc
-    UNION ALL
-    SELECT 'house_accountant' AS rn, 'bill:view' AS pc
-    UNION ALL
-    SELECT 'house_accountant' AS rn, 'bill:manage' AS pc
-    UNION ALL
-    SELECT 'house_accountant' AS rn, 'payment:view' AS pc
-    UNION ALL
-    SELECT 'house_accountant' AS rn, 'payment:confirm' AS pc
-    UNION ALL
     SELECT 'tenant' AS rn, 'move_out:create' AS pc
-    UNION ALL
-    SELECT 'landlord_manager' AS rn, 'move_out:handle' AS pc
-    UNION ALL
-    SELECT 'landlord_manager' AS rn, 'settlement:manage' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'move_out:handle' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'settlement:manage' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'move_out:handle' AS pc
-    UNION ALL
-    SELECT 'house_accountant' AS rn, 'settlement:manage' AS pc
-    UNION ALL
-    SELECT 'admin' AS rn, 'listing:view' AS pc
-    UNION ALL
-    SELECT 'admin' AS rn, 'listing:moderate' AS pc
-    UNION ALL
-    SELECT 'admin' AS rn, 'listing:price_manage' AS pc
-    UNION ALL
-    SELECT 'admin' AS rn, 'subscription:manage' AS pc
-    UNION ALL
-    SELECT 'admin' AS rn, 'subscription:view' AS pc
-    UNION ALL
-    SELECT 'landlord_manager' AS rn, 'listing:create' AS pc
-    UNION ALL
-    SELECT 'landlord_manager' AS rn, 'listing:update' AS pc
-    UNION ALL
-    SELECT 'landlord_manager' AS rn, 'listing:view' AS pc
-    UNION ALL
-    SELECT 'landlord_manager' AS rn, 'subscription:view' AS pc
     UNION ALL
     SELECT 'tenant' AS rn, 'listing:create' AS pc
     UNION ALL
     SELECT 'tenant' AS rn, 'listing:update' AS pc
     UNION ALL
     SELECT 'tenant' AS rn, 'listing:view' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'listing:create' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'listing:update' AS pc
-    UNION ALL
-    SELECT 'house_manager' AS rn, 'listing:view' AS pc
-    UNION ALL
-    SELECT 'house_caretaker' AS rn, 'listing:view' AS pc
-    UNION ALL
-    SELECT 'house_accountant' AS rn, 'listing:view' AS pc
 ) m
 JOIN roles r ON r.name = m.rn
 JOIN permissions p ON p.code = m.pc;

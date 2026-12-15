@@ -18,7 +18,6 @@ import {
 } from '../../services/rbac.service';
 import { resetDatabase } from '../helpers/database';
 import {
-  createHouse,
   createRoleAssignment,
   createUser,
   daysFromNow,
@@ -52,12 +51,11 @@ const makeAdmin = async (): Promise<number> => {
   return userId;
 };
 
-const makeLandlord = async (): Promise<{ userId: number; houseId: number }> => {
+const makeLandlord = async (): Promise<number> => {
   const userId = await createUser(sequelize);
-  const roleId = await findRoleId(sequelize, 'landlord_manager');
+  const roleId = await findRoleId(sequelize, 'landlord');
   await createRoleAssignment(sequelize, { userId, roleId, scopeType: 'self' });
-  const houseId = await createHouse(sequelize, userId);
-  return { userId, houseId };
+  return userId;
 };
 
 beforeEach(async () => {
@@ -87,7 +85,6 @@ describe('assignRole', () => {
       roleId: tenantRoleId,
       roleName: 'tenant',
       scopeType: 'self',
-      houseId: null,
       grantedBy: admin,
       expiresAt: null,
     });
@@ -106,95 +103,26 @@ describe('assignRole', () => {
     expect(logs).toContainEqual({ actionType: 'role.assign', userId: admin });
   });
 
-  it('lets a platform admin grant a house role with its house', async () => {
-    const admin = await makeAdmin();
-    const landlord = await createUser(sequelize);
-    const houseId = await createHouse(sequelize, landlord);
-    const target = await createUser(sequelize);
-    const roleId = await findRoleId(sequelize, 'house_manager');
-
-    const summary = await assignRole(
-      await snapshotOf(admin),
-      { userId: target, roleId, houseId },
-      context,
-    );
-
-    expect(summary).toMatchObject({ scopeType: 'house', houseId, roleName: 'house_manager' });
-    expect((await snapshotOf(target)).permissions).toContainEqual(
-      expect.objectContaining({ code: 'bill:manage', scopeType: 'house', houseId }),
-    );
-  });
-
-  it('requires a house for a house-scoped role', async () => {
+  it('rejects a missing role', async () => {
     const admin = await makeAdmin();
     const target = await createUser(sequelize);
-    const roleId = await findRoleId(sequelize, 'house_manager');
 
     await expect(
-      assignRole(await snapshotOf(admin), { userId: target, roleId }, context),
-    ).rejects.toMatchObject({ code: 'ROLE_HOUSE_REQUIRED' });
-  });
-
-  it('rejects a house for a non-house role', async () => {
-    const admin = await makeAdmin();
-    const landlord = await createUser(sequelize);
-    const houseId = await createHouse(sequelize, landlord);
-    const target = await createUser(sequelize);
-    const roleId = await findRoleId(sequelize, 'tenant');
-
-    await expect(
-      assignRole(await snapshotOf(admin), { userId: target, roleId, houseId }, context),
-    ).rejects.toMatchObject({ code: 'ROLE_HOUSE_NOT_ALLOWED' });
-  });
-
-  it('rejects a missing house and a missing role', async () => {
-    const admin = await makeAdmin();
-    const target = await createUser(sequelize);
-    const snapshot = await snapshotOf(admin);
-    const houseRoleId = await findRoleId(sequelize, 'house_caretaker');
-
-    await expect(
-      assignRole(snapshot, { userId: target, roleId: houseRoleId, houseId: 999_999 }, context),
-    ).rejects.toMatchObject({ code: 'HOUSE_NOT_FOUND' });
-
-    await expect(
-      assignRole(snapshot, { userId: target, roleId: 999_999 }, context),
+      assignRole(await snapshotOf(admin), { userId: target, roleId: 999_999 }, context),
     ).rejects.toMatchObject({ code: 'ROLE_NOT_FOUND' });
   });
 
-  it('lets a landlord assign staff roles inside their own house', async () => {
-    const { userId: landlord, houseId } = await makeLandlord();
+  it('blocks a landlord from assigning any role', async () => {
+    const landlord = await makeLandlord();
     const target = await createUser(sequelize);
-    const roleId = await findRoleId(sequelize, 'house_caretaker');
-
-    const summary = await assignRole(
-      await snapshotOf(landlord),
-      { userId: target, roleId, houseId },
-      context,
-    );
-
-    expect(summary).toMatchObject({ roleName: 'house_caretaker', houseId, grantedBy: landlord });
-  });
-
-  it('blocks a landlord from assigning into another house or a self role', async () => {
-    const { userId: landlord } = await makeLandlord();
-    const otherLandlord = await createUser(sequelize);
-    const otherHouseId = await createHouse(sequelize, otherLandlord);
-    const target = await createUser(sequelize);
-    const caretakerRoleId = await findRoleId(sequelize, 'house_caretaker');
     const tenantRoleId = await findRoleId(sequelize, 'tenant');
-    const snapshot = await snapshotOf(landlord);
 
     await expect(
       assignRole(
-        snapshot,
-        { userId: target, roleId: caretakerRoleId, houseId: otherHouseId },
+        await snapshotOf(landlord),
+        { userId: target, roleId: tenantRoleId },
         context,
       ),
-    ).rejects.toMatchObject({ code: 'ROLE_NOT_ASSIGNABLE' });
-
-    await expect(
-      assignRole(snapshot, { userId: target, roleId: tenantRoleId }, context),
     ).rejects.toMatchObject({ code: 'ROLE_NOT_ASSIGNABLE' });
   });
 
@@ -245,8 +173,7 @@ describe('assignRole', () => {
     expect(await UserRole.count({ where: { userId: target, revokedAt: null } })).toBe(1);
   });
 
-  it('replaces an expired assignment instead of stacking it', async () => {
-    const admin = await makeAdmin();
+  it('replaces an expired assignment instead of stacking it', async () => {    const admin = await makeAdmin();
     const target = await createUser(sequelize);
     const roleId = await findRoleId(sequelize, 'tenant');
     const oldId = await insertRow(sequelize, 'user_roles', {
@@ -265,6 +192,28 @@ describe('assignRole', () => {
     expect(summary.id).not.toBe(oldId);
     expect((await findAssignment(oldId))?.revokedAt).toBeInstanceOf(Date);
     expect(await UserRole.count({ where: { userId: target, revokedAt: null } })).toBe(1);
+  });
+
+  it('revokes the current role when assigning a different one', async () => {
+    const admin = await makeAdmin();
+    const target = await createUser(sequelize);
+    const tenantRoleId = await findRoleId(sequelize, 'tenant');
+    const landlordRoleId = await findRoleId(sequelize, 'landlord');
+
+    await assignRole(await snapshotOf(admin), { userId: target, roleId: tenantRoleId }, context);
+    const summary = await assignRole(
+      await snapshotOf(admin),
+      { userId: target, roleId: landlordRoleId },
+      context,
+    );
+
+    const open = (await UserRole.findAll({
+      where: { userId: target, revokedAt: null },
+    })) as unknown as Array<{ roleId: number }>;
+
+    expect(open).toHaveLength(1);
+    expect(open[0]?.roleId).toBe(landlordRoleId);
+    expect(summary.roleName).toBe('landlord');
   });
 
   it('rejects an expiry in the past', async () => {
@@ -324,15 +273,13 @@ describe('revokeRoleAssignment', () => {
 
   it('refuses to revoke an assignment of the actor', async () => {
     const admin = await makeAdmin();
-    const roleId = await findRoleId(sequelize, 'tenant');
-    const assignmentId = await createRoleAssignment(sequelize, {
-      userId: admin,
-      roleId,
-      scopeType: 'self',
+    const own = await UserRole.findOne({
+      where: { userId: admin, revokedAt: null },
+      raw: true,
     });
 
     await expect(
-      revokeRoleAssignment(admin, admin, assignmentId, context),
+      revokeRoleAssignment(admin, admin, (own as unknown as UserRoleAttributes).id, context),
     ).rejects.toMatchObject({ code: 'CANNOT_MODIFY_SELF' });
   });
 
@@ -427,10 +374,7 @@ describe('role listings', () => {
 
     expect(roles.map((role) => role.name)).toEqual([
       'admin',
-      'house_accountant',
-      'house_caretaker',
-      'house_manager',
-      'landlord_manager',
+      'landlord',
       'tenant',
     ]);
 
@@ -449,24 +393,14 @@ describe('role listings', () => {
     }
   });
 
-  it('returns active assignments in grant order', async () => {
+  it('returns the single active assignment of the account', async () => {
     const userId = await createUser(sequelize);
     const tenantId = await findRoleId(sequelize, 'tenant');
-    const caretakerId = await findRoleId(sequelize, 'house_caretaker');
-    const landlord = await createUser(sequelize);
-    const houseId = await createHouse(sequelize, landlord);
     const first = await insertRow(sequelize, 'user_roles', {
       userId,
       roleId: tenantId,
       scopeType: 'self',
       grantedAt: new Date(Date.now() - 60_000),
-    });
-    const second = await insertRow(sequelize, 'user_roles', {
-      userId,
-      roleId: caretakerId,
-      scopeType: 'house',
-      houseId,
-      grantedAt: new Date(Date.now() - 30_000),
     });
     await insertRow(sequelize, 'user_roles', {
       userId,
@@ -477,11 +411,7 @@ describe('role listings', () => {
 
     const assignments = await getActiveAssignmentSummary(userId);
 
-    expect(assignments.map((assignment) => assignment.id)).toEqual([first, second]);
-    expect(assignments.map((assignment) => assignment.roleName)).toEqual([
-      'tenant',
-      'house_caretaker',
-    ]);
-    expect(assignments[1]?.houseId).toBe(houseId);
+    expect(assignments.map((assignment) => assignment.id)).toEqual([first]);
+    expect(assignments.map((assignment) => assignment.roleName)).toEqual(['tenant']);
   });
 });

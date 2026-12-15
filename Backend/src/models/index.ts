@@ -149,8 +149,6 @@ User.hasMany(UserRole, { foreignKey: 'userId', as: 'roleAssignments' });
 UserRole.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 Role.hasMany(UserRole, { foreignKey: 'roleId', as: 'userRoles' });
 UserRole.belongsTo(Role, { foreignKey: 'roleId', as: 'role' });
-House.hasMany(UserRole, { foreignKey: 'houseId', as: 'staffRoles' });
-UserRole.belongsTo(House, { foreignKey: 'houseId', as: 'house' });
 User.hasMany(UserRole, { foreignKey: 'grantedBy', as: 'grantedRoles' });
 UserRole.belongsTo(User, { foreignKey: 'grantedBy', as: 'grantedByUser' });
 

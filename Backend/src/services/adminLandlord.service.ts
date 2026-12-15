@@ -411,7 +411,7 @@ const ensureLandlordRole = async (
 ): Promise<void> => {
   const assignment = await ensureRoleAssignmentInTransaction({
     userId,
-    roleName: ROLE_NAMES.LANDLORD_MANAGER,
+    roleName: ROLE_NAMES.LANDLORD,
     scopeType: 'self',
     grantedBy: actorId,
     transaction,
@@ -424,10 +424,10 @@ const ensureLandlordRole = async (
         actionType: 'role.assign',
         entityType: 'user_role',
         entityId: assignment.assignmentId,
-        description: `Gán vai trò ${ROLE_NAMES.LANDLORD_MANAGER} cho người dùng ${userId}.`,
+        description: `Gán vai trò ${ROLE_NAMES.LANDLORD} cho người dùng ${userId}.`,
         newData: {
           userId,
-          roleName: ROLE_NAMES.LANDLORD_MANAGER,
+          roleName: ROLE_NAMES.LANDLORD,
           scopeType: 'self',
         },
         context,

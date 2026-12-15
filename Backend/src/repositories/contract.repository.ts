@@ -100,21 +100,7 @@ const tenantParticipationClause = `
   `;
 
 const landlordParticipationClause = `
-    AND (
-      h.landlordId = :userId
-      OR EXISTS (
-        SELECT 1
-        FROM user_roles ur
-        JOIN role_permissions rp ON rp.roleId = ur.roleId
-        JOIN permissions p ON p.id = rp.permissionId AND p.isActive = TRUE
-        WHERE ur.userId = :userId
-          AND ur.scopeType = 'house'
-          AND ur.houseId = r.houseId
-          AND ur.revokedAt IS NULL
-          AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())
-          AND p.code IN ('contract:view', 'contract:manage')
-      )
-    )
+    AND h.landlordId = :userId
   `;
 
 const participationClause = (
@@ -142,18 +128,6 @@ const participationClause = (
         WHERE o.contractId = c.id
           AND o.userId = :userId
           AND o.moveOutDate IS NULL
-      )
-      OR EXISTS (
-        SELECT 1
-        FROM user_roles ur
-        JOIN role_permissions rp ON rp.roleId = ur.roleId
-        JOIN permissions p ON p.id = rp.permissionId AND p.isActive = TRUE
-        WHERE ur.userId = :userId
-          AND ur.scopeType = 'house'
-          AND ur.houseId = r.houseId
-          AND ur.revokedAt IS NULL
-          AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())
-          AND p.code IN ('contract:view', 'contract:manage')
       )
     )
   `;

@@ -8,11 +8,8 @@ import {
   type UpdatedAtOnly,
 } from './types';
 
-export const USER_STATUSES = ['active', 'locked', 'pending_landlord_upgrade'] as const;
+export const USER_STATUSES = ['active', 'locked'] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
-
-export const USER_PRE_LOCK_STATUSES = ['active', 'pending_landlord_upgrade'] as const;
-export type UserPreLockStatus = (typeof USER_PRE_LOCK_STATUSES)[number];
 
 export const LANDLORD_KYC_STATUSES = ['pending', 'approved', 'rejected', 'suspended'] as const;
 export type LandlordKycStatus = (typeof LANDLORD_KYC_STATUSES)[number];
@@ -63,7 +60,7 @@ export type SecurityEventType = (typeof SECURITY_EVENT_TYPES)[number];
 export const DEVICE_PLATFORMS = ['ios', 'android', 'web'] as const;
 export type DevicePlatform = (typeof DEVICE_PLATFORMS)[number];
 
-export const ROLE_SCOPE_TYPES = ['platform', 'self', 'house'] as const;
+export const ROLE_SCOPE_TYPES = ['platform', 'self'] as const;
 export type RoleScopeType = (typeof ROLE_SCOPE_TYPES)[number];
 
 export const GENDERS = ['male', 'female', 'other'] as const;
@@ -77,7 +74,6 @@ export interface UserAttributes extends Timestamps, SoftDeletable {
   password: string;
   avatarMediaId: number | null;
   status: UserStatus;
-  statusBeforeLock: UserPreLockStatus | null;
   phoneVerifiedAt: Date | null;
   emailVerifiedAt: Date | null;
   lastLoginAt: Date | null;
@@ -87,7 +83,7 @@ export interface UserAttributes extends Timestamps, SoftDeletable {
 
 export type UserCreationAttributes = CreationOf<
   UserAttributes,
-  'id' | 'status' | 'statusBeforeLock' | 'failedLoginCount' | 'createdAt' | 'updatedAt'
+  'id' | 'status' | 'failedLoginCount' | 'createdAt' | 'updatedAt'
 >;
 
 export const User = defineModel<UserAttributes, UserCreationAttributes>(
@@ -104,10 +100,6 @@ export const User = defineModel<UserAttributes, UserCreationAttributes>(
       type: DataTypes.ENUM(...USER_STATUSES),
       allowNull: false,
       defaultValue: 'active',
-    },
-    statusBeforeLock: {
-      type: DataTypes.ENUM(...USER_PRE_LOCK_STATUSES),
-      allowNull: true,
     },
     phoneVerifiedAt: { type: DataTypes.DATE, allowNull: true },
     emailVerifiedAt: { type: DataTypes.DATE, allowNull: true },

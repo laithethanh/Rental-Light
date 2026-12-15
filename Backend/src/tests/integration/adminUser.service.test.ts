@@ -15,7 +15,6 @@ import {
   createUser,
   daysFromNow,
   findRoleId,
-  insertRow,
   updateRow,
 } from '../helpers/factories';
 
@@ -80,42 +79,24 @@ describe('listAdminUsers', () => {
 
   it('does not duplicate users that hold multiple roles', async () => {
     const userId = await createUser(sequelize);
-    const landlord = await createUser(sequelize);
-    const houseId = await insertRow(sequelize, 'houses', {
-      landlordId: landlord,
-      name: 'Role House',
-      slug: 'role-house',
-      address: '1 Role Street',
-      provinceName: 'Hồ Chí Minh',
-      listingStatus: 'published',
+    await createUser(sequelize);
+    const revokedId = await createRoleAssignment(sequelize, {
+      userId,
+      roleId: await findRoleId(sequelize, 'landlord'),
+      scopeType: 'self',
     });
+    await updateRow(sequelize, 'user_roles', revokedId, { revokedAt: new Date() });
     await createRoleAssignment(sequelize, {
       userId,
       roleId: await findRoleId(sequelize, 'tenant'),
       scopeType: 'self',
-    });
-    await createRoleAssignment(sequelize, {
-      userId,
-      roleId: await findRoleId(sequelize, 'house_caretaker'),
-      scopeType: 'house',
-      houseId,
-    });
-    await insertRow(sequelize, 'user_roles', {
-      userId,
-      roleId: await findRoleId(sequelize, 'house_manager'),
-      scopeType: 'house',
-      houseId,
-      expiresAt: new Date(Date.now() - 1_000),
     });
 
     const page = await listAdminUsers({ page: 1, limit: 10 });
 
     expect(page.total).toBe(2);
     const listed = page.users.find((user) => user.id === userId);
-    expect(listed?.roles.map((role) => role.roleName).sort()).toEqual([
-      'house_caretaker',
-      'tenant',
-    ]);
+    expect(listed?.roles.map((role) => role.roleName)).toEqual(['tenant']);
   });
 
   it('filters by status and searches name, phone or email', async () => {
@@ -187,33 +168,29 @@ describe('updateUserStatus', () => {
 
     expect(detail.user.status).toBe('locked');
     expect(user?.status).toBe('locked');
-    expect(user?.statusBeforeLock).toBe('active');
     expect(await Session.count({ where: { userId, revokedAt: null } })).toBe(0);
     expect(await RefreshToken.count({ where: { userId, revokedAt: null } })).toBe(0);
     expect(detail.sessions).toEqual([]);
     expect(await activityActions()).toEqual(['account.status_change']);
   });
 
-  it('restores the status that existed before locking', async () => {
+  it('restores active status after unlocking', async () => {
     const actor = await createUser(sequelize);
-    const userId = await createUser(sequelize, { status: 'pending_landlord_upgrade' });
+    const userId = await createUser(sequelize);
 
     await updateUserStatus(actor, userId, { status: 'locked' }, context);
-    expect((await findUser(userId))?.statusBeforeLock).toBe('pending_landlord_upgrade');
 
     const detail = await updateUserStatus(actor, userId, { status: 'active' }, context);
     const user = await findUser(userId);
 
-    expect(detail.user.status).toBe('pending_landlord_upgrade');
-    expect(user?.status).toBe('pending_landlord_upgrade');
-    expect(user?.statusBeforeLock).toBeNull();
+    expect(detail.user.status).toBe('active');
+    expect(user?.status).toBe('active');
   });
 
   it('clears the temporary lock counters when unlocking', async () => {
     const actor = await createUser(sequelize);
     const userId = await createUser(sequelize, { status: 'locked' });
     await updateRow(sequelize, 'users', userId, {
-      statusBeforeLock: 'active',
       failedLoginCount: 4,
       lockedUntil: daysFromNow(1),
     });

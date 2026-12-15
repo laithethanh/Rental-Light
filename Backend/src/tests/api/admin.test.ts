@@ -252,22 +252,6 @@ describe('role assignment endpoints', () => {
     expect(response.body.code).toBe('ROLE_ALREADY_ASSIGNED');
   });
 
-  it('requires a house for house-scoped roles', async () => {
-    const phone = '0914000011';
-    await createAdminAccount(phone);
-    const target = await createUser(sequelize);
-    const caretakerRoleId = await findRoleId(sequelize, 'house_caretaker');
-    const { agent, accessToken } = await loginAs(phone, PASSWORD);
-
-    const response = await agent
-      .post(`/api/admin/users/${target}/roles`)
-      .set('Authorization', bearer(accessToken))
-      .send({ roleId: caretakerRoleId })
-      .expect(422);
-
-    expect(response.body.code).toBe('ROLE_HOUSE_REQUIRED');
-  });
-
   it('reports an unknown role and an unknown assignment', async () => {
     const phone = '0914000012';
     await createAdminAccount(phone);

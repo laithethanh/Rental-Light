@@ -4,7 +4,7 @@ import { sequelize } from '../../config/database';
 import { env } from '../../config/env';
 import { hashPassword } from '../../services/password.service';
 import { resetDatabase } from '../helpers/database';
-import { createUser, toE164Phone, updateRow } from '../helpers/factories';
+import { createUser, createRoleAssignment, findRoleId, toE164Phone, updateRow } from '../helpers/factories';
 import { createTestOtp, getTestOtp } from '../helpers/otp';
 
 const otpMocks = vi.hoisted(() => ({
@@ -105,6 +105,35 @@ describe('POST /api/auth/login', () => {
       .expect(200);
 
     expect(String(response.headers['set-cookie'])).toContain(`${COOKIE}_admin=`);
+  });
+
+  it('only accepts the login portal matching the account role', async () => {
+    const phone = '0912000012';
+    const userId = await createUser(sequelize, {
+      phone: toE164Phone(phone),
+      password: passwordHash,
+    });
+    await createRoleAssignment(sequelize, {
+      userId,
+      roleId: await findRoleId(sequelize, 'tenant'),
+      scopeType: 'self',
+    });
+
+    const wrongPortal = await createApiClient()
+      .post('/api/auth/login')
+      .set('X-Client-App', 'landlord')
+      .send(loginBody(phone, PASSWORD))
+      .expect(403);
+    expect(wrongPortal.body.code).toBe('AUTH_WRONG_PORTAL');
+
+    const rightPortal = await createApiClient()
+      .post('/api/auth/login')
+      .set('X-Client-App', 'tenant')
+      .send(loginBody(phone, PASSWORD))
+      .expect(200);
+
+    expect(rightPortal.body.data.roles).toContain('tenant');
+    expect(String(rightPortal.headers['set-cookie'])).toContain(`${COOKIE}_tenant=`);
   });
 
   it('logs in with an email identifier', async () => {    const email = 'email-login@example.com';

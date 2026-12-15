@@ -21,13 +21,11 @@ interface PermissionPlain {
 
 interface RoleAssignmentPlain {
   scopeType: RoleScopeType;
-  houseId: number | null;
   role?: RolePlain;
 }
 
 interface RoleAssignmentWithPermissionsPlain {
   scopeType: RoleScopeType;
-  houseId: number | null;
   role?: RolePlain & { permissions?: PermissionPlain[] };
 }
 
@@ -52,13 +50,12 @@ export const getActiveRoleAssignments = async (userId: number): Promise<RoleSumm
       continue;
     }
 
-    const key = `${plain.role.name}:${plain.scopeType}:${plain.houseId ?? 0}`;
+    const key = `${plain.role.name}:${plain.scopeType}`;
     if (!roles.has(key)) {
       roles.set(key, {
         name: plain.role.name,
         displayName: plain.role.displayName,
         scopeType: plain.scopeType,
-        houseId: plain.houseId,
       });
     }
   }
@@ -66,8 +63,7 @@ export const getActiveRoleAssignments = async (userId: number): Promise<RoleSumm
   return [...roles.values()].sort(
     (left, right) =>
       left.name.localeCompare(right.name) ||
-      left.scopeType.localeCompare(right.scopeType) ||
-      (left.houseId ?? 0) - (right.houseId ?? 0),
+      left.scopeType.localeCompare(right.scopeType),
   );
 };
 
@@ -107,14 +103,13 @@ const loadEffectivePermissions = async (userId: number): Promise<EffectivePermis
     }
 
     for (const permission of plain.role.permissions) {
-      const key = `${permission.code}:${plain.scopeType}:${plain.houseId ?? 0}`;
+      const key = `${permission.code}:${plain.scopeType}`;
       if (!permissions.has(key)) {
         permissions.set(key, {
           code: permission.code,
           module: permission.module,
           action: permission.action,
           scopeType: plain.scopeType,
-          houseId: plain.houseId,
         });
       }
     }
@@ -125,8 +120,7 @@ const loadEffectivePermissions = async (userId: number): Promise<EffectivePermis
       left.module.localeCompare(right.module) ||
       left.action.localeCompare(right.action) ||
       left.code.localeCompare(right.code) ||
-      left.scopeType.localeCompare(right.scopeType) ||
-      (left.houseId ?? 0) - (right.houseId ?? 0),
+      left.scopeType.localeCompare(right.scopeType),
   );
 };
 

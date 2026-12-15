@@ -382,9 +382,7 @@ const canViewAllOccupantData = (
     (permission) =>
       (permission.code === PERMISSION_CODES.CONTRACT_VIEW ||
         permission.code === PERMISSION_CODES.CONTRACT_MANAGE) &&
-      (permission.scopeType === 'platform' ||
-        (permission.scopeType === 'house' &&
-          permission.houseId === contract.houseId)),
+      permission.scopeType === 'platform',
   );
 };
 

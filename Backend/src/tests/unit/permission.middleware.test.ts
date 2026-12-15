@@ -9,13 +9,11 @@ import type { AppError } from '../../utils/AppError';
 const permission = (
   code: string,
   scopeType: EffectivePermission['scopeType'],
-  houseId: number | null = null,
 ): EffectivePermission => ({
   code,
   module: 'test',
   action: 'test',
   scopeType,
-  houseId,
 });
 
 const snapshot = (
@@ -130,34 +128,4 @@ describe('Permission middleware', () => {
     expect(wrongOwner.error?.code).toBe('FORBIDDEN');
   });
 
-  it('house grant requires matching houseId from resolver', async () => {
-    const requirePermission = createRequirePermission({
-      loadAccess: async () =>
-        snapshot('active', [permission(PERMISSION_CODES.ROOM_MANAGE, 'house', 7)]),
-    });
-
-    const allowed = await runHandler(
-      requirePermission(PERMISSION_CODES.ROOM_MANAGE, {
-        resolveScope: async (): Promise<ResourceScope> => ({
-          houseId: 7,
-          ownerUserIds: [],
-          subjectUserIds: [],
-        }),
-      }),
-      makeRequest(),
-    );
-    expect(allowed.error).toBeNull();
-
-    const denied = await runHandler(
-      requirePermission(PERMISSION_CODES.ROOM_MANAGE, {
-        resolveScope: async (): Promise<ResourceScope> => ({
-          houseId: 8,
-          ownerUserIds: [],
-          subjectUserIds: [],
-        }),
-      }),
-      makeRequest(),
-    );
-    expect(denied.error?.code).toBe('FORBIDDEN');
-  });
 });

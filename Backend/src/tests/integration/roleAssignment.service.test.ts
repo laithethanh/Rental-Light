@@ -1,3 +1,4 @@
+import { QueryTypes } from 'sequelize';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { sequelize } from '../../config/database';
@@ -5,7 +6,6 @@ import { ensureRoleAssignmentInTransaction } from '../../services/roleAssignment
 import type { RoleScopeType } from '../../models';
 import { resetDatabase } from '../helpers/database';
 import {
-  createHouse,
   createUser,
   daysFromNow,
   findRoleId,
@@ -16,7 +16,6 @@ interface AssignmentInput {
   userId: number;
   roleName: string;
   scopeType: RoleScopeType;
-  houseId?: number | null;
   grantedBy: number | null;
 }
 
@@ -46,7 +45,7 @@ describe('ensureRoleAssignmentInTransaction', () => {
     const userId = await createUser(sequelize);
 
     await expect(
-      ensure({ userId, roleName: 'tenant', scopeType: 'house', grantedBy: null }),
+      ensure({ userId, roleName: 'tenant', scopeType: 'platform', grantedBy: null }),
     ).rejects.toMatchObject({ code: 'ROLE_SCOPE_MISMATCH' });
   });
 
@@ -55,13 +54,13 @@ describe('ensureRoleAssignmentInTransaction', () => {
 
     const first = await ensure({
       userId,
-      roleName: 'landlord_manager',
+      roleName: 'landlord',
       scopeType: 'self',
       grantedBy: null,
     });
     const second = await ensure({
       userId,
-      roleName: 'landlord_manager',
+      roleName: 'landlord',
       scopeType: 'self',
       grantedBy: null,
     });
@@ -71,56 +70,48 @@ describe('ensureRoleAssignmentInTransaction', () => {
     expect(second.assignmentId).toBe(first.assignmentId);
   });
 
-  it('scopes a house assignment to a single house', async () => {
-    const landlordId = await createUser(sequelize);
-    const staffId = await createUser(sequelize);
-    const houseId = await createHouse(sequelize, landlordId);
-    const otherHouseId = await createHouse(sequelize, landlordId);
+  it('revokes the previous role before assigning a new one', async () => {
+    const userId = await createUser(sequelize);
 
     const first = await ensure({
-      userId: staffId,
-      roleName: 'house_manager',
-      scopeType: 'house',
-      houseId,
-      grantedBy: landlordId,
+      userId,
+      roleName: 'tenant',
+      scopeType: 'self',
+      grantedBy: null,
     });
-    const same = await ensure({
-      userId: staffId,
-      roleName: 'house_manager',
-      scopeType: 'house',
-      houseId,
-      grantedBy: landlordId,
-    });
-    const other = await ensure({
-      userId: staffId,
-      roleName: 'house_manager',
-      scopeType: 'house',
-      houseId: otherHouseId,
-      grantedBy: landlordId,
+    const second = await ensure({
+      userId,
+      roleName: 'landlord',
+      scopeType: 'self',
+      grantedBy: null,
     });
 
-    expect(first.created).toBe(true);
-    expect(same.created).toBe(false);
-    expect(other.created).toBe(true);
-    expect(other.assignmentId).not.toBe(first.assignmentId);
+    expect(second.created).toBe(true);
+    expect(second.assignmentId).not.toBe(first.assignmentId);
+
+    const active = await sequelize.query<{ total: number }>(
+      'SELECT COUNT(*) AS total FROM user_roles WHERE userId = ? AND revokedAt IS NULL',
+      { replacements: [userId], type: QueryTypes.SELECT },
+    );
+
+    expect(Number(active[0]?.total)).toBe(1);
   });
 
   it('revokes an expired assignment and creates a fresh one', async () => {
     const userId = await createUser(sequelize);
-    const roleId = await findRoleId(sequelize, 'landlord_manager');
+    const roleId = await findRoleId(sequelize, 'landlord');
 
     const expiredId = await insertRow(sequelize, 'user_roles', {
       userId,
       roleId,
       scopeType: 'self',
-      houseId: null,
       expiresAt: daysFromNow(-1),
       revokedAt: null,
     });
 
     const result = await ensure({
       userId,
-      roleName: 'landlord_manager',
+      roleName: 'landlord',
       scopeType: 'self',
       grantedBy: null,
     });

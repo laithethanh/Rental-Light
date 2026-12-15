@@ -35,7 +35,7 @@ vi.mock('../../services/media/cloudinary.client', async (importOriginal) => {
 const PASSWORD = 'correct-horse-battery';
 let passwordHash: string;
 
-type AccountRole = 'landlord_manager' | 'admin' | 'tenant' | 'house_manager' | 'house_caretaker' | 'house_accountant';
+type AccountRole = 'landlord' | 'admin' | 'tenant';
 
 interface ApiAccount {
   userId: number;
@@ -46,7 +46,7 @@ interface ApiAccount {
 
 const makeAccount = async (
   roleName: AccountRole,
-  options: { houseId?: number; status?: 'active' | 'locked' | 'pending_landlord_upgrade' } = {},
+  options: { status?: 'active' | 'locked' } = {},
 ): Promise<ApiAccount> => {
   const phone = `090${String(nextSequence()).padStart(7, '0').slice(-7)}`;
   const userId = await createUser(sequelize, {
@@ -54,16 +54,13 @@ const makeAccount = async (
     password: passwordHash,
     status: options.status ?? 'active',
   });
-  if (roleName === 'landlord_manager') {
+  if (roleName === 'landlord') {
     await ensureLandlordProfile(sequelize, userId);
   }
   await createRoleAssignment(sequelize, {
     userId,
     roleId: await findRoleId(sequelize, roleName),
-    scopeType: roleName === 'admin' ? 'platform' : roleName === 'landlord_manager' || roleName === 'tenant' ? 'self' : 'house',
-    ...(roleName === 'house_manager' || roleName === 'house_caretaker' || roleName === 'house_accountant'
-      ? { houseId: options.houseId }
-      : {}),
+    scopeType: roleName === 'admin' ? 'platform' : 'self',
   });
   const { agent, accessToken } = await loginAs(phone, PASSWORD);
   return { userId, phone, agent, accessToken };
@@ -133,8 +130,8 @@ afterAll(async () => {
 
 describe('House API', () => {
   it('creates a draft house, lists only the current landlord houses, filters and paginates', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const otherLandlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
+    const otherLandlord = await makeAccount('landlord');
 
     const created = await landlord.agent
       .post('/api/landlord/houses')
@@ -174,7 +171,7 @@ describe('House API', () => {
   });
 
   it('validates house creation, coordinates, duplicate slug and bank-account ownership', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
 
     const invalidCoordinates = await landlord.agent
       .post('/api/landlord/houses')
@@ -212,7 +209,7 @@ describe('House API', () => {
   });
 
   it('gets, updates and soft-deletes a house; editing a published house returns it to draft', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
 
     const detail = await landlord.agent
@@ -240,7 +237,7 @@ describe('House API', () => {
   });
 
   it('prevents editing a house while it is pending review and blocks deletion while children exist', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const pendingHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
     const editPending = await landlord.agent
       .patch(`/api/landlord/houses/${pendingHouse}`)
@@ -258,26 +255,8 @@ describe('House API', () => {
     expectError(blocked, 'HOUSE_DELETE_BLOCKED');
   });
 
-  it('blocks deletion while an active house staff assignment exists', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const houseId = await createHouse(sequelize, landlord.userId);
-    const staff = await createUser(sequelize);
-    await createRoleAssignment(sequelize, {
-      userId: staff,
-      roleId: await findRoleId(sequelize, 'house_caretaker'),
-      scopeType: 'house',
-      houseId,
-    });
-
-    const response = await landlord.agent
-      .delete(`/api/landlord/houses/${houseId}`)
-      .set('Authorization', bearer(landlord.accessToken))
-      .expect(409);
-    expectError(response, 'HOUSE_DELETE_BLOCKED');
-  });
-
   it('blocks every write for a suspended landlord and requires re-review for staff edits', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
     await sequelize.query('UPDATE landlord_profiles SET kycStatus = ? WHERE userId = ?', {
       replacements: ['suspended', landlord.userId],
@@ -312,7 +291,7 @@ describe('House API', () => {
 
     await ensureLandlordProfile(sequelize, landlord.userId, 'approved');
 
-    const manager = await makeAccount('house_manager', { houseId });
+    const manager = await makeAccount('tenant');
     const staffEdit = await manager.agent
       .patch(`/api/landlord/houses/${houseId}`)
       .set('Authorization', bearer(manager.accessToken))
@@ -335,7 +314,7 @@ describe('House API', () => {
   });
 
   it('freezes content changes while a listing is pending review', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
     const mediaId = await makeMedia(landlord.userId, 'house');
 
@@ -368,7 +347,7 @@ describe('House API', () => {
   });
 
   it('returns a published listing to draft when its content changes', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
 
     const updated = await landlord.agent
@@ -383,24 +362,8 @@ describe('House API', () => {
     });
   });
 
-  it('lets house staff list the houses assigned to them', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const assignedHouseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
-    const otherHouseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
-    const manager = await makeAccount('house_manager', { houseId: assignedHouseId });
-
-    const list = await manager.agent
-      .get('/api/landlord/houses')
-      .set('Authorization', bearer(manager.accessToken))
-      .expect(200);
-
-    const ids = list.body.data.map((house: { id: number }) => Number(house.id));
-    expect(ids).toContain(assignedHouseId);
-    expect(ids).not.toContain(otherHouseId);
-  });
-
   it('allows reusing a house slug and room number after a soft delete', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, { slug: 'reusable-slug' });
 
     await landlord.agent
@@ -437,7 +400,7 @@ describe('House API', () => {
   });
 
   it('runs the draft -> pending review -> approved -> hidden -> published lifecycle', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const admin = await makeAccount('admin');
     const created = await landlord.agent
       .post('/api/landlord/houses')
@@ -531,7 +494,7 @@ describe('House API', () => {
   });
 
   it('supports rejection with a reason, rejects missing reasons and prevents invalid visibility transitions', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const admin = await makeAccount('admin');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
 
@@ -565,7 +528,7 @@ describe('House API', () => {
   });
 
   it('validates house ids, visibility payloads and admin permissions', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const invalidId = await landlord.agent
       .get('/api/landlord/houses/0')
@@ -592,8 +555,8 @@ describe('House API', () => {
 
 describe('House and room image API', () => {
   it('attaches house images, enforces media ownership/purpose/state, changes primary and promotes the next image on deletion', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const other = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
+    const other = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const firstMedia = await makeMedia(landlord.userId, 'house');
     const secondMedia = await makeMedia(landlord.userId, 'house');
@@ -697,7 +660,7 @@ describe('House and room image API', () => {
   });
 
   it('covers room image attach, primary selection, deletion and room-scoped image isolation', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId);
     const otherRoomId = await createRoom(sequelize, houseId);
@@ -750,7 +713,7 @@ describe('House and room image API', () => {
 
 describe('Room API', () => {
   it('lists rooms with filters and pagination, creates a room and returns the full room detail', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const availableRoom = await createRoom(sequelize, houseId, { roomNumber: 'P-101', status: 'available' });
     await createRoom(sequelize, houseId, { roomNumber: 'P-102', status: 'maintenance' });
@@ -779,7 +742,7 @@ describe('Room API', () => {
   });
 
   it('rejects unknown houses, duplicate room numbers and invalid create/update payloads', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const unknownHouse = await landlord.agent
       .post('/api/landlord/houses/987654321/rooms')
       .set('Authorization', bearer(landlord.accessToken))
@@ -812,7 +775,7 @@ describe('Room API', () => {
   });
 
   it('updates a room with optimistic locking and rejects stale versions and capacity below occupancy', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId, { roomNumber: 'P-201', currentPeople: 2, maxPeople: 3 });
 
@@ -846,7 +809,7 @@ describe('Room API', () => {
   });
 
   it('blocks deleting occupied, non-available, actively contracted or held-deposit rooms', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenantId = await createUser(sequelize);
     const houseId = await createHouse(sequelize, landlord.userId);
     const occupied = await createRoom(sequelize, houseId, { roomNumber: 'OCC', currentPeople: 1 });
@@ -873,7 +836,7 @@ describe('Room API', () => {
   });
 
   it('soft-deletes an eligible room and cleans up its attached images, amenities, assets and service assignments', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId, { roomNumber: 'DELETE-ME' });
     const mediaId = await makeMedia(landlord.userId, 'room');
@@ -927,8 +890,8 @@ describe('Room API', () => {
   });
 
   it('validates room route params and rejects access from a different landlord', async () => {
-    const owner = await makeAccount('landlord_manager');
-    const stranger = await makeAccount('landlord_manager');
+    const owner = await makeAccount('landlord');
+    const stranger = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, owner.userId);
     const roomId = await createRoom(sequelize, houseId);
 
@@ -948,7 +911,7 @@ describe('Room API', () => {
 
 describe('Room amenities and assets API', () => {
   it('lists house amenities with pagination/search and replaces room amenities including empty and duplicate ids', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId);
     const amenityIds = await getAmenityIds(3);
@@ -996,7 +959,7 @@ describe('Room amenities and assets API', () => {
   });
 
   it('creates, lists, updates and deletes room assets and rejects missing or cross-room assets', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomA = await createRoom(sequelize, houseId);
     const roomB = await createRoom(sequelize, houseId);
@@ -1050,7 +1013,7 @@ describe('Room amenities and assets API', () => {
 
 describe('Service API', () => {
   it('creates, lists, gets, updates and deactivates services while maintaining price history', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
     const created = await landlord.agent
@@ -1107,7 +1070,7 @@ describe('Service API', () => {
   });
 
   it('rejects duplicate service names, future initial prices, invalid payloads and duplicate price effective dates', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     await createService(sequelize, houseId, { name: 'Nước' });
 
@@ -1151,7 +1114,7 @@ describe('Service API', () => {
   });
 
   it('keeps future-effective prices from changing today price and rejects updates with no changes or reused effective dates', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const serviceId = await createService(sequelize, houseId, { name: 'Giữ xe', price: '100000' });
     const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
@@ -1179,8 +1142,8 @@ describe('Service API', () => {
   });
 
   it('enforces house ownership and service existence for service detail and price history', async () => {
-    const owner = await makeAccount('landlord_manager');
-    const stranger = await makeAccount('landlord_manager');
+    const owner = await makeAccount('landlord');
+    const stranger = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, owner.userId);
     const serviceId = await createService(sequelize, houseId);
 
@@ -1206,7 +1169,7 @@ describe('Service API', () => {
 
 describe('Room service assignment API', () => {
   it('assigns, lists, upserts, updates and removes services applied to a room', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId);
     const serviceId = await createService(sequelize, houseId, { price: '3500' });
@@ -1250,8 +1213,8 @@ describe('Room service assignment API', () => {
   });
 
   it('rejects invalid quantities, inactive or other-house services and missing assignments', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const otherLandlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
+    const otherLandlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const otherHouseId = await createHouse(sequelize, otherLandlord.userId);
     const roomId = await createRoom(sequelize, houseId);
@@ -1305,8 +1268,8 @@ describe('Room service assignment API', () => {
 
 describe('House payment settings API', () => {
   it('updates payment settings, validates modes, bank ownership and pending review state', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const other = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
+    const other = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const bankId = await createBankAccount(sequelize, landlord.userId);
     const foreignBankId = await createBankAccount(sequelize, other.userId);
@@ -1365,7 +1328,7 @@ describe('House payment settings API', () => {
 
 describe('Room status API', () => {
   it('toggles available/maintenance status with optimistic versioning and locks other states', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const roomId = await createRoom(sequelize, houseId);
 
@@ -1416,7 +1379,7 @@ describe('Room status API', () => {
 
 describe('Image update API', () => {
   it('patches house and room image sort order and primary flag', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const houseMediaA = await makeMedia(landlord.userId, 'house');
     const houseMediaB = await makeMedia(landlord.userId, 'house');
@@ -1501,8 +1464,8 @@ describe('Image update API', () => {
 
 describe('Room service replacement API', () => {
   it('replaces the full room service list and validates the payload', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const other = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
+    const other = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId);
     const otherHouseId = await createHouse(sequelize, other.userId);
     const roomId = await createRoom(sequelize, houseId);
@@ -1569,7 +1532,7 @@ describe('Room service replacement API', () => {
 
 describe('Admin house queue and moderation shortcuts', () => {
   it('lists the admin queue with filters and exposes approve/reject/hide shortcuts', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const admin = await makeAccount('admin');
     const tenant = await makeAccount('tenant');
 
@@ -1655,7 +1618,7 @@ describe('Admin house queue and moderation shortcuts', () => {
   });
 
   it('prevents landlords from republishing an admin-hidden listing', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const admin = await makeAccount('admin');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
 
@@ -1679,7 +1642,7 @@ describe('Admin house queue and moderation shortcuts', () => {
   });
 
   it('does not approve a pending listing while the landlord is suspended', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const admin = await makeAccount('admin');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
 
@@ -1695,7 +1658,7 @@ describe('Admin house queue and moderation shortcuts', () => {
   });
 
   it('exposes landlord submit/hide/unhide aliases and enforces state transitions', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const publishedHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
     const draftHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'draft' });
 
@@ -1747,7 +1710,7 @@ describe('Admin review endpoint and pending-review queue', () => {
   };
 
   it('approves a listing through the unified review endpoint', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const admin = await makeAccount('admin');
     const houseId = await makePendingReviewHouse(landlord.userId);
 
@@ -1765,7 +1728,7 @@ describe('Admin review endpoint and pending-review queue', () => {
   });
 
   it('rejects through the review endpoint and exposes the pending-review queue', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const admin = await makeAccount('admin');
     const tenant = await makeAccount('tenant');
     const pendingHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'pending_review' });
@@ -1805,7 +1768,7 @@ describe('Admin review endpoint and pending-review queue', () => {
   });
 
   it('rejects reviewing a non-pending house and validates the house id', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const admin = await makeAccount('admin');
     const draftHouse = await createHouse(sequelize, landlord.userId, { listingStatus: 'draft' });
 
@@ -1825,7 +1788,7 @@ describe('Admin review endpoint and pending-review queue', () => {
   });
 
   it('restores an admin-hidden house to pending review when KYC is not approved', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const admin = await makeAccount('admin');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
 

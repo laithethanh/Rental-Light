@@ -61,7 +61,6 @@ export type AccountDeletionBlockerCode =
   | 'OPEN_MAINTENANCE_REQUESTS'
   | 'PENDING_RENTAL_REQUESTS'
   | 'OWNED_HOUSES'
-  | 'ACTIVE_HOUSE_ROLES'
   | 'LAST_ADMIN';
 
 export interface AccountDeletionBlocker {
@@ -80,9 +79,6 @@ export const collectAccountDeletionBlockers = async (
   adminRoleId: number | null,
   transaction: Transaction,
 ): Promise<AccountDeletionBlocker[]> => {
-  const now = new Date();
-  const activeExpiry = { [Op.or]: [{ expiresAt: null }, { expiresAt: { [Op.gt]: now } }] };
-
   const [
     contractsAsTenant,
     contractsAsOccupant,
@@ -96,7 +92,6 @@ export const collectAccountDeletionBlockers = async (
     openMaintenanceRequests,
     pendingRentalRequests,
     ownedHouses,
-    activeHouseRoles,
   ] = await Promise.all([
     Contract.count({
       where: {
@@ -199,15 +194,6 @@ export const collectAccountDeletionBlockers = async (
       where: { landlordId: userId },
       transaction,
     }),
-    UserRole.count({
-      where: {
-        userId,
-        scopeType: 'house',
-        revokedAt: null,
-        ...activeExpiry,
-      },
-      transaction,
-    }),
   ]);
 
   const blockers = [
@@ -223,7 +209,6 @@ export const collectAccountDeletionBlockers = async (
     blocker('OPEN_MAINTENANCE_REQUESTS', openMaintenanceRequests),
     blocker('PENDING_RENTAL_REQUESTS', pendingRentalRequests),
     blocker('OWNED_HOUSES', ownedHouses),
-    blocker('ACTIVE_HOUSE_ROLES', activeHouseRoles),
   ].filter((item): item is AccountDeletionBlocker => item !== null);
 
   if (

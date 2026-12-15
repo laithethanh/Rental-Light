@@ -2,9 +2,10 @@ import { z } from "zod";
 import { emailSchema, passwordSchema, phoneSchema } from "../common/primitives";
 
 // Mirror of Backend/src/validators/auth.validator.ts (registerSchema).
-// Registration is tenant-only; landlord/admin accounts are provisioned by an admin.
+// Tenant and landlord have separate registration flows; both share this payload.
+// Admin accounts are provisioned by an admin.
 
-export const tenantRegisterSchema = z
+export const accountRegisterSchema = z
   .object({
     fullName: z
       .string()
@@ -22,4 +23,7 @@ export const tenantRegisterSchema = z
     message: "Mật khẩu xác nhận không khớp.",
   });
 
-export type RegisterInput = z.infer<typeof tenantRegisterSchema>;
+export const tenantRegisterSchema = accountRegisterSchema;
+export const landlordRegisterSchema = accountRegisterSchema;
+
+export type RegisterInput = z.infer<typeof accountRegisterSchema>;

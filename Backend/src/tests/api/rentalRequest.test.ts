@@ -26,7 +26,7 @@ interface ApiAccount {
 }
 
 const makeAccount = async (
-  roleName: 'landlord_manager' | 'tenant',
+  roleName: 'landlord' | 'tenant',
   options: { houseId?: number } = {},
 ): Promise<ApiAccount> => {
   const phone = `090${String(nextSequence()).padStart(7, '0').slice(-7)}`;
@@ -66,8 +66,8 @@ afterAll(async () => {
 
 describe('Rental request API', () => {
   it('creates, lists and confirms a viewing schedule with correct permissions', async () => {
-    const landlord = await makeAccount('landlord_manager');
-    const otherLandlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
+    const otherLandlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId, {
       listingStatus: 'published',
@@ -139,7 +139,7 @@ describe('Rental request API', () => {
   });
 
   it('hides the tenant phone until the schedule is confirmed', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId, {
       listingStatus: 'published',
@@ -161,7 +161,7 @@ describe('Rental request API', () => {
   });
 
   it('rejects a viewing request for a room without an active paid listing', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId, {
       listingStatus: 'published',
@@ -178,7 +178,7 @@ describe('Rental request API', () => {
   });
 
   it('rejects a schedule with a required reason and blocks re-handling', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId, {
       listingStatus: 'published',
@@ -256,7 +256,7 @@ describe('Rental request API', () => {
   });
 
   it('marks notifications read one by one and in bulk, with list filters', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId, {
       listingStatus: 'published',
@@ -326,7 +326,7 @@ describe('Rental request API', () => {
   });
 
   it('returns 404 when marking a notification the user does not own', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const other = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId, {

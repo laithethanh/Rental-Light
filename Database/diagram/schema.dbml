@@ -11,7 +11,7 @@ Table users {
   email varchar(100)
   password varchar(255) [not null, note: 'Hash bcrypt/argon2, KHÔNG lưu plaintext']
   avatarMediaId "bigint unsigned"
-  status enum('active','locked','pending_landlord_upgrade') [not null, default: 'active']
+  status enum('active','locked') [not null, default: 'active']
   phoneVerifiedAt datetime
   emailVerifiedAt datetime
   lastLoginAt datetime
@@ -208,11 +208,11 @@ Table device_tokens {
 
 Table roles {
   id "bigint unsigned" [increment, pk]
-  name varchar(50) [not null, unique, note: 'Stable identifier — không bao giờ thay (admin, landlord_manager...). Ứng dụng dùng code này để tra quyền']
+  name varchar(50) [not null, unique, note: 'Stable identifier — không bao giờ thay (admin, landlord, tenant). Ứng dụng dùng code này để tra quyền']
   displayName varchar(100) [not null, note: 'Tên hiển thị người dùng']
   description varchar(255)
   isSystem boolean [not null, default: false, note: 'Vai trò hệ thống: không cho xóa bằng giao diện người dùng']
-  scopeType enum('platform','self','house') [not null, note: 'platform=toàn hệ thống; self=dữ liệu của chính mình (chủ trọ/người thuê); house=gắn với 1 nhà cụ thể']
+  scopeType enum('platform','self') [not null, note: 'platform=toàn hệ thống; self=dữ liệu của chính mình (chủ trọ/người thuê)']
   createdAt datetime [not null, default: `CURRENT_TIMESTAMP`]
   updatedAt datetime [not null, default: `CURRENT_TIMESTAMP`, note: 'On update: CURRENT_TIMESTAMP']
 
@@ -222,7 +222,7 @@ Table roles {
 
   // CHECK constraints are documented here because DBML does not support checks blocks.
   // CHECK: `LENGTH(TRIM(name)) > 0` [name: 'chk_role_name']
-  Note: '6 vai trò hệ thống: admin, landlord_manager, tenant, house_manager, house_caretaker, house_accountant'
+  Note: '3 vai trò hệ thống: admin (platform), landlord (self), tenant (self)'
 }
 
 Table permissions {
@@ -371,24 +371,18 @@ Table user_roles {
   id "bigint unsigned" [increment, pk]
   userId "bigint unsigned" [not null]
   roleId "bigint unsigned" [not null]
-  scopeType enum('platform','self','house') [not null, note: 'Bản sao roles.scopeType; FK kép đảm bảo luôn khớp']
-  houseId "bigint unsigned" [note: 'Bắt buộc khi scopeType=house, NULL với scope khác']
+  scopeType enum('platform','self') [not null, note: 'Bản sao roles.scopeType; FK kép đảm bảo luôn khớp']
   grantedBy "bigint unsigned"
   grantedAt datetime [not null, default: `CURRENT_TIMESTAMP`]
   expiresAt datetime
   revokedAt datetime
-  houseKey "bigint unsigned" [note: 'Generated column: AS (COALESCE(houseId, 0)) STORED | Additional SQL attributes: ) STORED']
   activeKey tinyint [note: 'Generated column: AS (IF(revokedAt IS NULL, 1, NULL)) STORED | Additional SQL attributes: ) STORED']
 
   indexes {
-    (userId, roleId, houseKey, activeKey) [unique, name: 'uq_user_role_active']
-    (userId, activeKey) [name: 'idx_ur_user']
-    (houseId, activeKey) [name: 'idx_ur_house']
+    (userId, activeKey) [unique, name: 'uq_user_one_active_role']
     (roleId) [name: 'idx_ur_role']
   }
 
-  // CHECK constraints are documented here because DBML does not support checks blocks.
-  // CHECK: `(scopeType = 'house' AND houseId IS NOT NULL) OR (scopeType <> 'house' AND houseId IS NULL)` [name: 'chk_ur_scope']
   Note: 'RBAC: gán vai trò cho người dùng, có thể gỡ bằng revokedAt'
 }
 
@@ -1316,7 +1310,6 @@ Ref: house_images.houseId > houses.id [delete: cascade]
 Ref: house_images.mediaId > media_assets.id [delete: restrict]
 Ref: user_roles.(roleId, scopeType) > roles.(id, scopeType) [delete: restrict]
 Ref: user_roles.userId > users.id [delete: restrict]
-Ref: user_roles.houseId > houses.id [delete: restrict]
 Ref: user_roles.grantedBy > users.id [delete: set null]
 Ref: rooms.houseId > houses.id [delete: restrict]
 Ref: room_images.roomId > rooms.id [delete: cascade]

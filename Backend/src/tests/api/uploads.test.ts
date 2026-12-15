@@ -96,7 +96,7 @@ const createActiveLandlord = async (
   });
   await createRoleAssignment(sequelize, {
     userId,
-    roleId: await findRoleId(sequelize, 'landlord_manager'),
+    roleId: await findRoleId(sequelize, 'landlord'),
     scopeType: 'self',
   });
   const { accessToken } = await loginAs(phone, PASSWORD);

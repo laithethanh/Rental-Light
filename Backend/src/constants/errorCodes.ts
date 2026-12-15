@@ -70,11 +70,10 @@ export const ERROR_CODES = {
   CONTACT_UNCHANGED: { http: 422, message: "Thông tin liên hệ mới phải khác thông tin hiện tại." },
   ACCOUNT_DELETE_BLOCKED: { http: 409, message: "Chưa thể xóa tài khoản vì còn nghĩa vụ chưa hoàn tất." },
   AUTH_TOKEN_STATE_INCONSISTENT: { http: 500, message: "Đã xảy ra lỗi hệ thống." },
-    // Nhóm C. Phân quyền và quản trị tài khoản: 13 mã
+  AUTH_WRONG_PORTAL: { http: 403, message: "Tài khoản này không thuộc cổng đăng nhập hiện tại." },
+    // Nhóm C. Phân quyền và quản trị tài khoản: 11 mã
   ROLE_NOT_FOUND: { http: 404, message: "Không tìm thấy vai trò." },
   ROLE_SCOPE_MISMATCH: { http: 422, message: "Phạm vi của vai trò không khớp." },
-  ROLE_HOUSE_REQUIRED: { http: 422, message: "Vai trò này cần chỉ định nhà." },
-  ROLE_HOUSE_NOT_ALLOWED: { http: 422, message: "Vai trò này không gắn với nhà cụ thể." },
   ROLE_ALREADY_ASSIGNED: { http: 409, message: "Người dùng đã có vai trò này." },
   ROLE_ASSIGNMENT_NOT_FOUND: { http: 404, message: "Không tìm thấy phân quyền." },
   ROLE_NOT_ASSIGNABLE: { http: 403, message: "Bạn không được gán vai trò này." },
@@ -129,7 +128,6 @@ export const ERROR_CODES = {
   SERVICE_NAME_TAKEN: { http: 409, message: "Tên dịch vụ đã tồn tại trong nhà này." },
   SERVICE_PRICE_DATE_TAKEN: { http: 409, message: "Đã có mức giá áp dụng từ ngày này." },
   ROOM_SERVICE_QUANTITY_INVALID: { http: 422, message: "Số lượng dịch vụ phải lớn hơn 0." },
-  STAFF_USER_NOT_ELIGIBLE: { http: 422, message: "Người dùng này không thể được giao làm nhân viên." },
     // Nhóm G. Duyệt tin, tìm kiếm, yêu thích: 2 mã
   LISTING_NOT_SUBMITTABLE: { http: 422, message: "Tin chưa đủ điều kiện để gửi duyệt." },
   LISTING_INVALID_STATE: { http: 409, message: "Trạng thái tin không cho phép thao tác này." },

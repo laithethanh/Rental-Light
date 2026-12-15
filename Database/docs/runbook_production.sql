@@ -105,14 +105,13 @@
 --       - Không còn users.role ENUM và users.permissions JSON cache. Quyền được cache ở tầng ứng dụng (Redis/token) và xóa cache khi đổi role.
 --       - Tất cả phân quyền qua roles + permissions + role_permissions + user_roles.
 --       - Khi gán thêm vai trò cho user: thêm dòng `user_roles`. Khi thu hồi: đặt `revokedAt`. Khi thêm permission mới: chỉ INSERT permissions + role_permissions — không cần ALTER users.
---       - 6 vai trò seed: admin (platform), landlord_manager (self), tenant (self), house_manager (house), house_caretaker (house), house_accountant (house). Tất cả `isSystem = TRUE`.
+--       - 3 vai trò seed: admin (platform), landlord (self), tenant (self). Tất cả `isSystem = TRUE`. Mỗi tài khoản chỉ giữ duy nhất 1 vai trò.
 --       - Kiểm tra quyền trong middleware:
 --         SELECT 1 FROM user_roles ur
 --         JOIN role_permissions rp ON rp.roleId = ur.roleId
 --         JOIN permissions p ON p.id = rp.permissionId AND p.isActive = TRUE
 --         WHERE ur.userId = ? AND p.code = ?
 --           AND ur.revokedAt IS NULL AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())
---           AND (ur.scopeType <> 'house' OR ur.houseId = ?)
 --         LIMIT 1;
---       - Scope 'self': backend PHẢI kiểm tra quyền sở hữu tài nguyên (houses.landlordId, contracts.tenantId...). Đăng ký mới tự gán role tenant. Duyệt KYC thì gán thêm landlord_manager. Chặn gỡ role admin cuối cùng.
+--       - Scope 'self': backend PHẢI kiểm tra quyền sở hữu tài nguyên (houses.landlordId, contracts.tenantId...). Đăng ký tenant gán role tenant; đăng ký chủ trọ gán role landlord. Mỗi tài khoản chỉ 1 role active (ràng buộc uq_user_one_active_role). Chặn gỡ role admin cuối cùng.
 -- =====================================================================

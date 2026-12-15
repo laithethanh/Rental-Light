@@ -20,12 +20,7 @@ import { bearer, loginAs } from '../helpers/http';
 const PASSWORD = 'correct-horse-battery';
 let passwordHash: string;
 
-type RoleName =
-  | 'landlord_manager'
-  | 'tenant'
-  | 'house_manager'
-  | 'house_caretaker'
-  | 'house_accountant';
+type RoleName = 'landlord' | 'tenant';
 
 interface ApiAccount {
   userId: number;
@@ -36,20 +31,17 @@ interface ApiAccount {
 
 const makeAccount = async (
   roleName: RoleName,
-  options: { houseId?: number } = {},
 ): Promise<ApiAccount> => {
   const phone = `090${String(nextSequence()).padStart(7, '0').slice(-7)}`;
   const userId = await createUser(sequelize, {
     phone: toE164Phone(phone),
     password: passwordHash,
   });
-  const isHouseRole = roleName.startsWith('house_');
 
   await createRoleAssignment(sequelize, {
     userId,
     roleId: await findRoleId(sequelize, roleName),
-    scopeType: isHouseRole ? 'house' : 'self',
-    ...(isHouseRole ? { houseId: options.houseId } : {}),
+    scopeType: 'self',
   });
 
   const { agent, accessToken } = await loginAs(phone, PASSWORD);
@@ -90,7 +82,7 @@ afterAll(async () => {
 
 describe('Maintenance request API', () => {
   it('forbids a user who is not the contract tenant from creating a request', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenantA = await makeAccount('tenant');
     const tenantB = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId);
@@ -110,8 +102,8 @@ describe('Maintenance request API', () => {
     expect(response.body.code).toBe('FORBIDDEN');
   });
 
-  it('rejects assigning the request to a user who has no role in the house', async () => {
-    const landlord = await makeAccount('landlord_manager');
+  it('rejects assigning the request to a user with no permission in the house', async () => {
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const outsider = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId);
@@ -130,20 +122,10 @@ describe('Maintenance request API', () => {
       .expect(422);
 
     expect(response.body.code).toBe('MAINTENANCE_ASSIGNEE_INVALID');
-
-    const accountant = await makeAccount('house_accountant', { houseId: house });
-
-    const noManagePermission = await landlord.agent
-      .post(`/api/maintenance-requests/${requestId}/assign`)
-      .set('Authorization', bearer(landlord.accessToken))
-      .send({ assignedTo: accountant.userId })
-      .expect(422);
-
-    expect(noManagePermission.body.code).toBe('MAINTENANCE_ASSIGNEE_INVALID');
   });
 
   it('charges the tenant once and never duplicates the adhoc bill on retry', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId);
     const room = await createRoom(sequelize, house);
@@ -152,7 +134,7 @@ describe('Maintenance request API', () => {
       landlordId: landlord.userId,
       tenantId: tenant.userId,
     });
-    const caretaker = await makeAccount('house_caretaker', { houseId: house });
+    const caretaker = landlord;
     const requestId = await createTenantRequest(tenant, contractId);
 
     await landlord.agent
@@ -216,7 +198,7 @@ describe('Maintenance request API', () => {
   });
 
   it('hides another tenant’s maintenance request', async () => {
-    const landlord = await makeAccount('landlord_manager');
+    const landlord = await makeAccount('landlord');
     const tenantA = await makeAccount('tenant');
     const tenantB = await makeAccount('tenant');
     const house = await createHouse(sequelize, landlord.userId);

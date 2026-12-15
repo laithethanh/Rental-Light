@@ -73,12 +73,14 @@ describe('Cookie utils', () => {
     expect(res.clearCookie).toHaveBeenCalledWith('custom_cookie', expect.any(Object));
   });
 
-  it('keeps the admin cookie separate from the portal cookie', () => {
+  it('keeps each portal refresh cookie separate', () => {
     expect(resolveRefreshCookieName('admin')).toBe('rms_refresh_token_admin');
     expect(resolveRefreshCookieName('ADMIN')).toBe('rms_refresh_token_admin');
-    expect(resolveRefreshCookieName('tenant')).toBe('rms_refresh_token');
-    expect(resolveRefreshCookieName('landlord')).toBe('rms_refresh_token');
+    expect(resolveRefreshCookieName('tenant')).toBe('rms_refresh_token_tenant');
+    expect(resolveRefreshCookieName('TENANT')).toBe('rms_refresh_token_tenant');
+    expect(resolveRefreshCookieName('landlord')).toBe('rms_refresh_token_landlord');
     expect(resolveRefreshCookieName()).toBe('rms_refresh_token');
+    expect(resolveRefreshCookieName('unknown-app')).toBe('rms_refresh_token');
   });
 
   it('writes and clears the refresh cookie by explicit name', () => {

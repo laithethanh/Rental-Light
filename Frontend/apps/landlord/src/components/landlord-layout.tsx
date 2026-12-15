@@ -11,7 +11,7 @@ import {
 import { useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 
-const LANDLORD_ROLES = ["landlord_manager", "house_manager"];
+const LANDLORD_ROLES = ["landlord"];
 
 const TENANT_APP_URL = (
   import.meta.env.VITE_TENANT_URL ?? "http://localhost:3000"

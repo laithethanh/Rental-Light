@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { HOUSE_LISTING_STATUSES, ROOM_STATUSES, SERVICE_CALC_TYPES, ASSET_CONDITION_STATUSES } from '../models';
-import { phoneSchema } from './common.validator';
 
 const positiveId = z.coerce.number().int().positive();
 const pageQuery = {
@@ -218,44 +217,6 @@ export const createServicePriceSchema = z.object({
   effectiveFrom: z.string().date(),
 });
 
-const staffRoleNameSchema = z.enum(['house_manager', 'house_caretaker', 'house_accountant']);
-
-export const listStaffQuerySchema = z.object({
-  ...pageQuery,
-  roleName: staffRoleNameSchema.optional(),
-  status: z.enum(['active', 'locked', 'pending_landlord_upgrade']).optional(),
-});
-
-export const assignStaffSchema = z.object({
-  userId: positiveId.optional(),
-  phone: phoneSchema.optional(),
-  roleId: positiveId.optional(),
-  roleName: staffRoleNameSchema.optional(),
-  expiresAt: z.coerce.date().nullable().optional(),
-}).superRefine((value, context) => {
-  if ((value.userId === undefined) === (value.phone === undefined)) {
-    context.addIssue({ code: 'custom', path: ['userId'], message: 'Phải cung cấp đúng một trong userId hoặc phone.' });
-  }
-  if ((value.roleId === undefined) === (value.roleName === undefined)) {
-    context.addIssue({ code: 'custom', path: ['roleId'], message: 'Phải cung cấp đúng một trong roleId hoặc roleName.' });
-  }
-});
-
-export const updateStaffAssignmentSchema = z.object({
-  expiresAt: z.coerce.date().nullable(),
-});
-
-export const staffAssignmentParamSchema = z.object({
-  houseId: positiveId,
-  userId: positiveId,
-  assignmentId: positiveId,
-});
-
-export const staffAssignmentByIdParamSchema = z.object({
-  houseId: positiveId,
-  userRoleId: positiveId,
-});
-
 export type ListHousesQuery = z.infer<typeof listHousesQuerySchema>;
 export type CreateHouseInput = z.infer<typeof createHouseSchema>;
 export type UpdateHouseInput = z.infer<typeof updateHouseSchema>;
@@ -273,5 +234,3 @@ export type ListServicesQuery = z.infer<typeof listServicesQuerySchema>;
 export type CreateServiceInput = z.infer<typeof createServiceSchema>;
 export type UpdateServiceInput = z.infer<typeof updateServiceSchema>;
 export type CreateServicePriceInput = z.infer<typeof createServicePriceSchema>;
-export type ListStaffQuery = z.infer<typeof listStaffQuerySchema>;
-export type AssignStaffInput = z.infer<typeof assignStaffSchema>;

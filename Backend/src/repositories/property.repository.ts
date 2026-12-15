@@ -1,5 +1,4 @@
-import { Op, QueryTypes, literal, type Transaction } from 'sequelize';
-import { sequelize } from '../config/database';
+import { Op, literal, type Transaction } from 'sequelize';
 import {
   Amenity,
   House,
@@ -22,7 +21,6 @@ import type {
   ServiceCreationAttributes,
 } from '../models';
 import type { ModelInstance } from '../models/types';
-import { PERMISSION_CODES } from '../constants/rbac';
 import type {
   CreateHouseInput,
   CreateRoomAssetInput,
@@ -46,35 +44,13 @@ export type HouseInstance = ModelInstance<HouseAttributes, HouseCreationAttribut
 export type RoomInstance = ModelInstance<RoomAttributes, RoomCreationAttributes>;
 export type ServiceInstance = ModelInstance<ServiceAttributes, ServiceCreationAttributes>;
 
-export const listAccessibleHouseIds = async (userId: number): Promise<number[]> => {
-  const rows = await sequelize.query<{ houseId: number }>(
-    `SELECT DISTINCT ur.houseId
-       FROM user_roles ur
-       JOIN role_permissions rp ON rp.roleId = ur.roleId
-       JOIN permissions p ON p.id = rp.permissionId AND p.code = :permissionCode AND p.isActive = TRUE
-      WHERE ur.userId = :userId
-        AND ur.scopeType = 'house'
-        AND ur.houseId IS NOT NULL
-        AND ur.revokedAt IS NULL
-        AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())`,
-    { replacements: { userId, permissionCode: PERMISSION_CODES.HOUSE_VIEW }, type: QueryTypes.SELECT },
-  );
-
-  return rows.map((row) => Number(row.houseId));
-};
-
 export const listHouses = async (
   landlordId: number,
   query: ListHousesQuery,
-  accessibleHouseIds: number[] = [],
 ): Promise<PageResult<HouseInstance>> => {
-  const ownershipCondition = accessibleHouseIds.length > 0
-    ? { [Op.or]: [{ landlordId }, { id: { [Op.in]: accessibleHouseIds } }] }
-    : { landlordId };
-
   const result = await House.findAndCountAll({
     where: {
-      ...ownershipCondition,
+      landlordId,
       ...(query.listingStatus === undefined ? {} : { listingStatus: query.listingStatus }),
       ...(query.provinceName === undefined ? {} : { provinceName: query.provinceName }),
       ...(query.search === undefined || query.search === ''

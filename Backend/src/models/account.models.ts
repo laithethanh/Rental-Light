@@ -156,7 +156,6 @@ export interface UserRoleAttributes {
   userId: number;
   roleId: number;
   scopeType: RoleScopeType;
-  houseId: number | null;
   grantedBy: number | null;
   grantedAt: Date;
   expiresAt: Date | null;
@@ -173,7 +172,6 @@ export const UserRole = defineModel<UserRoleAttributes, UserRoleCreationAttribut
     userId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
     roleId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
     scopeType: { type: DataTypes.ENUM(...ROLE_SCOPE_TYPES), allowNull: false },
-    houseId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     grantedBy: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     grantedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
     expiresAt: { type: DataTypes.DATE, allowNull: true },

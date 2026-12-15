@@ -1,9 +1,8 @@
-import { QueryTypes, type Transaction } from 'sequelize';
+import { type Transaction } from 'sequelize';
 import {
   House,
   Notification,
   User,
-  sequelize,
   type NotificationAttributes,
   type NotificationChannel,
   type NotificationType,
@@ -266,10 +265,6 @@ export const notifyEvent = async (
   );
 };
 
-interface HouseStaffRow {
-  userId: number;
-}
-
 const resolveHouseRecipients = async (
   houseId: number,
   transaction: Transaction,
@@ -279,31 +274,7 @@ const resolveHouseRecipients = async (
     transaction,
   })) as { id: number; landlordId: number } | null;
 
-  if (house === null) {
-    return [];
-  }
-
-  const staff = await sequelize.query<HouseStaffRow>(
-    `SELECT DISTINCT ur.userId AS userId
-       FROM user_roles ur
-       JOIN roles r ON r.id = ur.roleId
-      WHERE ur.houseId = :houseId
-        AND ur.scopeType = 'house'
-        AND ur.revokedAt IS NULL
-        AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())
-        AND r.scopeType = 'house'
-        AND ur.userId <> :landlordId`,
-    {
-      replacements: { houseId, landlordId: house.landlordId },
-      type: QueryTypes.SELECT,
-      transaction,
-    },
-  );
-
-  return [
-    house.landlordId,
-    ...staff.map((row) => Number(row.userId)).filter((id) => id !== house.landlordId),
-  ];
+  return house === null ? [] : [house.landlordId];
 };
 
 export interface HouseMemberNotificationInput {
@@ -316,7 +287,7 @@ export interface HouseMemberNotificationInput {
   channels?: NotificationChannel[];
 }
 
-/** Notify the house owner and every active house-scoped staff member. */
+/** Notify the house owner. */
 export const notifyHouseMembers = async (
   input: HouseMemberNotificationInput,
   options: NotifyOptions,
@@ -345,7 +316,7 @@ export const notifyHouseMembers = async (
 };
 
 /**
- * Notify the house owner plus every active staff member assigned to that house.
+ * Notify the house owner.
  */
 export const notifyHouseAudience = async (
   houseId: number,
