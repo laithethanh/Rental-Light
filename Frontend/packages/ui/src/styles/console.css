@@ -37,6 +37,11 @@
   --sidebar-accent: #172554;
   --sidebar-accent-foreground: #dbeafe;
   --sidebar-border: #172554;
+
+  /* Console shell layout */
+  --sidebar-width: 264px;
+  --topbar-height: 64px;
+  --content-max: 1440px;
 }
 
 .dark {
@@ -76,6 +81,11 @@
   --sidebar-accent: #172554;
   --sidebar-accent-foreground: #dbeafe;
   --sidebar-border: #172554;
+
+  /* Console shell layout */
+  --sidebar-width: 264px;
+  --topbar-height: 64px;
+  --content-max: 1440px;
 }
 
 @theme inline {
@@ -125,6 +135,18 @@
   --color-status-gray-bg: var(--status-gray-bg);
   --color-status-gray-fg: var(--status-gray-fg);
 
+  --color-finance-received: var(--finance-received);
+  --color-finance-outstanding: var(--finance-outstanding);
+  --color-finance-overdue: var(--finance-overdue);
+  --color-finance-deposit: var(--finance-deposit);
+  --color-finance-neutral: var(--finance-neutral);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
   --shadow-card: var(--elevation-card);
   --shadow-pop: var(--elevation-pop);
 
@@ -142,5 +164,98 @@
     @apply bg-background text-foreground antialiased;
     font-family:
       "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Shared console overlays & motion (dialogs, drawers, skeleton shimmer)
+ * ------------------------------------------------------------------------- */
+@keyframes console-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes console-scale-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes console-slide-in-right {
+  from {
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes console-slide-in-left {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes console-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .animate-console-fade-in {
+    animation: console-fade-in var(--dur-fast) var(--ease-out-expo) both;
+  }
+
+  .animate-console-scale-in {
+    animation: console-scale-in var(--dur-base) var(--ease-out-expo) both;
+  }
+
+  .animate-console-slide-in-right {
+    animation: console-slide-in-right var(--dur-base) var(--ease-out-expo) both;
+  }
+
+  .animate-console-slide-in-left {
+    animation: console-slide-in-left var(--dur-base) var(--ease-out-expo) both;
+  }
+
+  .animate-console-toast-in {
+    animation: console-toast-in var(--dur-base) var(--ease-out-expo) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-console-fade-in,
+  .animate-console-scale-in,
+  .animate-console-slide-in-right,
+  .animate-console-slide-in-left,
+  .animate-console-toast-in {
+    animation: none !important;
   }
 }

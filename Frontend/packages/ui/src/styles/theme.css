@@ -36,6 +36,20 @@
   --status-gray-bg: #f1f5f9;
   --status-gray-fg: #334155;
 
+  /* Finance / operations semantic tokens */
+  --finance-received: #059669;
+  --finance-outstanding: #d97706;
+  --finance-overdue: #dc2626;
+  --finance-deposit: #7c3aed;
+  --finance-neutral: #475569;
+
+  /* Charts */
+  --chart-1: #2563eb;
+  --chart-2: #059669;
+  --chart-3: #d97706;
+  --chart-4: #7c3aed;
+  --chart-5: #ec4899;
+
   --radius: 0.5rem;
 }
 
@@ -60,6 +74,20 @@
   --status-red-fg: #fca5a5;
   --status-gray-bg: #1e293b;
   --status-gray-fg: #cbd5e1;
+
+  /* Finance / operations semantic tokens */
+  --finance-received: #34d399;
+  --finance-outstanding: #fbbf24;
+  --finance-overdue: #f87171;
+  --finance-deposit: #a78bfa;
+  --finance-neutral: #94a3b8;
+
+  /* Charts */
+  --chart-1: #60a5fa;
+  --chart-2: #34d399;
+  --chart-3: #fbbf24;
+  --chart-4: #a78bfa;
+  --chart-5: #f472b6;
 }
 
 /* ---------------------------------------------------------------------------

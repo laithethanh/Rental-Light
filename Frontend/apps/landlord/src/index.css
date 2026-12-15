@@ -3,6 +3,47 @@
 @import "@repo/ui/console.css";
 
 /* ---------------------------------------------------------------------------
+ * Landlord console — shared surface & finance utility aliases
+ * ------------------------------------------------------------------------- */
+@layer utilities {
+  .surface-panel {
+    @apply rounded-2xl border border-border bg-card shadow-card;
+  }
+
+  .data-row-hover {
+    @apply transition-colors hover:bg-muted/60;
+  }
+
+  .metric-value {
+    @apply text-2xl font-semibold tracking-tight text-foreground tabular-nums sm:text-[28px];
+  }
+
+  .money {
+    @apply font-medium tabular-nums whitespace-nowrap;
+  }
+
+  .text-finance-received {
+    color: var(--finance-received);
+  }
+
+  .text-finance-outstanding {
+    color: var(--finance-outstanding);
+  }
+
+  .text-finance-overdue {
+    color: var(--finance-overdue);
+  }
+
+  .text-finance-deposit {
+    color: var(--finance-deposit);
+  }
+
+  .text-finance-neutral {
+    color: var(--finance-neutral);
+  }
+}
+
+/* ---------------------------------------------------------------------------
  * Auth experience — decorative motion & textures (landlord portal)
  * ------------------------------------------------------------------------- */
 @keyframes auth-rise {

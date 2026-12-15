@@ -1,6 +1,8 @@
+import { ToastProvider } from "@repo/ui";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { RegisterFlowProvider } from "./components/auth/register-flow-context";
 import { LandlordLayout } from "./components/landlord-layout";
+import { ConsolePlaceholderPage } from "./pages/console-placeholder-page";
 import { ForgotPasswordPage } from "./pages/forgot-password-page";
 import { LoginPage } from "./pages/login-page";
 import { RegisterPage } from "./pages/register-page";
@@ -18,18 +20,49 @@ function RegisterFlowLayout() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route element={<RegisterFlowLayout />}>
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/register/verify" element={<RegisterVerifyPage />} />
-      </Route>
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route element={<LandlordLayout />}>
-        <Route index element={<SubscriptionBillingPage />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <ToastProvider>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route element={<RegisterFlowLayout />}>
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/register/verify" element={<RegisterVerifyPage />} />
+        </Route>
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+        <Route element={<LandlordLayout />}>
+          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="dashboard" element={<ConsolePlaceholderPage />} />
+
+          <Route path="requests" element={<ConsolePlaceholderPage />} />
+          <Route path="deposits" element={<ConsolePlaceholderPage />} />
+          <Route path="contracts" element={<ConsolePlaceholderPage />} />
+          <Route path="bills" element={<ConsolePlaceholderPage />} />
+          <Route path="receivables" element={<ConsolePlaceholderPage />} />
+          <Route path="payments" element={<ConsolePlaceholderPage />} />
+          <Route path="maintenance" element={<ConsolePlaceholderPage />} />
+          <Route path="move-outs" element={<ConsolePlaceholderPage />} />
+          <Route path="settlements" element={<ConsolePlaceholderPage />} />
+
+          <Route path="houses" element={<ConsolePlaceholderPage />} />
+          <Route path="houses/:houseId" element={<ConsolePlaceholderPage />} />
+          <Route
+            path="houses/:houseId/:section"
+            element={<ConsolePlaceholderPage />}
+          />
+
+          <Route path="listings" element={<ConsolePlaceholderPage />} />
+          <Route path="listing-orders" element={<ConsolePlaceholderPage />} />
+          <Route path="listing-packages" element={<ConsolePlaceholderPage />} />
+
+          <Route path="subscription" element={<SubscriptionBillingPage />} />
+          <Route path="profile" element={<ConsolePlaceholderPage />} />
+          <Route path="bank-accounts" element={<ConsolePlaceholderPage />} />
+          <Route path="settings" element={<ConsolePlaceholderPage />} />
+        </Route>
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </ToastProvider>
   );
 }
