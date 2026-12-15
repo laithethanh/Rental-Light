@@ -3,6 +3,7 @@ import {
   useEffect,
   useImperativeHandle,
   useRef,
+  useState,
 } from "react";
 import { cn } from "../lib/cn";
 
@@ -151,9 +152,33 @@ export const TurnstileWidget = forwardRef<
   const widgetIdRef = useRef<string | null>(null);
   const onTokenRef = useRef(onToken);
   const onErrorRef = useRef(onError);
+  const [renderSize, setRenderSize] = useState<TurnstileSize>(size);
 
   onTokenRef.current = onToken;
   onErrorRef.current = onError;
+
+  useEffect(() => {
+    setRenderSize(size);
+  }, [size]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+
+    if (container === null || size !== "flexible" || typeof ResizeObserver === "undefined") {
+      return;
+    }
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry === undefined) return;
+      // Keep the responsive Turnstile layout on narrow screens. Switching to
+      // compact makes the widget square and causes it to look different from
+      // the input fields on mobile.
+      setRenderSize("flexible");
+    });
+
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [size]);
 
   useImperativeHandle(
     ref,
@@ -201,7 +226,7 @@ export const TurnstileWidget = forwardRef<
             sitekey: normalizedSiteKey,
             theme,
             language,
-            size,
+            size: renderSize,
             callback: (token) => onTokenRef.current(token),
             "expired-callback": () => onTokenRef.current(null),
             "error-callback": () => {
@@ -229,7 +254,7 @@ export const TurnstileWidget = forwardRef<
         }
       }
     };
-  }, [normalizedSiteKey, theme, language, size]);
+  }, [normalizedSiteKey, theme, language, renderSize]);
 
   if (normalizedSiteKey === "") {
     return null;
@@ -240,7 +265,7 @@ export const TurnstileWidget = forwardRef<
       ref={containerRef}
       className={cn(
         "turnstile-widget",
-        size === "flexible" && "turnstile-widget--flexible",
+        renderSize === "flexible" && "turnstile-widget--flexible",
         className,
       )}
     />
