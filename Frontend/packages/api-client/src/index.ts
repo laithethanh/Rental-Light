@@ -124,6 +124,15 @@ export type {
   ListMaintenanceQuery,
   MaintenanceApi,
 } from "./maintenance";
+export { createLandlordApi } from "./landlord";
+export type {
+  CreateBankAccountInput,
+  LandlordApi,
+  LandlordApplicationInput,
+  UpdateBankAccountInput,
+  UpdateLandlordProfileInput,
+  UpsertIdentityInput,
+} from "./landlord";
 export { createUploadApi } from "./upload";
 export type { UploadApi, UploadPurpose, UploadResult } from "./upload";
 export { createFileApi } from "./files";

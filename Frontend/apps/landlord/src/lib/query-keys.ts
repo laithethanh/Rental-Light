@@ -22,6 +22,12 @@ export const queryKeys = {
     ["landlord", "me", "permissions", userId] as const,
   profile: (userId: number | null) =>
     ["landlord", "profile", userId] as const,
+  identity: (userId: number | null) =>
+    ["landlord", "me", "identity", userId] as const,
+  bankAccounts: (userId: number | null) =>
+    ["landlord", "me", "bank-accounts", userId] as const,
+  sessions: (userId: number | null) =>
+    ["landlord", "me", "sessions", userId] as const,
   notifications: (userId: number | null) =>
     ["landlord", "notifications", userId] as const,
 };

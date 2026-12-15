@@ -123,6 +123,13 @@ const SUBSCRIPTION_INVOICE: Record<string, StatusMeta> = {
   canceled: { label: "Đã huỷ", variant: "gray" },
 };
 
+const LANDLORD_KYC: Record<string, StatusMeta> = {
+  pending: { label: "Chờ duyệt", variant: "yellow" },
+  approved: { label: "Đã xác minh", variant: "green" },
+  rejected: { label: "Bị từ chối", variant: "red" },
+  suspended: { label: "Tạm ngưng", variant: "gray" },
+};
+
 const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   bill: BILL,
   payment: PAYMENT,
@@ -138,6 +145,7 @@ const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   listing_order: LISTING_ORDER,
   subscription: SUBSCRIPTION,
   subscription_invoice: SUBSCRIPTION_INVOICE,
+  landlord_kyc: LANDLORD_KYC,
 };
 
 export function getStatusMeta(domain: StatusDomain, status: string): StatusMeta {

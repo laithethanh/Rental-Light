@@ -5,6 +5,7 @@ export * from "./auth/register";
 export * from "./public/search";
 export * from "./public/create-listing";
 export * from "./portal/account";
+export * from "./portal/landlord";
 export * from "./portal/deposit";
 export * from "./portal/maintenance";
 export * from "./portal/move-out";

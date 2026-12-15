@@ -4,6 +4,7 @@ import type {
   NotificationItem,
   NotificationType,
   PublicUser,
+  SendOtpResult,
   SessionInfo,
 } from "@repo/types";
 import type { ApiClient } from "./client";
@@ -45,21 +46,23 @@ export interface NotificationListQuery {
 
 export const createMeApi = (api: ApiClient) => ({
   getMe: () => api.get<MeResponse>("/me"),
-  updateMe: (input: UpdateProfileInput) => api.patch<PublicUser>("/me", input),
-  attachAvatar: (mediaId: number) => api.put<PublicUser>("/me/avatar", { mediaId }),
-  deleteAvatar: () => api.delete<PublicUser>("/me/avatar"),
+  updateMe: (input: UpdateProfileInput) =>
+    api.patch<{ user: PublicUser }>("/me", input),
+  attachAvatar: (mediaId: number) =>
+    api.put<{ user: PublicUser }>("/me/avatar", { mediaId }),
+  deleteAvatar: () => api.delete<{ user: PublicUser }>("/me/avatar"),
   getPermissions: () => api.get<unknown>("/me/permissions"),
   listSessions: () => api.get<{ sessions: SessionInfo[] }>("/me/sessions"),
   revokeSession: (sessionId: number) =>
     api.delete<unknown>(`/me/sessions/${sessionId}`),
   requestContactChange: (input: ContactChangeRequestInput) =>
-    api.post<unknown>("/me/contact/change/request-otp", input),
+    api.post<SendOtpResult>("/me/contact/change/request-otp", input),
   confirmContactChange: (input: ContactChangeConfirmInput) =>
-    api.post<PublicUser>("/me/contact/change/confirm", input),
+    api.post<{ user: PublicUser }>("/me/contact/change/confirm", input),
   requestContactVerify: (input: ContactVerifyRequestInput) =>
-    api.post<unknown>("/me/contact/verify/request-otp", input),
+    api.post<SendOtpResult>("/me/contact/verify/request-otp", input),
   confirmContactVerify: (input: ContactVerifyConfirmInput) =>
-    api.post<PublicUser>("/me/contact/verify/confirm", input),
+    api.post<{ user: PublicUser }>("/me/contact/verify/confirm", input),
   deleteMe: (currentPassword: string) =>
     api.delete<unknown>("/me", { data: { currentPassword } }),
 });

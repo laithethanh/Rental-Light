@@ -61,6 +61,64 @@ export interface SessionInfo {
   isCurrent: boolean;
 }
 
+export type Gender = "male" | "female" | "other";
+
+export type LandlordKycStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "suspended";
+
+export interface IdentityInfo {
+  userId: number;
+  idCardNumberMasked: string | null;
+  idCardNumberLast3: string | null;
+  idCardIssuedDate: string | null;
+  idCardIssuedPlace: string | null;
+  dateOfBirth: string | null;
+  gender: Gender | null;
+  hometown: string | null;
+  permanentAddress: string | null;
+  idCardFrontMediaId: number | null;
+  idCardBackMediaId: number | null;
+  isComplete: boolean;
+}
+
+export interface LandlordProfile {
+  userId: number;
+  displayName: string | null;
+  taxCode: string | null;
+  kycStatus: LandlordKycStatus;
+  rejectReason: string | null;
+  reviewedBy: number | null;
+  reviewedAt: string | null;
+  commissionPercent: string | null;
+  createdAt: string;
+  updatedAt: string;
+  identity: IdentityInfo;
+}
+
+export interface BankAccount {
+  id: number;
+  bankName: string;
+  bankBin: string | null;
+  accountNumberMasked: string;
+  accountHolder: string;
+  qrCodeMediaId: number | null;
+  qrCodeUrl: string | null;
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SendOtpResult {
+  channel: "sms" | "email";
+  targetMasked: string;
+  expiresIn: number;
+  resendAfter: number;
+}
+
 export interface HouseRef {
   id: number;
   name: string;

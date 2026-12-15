@@ -1,4 +1,5 @@
 import type { ApiClient } from "@repo/api-client";
+import type { LandlordProfile } from "@repo/types";
 
 export interface House {
   id: number;
@@ -27,21 +28,10 @@ export interface MyPermissionsResponse {
   permissions: EffectivePermission[];
 }
 
-export interface LandlordProfileView {
-  userId: number;
-  displayName: string | null;
-  taxCode: string | null;
-  kycStatus: "pending" | "approved" | "rejected" | "suspended";
-  rejectReason: string | null;
-  reviewedBy: number | null;
-  reviewedAt: string | null;
-  commissionPercent: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
+export type LandlordProfileView = LandlordProfile;
 
 export interface LandlordProfileResponse {
-  profile: LandlordProfileView | null;
+  profile: LandlordProfile | null;
 }
 
 export const fetchLandlordHouses = async (api: ApiClient): Promise<House[]> => {

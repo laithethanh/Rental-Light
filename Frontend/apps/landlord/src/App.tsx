@@ -2,7 +2,10 @@ import { ToastProvider } from "@repo/ui";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { RegisterFlowProvider } from "./components/auth/register-flow-context";
 import { LandlordLayout } from "./components/landlord-layout";
+import { BankAccountsPage } from "./pages/bank-accounts-page";
 import { ConsolePlaceholderPage } from "./pages/console-placeholder-page";
+import { ProfilePage } from "./pages/profile-page";
+import { SettingsPage } from "./pages/settings-page";
 import { ForgotPasswordPage } from "./pages/forgot-password-page";
 import { LoginPage } from "./pages/login-page";
 import { RegisterPage } from "./pages/register-page";
@@ -56,9 +59,9 @@ export default function App() {
           <Route path="listing-packages" element={<ConsolePlaceholderPage />} />
 
           <Route path="subscription" element={<SubscriptionBillingPage />} />
-          <Route path="profile" element={<ConsolePlaceholderPage />} />
-          <Route path="bank-accounts" element={<ConsolePlaceholderPage />} />
-          <Route path="settings" element={<ConsolePlaceholderPage />} />
+          <Route path="profile" element={<ProfilePage />} />
+          <Route path="bank-accounts" element={<BankAccountsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

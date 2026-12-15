@@ -117,5 +117,6 @@ export const STATUS_DOMAINS = [
   "listing_order",
   "subscription",
   "subscription_invoice",
+  "landlord_kyc",
 ] as const;
 export type StatusDomain = (typeof STATUS_DOMAINS)[number];
