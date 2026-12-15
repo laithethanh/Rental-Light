@@ -171,10 +171,11 @@ export const logoutAll = async (req: Request, res: Response): Promise<void> => {
 
 export const forgotPassword = async (req: Request, res: Response): Promise<void> => {
   const payload = req.body as ForgotPasswordInput;
+  const clientApp = normalizeClientApp(req.get(CLIENT_APP_HEADER));
 
   await verifyTurnstileToken(payload.turnstileToken, req.ip);
 
-  const result = await forgotPasswordUser(payload);
+  const result = await forgotPasswordUser(payload, clientApp);
 
   ApiResponse.success(
     res,

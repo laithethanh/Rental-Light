@@ -105,10 +105,16 @@ const createVerifiedUser = async (
   return userId;
 };
 
-const assignTenant = async (userId: number): Promise<void> => {
-  const roleId = await findRoleId(sequelize, 'tenant');
-  await createRoleAssignment(sequelize, { userId, roleId, scopeType: 'self' });
+const assignRole = async (
+  userId: number,
+  roleName: 'admin' | 'landlord' | 'tenant',
+  scopeType: 'self' | 'platform' = 'self',
+): Promise<void> => {
+  const roleId = await findRoleId(sequelize, roleName);
+  await createRoleAssignment(sequelize, { userId, roleId, scopeType });
 };
+
+const assignTenant = (userId: number): Promise<void> => assignRole(userId, 'tenant');
 
 const registerInput = (overrides: Partial<RegisterUserInput> = {}): RegisterUserInput => ({
   fullName: 'Tran Thi Dang Ky',
@@ -520,6 +526,63 @@ describe('forgotPassword', () => {
     await expect(
       forgotPassword({ identifier: 'locked@example.com', identifierType: 'email' }),
     ).resolves.toBeDefined();
+
+    expect(mocks.sendOtpEmail).not.toHaveBeenCalled();
+  });
+
+  it('sends a reset OTP only when the account portal matches the client app', async () => {
+    const userId = await createVerifiedUser({ email: 'tenant-reset@example.com' });
+    await assignTenant(userId);
+
+    await forgotPassword(
+      { identifier: 'tenant-reset@example.com', identifierType: 'email' },
+      'tenant',
+    );
+
+    expect(mocks.sendOtpEmail).toHaveBeenCalledTimes(1);
+    expect(await getTestOtp({
+      userId,
+      target: 'tenant-reset@example.com',
+      channel: 'email',
+      purpose: 'reset_password',
+    })).toMatchObject({ userId, purpose: 'reset_password' });
+  });
+
+  it('skips the reset OTP when the client app does not match the account portal', async () => {
+    const userId = await createVerifiedUser({ email: 'landlord-reset@example.com' });
+    await assignRole(userId, 'landlord');
+
+    await expect(
+      forgotPassword(
+        { identifier: 'landlord-reset@example.com', identifierType: 'email' },
+        'tenant',
+      ),
+    ).resolves.toEqual({
+      expiresIn: env.auth.otp.ttlSeconds,
+      resendAfter: env.auth.otp.resendCooldownSeconds,
+    });
+
+    expect(mocks.sendOtpEmail).not.toHaveBeenCalled();
+    expect(await getTestOtp({
+      userId,
+      target: 'landlord-reset@example.com',
+      channel: 'email',
+      purpose: 'reset_password',
+    })).toBeNull();
+  });
+
+  it('does not send an admin reset OTP from the tenant or landlord portals', async () => {
+    const userId = await createVerifiedUser({ email: 'admin-reset@example.com' });
+    await assignRole(userId, 'admin', 'platform');
+
+    await forgotPassword(
+      { identifier: 'admin-reset@example.com', identifierType: 'email' },
+      'tenant',
+    );
+    await forgotPassword(
+      { identifier: 'admin-reset@example.com', identifierType: 'email' },
+      'landlord',
+    );
 
     expect(mocks.sendOtpEmail).not.toHaveBeenCalled();
   });

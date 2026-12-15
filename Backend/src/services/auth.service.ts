@@ -529,6 +529,7 @@ const isIdentifierVerified = (
 
 export const forgotPassword = async (
   input: ForgotPasswordInput,
+  clientApp?: ClientApp | null,
 ): Promise<ForgotPasswordResult> => {
   const user = await findUserByIdentifier(input.identifier, input.identifierType);
 
@@ -537,12 +538,17 @@ export const forgotPassword = async (
     isUserActive(user) &&
     isIdentifierVerified(user, input.identifier, input.identifierType)
   ) {
-    const channel = input.identifierType === 'phone' ? 'sms' : 'email';
+    const portal = portalOfRoles(await getActiveRoleNames(user.id));
+    const portalMatches = clientApp === undefined || clientApp === null || portal === clientApp;
 
-    try {
-      await sendPasswordResetOtp({ channel, target: input.identifier, userId: user.id });
-    } catch {
-      logger.error('password_reset_otp_delivery_failed', { channel });
+    if (portalMatches) {
+      const channel = input.identifierType === 'phone' ? 'sms' : 'email';
+
+      try {
+        await sendPasswordResetOtp({ channel, target: input.identifier, userId: user.id });
+      } catch {
+        logger.error('password_reset_otp_delivery_failed', { channel });
+      }
     }
   }
 

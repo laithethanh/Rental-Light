@@ -510,6 +510,29 @@ describe('password endpoints', () => {
     expect(response.body.message).toBe('Nếu tài khoản tồn tại, mã OTP đã được gửi.');
   });
 
+  it('does not issue a reset OTP when the client app does not match the account portal', async () => {
+    const email = 'portal-mismatch@example.com';
+    const userId = await createUser(sequelize, {
+      email,
+      password: passwordHash,
+      emailVerifiedAt: new Date(),
+    });
+    await createRoleAssignment(sequelize, {
+      userId,
+      roleId: await findRoleId(sequelize, 'landlord'),
+      scopeType: 'self',
+    });
+
+    const response = await createApiClient()
+      .post('/api/auth/password/forgot')
+      .set('X-Client-App', 'tenant')
+      .send({ identifier: email })
+      .expect(200);
+
+    expect(response.body.message).toBe('Nếu tài khoản tồn tại, mã OTP đã được gửi.');
+    expect(otpMocks.sendOtpEmail).not.toHaveBeenCalled();
+  });
+
   it('issues a reset OTP to a verified email and accepts it on reset', async () => {
     const email = 'verified-reset@example.com';
     const userId = await createUser(sequelize, {
