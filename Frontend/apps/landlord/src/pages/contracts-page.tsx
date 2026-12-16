@@ -20,7 +20,7 @@ import {
   PageSkeleton,
 } from "../components/ui/states";
 import { useContracts } from "../hooks/use-contracts";
-import { useHouseSubscription } from "../hooks/use-house-subscription";
+import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import { useHouseContext } from "../lib/house-context";
 import { PERMISSION_CODES } from "../lib/permissions";
@@ -104,7 +104,7 @@ export function ContractsPage() {
   const house =
     houseContext.houses.find((item) => item.id === scopeHouseId) ?? null;
   const listQuery = useContracts({ status: queryStatus, houseId: scopeHouseId });
-  const subscription = useHouseSubscription(scopeHouseId);
+  const subscription = useHouseWritable(scopeHouseId);
   const locked = subscription.locked;
   const createPath =
     routeHouseId === null

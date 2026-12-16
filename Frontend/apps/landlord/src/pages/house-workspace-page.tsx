@@ -23,7 +23,7 @@ import { ServicesTab } from "../components/houses/services-tab";
 import { SettingsTab } from "../components/houses/settings-tab";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
-import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
+import { SubscriptionAlert } from "../components/subscription/subscription-alert";
 import { useHouseSubscription } from "../hooks/use-house-subscription";
 import { usePermissions } from "../hooks/use-permissions";
 import { formatHouseLocation } from "../lib/format";
@@ -174,8 +174,13 @@ export function HouseWorkspacePage() {
         description={formatHouseLocation(house)}
       />
 
-      {locked ? (
-        <SubscriptionLockBanner description="Gia hạn gói để tiếp tục thêm mới hoặc chỉnh sửa phòng, dịch vụ và ảnh của nhà này." />
+      {subscription.subscription !== undefined &&
+      (subscription.subscription.status === "locked" ||
+        subscription.subscription.status === "warning") ? (
+        <SubscriptionAlert
+          subscriptions={[subscription.subscription]}
+          houses={[{ id: house.id, name: house.name }]}
+        />
       ) : null}
 
       <Tabs

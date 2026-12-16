@@ -6,7 +6,7 @@ import { ContractWizard } from "../components/contracts/contract-wizard";
 import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { PageHeader } from "../components/ui/page-header";
 import { PageSkeleton } from "../components/ui/states";
-import { useHouseSubscription } from "../hooks/use-house-subscription";
+import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import { useHouseContext } from "../lib/house-context";
 import { PERMISSION_CODES } from "../lib/permissions";
@@ -26,7 +26,7 @@ export function ContractWizardPage() {
   const houseId = routeHouseId ?? houseContext.selectedHouseId;
   const house =
     houseContext.houses.find((item) => item.id === houseId) ?? null;
-  const subscription = useHouseSubscription(houseId);
+  const subscription = useHouseWritable(houseId);
 
   if (permissions.isLoading || houseContext.isLoading) {
     return <PageSkeleton showMetrics={false} />;

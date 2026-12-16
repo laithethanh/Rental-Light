@@ -16,7 +16,7 @@ import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banne
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, LoadingBlock, PageSkeleton } from "../components/ui/states";
 import { useContractActions, useContractDetail } from "../hooks/use-contracts";
-import { useHouseSubscription } from "../hooks/use-house-subscription";
+import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import { formatVnd } from "../lib/format";
 import { landlordDepositApi } from "../lib/lease-api";
@@ -78,7 +78,7 @@ export function ContractEditPage() {
 function ContractEditForm({ contract }: { contract: ContractDetail }) {
   const navigate = useNavigate();
   const actions = useContractActions(contract.id);
-  const subscription = useHouseSubscription(contract.room.house.id);
+  const subscription = useHouseWritable(contract.room.house.id);
   const locked = subscription.locked;
   const [terms, setTerms] = useState<ContractTermsValues>(() =>
     termsFromContract(contract),

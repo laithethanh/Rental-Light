@@ -14,7 +14,7 @@ import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { StatusTabs } from "../components/ui/status-tabs";
 import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useHouseMaintenanceRequests } from "../hooks/use-maintenance";
-import { useHouseSubscription } from "../hooks/use-house-subscription";
+import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import {
   displayOrDash,
@@ -135,7 +135,7 @@ function MaintenanceContent({
 }) {
   const navigate = useNavigate();
   const permissions = usePermissions();
-  const subscription = useHouseSubscription(houseId);
+  const subscription = useHouseWritable(houseId);
   const locked = subscription.locked;
   const canManage = permissions.has(PERMISSION_CODES.MAINTENANCE_MANAGE);
   const canBill = permissions.has(PERMISSION_CODES.BILL_MANAGE);

@@ -8,7 +8,7 @@ import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useHouseMoveOutAggregate } from "../hooks/use-move-outs";
-import { useHouseSubscription } from "../hooks/use-house-subscription";
+import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import { displayOrDash } from "../lib/format";
 import { useHouseContext } from "../lib/house-context";
@@ -79,7 +79,7 @@ function MoveOutsContent({
   onSelectHouse: (houseId: number) => void;
 }) {
   const query = useHouseMoveOutAggregate(houseId);
-  const subscription = useHouseSubscription(houseId);
+  const subscription = useHouseWritable(houseId);
   const locked = subscription.locked;
   const permissions = usePermissions();
   const canHandle = permissions.has(PERMISSION_CODES.MOVE_OUT_HANDLE);

@@ -9,13 +9,13 @@ import {
   BadgeCheck,
   HandCoins,
   ShieldAlert,
-  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { cn } from "../../lib/cn";
 import type { DashboardAggregate } from "../../lib/dashboard";
 import { formatCount, formatVnd } from "../../lib/format";
+import { SubscriptionAlert } from "../subscription/subscription-alert";
 
 type AlertTone = "danger" | "warning" | "info";
 
@@ -79,20 +79,6 @@ export interface DashboardAlertsProps {
   selectedHouseId: number | null;
 }
 
-const listHouseNames = (
-  subscriptions: LandlordSubscription[],
-  houses: readonly House[],
-): string => {
-  const nameById = new Map(houses.map((house) => [house.id, house.name]));
-  const names = subscriptions.map(
-    (subscription) =>
-      nameById.get(subscription.houseId) ?? `Nhà #${subscription.houseId}`,
-  );
-  const listed = names.slice(0, 2).join(", ");
-  const extra = names.length > 2 ? ` và ${names.length - 2} nhà khác` : "";
-  return `${listed}${extra}`;
-};
-
 export function DashboardAlerts({
   aggregate,
   houses,
@@ -112,37 +98,6 @@ export function DashboardAlerts({
       action: "Xem hồ sơ",
       icon: kycStatus === "pending" ? BadgeCheck : ShieldAlert,
       tone: copy.tone,
-    });
-  }
-
-  const lockedSubscriptions = subscriptions.filter(
-    (subscription) => subscription.status === "locked",
-  );
-  const warningSubscriptions = subscriptions.filter(
-    (subscription) => subscription.status === "warning",
-  );
-
-  if (lockedSubscriptions.length > 0) {
-    alerts.push({
-      id: "subscription-locked",
-      title: `${formatCount(lockedSubscriptions.length)} gói quản lý đã bị khóa`,
-      description: `${listHouseNames(lockedSubscriptions, houses)} đang bị khóa. Các thao tác ghi sẽ bị chặn cho tới khi gia hạn.`,
-      to: "/subscription",
-      action: "Thanh toán ngay",
-      icon: Sparkles,
-      tone: "danger",
-    });
-  }
-
-  if (warningSubscriptions.length > 0) {
-    alerts.push({
-      id: "subscription-warning",
-      title: `${formatCount(warningSubscriptions.length)} gói quản lý sắp đến hạn`,
-      description: `${listHouseNames(warningSubscriptions, houses)} sắp đến hạn thanh toán. Gia hạn trước hạn để tránh gián đoạn.`,
-      to: "/subscription",
-      action: "Xem gói",
-      icon: Sparkles,
-      tone: "warning",
     });
   }
 
@@ -178,58 +133,69 @@ export function DashboardAlerts({
     });
   }
 
-  if (alerts.length === 0) return null;
+  const hasSubscriptionAlert = subscriptions.some(
+    (subscription) =>
+      subscription.status === "locked" || subscription.status === "warning",
+  );
+
+  if (alerts.length === 0 && !hasSubscriptionAlert) return null;
 
   return (
-    <section aria-label="Cảnh báo cần chú ý">
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {alerts.map((alert) => {
-          const tone = TONE_STYLE[alert.tone];
-          const Icon = alert.icon;
+    <section aria-label="Cảnh báo cần chú ý" className="space-y-3">
+      {hasSubscriptionAlert ? (
+        <SubscriptionAlert subscriptions={subscriptions} houses={houses} />
+      ) : null}
 
-          return (
-            <Link
-              key={alert.id}
-              to={alert.to}
-              className={cn(
-                "group flex items-start gap-3 rounded-2xl border p-3.5 transition-colors outline-none hover:brightness-[0.98] focus-visible:ring-2 focus-visible:ring-ring",
-                tone.card,
-              )}
-            >
-              <span
+      {alerts.length > 0 ? (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {alerts.map((alert) => {
+            const tone = TONE_STYLE[alert.tone];
+            const Icon = alert.icon;
+
+            return (
+              <Link
+                key={alert.id}
+                to={alert.to}
                 className={cn(
-                  "grid size-9 shrink-0 place-items-center rounded-xl [&_svg]:size-[17px]",
-                  tone.icon,
+                  "group flex items-start gap-3 rounded-2xl border p-3.5 transition-colors outline-none hover:brightness-[0.98] focus-visible:ring-2 focus-visible:ring-ring",
+                  tone.card,
                 )}
-                aria-hidden
               >
-                <Icon strokeWidth={1.9} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-foreground">
-                  {alert.title}
-                </span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-                  {alert.description}
-                </span>
                 <span
                   className={cn(
-                    "mt-2 inline-flex items-center gap-1 text-[11px] font-semibold",
-                    tone.action,
+                    "grid size-9 shrink-0 place-items-center rounded-xl [&_svg]:size-[17px]",
+                    tone.icon,
                   )}
+                  aria-hidden
                 >
-                  {alert.action}
-                  <ArrowRight
-                    className="size-3 transition-transform group-hover:translate-x-0.5"
-                    strokeWidth={2}
-                    aria-hidden
-                  />
+                  <Icon strokeWidth={1.9} />
                 </span>
-              </span>
-            </Link>
-          );
-        })}
-      </div>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-foreground">
+                    {alert.title}
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                    {alert.description}
+                  </span>
+                  <span
+                    className={cn(
+                      "mt-2 inline-flex items-center gap-1 text-[11px] font-semibold",
+                      tone.action,
+                    )}
+                  >
+                    {alert.action}
+                    <ArrowRight
+                      className="size-3 transition-transform group-hover:translate-x-0.5"
+                      strokeWidth={2}
+                      aria-hidden
+                    />
+                  </span>
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      ) : null}
     </section>
   );
 }

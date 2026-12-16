@@ -29,7 +29,7 @@ import {
   useContractSettlement,
   useSettlementActions,
 } from "../../hooks/use-settlements";
-import { useHouseSubscription } from "../../hooks/use-house-subscription";
+import { useHouseWritable } from "../../hooks/use-house-writable";
 import { usePermissions } from "../../hooks/use-permissions";
 import { getErrorMessage } from "../../lib/errors";
 import {
@@ -91,7 +91,7 @@ export function SettlementWorkspace({
   houseId,
 }: SettlementWorkspaceProps) {
   const permissions = usePermissions();
-  const subscription = useHouseSubscription(houseId);
+  const subscription = useHouseWritable(houseId);
   const contractQuery = useContractDetail(contractId);
   const settlementQuery = useContractSettlement(contractId);
   const billsQuery = useContractBillOptions(houseId, contractId);

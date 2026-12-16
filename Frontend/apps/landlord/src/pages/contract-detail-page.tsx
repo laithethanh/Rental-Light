@@ -41,7 +41,7 @@ import { InfoItem } from "../components/ui/info-item";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, LoadingBlock, PageSkeleton } from "../components/ui/states";
 import { useContractDetail } from "../hooks/use-contracts";
-import { useHouseSubscription } from "../hooks/use-house-subscription";
+import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import {
   displayOrDash,
@@ -113,7 +113,7 @@ export function ContractDetailPage() {
 
   const houseId = routeHouseId ?? contract?.room.house.id ?? null;
   const basePath = routeHouseId === null ? "" : `/houses/${routeHouseId}`;
-  const subscription = useHouseSubscription(houseId);
+  const subscription = useHouseWritable(houseId);
 
   const activeOccupants = useMemo(
     () =>

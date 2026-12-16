@@ -27,7 +27,7 @@ export const queryKeys = {
   amenityCatalog: () => ["public", "amenities"] as const,
   regionCatalog: () => ["public", "regions"] as const,
   houseSubscription: (houseId: number) =>
-    ["landlord", "house", houseId, "subscription"] as const,
+    ["landlord", "subscription", houseId] as const,
   houseResource: (houseId: number, resource: string) =>
     ["landlord", "house", houseId, resource] as const,
   houseResourceList: (
@@ -115,7 +115,8 @@ export const queryKeys = {
     ["landlord", "house", houseId, "settlement-aggregate"] as const,
   signedFile: (mediaId: number) =>
     ["landlord", "file", "signed", mediaId] as const,
-  subscriptions: () => ["landlord-subscriptions"] as const,
+  subscriptions: () => ["landlord", "subscriptions"] as const,
+  subscription: (houseId: number) => ["landlord", "subscription", houseId] as const,
   permissions: (userId: number | null) =>
     ["landlord", "me", "permissions", userId] as const,
   profile: (userId: number | null) =>

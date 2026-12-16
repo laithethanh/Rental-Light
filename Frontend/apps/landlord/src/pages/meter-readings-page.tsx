@@ -20,7 +20,7 @@ import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useBillActions } from "../hooks/use-bills";
-import { useHouseSubscription } from "../hooks/use-house-subscription";
+import { useHouseWritable } from "../hooks/use-house-writable";
 import {
   useHouseMeterServices,
   useHouseReadings,
@@ -125,7 +125,7 @@ interface MeterReadingsContentProps {
 
 function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps) {
   const navigate = useNavigate();
-  const subscription = useHouseSubscription(houseId);
+  const subscription = useHouseWritable(houseId);
   const locked = subscription.locked;
 
   const now = new Date();

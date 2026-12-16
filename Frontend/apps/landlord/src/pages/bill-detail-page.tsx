@@ -25,7 +25,7 @@ import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useBillActions, useBillDetail } from "../hooks/use-bills";
-import { useHouseSubscription } from "../hooks/use-house-subscription";
+import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import {
   BILL_TONE,
@@ -49,7 +49,7 @@ export function BillDetailPage() {
   const bill = detailQuery.data?.bill;
   const houseId = routeHouseValid ? routeHouseId : (bill?.houseId ?? null);
 
-  const subscription = useHouseSubscription(houseId);
+  const subscription = useHouseWritable(houseId);
   const canViewPayments = permissions.has(PERMISSION_CODES.PAYMENT_VIEW);
   const canConfirmPayment = permissions.has(PERMISSION_CODES.PAYMENT_CONFIRM);
 

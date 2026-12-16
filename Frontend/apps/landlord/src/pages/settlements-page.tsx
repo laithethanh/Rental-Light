@@ -5,7 +5,7 @@ import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useHouseSettlementAggregate } from "../hooks/use-settlements";
-import { useHouseSubscription } from "../hooks/use-house-subscription";
+import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import { displayOrDash, formatVnd } from "../lib/format";
 import { useHouseContext } from "../lib/house-context";
@@ -76,7 +76,7 @@ function SettlementsContent({
   onSelectHouse: (houseId: number) => void;
 }) {
   const query = useHouseSettlementAggregate(houseId);
-  const subscription = useHouseSubscription(houseId);
+  const subscription = useHouseWritable(houseId);
   const locked = subscription.locked;
   const contractsHref = isHouseScoped
     ? `/houses/${houseId}/contracts`

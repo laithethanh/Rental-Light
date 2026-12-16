@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LandlordSubscription } from "@repo/types";
 import { usePermissions } from "./use-permissions";
 import { PERMISSION_CODES } from "../lib/permissions";
@@ -17,6 +17,7 @@ export function useHouseSubscription(
   enabled = true,
 ): UseHouseSubscriptionResult {
   const permissions = usePermissions();
+  const queryClient = useQueryClient();
   const canView = permissions.has(PERMISSION_CODES.SUBSCRIPTION_VIEW);
 
   const query = useQuery({
@@ -28,6 +29,14 @@ export function useHouseSubscription(
     enabled: enabled && houseId !== null && canView,
     staleTime: 60_000,
     retry: false,
+    refetchOnWindowFocus: true,
+    placeholderData: () => {
+      if (houseId === null) return undefined;
+      const list = queryClient.getQueryData<LandlordSubscription[]>(
+        queryKeys.subscriptions(),
+      );
+      return list?.find((item) => item.houseId === houseId);
+    },
   });
 
   return {

@@ -159,7 +159,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "Tài khoản",
     items: [
       {
-        label: "Gói & thanh toán",
+        label: "Gói quản lý",
         path: "subscription",
         icon: ReceiptText,
         group: "account",

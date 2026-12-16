@@ -1,6 +1,7 @@
 import { IconButton } from "@repo/ui";
 import { ExternalLink, House, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
+import { useLandlordSubscriptions } from "../../hooks/use-landlord-subscriptions";
 import { usePermissions } from "../../hooks/use-permissions";
 import { cn } from "../../lib/cn";
 import { useHouseContext } from "../../lib/house-context";
@@ -22,7 +23,15 @@ export interface SidebarContentProps {
 export function SidebarContent({ onNavigate, onClose }: SidebarContentProps) {
   const { selectedHouseId } = useHouseContext();
   const { has, isLoading, isError } = usePermissions();
+  const { lockedSubscriptions, warningSubscriptions } =
+    useLandlordSubscriptions();
   const location = useLocation();
+  const subscriptionBadge: "locked" | "warning" | null =
+    lockedSubscriptions.length > 0
+      ? "locked"
+      : warningSubscriptions.length > 0
+        ? "warning"
+        : null;
 
   const canShow = (permission: string | undefined): boolean => {
     if (permission === undefined) return true;
@@ -86,6 +95,10 @@ export function SidebarContent({ onNavigate, onClose }: SidebarContentProps) {
                       selectedHouseId,
                     );
                     const Icon = item.icon;
+                    const itemBadge =
+                      item.group === "account" && item.path === "subscription"
+                        ? subscriptionBadge
+                        : null;
 
                     return (
                       <li key={item.path}>
@@ -111,6 +124,27 @@ export function SidebarContent({ onNavigate, onClose }: SidebarContentProps) {
                             aria-hidden
                           />
                           <span className="truncate">{item.label}</span>
+                          {itemBadge !== null ? (
+                            <span
+                              className={cn(
+                                "ml-auto size-2 shrink-0 rounded-full ring-2 ring-sidebar",
+                                itemBadge === "locked"
+                                  ? "bg-status-red-fg"
+                                  : "bg-status-yellow-fg",
+                              )}
+                              title={
+                                itemBadge === "locked"
+                                  ? "Có nhà đang bị khóa do chưa thanh toán phí quản lý"
+                                  : "Có nhà sắp đến hạn thanh toán phí quản lý"
+                              }
+                            >
+                              <span className="sr-only">
+                                {itemBadge === "locked"
+                                  ? "Cần thanh toán phí quản lý"
+                                  : "Sắp đến hạn thanh toán phí quản lý"}
+                              </span>
+                            </span>
+                          ) : null}
                         </Link>
                       </li>
                     );
