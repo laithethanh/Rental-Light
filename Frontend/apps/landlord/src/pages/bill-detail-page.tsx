@@ -18,12 +18,13 @@ import { BillEditDialog } from "../components/billing/bill-edit-dialog";
 import { BillItemsTable } from "../components/billing/bill-items-table";
 import { CancelBillDialog } from "../components/billing/cancel-bill-dialog";
 import { PrintBillLayout } from "../components/billing/print-bill-layout";
+import { BillPaymentHistory } from "../components/payments/bill-payment-history";
 import { MetricCard } from "../components/ui/metric-card";
 import { MoneyText } from "../components/ui/money-text";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
-import { useBillActions, useBillDetail, useBillPayments } from "../hooks/use-bills";
+import { useBillActions, useBillDetail } from "../hooks/use-bills";
 import { useHouseSubscription } from "../hooks/use-house-subscription";
 import { usePermissions } from "../hooks/use-permissions";
 import {
@@ -33,12 +34,6 @@ import {
 } from "../lib/billing";
 import { PERMISSION_CODES } from "../lib/permissions";
 import { cn } from "../lib/cn";
-
-const METHOD_LABEL: Record<string, string> = {
-  cash: "Tiền mặt",
-  bank_transfer: "Chuyển khoản",
-  deposit_offset: "Cấn cọc",
-};
 
 export function BillDetailPage() {
   const params = useParams();
@@ -56,10 +51,7 @@ export function BillDetailPage() {
 
   const subscription = useHouseSubscription(houseId);
   const canViewPayments = permissions.has(PERMISSION_CODES.PAYMENT_VIEW);
-  const paymentsQuery = useBillPayments(
-    validBillId ? billId : null,
-    canViewPayments,
-  );
+  const canConfirmPayment = permissions.has(PERMISSION_CODES.PAYMENT_CONFIRM);
 
   const [issueOpen, setIssueOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -159,7 +151,6 @@ export function BillDetailPage() {
     !locked &&
     (currentBill.status === "draft" || currentBill.status === "unpaid");
 
-  const payments = paymentsQuery.data?.items ?? [];
   const typeLabel =
     BILL_TYPE_LABEL[currentBill.billType as keyof typeof BILL_TYPE_LABEL] ??
     "Hóa đơn";
@@ -357,52 +348,12 @@ export function BillDetailPage() {
             </section>
 
             {canViewPayments ? (
-              <section className="space-y-2">
-                <h2 className="text-sm font-semibold text-foreground">
-                  Thanh toán của hóa đơn
-                </h2>
-                {paymentsQuery.isLoading ? (
-                  <p className="text-sm text-muted-foreground">
-                    Đang tải thanh toán...
-                  </p>
-                ) : paymentsQuery.isError ? (
-                  <p className="text-sm text-destructive">
-                    Không tải được danh sách thanh toán.
-                  </p>
-                ) : payments.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-border px-4 py-4 text-sm text-muted-foreground">
-                    Chưa có giao dịch thanh toán nào cho hóa đơn này.
-                  </p>
-                ) : (
-                  <ul className="space-y-2">
-                    {payments.map((payment) => (
-                      <li
-                        key={payment.id}
-                        className="surface-panel flex flex-wrap items-center justify-between gap-2 p-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-foreground">
-                            {payment.paymentCode}
-                          </p>
-                          <p className="mt-0.5 text-xs text-muted-foreground">
-                            {METHOD_LABEL[payment.method] ?? payment.method}
-                            {payment.createdAt.trim() !== ""
-                              ? ` · ${formatDateTime(payment.createdAt)}`
-                              : ""}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <MoneyText
-                            value={payment.amount}
-                            className="text-sm font-semibold"
-                          />
-                          <StatusBadge domain="payment" status={payment.status} />
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
+              <BillPaymentHistory
+                bill={currentBill}
+                houseId={currentBill.houseId}
+                canCollectCash={canConfirmPayment}
+                locked={locked}
+              />
             ) : null}
           </div>
 

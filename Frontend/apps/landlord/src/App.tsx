@@ -15,7 +15,10 @@ import { DepositsPage } from "./pages/deposits-page";
 import { HouseWorkspacePage } from "./pages/house-workspace-page";
 import { HousesPage } from "./pages/houses-page";
 import { NotificationsPage } from "./pages/notifications-page";
+import { PaymentReceiptPage } from "./pages/payment-receipt-page";
+import { PaymentsPage } from "./pages/payments-page";
 import { ProfilePage } from "./pages/profile-page";
+import { ReceivablesPage } from "./pages/receivables-page";
 import { RequestsPage } from "./pages/requests-page";
 import { SettingsPage } from "./pages/settings-page";
 import { ForgotPasswordPage } from "./pages/forgot-password-page";
@@ -62,8 +65,12 @@ export default function App() {
           <Route path="bills" element={<BillsPage />} />
           <Route path="bills/:billId" element={<BillDetailPage />} />
           <Route path="meter-readings" element={<MeterReadingsPage />} />
-          <Route path="receivables" element={<ConsolePlaceholderPage />} />
-          <Route path="payments" element={<ConsolePlaceholderPage />} />
+          <Route path="receivables" element={<ReceivablesPage />} />
+          <Route path="payments" element={<PaymentsPage />} />
+          <Route
+            path="payments/:paymentId/receipt"
+            element={<PaymentReceiptPage />}
+          />
           <Route path="maintenance" element={<ConsolePlaceholderPage />} />
           <Route path="move-outs" element={<ConsolePlaceholderPage />} />
           <Route path="settlements" element={<ConsolePlaceholderPage />} />
@@ -92,6 +99,14 @@ export default function App() {
           <Route
             path="houses/:houseId/meter-readings"
             element={<MeterReadingsPage />}
+          />
+          <Route
+            path="houses/:houseId/receivables"
+            element={<ReceivablesPage />}
+          />
+          <Route
+            path="houses/:houseId/payments"
+            element={<PaymentsPage />}
           />
           <Route path="houses/:houseId" element={<HouseWorkspacePage />} />
           <Route

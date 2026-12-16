@@ -489,9 +489,16 @@ export interface BillDetailResponse {
 
 export interface PaymentAllocation {
   id: number;
+  paymentId?: number;
   billId: number;
   billCode: string;
+  billStatus?: BillStatus;
+  periodStart?: string;
+  periodEnd?: string;
+  dueDate?: string;
   amount: string;
+  billTotalAmount?: string;
+  billPaidAmount?: string;
 }
 
 export interface Payment {
@@ -517,6 +524,7 @@ export interface Payment {
   receiverBankAccountId: number | null;
   proofImageMediaId: number | null;
   proofImageUrl: string | null;
+  confirmedBy?: number | null;
   paidAt: string | null;
   confirmedAt: string | null;
   canceledAt: string | null;

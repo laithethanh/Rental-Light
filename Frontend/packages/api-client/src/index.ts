@@ -152,6 +152,8 @@ export type {
   ListHouseRentalRequestsQuery,
   ListLandlordHousesQuery,
 } from "./landlordConsole";
+export { createLandlordPaymentApi } from "./payments";
+export type { LandlordPaymentApi } from "./payments";
 export { createLandlordRentalRequestApi } from "./rentalRequests";
 export type { LandlordRentalRequestApi } from "./rentalRequests";
 export { createLandlordDepositApi } from "./deposits";

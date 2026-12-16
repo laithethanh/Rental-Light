@@ -3,7 +3,9 @@ import type {
   Bill,
   BillDetailResponse,
   BillDetailRow,
+  Payment,
 } from "./portal";
+import type { HouseReceivableItem, HouseReceivables } from "./landlord";
 
 export const READING_TYPES = ["monthly", "move_in", "move_out"] as const;
 export type ReadingType = (typeof READING_TYPES)[number];
@@ -158,4 +160,23 @@ export interface CreateAdhocBillInput {
   dueDate?: string | null;
   note?: string | null;
   issue?: boolean;
+}
+
+export type PaymentListItem = Payment;
+export type PaymentDetail = Payment;
+export type ReceivablesResponse = HouseReceivables;
+export type ReceivableItem = HouseReceivableItem;
+
+export interface CashBillPaymentInput {
+  amount: string;
+  note?: string;
+}
+
+export interface HouseCashPaymentInput {
+  billId?: number;
+  depositId?: number;
+}
+
+export interface RejectPaymentInput {
+  rejectReason: string;
 }

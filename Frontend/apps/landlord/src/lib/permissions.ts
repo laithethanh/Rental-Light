@@ -21,6 +21,7 @@ export const PERMISSION_CODES = {
   METER_RECORD: "meter:record",
   PAYMENT_VIEW: "payment:view",
   PAYMENT_CONFIRM: "payment:confirm",
+  PAYMENT_CREATE: "payment:create",
   MAINTENANCE_VIEW: "maintenance:view",
   MAINTENANCE_MANAGE: "maintenance:manage",
   LISTING_VIEW: "listing:view",
