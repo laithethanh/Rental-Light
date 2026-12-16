@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Info, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { queryKeys } from "../lib/query-keys";
 import { subscriptionApi } from "../lib/subscription-api";
 
 const createIdempotencyKey = (): string =>
@@ -20,13 +21,13 @@ export function SubscriptionBillingPage() {
     if (returnCode === null) return;
 
     void queryClient.invalidateQueries({
-      queryKey: ["landlord-subscriptions"],
+      queryKey: queryKeys.subscriptions(),
     });
     setSearchParams({}, { replace: true });
   }, [queryClient, returnCode, setSearchParams]);
 
   const query = useQuery({
-    queryKey: ["landlord-subscriptions"],
+    queryKey: queryKeys.subscriptions(),
     queryFn: () => subscriptionApi.listMine(),
   });
 
@@ -250,7 +251,7 @@ function InvoicePayButton({ invoice }: { invoice: SubscriptionInvoice }) {
 
       setError("Chưa thể tạo liên kết thanh toán. Vui lòng thử lại sau.");
       void queryClient.invalidateQueries({
-        queryKey: ["landlord-subscriptions"],
+        queryKey: queryKeys.subscriptions(),
       });
     },
     onError: (err) => setError(getApiErrorMessage(err)),

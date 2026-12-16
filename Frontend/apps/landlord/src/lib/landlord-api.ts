@@ -1,21 +1,7 @@
 import type { ApiClient } from "@repo/api-client";
-import type { LandlordProfile } from "@repo/types";
+import type { House, LandlordProfile } from "@repo/types";
 
-export interface House {
-  id: number;
-  landlordId: number;
-  name: string;
-  slug: string;
-  address: string;
-  wardName: string | null;
-  districtName: string | null;
-  provinceName: string;
-  listingStatus: string;
-  allowDirectPayment: boolean;
-  defaultBankAccountId: number | null;
-  createdAt: string;
-  updatedAt: string;
-}
+export type { House } from "@repo/types";
 
 export interface EffectivePermission {
   code: string;

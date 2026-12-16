@@ -3,6 +3,7 @@ import {
   createFileApi,
   createLandlordApi,
   createMeApi,
+  createNotificationApi,
 } from "@repo/api-client";
 import { api } from "./api";
 
@@ -10,6 +11,7 @@ export const meApi = createMeApi(api);
 export const landlordAccountApi = createLandlordApi(api);
 export const accountAuthApi = createAuthApi(api);
 export const fileApi = createFileApi(api);
+export const notificationApi = createNotificationApi(api);
 
 export {
   ApiError,

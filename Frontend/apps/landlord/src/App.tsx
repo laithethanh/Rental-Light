@@ -4,6 +4,8 @@ import { RegisterFlowProvider } from "./components/auth/register-flow-context";
 import { LandlordLayout } from "./components/landlord-layout";
 import { BankAccountsPage } from "./pages/bank-accounts-page";
 import { ConsolePlaceholderPage } from "./pages/console-placeholder-page";
+import { DashboardPage } from "./pages/dashboard-page";
+import { NotificationsPage } from "./pages/notifications-page";
 import { ProfilePage } from "./pages/profile-page";
 import { SettingsPage } from "./pages/settings-page";
 import { ForgotPasswordPage } from "./pages/forgot-password-page";
@@ -35,7 +37,7 @@ export default function App() {
 
         <Route element={<LandlordLayout />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
-          <Route path="dashboard" element={<ConsolePlaceholderPage />} />
+          <Route path="dashboard" element={<DashboardPage />} />
 
           <Route path="requests" element={<ConsolePlaceholderPage />} />
           <Route path="deposits" element={<ConsolePlaceholderPage />} />
@@ -59,6 +61,7 @@ export default function App() {
           <Route path="listing-packages" element={<ConsolePlaceholderPage />} />
 
           <Route path="subscription" element={<SubscriptionBillingPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="bank-accounts" element={<BankAccountsPage />} />
           <Route path="settings" element={<SettingsPage />} />

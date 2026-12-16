@@ -133,6 +133,18 @@ export type {
   UpdateLandlordProfileInput,
   UpsertIdentityInput,
 } from "./landlord";
+export { createLandlordConsoleApi } from "./landlordConsole";
+export type {
+  LandlordConsoleApi,
+  ListHouseBillsQuery,
+  ListHouseDepositsQuery,
+  ListHouseMaintenanceQuery,
+  ListHousePaymentsQuery,
+  ListHouseReceivablesQuery,
+  ListHouseRoomsQuery,
+  ListHouseRentalRequestsQuery,
+  ListLandlordHousesQuery,
+} from "./landlordConsole";
 export { createUploadApi } from "./upload";
 export type { UploadApi, UploadPurpose, UploadResult } from "./upload";
 export { createFileApi } from "./files";

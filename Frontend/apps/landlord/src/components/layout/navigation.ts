@@ -1,4 +1,5 @@
 import {
+  Bell,
   Building2,
   ClipboardList,
   CreditCard,
@@ -163,6 +164,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: ReceiptText,
         group: "account",
         permission: PERMISSION_CODES.SUBSCRIPTION_VIEW,
+      },
+      {
+        label: "Thông báo",
+        path: "notifications",
+        icon: Bell,
+        group: "account",
       },
       {
         label: "Hồ sơ",
