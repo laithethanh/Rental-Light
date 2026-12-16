@@ -126,6 +126,18 @@ export const queryKeys = {
     ["landlord", "me", "bank-accounts", userId] as const,
   sessions: (userId: number | null) =>
     ["landlord", "me", "sessions", userId] as const,
+  listings: () => ["landlord", "listings"] as const,
+  listingList: (params?: Record<string, unknown>) =>
+    params === undefined
+      ? (["landlord", "listings", "list"] as const)
+      : (["landlord", "listings", "list", params] as const),
+  listing: (listingId: number) =>
+    ["landlord", "listing", listingId] as const,
+  listingSources: () => ["landlord", "listings", "sources"] as const,
+  listingPackages: (category?: string) =>
+    category === undefined
+      ? (["landlord", "listing-packages", "all"] as const)
+      : (["landlord", "listing-packages", category] as const),
   notifications: (userId: number | null) =>
     ["landlord", "notifications", userId] as const,
   notificationsUnread: (userId: number | null) =>

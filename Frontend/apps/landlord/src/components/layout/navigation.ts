@@ -1,7 +1,6 @@
 import {
   Bell,
   Building2,
-  ClipboardList,
   CreditCard,
   DoorOpen,
   FileSignature,
@@ -143,13 +142,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: "Tin đăng",
         path: "listings",
         icon: Megaphone,
-        group: "marketing",
-        permission: PERMISSION_CODES.LISTING_VIEW,
-      },
-      {
-        label: "Đơn đăng tin",
-        path: "listing-orders",
-        icon: ClipboardList,
         group: "marketing",
         permission: PERMISSION_CODES.LISTING_VIEW,
       },

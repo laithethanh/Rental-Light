@@ -5,7 +5,9 @@ import { LandlordLayout } from "./components/landlord-layout";
 import { BankAccountsPage } from "./pages/bank-accounts-page";
 import { BillDetailPage } from "./pages/bill-detail-page";
 import { BillsPage } from "./pages/bills-page";
-import { ConsolePlaceholderPage } from "./pages/console-placeholder-page";
+import { ListingPackagesPage } from "./pages/listing-packages-page";
+import { ListingsPage } from "./pages/listings-page";
+import { ListingWizardPage } from "./pages/listing-wizard-page";
 import { ContractDetailPage } from "./pages/contract-detail-page";
 import { ContractEditPage } from "./pages/contract-edit-page";
 import { ContractWizardPage } from "./pages/contract-wizard-page";
@@ -138,9 +140,17 @@ export default function App() {
             element={<HouseWorkspacePage />}
           />
 
-          <Route path="listings" element={<ConsolePlaceholderPage />} />
-          <Route path="listing-orders" element={<ConsolePlaceholderPage />} />
-          <Route path="listing-packages" element={<ConsolePlaceholderPage />} />
+          <Route path="listings" element={<ListingsPage />} />
+          <Route path="listings/new" element={<ListingWizardPage />} />
+          <Route
+            path="listings/:listingId/edit"
+            element={<ListingWizardPage />}
+          />
+          <Route
+            path="listing-orders"
+            element={<Navigate to="/listings" replace />}
+          />
+          <Route path="listing-packages" element={<ListingPackagesPage />} />
 
           <Route path="subscription" element={<SubscriptionBillingPage />} />
           <Route path="notifications" element={<NotificationsPage />} />

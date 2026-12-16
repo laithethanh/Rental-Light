@@ -265,3 +265,56 @@ export interface ListingSourceHouse {
   contactPhone: string | null;
   rooms: ListingSourceRoom[];
 }
+
+export interface MyListingListQuery {
+  page?: number;
+  limit?: number;
+  status?: ListingStatus;
+  category?: ListingCategory;
+  search?: string;
+}
+
+export interface CreateListingInput {
+  category: ListingCategory;
+  title: string;
+  description: string;
+  price: string;
+  depositAmount?: string;
+  area: string;
+  address: string;
+  provinceName: string;
+  districtName?: string;
+  wardName?: string;
+  latitude?: number;
+  longitude?: number;
+  contactName: string;
+  contactPhone: string;
+  houseId?: number;
+  roomId?: number;
+  amenities?: number[];
+  mediaIds?: number[];
+}
+
+export interface UpdateListingInput {
+  category?: ListingCategory;
+  title?: string;
+  description?: string;
+  price?: string;
+  depositAmount?: string | null;
+  area?: string | null;
+  address?: string;
+  provinceName?: string;
+  districtName?: string | null;
+  wardName?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  contactName?: string;
+  contactPhone?: string;
+  amenities?: number[];
+  mediaIds?: number[];
+}
+
+export interface CreateListingOrderInput {
+  packageId: number;
+  type: ListingOrderType;
+}

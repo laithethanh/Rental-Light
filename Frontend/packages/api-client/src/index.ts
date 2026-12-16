@@ -112,10 +112,13 @@ export type {
   AdminListingQuery,
   CreatedListing,
   CreateListingInput,
+  CreateListingOrderInput,
   ListingApi,
   ListingPaymentResult,
+  MyListingListQuery,
   UpdateAdminPackageInput,
   UpdateBoostPriceInput,
+  UpdateListingInput,
 } from "./listing";
 export { createSubscriptionApi } from "./subscription";
 export type {

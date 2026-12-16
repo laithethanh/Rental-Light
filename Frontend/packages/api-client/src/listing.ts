@@ -1,5 +1,7 @@
 import type {
   AmenitySummary,
+  CreateListingInput,
+  CreateListingOrderInput,
   ListingCard,
   ListingDetail,
   ListingOrder,
@@ -10,29 +12,17 @@ import type {
   ListingSourceHouse,
   ListingStatus,
   MyListing,
+  MyListingListQuery,
+  UpdateListingInput,
 } from "@repo/types";
 import type { ApiClient } from "./client";
 
-export interface CreateListingInput {
-  category: string;
-  title: string;
-  description: string;
-  price: string;
-  depositAmount?: string;
-  area?: string;
-  address: string;
-  provinceName: string;
-  districtName?: string;
-  wardName?: string;
-  latitude?: number;
-  longitude?: number;
-  contactName: string;
-  contactPhone: string;
-  houseId?: number;
-  roomId?: number;
-  amenities?: number[];
-  mediaIds?: number[];
-}
+export type {
+  CreateListingInput,
+  CreateListingOrderInput,
+  MyListingListQuery,
+  UpdateListingInput,
+} from "@repo/types";
 
 export interface CreatedListing {
   id: number;
@@ -121,10 +111,6 @@ export interface UpdateBoostPriceInput {
   isActive?: boolean;
 }
 
-interface ListingEnvelope {
-  listing: CreatedListing;
-}
-
 export interface ListingPaymentResult {
   valid: boolean;
   orderCode: string | null;
@@ -133,7 +119,13 @@ export interface ListingPaymentResult {
 }
 
 export const createListingApi = (api: ApiClient) => ({
-  listMine: (query: { page?: number; limit?: number; status?: ListingStatus } = {}) =>
+  listMine: (query: MyListingListQuery = {}) =>
+    api.paginated<MyListing>({
+      method: "GET",
+      url: "/listings/mine",
+      params: query,
+    }),
+  listMyListings: (query: MyListingListQuery = {}) =>
     api.paginated<MyListing>({
       method: "GET",
       url: "/listings/mine",
@@ -156,6 +148,8 @@ export const createListingApi = (api: ApiClient) => ({
     api.get<{ listings: ListingCard[] }>("/me/listing-favorites"),
   listSources: () =>
     api.get<{ houses: ListingSourceHouse[] }>("/me/listing-sources"),
+  listMyListingSources: () =>
+    api.get<{ houses: ListingSourceHouse[] }>("/me/listing-sources"),
   getAdminDetail: async (listingId: number): Promise<AdminListingDetail> => {
     const response = await api.get<{ listing: AdminListingDetail }>(
       `/listings/${listingId}`,
@@ -170,20 +164,55 @@ export const createListingApi = (api: ApiClient) => ({
 
     return response.listing;
   },
+  getMyListing: async (listingId: number): Promise<AdminListingDetail> => {
+    const response = await api.get<{ listing: AdminListingDetail }>(
+      `/listings/${listingId}`,
+    );
+
+    return response.listing;
+  },
   packages: (category?: string) =>
     api.get<ListingPackageCatalog>("/public/listing-packages", {
       params: category === undefined ? {} : { category },
     }),
-  create: async (input: CreateListingInput): Promise<CreatedListing> => {
-    const response = await api.post<ListingEnvelope>("/listings", input);
+  getListingPackages: (category?: string) =>
+    api.get<ListingPackageCatalog>("/public/listing-packages", {
+      params: category === undefined ? {} : { category },
+    }),
+  create: async (input: CreateListingInput): Promise<AdminListingDetail> => {
+    const response = await api.post<{ listing: AdminListingDetail }>(
+      "/listings",
+      input,
+    );
+
+    return response.listing;
+  },
+  createListing: async (
+    input: CreateListingInput,
+  ): Promise<AdminListingDetail> => {
+    const response = await api.post<{ listing: AdminListingDetail }>(
+      "/listings",
+      input,
+    );
 
     return response.listing;
   },
   update: async (
     listingId: number,
-    input: CreateListingInput,
-  ): Promise<CreatedListing> => {
-    const response = await api.patch<ListingEnvelope>(
+    input: UpdateListingInput,
+  ): Promise<AdminListingDetail> => {
+    const response = await api.patch<{ listing: AdminListingDetail }>(
+      `/listings/${listingId}`,
+      input,
+    );
+
+    return response.listing;
+  },
+  updateListing: async (
+    listingId: number,
+    input: UpdateListingInput,
+  ): Promise<AdminListingDetail> => {
+    const response = await api.patch<{ listing: AdminListingDetail }>(
       `/listings/${listingId}`,
       input,
     );
@@ -201,14 +230,31 @@ export const createListingApi = (api: ApiClient) => ({
       { packageId, type },
       { idempotencyKey },
     ),
+  createListingOrder: (
+    listingId: number,
+    input: CreateListingOrderInput,
+    idempotencyKey: string,
+  ) =>
+    api.post<ListingOrderResult>(
+      `/listings/${listingId}/orders`,
+      input,
+      { idempotencyKey },
+    ),
   verifyVnpayReturn: (query: Record<string, string>) =>
     api.get<ListingPaymentResult>("/public/payments/vnpay/return", {
       params: query,
       skipAuth: true,
       skipRefresh: true,
     }),
-  submit: async (listingId: number): Promise<MyListing> => {
-    const response = await api.post<{ listing: MyListing }>(
+  submit: async (listingId: number): Promise<AdminListingDetail> => {
+    const response = await api.post<{ listing: AdminListingDetail }>(
+      `/listings/${listingId}/submit`,
+    );
+
+    return response.listing;
+  },
+  submitListing: async (listingId: number): Promise<AdminListingDetail> => {
+    const response = await api.post<{ listing: AdminListingDetail }>(
       `/listings/${listingId}/submit`,
     );
 
@@ -223,6 +269,8 @@ export const createListingApi = (api: ApiClient) => ({
       hidden,
     }),
   remove: (listingId: number) => api.delete<null>(`/listings/${listingId}`),
+  deleteListing: (listingId: number) =>
+    api.delete<null>(`/listings/${listingId}`),
   listAdmin: (query: AdminListingQuery = {}) =>
     api.paginated<MyListing>({
       method: "GET",
