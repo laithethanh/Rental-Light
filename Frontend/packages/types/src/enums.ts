@@ -1,9 +1,56 @@
+export const HOUSE_LISTING_STATUSES = [
+  "draft",
+  "pending_review",
+  "published",
+  "hidden",
+  "rejected",
+] as const;
+export type HouseListingStatus = (typeof HOUSE_LISTING_STATUSES)[number];
+
+export const ROOM_STATUSES = [
+  "available",
+  "reserved",
+  "partially_rented",
+  "full",
+  "maintenance",
+] as const;
+export type RoomStatus = (typeof ROOM_STATUSES)[number];
+
+export const ROOM_PROPERTY_TYPES = [
+  "phong_tro",
+  "o_ghep",
+  "nha_nguyen_can",
+  "can_ho_chung_cu",
+  "can_ho_mini",
+  "can_ho_dich_vu",
+] as const;
+export type RoomPropertyType = (typeof ROOM_PROPERTY_TYPES)[number];
+
+export const ASSET_CONDITION_STATUSES = [
+  "good",
+  "damaged",
+  "needs_repair",
+  "missing",
+] as const;
+export type AssetConditionStatus = (typeof ASSET_CONDITION_STATUSES)[number];
+
+export const SERVICE_CALC_TYPES = [
+  "meter",
+  "per_person",
+  "per_room",
+  "per_quantity",
+] as const;
+export type ServiceCalcType = (typeof SERVICE_CALC_TYPES)[number];
+
 export const PAYMENT_METHODS = [
   "cash",
   "bank_transfer",
   "deposit_offset",
 ] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const TRANSFER_METHODS = ["cash", "bank_transfer"] as const;
+export type TransferMethod = (typeof TRANSFER_METHODS)[number];
 
 export const PAYMENT_STATUSES = [
   "pending",

@@ -1,23 +1,25 @@
-import type { DepositStatus } from "./enums";
+import type {
+  AssetConditionStatus,
+  DepositStatus,
+  HouseListingStatus,
+  RoomPropertyType,
+  RoomStatus,
+  ServiceCalcType,
+} from "./enums";
+import type { AmenityListItem } from "./public";
 import type {
   HouseRef,
   MaintenanceRequest,
   RentalRequest,
 } from "./portal";
 
-export type HouseListingStatus =
-  | "draft"
-  | "pending_review"
-  | "published"
-  | "hidden"
-  | "rejected";
-
-export type RoomStatus =
-  | "available"
-  | "reserved"
-  | "partially_rented"
-  | "full"
-  | "maintenance";
+export type {
+  AssetConditionStatus,
+  HouseListingStatus,
+  RoomPropertyType,
+  RoomStatus,
+  ServiceCalcType,
+} from "./enums";
 
 export interface House {
   id: number;
@@ -28,7 +30,19 @@ export interface House {
   wardName: string | null;
   districtName: string | null;
   provinceName: string;
+  latitude: string | null;
+  longitude: string | null;
+  description: string | null;
+  rules: string | null;
+  parkingInfo: string | null;
+  curfewInfo: string | null;
   listingStatus: HouseListingStatus;
+  rejectReason: string | null;
+  hiddenByAdmin: boolean;
+  hiddenReason: string | null;
+  reviewedBy: number | null;
+  reviewedAt: string | null;
+  viewCount: number;
   allowDirectPayment: boolean;
   defaultBankAccountId: number | null;
   createdAt: string;
@@ -46,12 +60,89 @@ export interface Room {
   maxPeople: number;
   currentPeople: number;
   status: RoomStatus;
-  propertyType: string;
+  propertyType: RoomPropertyType;
   isListed: boolean;
   description: string | null;
   version: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface HouseImage {
+  id: number;
+  houseId: number;
+  mediaId: number;
+  isPrimary: boolean;
+  sortOrder: number;
+  url: string | null;
+}
+
+export interface RoomImage {
+  id: number;
+  roomId: number;
+  mediaId: number;
+  isPrimary: boolean;
+  sortOrder: number;
+  url: string | null;
+}
+
+export interface RoomAsset {
+  id: number;
+  roomId: number;
+  name: string;
+  quantity: number;
+  conditionStatus: AssetConditionStatus;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Service {
+  id: number;
+  houseId: number;
+  name: string;
+  unit: string;
+  price: string;
+  calcType: ServiceCalcType;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServicePriceHistoryItem {
+  id: number;
+  serviceId: number;
+  price: string;
+  effectiveFrom: string;
+  changedBy: number | null;
+  createdAt: string;
+}
+
+export interface RoomServiceAssignment {
+  roomId: number;
+  serviceId: number;
+  houseId: number;
+  quantity: string;
+  customPrice: string | null;
+  createdAt: string;
+  service: Service | null;
+}
+
+export interface HouseDetail {
+  house: House;
+  images: HouseImage[];
+  summary: {
+    roomsCount: number;
+    servicesCount: number;
+  };
+}
+
+export interface RoomDetail {
+  room: Room;
+  images: RoomImage[];
+  amenities: AmenityListItem[];
+  assets: RoomAsset[];
+  services: RoomServiceAssignment[];
 }
 
 export interface HouseRentalRequest extends RentalRequest {

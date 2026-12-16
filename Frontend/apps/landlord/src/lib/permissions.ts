@@ -6,6 +6,8 @@ export const PERMISSION_CODES = {
   HOUSE_UPDATE: "house:update",
   ROOM_VIEW: "room:view",
   ROOM_MANAGE: "room:manage",
+  SERVICE_VIEW: "service:view",
+  SERVICE_MANAGE: "service:manage",
   REQUEST_VIEW: "request:view",
   REQUEST_HANDLE: "request:handle",
   DEPOSIT_VIEW: "deposit:view",

@@ -145,6 +145,39 @@ export type {
   ListHouseRentalRequestsQuery,
   ListLandlordHousesQuery,
 } from "./landlordConsole";
+export { createLandlordRentalRequestApi } from "./rentalRequests";
+export type { LandlordRentalRequestApi } from "./rentalRequests";
+export { createLandlordDepositApi } from "./deposits";
+export type {
+  CreateRefundTransferInput,
+  ForfeitDepositInput,
+  LandlordDepositApi,
+  UpdateRefundTransferInput,
+  UpdateRefundTransferResult,
+} from "./deposits";
+export { createLandlordPropertyApi } from "./landlordProperty";
+export type {
+  AssignRoomServiceInput,
+  AttachImageInput,
+  CreateHouseInput,
+  CreateRoomAssetInput,
+  CreateRoomInput,
+  CreateServiceInput,
+  CreateServicePriceInput,
+  LandlordPropertyApi,
+  ListAmenitiesQuery,
+  ListHouseServicesQuery,
+  ReplaceRoomServicesInput,
+  RoomSummaryCounts,
+  UpdateHouseInput,
+  UpdateHousePaymentSettingsInput,
+  UpdateImageInput,
+  UpdateRoomAssetInput,
+  UpdateRoomInput,
+  UpdateRoomServiceInput,
+  UpdateRoomStatusInput,
+  UpdateServiceInput,
+} from "./landlordProperty";
 export { createUploadApi } from "./upload";
 export type { UploadApi, UploadPurpose, UploadResult } from "./upload";
 export { createFileApi } from "./files";

@@ -5,8 +5,12 @@ import { LandlordLayout } from "./components/landlord-layout";
 import { BankAccountsPage } from "./pages/bank-accounts-page";
 import { ConsolePlaceholderPage } from "./pages/console-placeholder-page";
 import { DashboardPage } from "./pages/dashboard-page";
+import { DepositsPage } from "./pages/deposits-page";
+import { HouseWorkspacePage } from "./pages/house-workspace-page";
+import { HousesPage } from "./pages/houses-page";
 import { NotificationsPage } from "./pages/notifications-page";
 import { ProfilePage } from "./pages/profile-page";
+import { RequestsPage } from "./pages/requests-page";
 import { SettingsPage } from "./pages/settings-page";
 import { ForgotPasswordPage } from "./pages/forgot-password-page";
 import { LoginPage } from "./pages/login-page";
@@ -39,8 +43,8 @@ export default function App() {
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<DashboardPage />} />
 
-          <Route path="requests" element={<ConsolePlaceholderPage />} />
-          <Route path="deposits" element={<ConsolePlaceholderPage />} />
+          <Route path="requests" element={<RequestsPage />} />
+          <Route path="deposits" element={<DepositsPage />} />
           <Route path="contracts" element={<ConsolePlaceholderPage />} />
           <Route path="bills" element={<ConsolePlaceholderPage />} />
           <Route path="receivables" element={<ConsolePlaceholderPage />} />
@@ -49,11 +53,13 @@ export default function App() {
           <Route path="move-outs" element={<ConsolePlaceholderPage />} />
           <Route path="settlements" element={<ConsolePlaceholderPage />} />
 
-          <Route path="houses" element={<ConsolePlaceholderPage />} />
-          <Route path="houses/:houseId" element={<ConsolePlaceholderPage />} />
+          <Route path="houses" element={<HousesPage />} />
+          <Route path="houses/:houseId/requests" element={<RequestsPage />} />
+          <Route path="houses/:houseId/deposits" element={<DepositsPage />} />
+          <Route path="houses/:houseId" element={<HouseWorkspacePage />} />
           <Route
             path="houses/:houseId/:section"
-            element={<ConsolePlaceholderPage />}
+            element={<HouseWorkspacePage />}
           />
 
           <Route path="listings" element={<ConsolePlaceholderPage />} />

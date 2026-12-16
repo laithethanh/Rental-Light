@@ -1,6 +1,33 @@
 export const queryKeys = {
   houses: () => ["landlord", "houses"] as const,
+  houseList: (params?: Record<string, unknown>) =>
+    params === undefined
+      ? (["landlord", "houses", "list"] as const)
+      : (["landlord", "houses", "list", params] as const),
   house: (houseId: number) => ["landlord", "house", houseId] as const,
+  houseRoomList: (houseId: number, params?: Record<string, unknown>) =>
+    params === undefined
+      ? (["landlord", "house", houseId, "rooms", "list"] as const)
+      : (["landlord", "house", houseId, "rooms", "list", params] as const),
+  houseServiceList: (houseId: number, params?: Record<string, unknown>) =>
+    params === undefined
+      ? (["landlord", "house", houseId, "services", "list"] as const)
+      : (["landlord", "house", houseId, "services", "list", params] as const),
+  houseAmenities: (houseId: number) =>
+    ["landlord", "house", houseId, "amenities"] as const,
+  room: (roomId: number) => ["landlord", "room", roomId] as const,
+  roomAssets: (roomId: number) =>
+    ["landlord", "room", roomId, "assets"] as const,
+  roomServices: (roomId: number) =>
+    ["landlord", "room", roomId, "services"] as const,
+  service: (serviceId: number) =>
+    ["landlord", "service", serviceId] as const,
+  servicePriceHistory: (serviceId: number) =>
+    ["landlord", "service", serviceId, "price-history"] as const,
+  amenityCatalog: () => ["public", "amenities"] as const,
+  regionCatalog: () => ["public", "regions"] as const,
+  houseSubscription: (houseId: number) =>
+    ["landlord", "house", houseId, "subscription"] as const,
   houseResource: (houseId: number, resource: string) =>
     ["landlord", "house", houseId, resource] as const,
   houseResourceList: (
@@ -20,6 +47,18 @@ export const queryKeys = {
     ["landlord", "house", houseId, "rooms"] as const,
   houseDashboard: (houseId: number) =>
     ["landlord", "house", houseId, "dashboard"] as const,
+  houseRentalRequests: (houseId: number, params?: Record<string, unknown>) =>
+    params === undefined
+      ? (["landlord", "house", houseId, "rental-requests"] as const)
+      : (["landlord", "house", houseId, "rental-requests", params] as const),
+  houseRentalRequestCount: (houseId: number) =>
+    ["landlord", "house", houseId, "rental-requests", "count"] as const,
+  houseDeposits: (houseId: number, params?: Record<string, unknown>) =>
+    params === undefined
+      ? (["landlord", "house", houseId, "deposits"] as const)
+      : (["landlord", "house", houseId, "deposits", params] as const),
+  deposit: (depositId: number) =>
+    ["landlord", "deposit", depositId] as const,
   subscriptions: () => ["landlord-subscriptions"] as const,
   permissions: (userId: number | null) =>
     ["landlord", "me", "permissions", userId] as const,
@@ -52,4 +91,7 @@ export const houseQueryPrefixes = housePrefixes;
 
 export const isHouseScopedKey = (queryKey: readonly unknown[]): boolean =>
   queryKey[0] === "landlord" &&
-  (queryKey[1] === "houses" || queryKey[1] === "house");
+  (queryKey[1] === "houses" ||
+    queryKey[1] === "house" ||
+    queryKey[1] === "room" ||
+    queryKey[1] === "service");
