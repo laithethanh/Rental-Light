@@ -87,6 +87,13 @@ export type {
   MoveOutApi,
   RentalRequestApi,
 } from "./lease";
+export { createLandlordBillsApi } from "./bills";
+export type {
+  LandlordBillsApi,
+  ListBillPaymentsQuery,
+  ListBillsQuery,
+  ListHouseReadingsQuery,
+} from "./bills";
 export { createBillingApi, createPaymentApi } from "./billing";
 export type {
   BillingApi,

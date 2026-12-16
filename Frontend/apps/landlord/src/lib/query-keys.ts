@@ -47,6 +47,19 @@ export const queryKeys = {
     ["landlord", "house", houseId, "rooms"] as const,
   houseDashboard: (houseId: number) =>
     ["landlord", "house", houseId, "dashboard"] as const,
+  houseMeterReadings: (houseId: number, params?: Record<string, unknown>) =>
+    params === undefined
+      ? (["landlord", "house", houseId, "meter-readings"] as const)
+      : (["landlord", "house", houseId, "meter-readings", params] as const),
+  houseBills: (houseId: number, params?: Record<string, unknown>) =>
+    params === undefined
+      ? (["landlord", "house", houseId, "bills"] as const)
+      : (["landlord", "house", houseId, "bills", params] as const),
+  bill: (billId: number) => ["landlord", "bill", billId] as const,
+  billPayments: (billId: number, params?: Record<string, unknown>) =>
+    params === undefined
+      ? (["landlord", "bill", billId, "payments"] as const)
+      : (["landlord", "bill", billId, "payments", params] as const),
   houseRentalRequests: (houseId: number, params?: Record<string, unknown>) =>
     params === undefined
       ? (["landlord", "house", houseId, "rental-requests"] as const)

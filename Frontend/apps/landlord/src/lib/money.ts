@@ -41,6 +41,10 @@ export const isPositiveMoney = (
   value: string | number | null | undefined,
 ): boolean => compareMoney(value, 0) > 0;
 
+export const absoluteMoney = (
+  value: string | number | null | undefined,
+): string => toMoneyString(toDecimal(value).abs());
+
 export const minMoney = (
   a: string | number | null | undefined,
   b: string | number | null | undefined,

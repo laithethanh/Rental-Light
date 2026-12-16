@@ -1,0 +1,115 @@
+import type { MeterReading, Service } from "@repo/types";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { landlordBillsApi } from "../lib/billing-api";
+import { contractApi } from "../lib/lease-api";
+import { landlordPropertyApi } from "../lib/landlord-property-api";
+import { queryKeys } from "../lib/query-keys";
+
+const PAGE_SIZE = 100;
+
+export function useHouseRooms(houseId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.houseRoomList(houseId ?? 0, {
+      page: 1,
+      limit: PAGE_SIZE,
+    }),
+    queryFn: () =>
+      landlordPropertyApi.listRooms(houseId as number, {
+        page: 1,
+        limit: PAGE_SIZE,
+      }),
+    enabled: houseId !== null && houseId > 0,
+    staleTime: 30_000,
+  });
+}
+
+export function useHouseServices(houseId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.houseServiceList(houseId ?? 0, {
+      page: 1,
+      limit: PAGE_SIZE,
+    }),
+    queryFn: () =>
+      landlordPropertyApi.listServices(houseId as number, {
+        page: 1,
+        limit: PAGE_SIZE,
+      }),
+    enabled: houseId !== null && houseId > 0,
+    staleTime: 30_000,
+  });
+}
+
+export interface MeterReadingRowState {
+  roomNumber: string;
+  roomId: number;
+  reading: MeterReading | null;
+}
+
+export function useHouseReadings(
+  houseId: number | null,
+  month: number,
+  year: number,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: queryKeys.houseMeterReadings(houseId ?? 0, { month, year }),
+    queryFn: () =>
+      landlordBillsApi.listHouseReadings(houseId as number, { month, year }),
+    enabled: enabled && houseId !== null && houseId > 0,
+    staleTime: 15_000,
+  });
+}
+
+export function useRoomServiceAssignments(roomIds: readonly number[]) {
+  const queries = useQueries({
+    queries: roomIds.map((roomId) => ({
+      queryKey: queryKeys.roomServices(roomId),
+      queryFn: () => landlordPropertyApi.listRoomServices(roomId),
+      staleTime: 60_000,
+    })),
+  });
+
+  return useMemo(() => {
+    const map = new Map<number, Set<number>>();
+
+    roomIds.forEach((roomId, index) => {
+      const services = queries[index]?.data ?? [];
+      map.set(roomId, new Set(services.map((assignment) => assignment.serviceId)));
+    });
+
+    return {
+      map,
+      isLoading: queries.some((query) => query.isLoading),
+      isError: queries.some((query) => query.isError),
+    };
+  }, [roomIds, queries]);
+}
+
+export function useHouseMeterServices(houseId: number | null) {
+  const servicesQuery = useHouseServices(houseId);
+
+  const meterServices = useMemo<Service[]>(
+    () =>
+      (servicesQuery.data?.data ?? []).filter(
+        (service) => service.calcType === "meter",
+      ),
+    [servicesQuery.data],
+  );
+
+  return { ...servicesQuery, meterServices };
+}
+
+export function useHouseBillingContracts(houseId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.contractList({ houseId: houseId ?? 0, billing: true }),
+    queryFn: () =>
+      contractApi.listMine({
+        houseId: houseId as number,
+        page: 1,
+        limit: PAGE_SIZE,
+      }),
+    enabled: houseId !== null && houseId > 0,
+    staleTime: 30_000,
+  });
+}

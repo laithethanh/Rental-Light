@@ -18,6 +18,7 @@ export const PERMISSION_CODES = {
   SETTLEMENT_MANAGE: "settlement:manage",
   BILL_VIEW: "bill:view",
   BILL_MANAGE: "bill:manage",
+  METER_RECORD: "meter:record",
   PAYMENT_VIEW: "payment:view",
   PAYMENT_CONFIRM: "payment:confirm",
   MAINTENANCE_VIEW: "maintenance:view",

@@ -5,6 +5,7 @@ import {
   CreditCard,
   DoorOpen,
   FileSignature,
+  Gauge,
   HandCoins,
   Inbox,
   Landmark,
@@ -76,6 +77,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: ReceiptText,
         group: "business",
         permission: PERMISSION_CODES.BILL_VIEW,
+      },
+      {
+        label: "Chỉ số",
+        path: "meter-readings",
+        icon: Gauge,
+        group: "business",
+        permission: PERMISSION_CODES.METER_RECORD,
       },
       {
         label: "Công nợ",
@@ -245,6 +253,7 @@ const HOUSE_SECTION_LABELS: Readonly<Record<string, string>> = Object.fromEntrie
 
 const EXTRA_HOUSE_SECTION_LABELS: Readonly<Record<string, string>> = {
   rooms: "Phòng",
+  "meter-readings": "Chỉ số",
 };
 
 const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);

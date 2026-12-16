@@ -3,6 +3,8 @@ import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { RegisterFlowProvider } from "./components/auth/register-flow-context";
 import { LandlordLayout } from "./components/landlord-layout";
 import { BankAccountsPage } from "./pages/bank-accounts-page";
+import { BillDetailPage } from "./pages/bill-detail-page";
+import { BillsPage } from "./pages/bills-page";
 import { ConsolePlaceholderPage } from "./pages/console-placeholder-page";
 import { ContractDetailPage } from "./pages/contract-detail-page";
 import { ContractEditPage } from "./pages/contract-edit-page";
@@ -18,6 +20,7 @@ import { RequestsPage } from "./pages/requests-page";
 import { SettingsPage } from "./pages/settings-page";
 import { ForgotPasswordPage } from "./pages/forgot-password-page";
 import { LoginPage } from "./pages/login-page";
+import { MeterReadingsPage } from "./pages/meter-readings-page";
 import { RegisterPage } from "./pages/register-page";
 import { RegisterVerifyPage } from "./pages/register-verify-page";
 import { ResetPasswordPage } from "./pages/reset-password-page";
@@ -56,7 +59,9 @@ export default function App() {
             path="contracts/:contractId/edit"
             element={<ContractEditPage />}
           />
-          <Route path="bills" element={<ConsolePlaceholderPage />} />
+          <Route path="bills" element={<BillsPage />} />
+          <Route path="bills/:billId" element={<BillDetailPage />} />
+          <Route path="meter-readings" element={<MeterReadingsPage />} />
           <Route path="receivables" element={<ConsolePlaceholderPage />} />
           <Route path="payments" element={<ConsolePlaceholderPage />} />
           <Route path="maintenance" element={<ConsolePlaceholderPage />} />
@@ -78,6 +83,15 @@ export default function App() {
           <Route
             path="houses/:houseId/contracts/:contractId/edit"
             element={<ContractEditPage />}
+          />
+          <Route path="houses/:houseId/bills" element={<BillsPage />} />
+          <Route
+            path="houses/:houseId/bills/:billId"
+            element={<BillDetailPage />}
+          />
+          <Route
+            path="houses/:houseId/meter-readings"
+            element={<MeterReadingsPage />}
           />
           <Route path="houses/:houseId" element={<HouseWorkspacePage />} />
           <Route
