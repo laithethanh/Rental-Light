@@ -645,3 +645,32 @@ export interface NotificationItem {
 }
 
 export type PublicRoomImages = PublicImage[];
+
+export interface UpdateMaintenanceStatusInput {
+  status: "processing" | "fixed" | "rejected";
+  rejectReason?: string | null;
+  estimatedCost?: string | null;
+  actualCost?: string | null;
+  costBearer?: MaintenanceCostBearer;
+}
+
+export interface ChargeMaintenanceToTenantInput {
+  amount?: string;
+  note?: string | null;
+}
+
+export interface AssignMaintenanceRequestInput {
+  assignedTo: number;
+}
+
+export interface RejectMoveOutRequestInput {
+  rejectReason: string;
+}
+
+export interface SettlementInput {
+  finalBillId?: number | null;
+  damageDeduction?: string;
+  otherDeduction?: string;
+  debtDueDate?: string | null;
+  note?: string | null;
+}

@@ -9,7 +9,11 @@ import { ConsolePlaceholderPage } from "./pages/console-placeholder-page";
 import { ContractDetailPage } from "./pages/contract-detail-page";
 import { ContractEditPage } from "./pages/contract-edit-page";
 import { ContractWizardPage } from "./pages/contract-wizard-page";
+import { ContractSettlementPage } from "./pages/contract-settlement-page";
 import { ContractsPage } from "./pages/contracts-page";
+import { MaintenancePage } from "./pages/maintenance-page";
+import { MoveOutsPage } from "./pages/move-outs-page";
+import { SettlementsPage } from "./pages/settlements-page";
 import { DashboardPage } from "./pages/dashboard-page";
 import { DepositsPage } from "./pages/deposits-page";
 import { HouseWorkspacePage } from "./pages/house-workspace-page";
@@ -62,6 +66,10 @@ export default function App() {
             path="contracts/:contractId/edit"
             element={<ContractEditPage />}
           />
+          <Route
+            path="contracts/:contractId/settlement"
+            element={<ContractSettlementPage />}
+          />
           <Route path="bills" element={<BillsPage />} />
           <Route path="bills/:billId" element={<BillDetailPage />} />
           <Route path="meter-readings" element={<MeterReadingsPage />} />
@@ -71,9 +79,9 @@ export default function App() {
             path="payments/:paymentId/receipt"
             element={<PaymentReceiptPage />}
           />
-          <Route path="maintenance" element={<ConsolePlaceholderPage />} />
-          <Route path="move-outs" element={<ConsolePlaceholderPage />} />
-          <Route path="settlements" element={<ConsolePlaceholderPage />} />
+          <Route path="maintenance" element={<MaintenancePage />} />
+          <Route path="move-outs" element={<MoveOutsPage />} />
+          <Route path="settlements" element={<SettlementsPage />} />
 
           <Route path="houses" element={<HousesPage />} />
           <Route path="houses/:houseId/requests" element={<RequestsPage />} />
@@ -91,6 +99,10 @@ export default function App() {
             path="houses/:houseId/contracts/:contractId/edit"
             element={<ContractEditPage />}
           />
+          <Route
+            path="houses/:houseId/contracts/:contractId/settlement"
+            element={<ContractSettlementPage />}
+          />
           <Route path="houses/:houseId/bills" element={<BillsPage />} />
           <Route
             path="houses/:houseId/bills/:billId"
@@ -107,6 +119,18 @@ export default function App() {
           <Route
             path="houses/:houseId/payments"
             element={<PaymentsPage />}
+          />
+          <Route
+            path="houses/:houseId/maintenance"
+            element={<MaintenancePage />}
+          />
+          <Route
+            path="houses/:houseId/move-outs"
+            element={<MoveOutsPage />}
+          />
+          <Route
+            path="houses/:houseId/settlements"
+            element={<SettlementsPage />}
           />
           <Route path="houses/:houseId" element={<HouseWorkspacePage />} />
           <Route

@@ -1,9 +1,14 @@
 import type {
+  AssignMaintenanceRequestInput,
+  BillDetailResponse,
+  ChargeMaintenanceToTenantInput,
+  HouseMaintenanceRequest,
   MaintenanceComment,
   MaintenancePriority,
   MaintenanceRequest,
   MaintenanceRequestDetail,
   MaintenanceStatus,
+  UpdateMaintenanceStatusInput,
 } from "@repo/types";
 import type { ApiClient } from "./client";
 
@@ -38,7 +43,15 @@ const unwrapRequest = async <T>(
   return response.maintenanceRequest;
 };
 
+export type ChargeMaintenanceResult = BillDetailResponse & { created: boolean };
+
 export const createMaintenanceApi = (api: ApiClient) => ({
+  listHouse: (houseId: number, query: ListMaintenanceQuery = {}) =>
+    api.paginated<HouseMaintenanceRequest>({
+      method: "GET",
+      url: `/houses/${houseId}/maintenance-requests`,
+      params: query,
+    }),
   listMine: (query: ListMaintenanceQuery = {}) =>
     api.paginated<MaintenanceRequest>({
       method: "GET",
@@ -78,6 +91,28 @@ export const createMaintenanceApi = (api: ApiClient) => ({
         `/maintenance-requests/${requestId}/images`,
         { imageMediaIds },
       ),
+    ),
+  assign: (requestId: number, input: AssignMaintenanceRequestInput) =>
+    unwrapRequest(
+      api.post<MaintenanceEnvelope<MaintenanceRequestDetail>>(
+        `/maintenance-requests/${requestId}/assign`,
+        input,
+      ),
+    ),
+  updateStatus: (requestId: number, input: UpdateMaintenanceStatusInput) =>
+    unwrapRequest(
+      api.post<MaintenanceEnvelope<MaintenanceRequestDetail>>(
+        `/maintenance-requests/${requestId}/status`,
+        input,
+      ),
+    ),
+  chargeToTenant: (
+    requestId: number,
+    input: ChargeMaintenanceToTenantInput,
+  ) =>
+    api.post<ChargeMaintenanceResult>(
+      `/maintenance-requests/${requestId}/charge-tenant`,
+      input,
     ),
 });
 

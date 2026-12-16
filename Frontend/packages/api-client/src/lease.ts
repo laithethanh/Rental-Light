@@ -18,7 +18,9 @@ import type {
   PaginatedItems,
   RentalRequest,
   RentalRequestStatus,
+  RejectMoveOutRequestInput,
   Settlement,
+  SettlementInput,
   UpdateContractInput,
   UpdateContractOccupantInput,
   UpdateOccupantResidenceInput,
@@ -251,6 +253,29 @@ export const createContractApi = (api: ApiClient) => ({
         `/contracts/${contractId}/settlement`,
       )
       .then((data) => data.settlement),
+  createSettlement: (contractId: number, input: SettlementInput) =>
+    api
+      .post<{ settlement: Settlement }>(
+        `/contracts/${contractId}/settlement`,
+        input,
+      )
+      .then((data) => data.settlement),
+  updateSettlement: (settlementId: number, input: SettlementInput) =>
+    api
+      .patch<{ settlement: Settlement }>(`/settlements/${settlementId}`, input)
+      .then((data) => data.settlement),
+  confirmSettlement: (settlementId: number) =>
+    api
+      .post<{ settlement: Settlement }>(
+        `/settlements/${settlementId}/confirm`,
+      )
+      .then((data) => data.settlement),
+  completeSettlement: (settlementId: number) =>
+    api
+      .post<{ settlement: Settlement }>(
+        `/settlements/${settlementId}/complete`,
+      )
+      .then((data) => data.settlement),
 });
 
 export const createHandoverApi = (api: ApiClient) => ({
@@ -278,6 +303,19 @@ export const createMoveOutApi = (api: ApiClient) => ({
     api
       .post<{ request: MoveOutRequest }>(
         `/move-out-requests/${requestId}/cancel`,
+      )
+      .then((data) => data.request),
+  approve: (requestId: number) =>
+    api
+      .post<{ request: MoveOutRequest }>(
+        `/move-out-requests/${requestId}/approve`,
+      )
+      .then((data) => data.request),
+  reject: (requestId: number, input: RejectMoveOutRequestInput) =>
+    api
+      .post<{ request: MoveOutRequest }>(
+        `/move-out-requests/${requestId}/reject`,
+        input,
       )
       .then((data) => data.request),
 });

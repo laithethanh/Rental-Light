@@ -6,6 +6,7 @@ import {
   CalendarClock,
   CalendarPlus,
   Coins,
+  DoorOpen,
   FileSignature,
   Home,
   KeyRound,
@@ -14,6 +15,7 @@ import {
   Plus,
   ReceiptText,
   RefreshCw,
+  Scale,
   SearchX,
   UserRound,
   Users,
@@ -23,6 +25,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ContractActions } from "../components/contracts/contract-actions";
 import { ContractPdfCard } from "../components/contracts/contract-pdf-card";
+import { MoveOutRequestList } from "../components/move-outs/move-out-request-list";
+import { SettlementWorkspace } from "../components/settlements/settlement-workspace";
 import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { ContractStatusStepper } from "../components/contracts/contract-status-stepper";
 import { HandoverCard } from "../components/contracts/handover-card";
@@ -59,6 +63,8 @@ const TABS = [
   { value: "handovers", label: "Bàn giao", icon: <KeyRound /> },
   { value: "rent", label: "Điều chỉnh giá", icon: <Coins /> },
   { value: "finance", label: "Tài chính", icon: <ReceiptText /> },
+  { value: "move-out", label: "Trả phòng", icon: <DoorOpen /> },
+  { value: "settlement", label: "Quyết toán", icon: <Scale /> },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
@@ -675,6 +681,24 @@ export function ContractDetailPage() {
 
       {tab === "finance" ? (
         <FinanceTab contract={contract} basePath={basePath} />
+      ) : null}
+
+      {tab === "move-out" ? (
+        <MoveOutRequestList
+          contractId={contract.id}
+          houseId={houseId ?? contract.room.house.id}
+          canHandle={permissions.has(PERMISSION_CODES.MOVE_OUT_HANDLE)}
+          locked={subscriptionLocked}
+          handoversHref={`${basePath}/contracts/${contract.id}?tab=handovers`}
+          settlementHref={`${basePath}/contracts/${contract.id}/settlement`}
+        />
+      ) : null}
+
+      {tab === "settlement" ? (
+        <SettlementWorkspace
+          contractId={contract.id}
+          houseId={houseId ?? contract.room.house.id}
+        />
       ) : null}
 
       <div className="flex justify-center pt-1">
