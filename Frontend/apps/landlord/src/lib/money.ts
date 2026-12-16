@@ -23,6 +23,11 @@ export const subMoney = (
   b: string | number | null | undefined,
 ): string => toMoneyString(toDecimal(a).minus(toDecimal(b)));
 
+export const multiplyMoney = (
+  a: string | number | null | undefined,
+  factor: string | number | null | undefined,
+): string => toMoneyString(toDecimal(a).mul(toDecimal(factor)));
+
 export const sumMoney = (
   values: Array<string | number | null | undefined>,
 ): string => addMoney(...values);

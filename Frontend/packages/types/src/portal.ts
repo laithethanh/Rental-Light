@@ -1,4 +1,5 @@
 import type {
+  AssetConditionStatus,
   BillStatus,
   ContractStatus,
   DepositStatus,
@@ -230,10 +231,10 @@ export interface ContractSummary {
   contractCode: string;
   status: ContractStatus;
   startDate: string;
-  endDate: string;
+  endDate: string | null;
   monthlyRent: string;
   depositAmount: string;
-  paymentCycle: string;
+  paymentCycle: number;
   paymentDueDay: number;
   noticeDays: number;
   signedAt: string | null;
@@ -252,7 +253,7 @@ export interface ContractSummary {
 
 export interface ContractOccupant {
   id: number;
-  userId: number;
+  userId: number | null;
   fullName: string;
   phone: string | null;
   idCardNumber: string | null;
@@ -305,6 +306,107 @@ export interface ContractDetail extends ContractSummary {
   occupants: ContractOccupant[];
   rentChanges: ContractRentChange[];
   handovers: HandoverRecord[];
+}
+
+export const HANDOVER_TYPES = ["move_in", "move_out"] as const;
+export type HandoverType = (typeof HANDOVER_TYPES)[number];
+
+export const RESIDENCE_STATUSES = [
+  "not_registered",
+  "registered",
+  "expired",
+] as const;
+export type ResidenceStatus = (typeof RESIDENCE_STATUSES)[number];
+
+export interface ContractOccupantInput {
+  userId?: number | null;
+  fullName: string;
+  phone?: string | null;
+  idCardNumber?: string | null;
+  dateOfBirth?: string | null;
+  gender?: Gender | null;
+  hometown?: string | null;
+  permanentAddress?: string | null;
+  idCardFrontMediaId?: number | null;
+  idCardBackMediaId?: number | null;
+  moveInDate?: string | null;
+  residenceStatus?: ResidenceStatus;
+  residenceRegisteredAt?: string | null;
+}
+
+export interface CreateContractInput {
+  roomId: number;
+  tenantPhone: string;
+  depositId?: number | null;
+  renewedFromContractId?: number | null;
+  startDate: string;
+  endDate?: string | null;
+  monthlyRent?: string;
+  depositAmount?: string;
+  paymentCycle?: number;
+  paymentDueDay?: number;
+  noticeDays?: number;
+  note?: string | null;
+  occupants?: ContractOccupantInput[];
+}
+
+export interface UpdateContractInput {
+  tenantPhone?: string;
+  depositId?: number | null;
+  startDate?: string;
+  endDate?: string | null;
+  monthlyRent?: string;
+  depositAmount?: string;
+  paymentCycle?: number;
+  paymentDueDay?: number;
+  noticeDays?: number;
+  note?: string | null;
+}
+
+export interface UpdateContractOccupantInput {
+  fullName?: string;
+  phone?: string | null;
+  idCardNumber?: string | null;
+  dateOfBirth?: string | null;
+  gender?: Gender | null;
+  hometown?: string | null;
+  permanentAddress?: string | null;
+  idCardFrontMediaId?: number | null;
+  idCardBackMediaId?: number | null;
+  moveInDate?: string | null;
+  residenceStatus?: ResidenceStatus;
+  residenceRegisteredAt?: string | null;
+}
+
+export interface MoveOutOccupantInput {
+  moveOutDate: string;
+  newRepresentativeOccupantId?: number;
+}
+
+export interface UpdateOccupantResidenceInput {
+  residenceStatus: ResidenceStatus;
+  residenceRegisteredAt?: string | null;
+}
+
+export interface CreateRentChangeInput {
+  newRent: string;
+  effectiveFrom: string;
+  reason?: string | null;
+}
+
+export interface HandoverItemInput {
+  roomAssetId?: number | null;
+  itemName: string;
+  conditionStatus: AssetConditionStatus;
+  note?: string | null;
+  photoMediaId?: number | null;
+}
+
+export interface CreateHandoverInput {
+  type: HandoverType;
+  handoverAt: string;
+  note?: string | null;
+  items?: HandoverItemInput[];
 }
 
 export interface Bill {

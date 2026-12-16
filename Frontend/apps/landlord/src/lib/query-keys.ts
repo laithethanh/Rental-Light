@@ -59,6 +59,21 @@ export const queryKeys = {
       : (["landlord", "house", houseId, "deposits", params] as const),
   deposit: (depositId: number) =>
     ["landlord", "deposit", depositId] as const,
+  contracts: () => ["landlord", "contracts"] as const,
+  contractList: (params?: Record<string, unknown>) =>
+    params === undefined
+      ? (["landlord", "contracts", "list"] as const)
+      : (["landlord", "contracts", "list", params] as const),
+  contract: (contractId: number) =>
+    ["landlord", "contract", contractId] as const,
+  contractOccupants: (contractId: number) =>
+    ["landlord", "contract", contractId, "occupants"] as const,
+  contractRentChanges: (contractId: number) =>
+    ["landlord", "contract", contractId, "rent-changes"] as const,
+  contractHandovers: (contractId: number) =>
+    ["landlord", "contract", contractId, "handovers"] as const,
+  signedFile: (mediaId: number) =>
+    ["landlord", "file", "signed", mediaId] as const,
   subscriptions: () => ["landlord-subscriptions"] as const,
   permissions: (userId: number | null) =>
     ["landlord", "me", "permissions", userId] as const,

@@ -4,7 +4,6 @@ import {
   DoorOpen,
   Image as ImageIcon,
   LayoutDashboard,
-  Lock,
   Settings2,
   Sparkles,
   Wrench,
@@ -24,6 +23,7 @@ import { ServicesTab } from "../components/houses/services-tab";
 import { SettingsTab } from "../components/houses/settings-tab";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
+import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useHouseSubscription } from "../hooks/use-house-subscription";
 import { usePermissions } from "../hooks/use-permissions";
 import { formatHouseLocation } from "../lib/format";
@@ -175,28 +175,7 @@ export function HouseWorkspacePage() {
       />
 
       {locked ? (
-        <div className="flex flex-col gap-3 rounded-2xl border border-status-red-fg/25 bg-status-red-bg/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-status-red-bg text-status-red-fg">
-              <Lock className="size-4" strokeWidth={2} aria-hidden />
-            </span>
-            <div>
-              <p className="text-sm font-semibold text-status-red-fg">
-                Gói quản lý đã bị khóa
-              </p>
-              <p className="mt-0.5 text-xs leading-relaxed text-status-red-fg/90">
-                Gia hạn gói để tiếp tục thêm mới hoặc chỉnh sửa phòng, dịch vụ
-                và ảnh của nhà này.
-              </p>
-            </div>
-          </div>
-          <a
-            href="/subscription"
-            className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-status-red-fg px-3 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-          >
-            Xem gói & thanh toán
-          </a>
-        </div>
+        <SubscriptionLockBanner description="Gia hạn gói để tiếp tục thêm mới hoặc chỉnh sửa phòng, dịch vụ và ảnh của nhà này." />
       ) : null}
 
       <Tabs
