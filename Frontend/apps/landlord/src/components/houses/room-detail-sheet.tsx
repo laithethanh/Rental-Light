@@ -33,6 +33,7 @@ import { publicApi } from "../../lib/public-api";
 import { queryKeys } from "../../lib/query-keys";
 import { FileUploadField } from "../ui/file-upload-field";
 import { MoneyText } from "../ui/money-text";
+import { SelectMenu } from "../ui/select-menu";
 import { ErrorBlock, LoadingBlock } from "../ui/states";
 import { AssetFormModal } from "./asset-form-modal";
 
@@ -494,19 +495,20 @@ function ServicesSection({
             >
               Gán thêm dịch vụ
             </label>
-            <select
+            <SelectMenu
               id="room-service-add"
+              ariaLabel="Chọn dịch vụ để gán"
+              className="w-full"
               value={selectedServiceId}
-              onChange={(event) => setSelectedServiceId(event.target.value)}
-              className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="">Chọn dịch vụ</option>
-              {available.map((service) => (
-                <option key={service.id} value={service.id}>
-                  {service.name} · {formatMoney(service.price)}
-                </option>
-              ))}
-            </select>
+              onChange={setSelectedServiceId}
+              options={[
+                { value: "", label: "Chọn dịch vụ" },
+                ...available.map((service) => ({
+                  value: String(service.id),
+                  label: `${service.name} · ${formatMoney(service.price)}`,
+                })),
+              ]}
+            />
           </div>
           <Button
             size="sm"

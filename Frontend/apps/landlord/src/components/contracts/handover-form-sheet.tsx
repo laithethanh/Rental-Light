@@ -1,6 +1,7 @@
 import type { UploadResult } from "@repo/api-client";
 import type { AssetConditionStatus, HandoverType } from "@repo/types";
-import { Button, Select, Sheet, Textarea, TextField, toast } from "@repo/ui";
+import { Button, Sheet, Textarea, TextField, toast } from "@repo/ui";
+import { Select } from "../ui/select";
 import { Boxes, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getErrorMessage } from "../../lib/errors";

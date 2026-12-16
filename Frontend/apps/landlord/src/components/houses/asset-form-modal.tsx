@@ -7,7 +7,8 @@ import {
   ASSET_CONDITION_STATUSES,
   type RoomAsset,
 } from "@repo/types";
-import { Button, Modal, Select, TextField } from "@repo/ui";
+import { Button, Modal, TextField } from "@repo/ui";
+import { Select } from "../ui/select";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -168,7 +169,14 @@ export function AssetFormModal({
             label="Tình trạng"
             error={errors.conditionStatus?.message}
             disabled={form.formState.isSubmitting}
-            {...form.register("conditionStatus")}
+            value={form.watch("conditionStatus")}
+            onChange={(event) =>
+              form.setValue(
+                "conditionStatus",
+                event.target.value as FormValues["conditionStatus"],
+                { shouldDirty: true, shouldValidate: true },
+              )
+            }
           >
             {ASSET_CONDITION_STATUSES.map((status) => (
               <option key={status} value={status}>

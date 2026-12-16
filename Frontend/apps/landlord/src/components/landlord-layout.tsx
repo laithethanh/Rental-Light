@@ -1,13 +1,24 @@
 import { Button, Sheet } from "@repo/ui";
 import { LogoutConfirmDialog, useSession } from "@repo/ui/vite";
 import { ExternalLink, LogOut, ShieldAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { cn } from "../lib/cn";
 import { HouseProvider } from "../lib/house-context";
 import { ConsoleTopbar } from "./layout/console-topbar";
 import { SidebarContent } from "./layout/sidebar-content";
 
 const LANDLORD_ROLES = ["landlord"];
+const SIDEBAR_COLLAPSED_KEY = "landlord-sidebar-collapsed";
+const SIDEBAR_EASE = "ease-[cubic-bezier(0.16,1,0.3,1)]";
+
+function readSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 const TENANT_APP_URL = (
   import.meta.env.VITE_TENANT_URL ?? "http://localhost:3000"
@@ -36,6 +47,20 @@ export function LandlordLayout() {
   const location = useLocation();
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    readSidebarCollapsed,
+  );
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        SIDEBAR_COLLAPSED_KEY,
+        sidebarCollapsed ? "1" : "0",
+      );
+    } catch {
+      // Ignore storage errors (e.g. private mode) — collapse still works.
+    }
+  }, [sidebarCollapsed]);
 
   if (session.status === "loading") {
     return <SessionLoadingScreen />;
@@ -143,8 +168,16 @@ export function LandlordLayout() {
   return (
     <HouseProvider>
       <div className="min-h-[100dvh] bg-background">
-        <aside className="fixed inset-y-0 left-0 z-40 hidden w-[var(--sidebar-width)] flex-col border-r border-sidebar-border lg:flex">
-          <SidebarContent />
+        <aside
+          className={cn(
+            "fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-sidebar-border transition-[width] duration-300 motion-reduce:transition-none lg:flex",
+            SIDEBAR_EASE,
+            sidebarCollapsed
+              ? "w-[var(--sidebar-width-collapsed)]"
+              : "w-[var(--sidebar-width)]",
+          )}
+        >
+          <SidebarContent collapsed={sidebarCollapsed} />
         </aside>
 
         <Sheet
@@ -163,10 +196,20 @@ export function LandlordLayout() {
           />
         </Sheet>
 
-        <div className="flex min-h-[100dvh] flex-col lg:pl-[var(--sidebar-width)]">
+        <div
+          className={cn(
+            "flex min-h-[100dvh] flex-col transition-[padding-left] duration-300 motion-reduce:transition-none",
+            SIDEBAR_EASE,
+            sidebarCollapsed
+              ? "lg:pl-[var(--sidebar-width-collapsed)]"
+              : "lg:pl-[var(--sidebar-width)]",
+          )}
+        >
           <ConsoleTopbar
             onOpenMenu={() => setMobileNavOpen(true)}
             onLogoutRequest={() => setConfirmLogout(true)}
+            sidebarCollapsed={sidebarCollapsed}
+            onToggleSidebar={() => setSidebarCollapsed((value) => !value)}
           />
 
           <main className="mx-auto w-full max-w-[var(--content-max)] flex-1 px-3 py-4 sm:px-5 sm:py-6 lg:px-8">

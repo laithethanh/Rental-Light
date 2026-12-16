@@ -17,6 +17,7 @@ import {
 } from "../components/billing/reading-draft";
 import { sanitizeMeterInput } from "../lib/billing";
 import { PageHeader } from "../components/ui/page-header";
+import { SelectMenu } from "../components/ui/select-menu";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useBillActions } from "../hooks/use-bills";
@@ -423,18 +424,17 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
               <label className="text-xs font-medium text-muted-foreground">
                 Dịch vụ
               </label>
-              <select
-                className="h-9 rounded-lg border border-input bg-card px-2.5 text-sm font-medium text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60"
-                value={serviceId ?? ""}
+              <SelectMenu
+                ariaLabel="Chọn dịch vụ"
+                className="max-w-72 min-w-[11rem] font-medium"
+                value={serviceId === null ? "" : String(serviceId)}
                 disabled={locked || meterServices.length <= 1}
-                onChange={(event) => changeService(Number(event.target.value))}
-              >
-                {meterServices.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.name} ({service.unit})
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => changeService(Number(value))}
+                options={meterServices.map((service) => ({
+                  value: String(service.id),
+                  label: `${service.name} (${service.unit})`,
+                }))}
+              />
               {selectedService !== null ? (
                 <p className="text-xs text-muted-foreground">
                   Đơn giá {formatMoney(selectedService.price)}/{selectedService.unit}

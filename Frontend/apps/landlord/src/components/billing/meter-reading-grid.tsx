@@ -1,6 +1,7 @@
 import { History } from "lucide-react";
 import { formatMeterValue, READING_TYPE_LABEL } from "../../lib/billing";
 import { cn } from "../../lib/cn";
+import { SelectMenu } from "../ui/select-menu";
 import { ReadingImageButton } from "./reading-image-button";
 import {
   type ReadingDraft,
@@ -96,22 +97,22 @@ export function MeterReadingGrid({
                   </span>
                 </td>
                 <td className="px-3 py-2.5">
-                  <select
-                    aria-label={`Loại ghi phòng ${draft.roomNumber}`}
-                    className={inputClass}
+                  <SelectMenu
+                    ariaLabel={`Loại ghi phòng ${draft.roomNumber}`}
+                    className="w-full"
                     value={draft.readingType}
                     disabled={disabled}
-                    onChange={(event) =>
+                    onChange={(value) =>
                       onPatch(draft.roomId, {
-                        readingType: event.target
-                          .value as ReadingDraft["readingType"],
+                        readingType: value as ReadingDraft["readingType"],
                       })
                     }
-                  >
-                    <option value="monthly">{READING_TYPE_LABEL.monthly}</option>
-                    <option value="move_in">{READING_TYPE_LABEL.move_in}</option>
-                    <option value="move_out">{READING_TYPE_LABEL.move_out}</option>
-                  </select>
+                    options={[
+                      { value: "monthly", label: READING_TYPE_LABEL.monthly },
+                      { value: "move_in", label: READING_TYPE_LABEL.move_in },
+                      { value: "move_out", label: READING_TYPE_LABEL.move_out },
+                    ]}
+                  />
                 </td>
                 <td className="px-3 py-2.5 text-center">
                   <input

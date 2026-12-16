@@ -1,7 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { CreateRoomInput, UpdateRoomInput } from "@repo/api-client";
 import type { Room } from "@repo/types";
-import { Button, Modal, Select, TextField, Textarea } from "@repo/ui";
+import { Button, Modal, TextField, Textarea } from "@repo/ui";
+import { Select } from "../ui/select";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";

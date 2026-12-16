@@ -1,5 +1,6 @@
 import type { MoveOutRequestStatus } from "@repo/types";
-import { Button, EmptyState, Select, StatusBadge } from "@repo/ui";
+import { Button, EmptyState, StatusBadge } from "@repo/ui";
+import { Select } from "../components/ui/select";
 import { DoorOpen, RefreshCw, ShieldAlert, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";

@@ -7,10 +7,10 @@ import {
   ConfirmDialog,
   EmptyState,
   Pagination,
-  Select,
   TextField,
   toast,
 } from "@repo/ui";
+import { Select } from "../ui/select";
 import {
   DoorOpen,
   EyeOff,

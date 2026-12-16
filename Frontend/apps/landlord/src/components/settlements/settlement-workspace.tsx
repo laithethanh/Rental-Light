@@ -9,11 +9,11 @@ import {
   ConfirmDialog,
   EmptyState,
   Modal,
-  Select,
   StatusBadge,
   Textarea,
   TextField,
 } from "@repo/ui";
+import { Select } from "../ui/select";
 import {
   AlertTriangle,
   CheckCircle2,

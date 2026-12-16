@@ -9,10 +9,10 @@ import {
   ConfirmDialog,
   EmptyState,
   Pagination,
-  Select,
   TextField,
   toast,
 } from "@repo/ui";
+import { Select } from "../ui/select";
 import { History, Pencil, Plus, Power, Search, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { getErrorMessage } from "../../lib/errors";

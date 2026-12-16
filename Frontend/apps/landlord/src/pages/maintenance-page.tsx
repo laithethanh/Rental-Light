@@ -1,5 +1,6 @@
 import type { MaintenancePriority, MaintenanceStatus } from "@repo/types";
-import { Button, EmptyState, Select, StatusBadge } from "@repo/ui";
+import { Button, EmptyState, StatusBadge } from "@repo/ui";
+import { Select } from "../components/ui/select";
 import {
   CalendarDays,
   MessageSquare,

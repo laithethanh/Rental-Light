@@ -9,10 +9,10 @@ import {
   Button,
   EmptyState,
   Pagination,
-  Select,
   TextField,
   toast,
 } from "@repo/ui";
+import { Select } from "../components/ui/select";
 import { Building2, Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";

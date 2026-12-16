@@ -7,7 +7,8 @@ import {
   SERVICE_CALC_TYPES,
   type Service,
 } from "@repo/types";
-import { Button, Modal, Select, TextField } from "@repo/ui";
+import { Button, Modal, TextField } from "@repo/ui";
+import { Select } from "../ui/select";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -189,7 +190,14 @@ export function ServiceFormModal({
           hint={SERVICE_CALC_TYPE_HINT[calcType]}
           error={errors.calcType?.message}
           disabled={form.formState.isSubmitting}
-          {...form.register("calcType")}
+          value={calcType}
+          onChange={(event) =>
+            form.setValue(
+              "calcType",
+              event.target.value as FormValues["calcType"],
+              { shouldDirty: true, shouldValidate: true },
+            )
+          }
         >
           {SERVICE_CALC_TYPES.map((type) => (
             <option key={type} value={type}>

@@ -2,7 +2,8 @@ import type { GenerateBillsResult } from "@repo/types";
 import { formatMoney } from "@repo/formatters";
 import { AlertTriangle, CheckCircle2, ChevronLeft, Eye, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Button, Field, Modal, Select, TextField, toast } from "@repo/ui";
+import { Button, Field, Modal, TextField, toast } from "@repo/ui";
+import { Select } from "../ui/select";
 import { useBillActions } from "../../hooks/use-bills";
 import { useHouseBillingContracts } from "../../hooks/use-meter-readings";
 import {
@@ -164,18 +165,18 @@ export function GenerateBillsDialog({
       {result === null ? (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Tháng" required>
-              <Select
-                value={month}
-                onChange={(event) => setMonth(Number(event.target.value))}
-              >
-                {MONTHS.map((value) => (
-                  <option key={value} value={value}>
-                    Tháng {value}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <Select
+              label="Tháng"
+              required
+              value={month}
+              onChange={(event) => setMonth(Number(event.target.value))}
+            >
+              {MONTHS.map((value) => (
+                <option key={value} value={value}>
+                  Tháng {value}
+                </option>
+              ))}
+            </Select>
             <Field
               label="Năm"
               required

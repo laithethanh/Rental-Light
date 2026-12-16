@@ -8,9 +8,10 @@ import {
   normalizeBankAccountNumber,
 } from "@repo/contracts";
 import type { BankAccount } from "@repo/types";
-import { Button, Modal, Select, TextField } from "@repo/ui";
+import { Button, Modal, TextField } from "@repo/ui";
+import { Select, type SelectChangeEvent } from "../ui/select";
 import { ArrowRight, Info, Landmark } from "lucide-react";
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { findBankByBin, VN_BANKS } from "../../lib/vn-banks";
@@ -98,7 +99,7 @@ export function BankAccountFormDialog({
     });
   }, [open, account, form]);
 
-  const handleBankChange = (event: ChangeEvent<HTMLSelectElement>) => {
+  const handleBankChange = (event: SelectChangeEvent) => {
     const value = event.target.value;
     const bank = VN_BANKS.find((item) => item.bin === value);
 

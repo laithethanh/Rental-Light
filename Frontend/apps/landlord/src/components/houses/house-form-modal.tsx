@@ -2,7 +2,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { CreateHouseInput, UpdateHouseInput } from "@repo/api-client";
 import type { RegionCatalog } from "@repo/types";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Modal, Select, TextField, Textarea } from "@repo/ui";
+import { Button, Modal, TextField, Textarea } from "@repo/ui";
+import { Select } from "../ui/select";
 import { Loader2, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -290,7 +291,13 @@ export function HouseFormModal({
                 province === undefined ||
                 province.wards.length === 0
               }
-              {...form.register("wardName")}
+              value={form.watch("wardName")}
+              onChange={(event) =>
+                form.setValue("wardName", event.target.value, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
             >
               <option value="">
                 {province === undefined

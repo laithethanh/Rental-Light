@@ -1,6 +1,7 @@
 import type { CreateContractInput, House, Room } from "@repo/types";
 import { useQuery } from "@tanstack/react-query";
-import { Button, EmptyState, Select, TextField, toast } from "@repo/ui";
+import { Button, EmptyState, TextField, toast } from "@repo/ui";
+import { Select } from "../ui/select";
 import {
   ArrowLeft,
   ArrowRight,

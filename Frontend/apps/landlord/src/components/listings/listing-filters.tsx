@@ -1,6 +1,7 @@
 import { categoryLabel } from "@repo/formatters";
 import type { ListingCategory } from "@repo/types";
-import { Button, Select, TextField } from "@repo/ui";
+import { Button, TextField } from "@repo/ui";
+import { Select } from "../ui/select";
 import { Search, X } from "lucide-react";
 import { LISTING_CATEGORIES, isListingCategoryValue } from "./listing-utils";
 

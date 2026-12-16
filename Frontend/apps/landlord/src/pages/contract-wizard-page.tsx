@@ -1,4 +1,5 @@
-import { Button, EmptyState, Select } from "@repo/ui";
+import { Button, EmptyState } from "@repo/ui";
+import { Select } from "../components/ui/select";
 import { ArrowLeft, Building2, SearchX } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";

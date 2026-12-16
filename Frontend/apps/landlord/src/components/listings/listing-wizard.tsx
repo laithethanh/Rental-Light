@@ -15,11 +15,11 @@ import {
   ConfirmDialog,
   EmptyState,
   Field,
-  Select,
   Textarea,
   TextField,
   toast,
 } from "@repo/ui";
+import { Select } from "../ui/select";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,

@@ -1,6 +1,7 @@
 import type { CreateRefundTransferInput } from "@repo/api-client";
 import type { TransferMethod } from "@repo/types";
-import { Button, Field, Modal, Select, Textarea, TextField } from "@repo/ui";
+import { Button, Modal, Textarea, TextField } from "@repo/ui";
+import { Select } from "../ui/select";
 import { useEffect, useState } from "react";
 import { getErrorMessage } from "../../lib/errors";
 import { createIdempotencyKey } from "../../lib/idempotency";
@@ -134,16 +135,16 @@ export function RefundTransferDialog({
           rightSlot={<span className="pr-2 text-xs text-muted-foreground">đ</span>}
         />
 
-        <Field label="Hình thức hoàn" required>
-          <Select
-            value={method}
-            onChange={(event) => setMethod(event.target.value as TransferMethod)}
-            disabled={submitting}
-          >
-            <option value="bank_transfer">Chuyển khoản</option>
-            <option value="cash">Tiền mặt</option>
-          </Select>
-        </Field>
+        <Select
+          label="Hình thức hoàn"
+          required
+          value={method}
+          onChange={(event) => setMethod(event.target.value as TransferMethod)}
+          disabled={submitting}
+        >
+          <option value="bank_transfer">Chuyển khoản</option>
+          <option value="cash">Tiền mặt</option>
+        </Select>
 
         <TextField
           label="Mã giao dịch / chứng từ"

@@ -1,6 +1,7 @@
 import { categoryLabel } from "@repo/formatters";
 import type { ListingCategory } from "@repo/types";
-import { Button, EmptyState, Select, Skeleton } from "@repo/ui";
+import { Button, EmptyState, Skeleton } from "@repo/ui";
+import { Select } from "../components/ui/select";
 import { useQuery } from "@tanstack/react-query";
 import { PackageOpen, Plus, ReceiptText, RefreshCw, ShieldAlert } from "lucide-react";
 import { useState } from "react";

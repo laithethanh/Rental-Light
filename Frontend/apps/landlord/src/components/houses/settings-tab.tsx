@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { SelectMenu } from "../ui/select-menu";
 import { landlordAccountApi } from "../../lib/account-api";
 import { getErrorMessage } from "../../lib/errors";
 import { formatHouseLocation } from "../../lib/format";
@@ -238,21 +239,21 @@ export function SettingsTab({
               >
                 Tài khoản nhận tiền mặc định
               </label>
-              <select
+              <SelectMenu
                 id="default-bank-account"
+                ariaLabel="Tài khoản nhận tiền mặc định"
+                className="h-10 w-full"
                 value={defaultBankAccountId}
-                onChange={(event) => setDefaultBankAccountId(event.target.value)}
+                onChange={setDefaultBankAccountId}
                 disabled={paymentBlocked || accountsQuery.isLoading}
-                className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-70"
-              >
-                <option value="">Không chọn</option>
-                {activeAccounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.bankName} · {account.accountNumberMasked} ·{" "}
-                    {account.accountHolder}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Không chọn" },
+                  ...activeAccounts.map((account) => ({
+                    value: String(account.id),
+                    label: `${account.bankName} · ${account.accountNumberMasked} · ${account.accountHolder}`,
+                  })),
+                ]}
+              />
               {house.defaultBankAccountId !== null && chosenAccount === undefined ? (
                 <p className="mt-1 text-xs text-status-amber-fg">
                   Tài khoản đang gắn (#{house.defaultBankAccountId}) đã ngừng hoạt

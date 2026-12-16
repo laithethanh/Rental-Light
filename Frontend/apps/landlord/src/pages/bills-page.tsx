@@ -15,6 +15,7 @@ import { BillEditDialog } from "../components/billing/bill-edit-dialog";
 import { CancelBillDialog } from "../components/billing/cancel-bill-dialog";
 import { GenerateBillsDialog } from "../components/billing/generate-bills-dialog";
 import { PageHeader } from "../components/ui/page-header";
+import { SelectMenu } from "../components/ui/select-menu";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { StatusTabs } from "../components/ui/status-tabs";
 import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
@@ -36,9 +37,6 @@ const buildYearOptions = (selectedYear: number | null): number[] => {
   if (selectedYear !== null) values.add(selectedYear);
   return [...values].sort((a, b) => b - a);
 };
-
-const selectClass =
-  "h-9 rounded-lg border border-input bg-card px-2.5 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60";
 
 export function BillsPage() {
   const params = useParams();
@@ -246,51 +244,47 @@ function BillsContent({
 
       <div className="surface-panel flex flex-wrap items-center gap-2 p-3">
         {!isHouseScoped && houses.length > 1 ? (
-          <select
-            aria-label="Chọn nhà"
-            className={selectClass}
-            value={houseId}
-            onChange={(event) => onSelectHouse(Number(event.target.value))}
-          >
-            {houses.map((house) => (
-              <option key={house.id} value={house.id}>
-                {house.name}
-              </option>
-            ))}
-          </select>
+          <SelectMenu
+            ariaLabel="Chọn nhà"
+            className="max-w-56 min-w-[8rem]"
+            value={String(houseId)}
+            onChange={(value) => onSelectHouse(Number(value))}
+            options={houses.map((house) => ({
+              value: String(house.id),
+              label: house.name,
+            }))}
+          />
         ) : null}
 
-        <select
-          aria-label="Lọc theo tháng"
-          className={selectClass}
-          value={month ?? ""}
-          onChange={(event) =>
-            setMonth(event.target.value === "" ? null : Number(event.target.value))
+        <SelectMenu
+          ariaLabel="Lọc theo tháng"
+          className="min-w-[8.5rem]"
+          value={month === null ? "" : String(month)}
+          onChange={(value) =>
+            setMonth(value === "" ? null : Number(value))
           }
-        >
-          <option value="">Tất cả tháng</option>
-          {MONTH_OPTIONS.map((value) => (
-            <option key={value} value={value}>
-              Tháng {value}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: "Tất cả tháng" },
+            ...MONTH_OPTIONS.map((value) => ({
+              value: String(value),
+              label: `Tháng ${value}`,
+            })),
+          ]}
+        />
 
-        <select
-          aria-label="Lọc theo năm"
-          className={selectClass}
-          value={year ?? ""}
-          onChange={(event) =>
-            setYear(event.target.value === "" ? null : Number(event.target.value))
-          }
-        >
-          <option value="">Tất cả năm</option>
-          {buildYearOptions(year).map((value) => (
-            <option key={value} value={value}>
-              Năm {value}
-            </option>
-          ))}
-        </select>
+        <SelectMenu
+          ariaLabel="Lọc theo năm"
+          className="min-w-[8.5rem]"
+          value={year === null ? "" : String(year)}
+          onChange={(value) => setYear(value === "" ? null : Number(value))}
+          options={[
+            { value: "", label: "Tất cả năm" },
+            ...buildYearOptions(year).map((value) => ({
+              value: String(value),
+              label: `Năm ${value}`,
+            })),
+          ]}
+        />
 
         {hasFilters ? (
           <Button

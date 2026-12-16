@@ -1,6 +1,7 @@
 import type { ContractDetail } from "@repo/types";
 import { useQuery } from "@tanstack/react-query";
-import { Button, EmptyState, Select, TextField } from "@repo/ui";
+import { Button, EmptyState, TextField } from "@repo/ui";
+import { Select } from "../components/ui/select";
 import { ArrowLeft, FileSignature, Save, SearchX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";

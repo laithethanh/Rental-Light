@@ -1,6 +1,12 @@
 import { IconButton } from "@repo/ui";
 import { useTheme } from "@repo/ui/vite";
-import { Menu, Moon, Sun } from "lucide-react";
+import {
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Sun,
+} from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { HouseSwitcher } from "../ui/house-switcher";
 import { getPageTitle } from "./navigation";
@@ -11,9 +17,16 @@ import { UserMenu } from "./user-menu";
 export interface ConsoleTopbarProps {
   onOpenMenu: () => void;
   onLogoutRequest: () => void;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
 }
 
-export function ConsoleTopbar({ onOpenMenu, onLogoutRequest }: ConsoleTopbarProps) {
+export function ConsoleTopbar({
+  onOpenMenu,
+  onLogoutRequest,
+  sidebarCollapsed,
+  onToggleSidebar,
+}: ConsoleTopbarProps) {
   const location = useLocation();
   const { dark, toggle } = useTheme();
   const pageTitle = getPageTitle(location.pathname);
@@ -28,6 +41,33 @@ export function ConsoleTopbar({ onOpenMenu, onLogoutRequest }: ConsoleTopbarProp
           onClick={onOpenMenu}
           className="shrink-0 bg-card lg:hidden"
           icon={<Menu className="size-[18px]" strokeWidth={1.9} aria-hidden />}
+        />
+        <IconButton
+          label={
+            sidebarCollapsed
+              ? "Mở rộng thanh điều hướng"
+              : "Thu gọn thanh điều hướng"
+          }
+          variant="outline"
+          size="md"
+          onClick={onToggleSidebar}
+          aria-expanded={!sidebarCollapsed}
+          className="hidden shrink-0 bg-card lg:inline-flex"
+          icon={
+            sidebarCollapsed ? (
+              <PanelLeftOpen
+                className="size-[18px]"
+                strokeWidth={1.9}
+                aria-hidden
+              />
+            ) : (
+              <PanelLeftClose
+                className="size-[18px]"
+                strokeWidth={1.9}
+                aria-hidden
+              />
+            )
+          }
         />
 
         <p className="hidden min-w-0 truncate text-sm font-semibold text-foreground md:block">

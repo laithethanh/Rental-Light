@@ -14,10 +14,10 @@ import {
   ConfirmDialog,
   EmptyState,
   Modal,
-  Select,
   TextField,
   toast,
 } from "@repo/ui";
+import { Select } from "../ui/select";
 import { PackageSearch, Pencil, Plus, Trash2, Wrench } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cn } from "../../lib/cn";

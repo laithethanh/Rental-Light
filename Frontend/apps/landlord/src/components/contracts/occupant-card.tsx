@@ -1,5 +1,6 @@
 import type { ContractOccupant } from "@repo/types";
-import { Button, Modal, Select, TextField, toast } from "@repo/ui";
+import { Button, Modal, TextField, toast } from "@repo/ui";
+import { Select } from "../ui/select";
 import {
   BadgeCheck,
   CalendarDays,

@@ -3,7 +3,8 @@ import type {
   PaymentMethod,
   PaymentStatus,
 } from "@repo/types";
-import { Button, EmptyState, Select, TextField } from "@repo/ui";
+import { Button, EmptyState, TextField } from "@repo/ui";
+import { Select } from "../components/ui/select";
 import { ReceiptText, Search, ShieldAlert, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";

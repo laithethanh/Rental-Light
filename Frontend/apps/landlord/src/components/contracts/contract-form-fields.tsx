@@ -1,5 +1,6 @@
 import type { ContractDetail } from "@repo/types";
-import { Select, Textarea, TextField } from "@repo/ui";
+import { Textarea, TextField } from "@repo/ui";
+import { Select } from "../ui/select";
 import { CalendarRange, Wallet } from "lucide-react";
 import { isMoneyInputValid, multiplyMoney } from "../../lib/money";
 import { formatVnd } from "../../lib/format";

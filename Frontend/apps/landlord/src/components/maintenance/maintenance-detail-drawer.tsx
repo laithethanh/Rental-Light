@@ -5,12 +5,12 @@ import type {
 import {
   Button,
   Modal,
-  Select,
   StatusBadge,
   Textarea,
   TextField,
   toast,
 } from "@repo/ui";
+import { Select } from "../ui/select";
 import { useSession } from "@repo/ui/vite";
 import {
   CheckCircle2,

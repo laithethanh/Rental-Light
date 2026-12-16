@@ -1,5 +1,6 @@
 import type { ContractStatus } from "@repo/types";
-import { Button, EmptyState, Select } from "@repo/ui";
+import { Button, EmptyState } from "@repo/ui";
+import { Select } from "../components/ui/select";
 import {
   FileSignature,
   Plus,

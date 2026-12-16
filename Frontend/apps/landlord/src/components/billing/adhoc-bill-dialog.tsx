@@ -5,7 +5,9 @@ import type {
 } from "@repo/types";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Field, Modal, Select, Textarea, TextField } from "@repo/ui";
+import { Button, Field, Modal, Textarea, TextField } from "@repo/ui";
+import { Select } from "../ui/select";
+import { SelectMenu } from "../ui/select-menu";
 import { useBillActions } from "../../hooks/use-bills";
 import {
   useHouseBillingContracts,
@@ -202,38 +204,37 @@ export function AdhocBillDialog({
       }
     >
       <div className="space-y-4">
-        <Field label="Hợp đồng" required>
+        <Select
+          label="Hợp đồng"
+          required
+          value={contractId ?? ""}
+          onChange={(event) =>
+            setContractId(
+              event.target.value === "" ? null : Number(event.target.value),
+            )
+          }
+        >
+          <option value="">Chọn hợp đồng</option>
+          {activeContracts.map((contract) => (
+            <option key={contract.id} value={contract.id}>
+              Phòng {contract.room.roomNumber} · {contract.tenant.fullName} ·{" "}
+              {contract.contractCode}
+            </option>
+          ))}
+        </Select>
+
+        <div className="grid grid-cols-2 gap-3">
           <Select
-            value={contractId ?? ""}
-            onChange={(event) =>
-              setContractId(
-                event.target.value === "" ? null : Number(event.target.value),
-              )
-            }
+            label="Tháng"
+            value={month}
+            onChange={(event) => setMonth(Number(event.target.value))}
           >
-            <option value="">Chọn hợp đồng</option>
-            {activeContracts.map((contract) => (
-              <option key={contract.id} value={contract.id}>
-                Phòng {contract.room.roomNumber} · {contract.tenant.fullName} ·{" "}
-                {contract.contractCode}
+            {Array.from({ length: 12 }, (_, index) => index + 1).map((value) => (
+              <option key={value} value={value}>
+                Tháng {value}
               </option>
             ))}
           </Select>
-        </Field>
-
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Tháng">
-            <Select
-              value={month}
-              onChange={(event) => setMonth(Number(event.target.value))}
-            >
-              {Array.from({ length: 12 }, (_, index) => index + 1).map((value) => (
-                <option key={value} value={value}>
-                  Tháng {value}
-                </option>
-              ))}
-            </Select>
-          </Field>
           <Field
             label="Năm"
             error={
@@ -285,25 +286,21 @@ export function AdhocBillDialog({
               </div>
 
               <div className="grid gap-2 sm:grid-cols-[9rem_1fr]">
-                <select
-                  aria-label={`Loại khoản mục dòng ${index + 1}`}
-                  className={inputClass}
+                <SelectMenu
+                  ariaLabel={`Loại khoản mục dòng ${index + 1}`}
+                  className="w-full"
                   value={item.itemType}
-                  onChange={(event) =>
+                  onChange={(value) =>
                     patchItem(item.key, {
-                      itemType: event.target.value as BillItemType,
-                      ...(event.target.value === "service"
-                        ? {}
-                        : { serviceId: null }),
+                      itemType: value as BillItemType,
+                      ...(value === "service" ? {} : { serviceId: null }),
                     })
                   }
-                >
-                  {ITEM_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {BILL_ITEM_TYPE_LABEL[type]}
-                    </option>
-                  ))}
-                </select>
+                  options={ITEM_TYPES.map((type) => ({
+                    value: type,
+                    label: BILL_ITEM_TYPE_LABEL[type],
+                  }))}
+                />
                 <input
                   aria-label={`Mô tả dòng ${index + 1}`}
                   className={inputClass}
@@ -316,15 +313,12 @@ export function AdhocBillDialog({
               </div>
 
               {item.itemType === "service" ? (
-                <select
-                  aria-label={`Dịch vụ dòng ${index + 1}`}
-                  className={inputClass}
-                  value={item.serviceId ?? ""}
-                  onChange={(event) => {
-                    const id =
-                      event.target.value === ""
-                        ? null
-                        : Number(event.target.value);
+                <SelectMenu
+                  ariaLabel={`Dịch vụ dòng ${index + 1}`}
+                  className="w-full"
+                  value={item.serviceId === null ? "" : String(item.serviceId)}
+                  onChange={(value) => {
+                    const id = value === "" ? null : Number(value);
                     const service = services.find((entry) => entry.id === id);
                     patchItem(item.key, {
                       serviceId: id,
@@ -337,14 +331,14 @@ export function AdhocBillDialog({
                         : {}),
                     });
                   }}
-                >
-                  <option value="">Chọn dịch vụ</option>
-                  {services.map((service) => (
-                    <option key={service.id} value={service.id}>
-                      {service.name}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "Chọn dịch vụ" },
+                    ...services.map((service) => ({
+                      value: String(service.id),
+                      label: service.name,
+                    })),
+                  ]}
+                />
               ) : null}
 
               <div className="grid grid-cols-3 gap-2">

@@ -6,7 +6,8 @@ import {
   normalizeIdCardNumber,
 } from "@repo/contracts";
 import type { IdentityInfo } from "@repo/types";
-import { Button, Select, Textarea, TextField } from "@repo/ui";
+import { Button, Textarea, TextField } from "@repo/ui";
+import { Select } from "../ui/select";
 import { CreditCard, Lock, Pencil, Save, ShieldCheck, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -322,7 +323,14 @@ export function IdentityCard({
               label="Giới tính"
               disabled={saving}
               error={errors.gender?.message}
-              {...form.register("gender")}
+              value={form.watch("gender")}
+              onChange={(event) =>
+                form.setValue(
+                  "gender",
+                  event.target.value as IdentityFormValues["gender"],
+                  { shouldDirty: true, shouldValidate: true },
+                )
+              }
             >
               <option value="">Chưa chọn</option>
               <option value="male">Nam</option>

@@ -1,4 +1,5 @@
-import { Button, EmptyState, Select, StatusBadge } from "@repo/ui";
+import { Button, EmptyState, StatusBadge } from "@repo/ui";
+import { Select } from "../components/ui/select";
 import { RefreshCw, Scale, ShieldAlert } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { PageHeader } from "../components/ui/page-header";

@@ -1,6 +1,7 @@
 import type { Payment } from "@repo/types";
 import { formatMoney } from "@repo/formatters";
-import { Button, Modal, Select, Textarea, TextField } from "@repo/ui";
+import { Button, Modal, Textarea, TextField } from "@repo/ui";
+import { Select } from "../ui/select";
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useCashPayment, useContractOpenBills } from "../../hooks/use-payments";

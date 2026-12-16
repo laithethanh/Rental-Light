@@ -1,6 +1,7 @@
 import type { UploadResult } from "@repo/api-client";
 import type { ContractOccupant, Gender, ResidenceStatus } from "@repo/types";
-import { Button, Modal, Select, TextField, toast } from "@repo/ui";
+import { Button, Modal, TextField, toast } from "@repo/ui";
+import { Select } from "../ui/select";
 import { useEffect, useState } from "react";
 import { getErrorMessage } from "../../lib/errors";
 import { useContractActions } from "../../hooks/use-contracts";
