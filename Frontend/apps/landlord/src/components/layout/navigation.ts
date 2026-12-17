@@ -266,5 +266,5 @@ export const getPageTitle = (pathname: string): string => {
   const item = ALL_NAV_ITEMS.find(
     (navItem) => navItem.group !== "business" && navItem.path === cleanPath,
   );
-  return item?.label ?? "Trợ Tất";
+  return item?.label ?? "Rental Light";
 };

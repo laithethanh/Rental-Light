@@ -15,8 +15,8 @@ const beVietnamPro = Be_Vietnam_Pro({
 });
 
 export const metadata: Metadata = {
-  title: "NhàTrọ — Thuê trọ nhẹ nhàng",
-  description: "Nền tảng thuê trọ dành cho người thuê: tìm phòng, hợp đồng và thanh toán minh bạch.",
+  title: "Rental Light — Thuê nhà nhẹ nhàng",
+  description: "Nền tảng thuê nhà dành cho người thuê: tìm phòng, hợp đồng và thanh toán minh bạch.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -11,7 +11,7 @@ export function PortalFooter() {
   return (
     <footer className="border-t border-border bg-surface-sunken">
       <Container className="flex flex-col gap-3 pb-24 pt-6 text-xs text-muted-foreground md:pb-6 sm:flex-row sm:items-center sm:justify-between">
-        <p>© 2026 NhàTrọ. Thuê trọ nhẹ nhàng.</p>
+        <p>© 2026 Rental Light. Thuê nhà nhẹ nhàng.</p>
         <nav
           aria-label="Liên kết chân trang"
           className="flex flex-wrap items-center gap-x-4 gap-y-2"

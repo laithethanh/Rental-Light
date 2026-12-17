@@ -14,9 +14,9 @@ import { Container } from "@/components/layout/container";
 import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = {
-  title: "Về chúng tôi · NhàTrọ",
+  title: "Về chúng tôi · Rental Light",
   description:
-    "NhàTrọ xây dựng trải nghiệm thuê trọ minh bạch: tìm phòng, ký hợp đồng số và quản lý hóa đơn ngay trên điện thoại.",
+    "Rental Light xây dựng trải nghiệm thuê nhà minh bạch: tìm phòng, ký hợp đồng số và quản lý hóa đơn ngay trên điện thoại.",
 };
 
 const COMMITMENTS: { icon: LucideIcon; title: string; description: string }[] = [
@@ -45,7 +45,7 @@ const PRINCIPLES = [
     icon: HandHeart,
     title: "Đặt người thuê làm trung tâm",
     description:
-      "Mọi tính năng đều bắt đầu từ câu hỏi: điều này có giúp việc thuê trọ bớt căng thẳng hơn không?",
+      "Mọi tính năng đều bắt đầu từ câu hỏi: điều này có giúp việc thuê nhà bớt căng thẳng hơn không?",
   },
   {
     icon: Sparkles,
@@ -60,12 +60,12 @@ export default function AboutPage() {
     <>
       <section className="border-b border-border bg-surface">
         <Container className="max-w-3xl py-14 lg:py-20">
-          <p className="text-sm font-semibold text-primary">Về NhàTrọ</p>
+          <p className="text-sm font-semibold text-primary">Về Rental Light</p>
           <h1 className="mt-2 text-display font-extrabold tracking-tight text-foreground">
-            Thuê trọ nhẹ nhàng, minh bạch từ đầu đến cuối.
+            Thuê nhà nhẹ nhàng, minh bạch từ đầu đến cuối.
           </h1>
           <p className="mt-4 max-w-[62ch] text-base leading-relaxed text-muted-foreground sm:text-lg">
-            NhàTrọ ra đời để việc tìm phòng, ký hợp đồng và thanh toán trở nên dễ
+            Rental Light ra đời để việc tìm phòng, ký hợp đồng và thanh toán trở nên dễ
             hiểu với người thuê. Chúng tôi gom những việc thường rải rác qua
             nhiều kênh về một nơi duy nhất.
           </p>
@@ -80,11 +80,11 @@ export default function AboutPage() {
                 id="about-story-title"
                 className="text-h1 font-extrabold text-foreground"
               >
-                Chúng tôi tin việc thuê trọ nên đơn giản.
+                Chúng tôi tin việc thuê nhà nên đơn giản.
               </h2>
               <p className="mt-4 text-body leading-relaxed text-muted-foreground">
                 Người thuê thường phải đối mặt với thông tin phân tán, hợp đồng
-                giấy dễ thất lạc và hóa đơn khó đối chiếu. NhàTrọ thay thế bằng
+                giấy dễ thất lạc và hóa đơn khó đối chiếu. Rental Light thay thế bằng
                 một trải nghiệm liền mạch: tìm phòng theo nhu cầu, đặt lịch xem,
                 đặt cọc có xác nhận, rồi quản lý hợp đồng và hóa đơn trên cùng
                 một ứng dụng.

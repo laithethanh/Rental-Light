@@ -1,5 +1,6 @@
 import { IconButton } from "@repo/ui";
-import { ExternalLink, House, X } from "lucide-react";
+import { BRAND_TAGLINE, BrandMark } from "@repo/ui/brand";
+import { ExternalLink, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useLandlordSubscriptions } from "../../hooks/use-landlord-subscriptions";
 import { usePermissions } from "../../hooks/use-permissions";
@@ -52,20 +53,14 @@ export function SidebarContent({
           collapsed ? "justify-center px-2" : "gap-2.5 px-4",
         )}
       >
-        <span
-          className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#2f6bf0] to-[#1e3a8a] text-white shadow-lg shadow-black/25 ring-1 ring-white/15"
-          aria-hidden
-        >
-          <House className="size-[18px]" strokeWidth={2.2} />
-          <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-emerald-400 ring-2 ring-sidebar" />
-        </span>
+        <BrandMark className="size-9 shrink-0" />
         {!collapsed ? (
           <span className="flex min-w-0 flex-1 flex-col leading-none">
             <span className="text-base font-extrabold tracking-tight text-sidebar-accent-foreground">
-              Trợ Tất
+              Rental <span className="text-sky-300">Light</span>
             </span>
-            <span className="mt-1 text-[11px] font-medium tracking-wide text-sidebar-foreground">
-              Cổng chủ trọ
+            <span className="mt-1 truncate text-[11px] font-medium tracking-wide text-sidebar-foreground/80">
+              {BRAND_TAGLINE}
             </span>
           </span>
         ) : null}

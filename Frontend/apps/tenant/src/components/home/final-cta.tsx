@@ -23,7 +23,7 @@ export function FinalCta() {
             Sẵn sàng tìm tổ ấm mới?
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-white/85 sm:text-base">
-            Khám phá những chỗ ở đang trống và bắt đầu hành trình thuê trọ nhẹ
+            Khám phá những chỗ ở đang trống và bắt đầu hành trình thuê nhà nhẹ
             nhàng hơn.
           </p>
           <div className="mt-7 flex justify-center">

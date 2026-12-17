@@ -4,8 +4,8 @@ import { AuthFormSkeleton } from "@/components/auth/auth-form-skeleton";
 import { RegisterFormGate } from "@/components/auth/register-form-gate";
 
 export const metadata: Metadata = {
-  title: "Đăng ký · NhàTrọ",
-  description: "Tạo tài khoản người thuê trên NhàTrọ chỉ trong một phút.",
+  title: "Đăng ký · Rental Light",
+  description: "Tạo tài khoản người thuê trên Rental Light chỉ trong một phút.",
 };
 
 type RegisterSearchParams = Promise<{ next?: string | string[] }>;

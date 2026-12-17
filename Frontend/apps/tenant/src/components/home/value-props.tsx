@@ -31,10 +31,10 @@ export function ValueProps() {
             id="home-why-title"
             className="text-h1 font-extrabold text-foreground"
           >
-            Vì sao chọn NhàTrọ
+            Vì sao chọn Rental Light
           </h2>
           <p className="mt-3 text-body text-muted-foreground">
-            Ba điều giúp việc thuê trọ bớt căng thẳng, bắt đầu từ giấy tờ cho
+            Ba điều giúp việc thuê nhà bớt căng thẳng, bắt đầu từ giấy tờ cho
             tới hóa đơn hằng tháng.
           </p>
         </div>

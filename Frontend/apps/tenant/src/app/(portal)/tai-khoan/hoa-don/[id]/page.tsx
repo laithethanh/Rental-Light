@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { BillDetailPage } from "@/components/portal/billing/bill-detail-page";
 
 export const metadata: Metadata = {
-  title: "Chi tiết hóa đơn | NhàTrọ",
+  title: "Chi tiết hóa đơn | Rental Light",
   description:
     "Chi tiết tiền phòng, dịch vụ, chỉ số điện nước và thanh toán của hóa đơn.",
 };

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ContractDetailPage } from "@/components/portal/contract/contract-detail-page";
 
 export const metadata: Metadata = {
-  title: "Chi tiết hợp đồng | NhàTrọ",
+  title: "Chi tiết hợp đồng | Rental Light",
   description:
     "Thông tin hợp đồng thuê, người ở, lịch sử giá và biên bản bàn giao.",
 };

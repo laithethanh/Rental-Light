@@ -3,7 +3,7 @@ import { NotFoundContent } from "@/components/feedback/not-found-content";
 import { Container } from "@/components/layout/container";
 
 export const metadata: Metadata = {
-  title: "Không tìm thấy trang | NhàTrọ",
+  title: "Không tìm thấy trang | Rental Light",
   robots: { index: false, follow: false },
 };
 

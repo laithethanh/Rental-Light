@@ -51,7 +51,7 @@ export function BrandPanel() {
           </span>
 
           <h2 className="mt-6 text-4xl font-extrabold leading-[1.08] tracking-tight xl:text-5xl">
-            Thuê trọ nhẹ nhàng,
+            Thuê nhà nhẹ nhàng,
             <br />
             <span className="bg-gradient-to-r from-sky-300 via-white to-sky-200 bg-clip-text text-transparent">
               sống an tâm.
@@ -82,7 +82,7 @@ export function BrandPanel() {
         <figure className="max-w-md rounded-2xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-md">
           <Quote className="size-6 text-sky-300/80" />
           <blockquote className="mt-2 text-sm leading-relaxed text-white/80">
-            “Lần đầu đi thuê trọ mà hợp đồng và tiền điện nước đều rõ ràng. Mình thấy rất yên tâm.”
+            “Lần đầu đi thuê nhà mà hợp đồng và tiền điện nước đều rõ ràng. Mình thấy rất yên tâm.”
           </blockquote>
           <figcaption className="mt-4 flex items-center gap-3">
             <span className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-sky-400 to-primary text-xs font-bold text-white">

@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { ResetPasswordFormGate } from "@/components/auth/reset-password-form-gate";
 
 export const metadata: Metadata = {
-  title: "Đặt lại mật khẩu · NhàTrọ",
-  description: "Nhập mã xác thực và mật khẩu mới để khôi phục tài khoản NhàTrọ của bạn.",
+  title: "Đặt lại mật khẩu · Rental Light",
+  description: "Nhập mã xác thực và mật khẩu mới để khôi phục tài khoản Rental Light của bạn.",
 };
 
 export default function ResetPasswordPage({

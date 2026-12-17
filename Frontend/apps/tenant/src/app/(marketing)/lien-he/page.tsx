@@ -12,9 +12,9 @@ import Link from "next/link";
 import { Container } from "@/components/layout/container";
 
 export const metadata: Metadata = {
-  title: "Liên hệ · NhàTrọ",
+  title: "Liên hệ · Rental Light",
   description:
-    "Liên hệ đội ngũ NhàTrọ qua email, điện thoại hoặc mạng xã hội để được hỗ trợ khi tìm phòng và thuê trọ.",
+    "Liên hệ đội ngũ Rental Light qua email, điện thoại hoặc mạng xã hội để được hỗ trợ khi tìm phòng và thuê nhà.",
 };
 
 interface Channel {
@@ -30,8 +30,8 @@ const CHANNELS: Channel[] = [
   {
     icon: Mail,
     label: "Email hỗ trợ",
-    value: "hotro@nhatro.vn",
-    href: "mailto:hotro@nhatro.vn",
+    value: "hotro@rentallight.vn",
+    href: "mailto:hotro@rentallight.vn",
     note: "Phản hồi trong vòng 24 giờ làm việc.",
   },
   {
@@ -44,7 +44,7 @@ const CHANNELS: Channel[] = [
   {
     icon: MessageCircle,
     label: "Facebook",
-    value: "facebook.com/nhatro",
+    value: "facebook.com/rentallight",
     href: "https://facebook.com",
     external: true,
     note: "Cập nhật tin tức và nhắn tin nhanh.",
@@ -60,7 +60,7 @@ const FAQ = [
   {
     question: "Tôi là chủ trọ, muốn đăng tin cho thuê?",
     answer:
-      "Hãy liên hệ qua email để được tư vấn quy trình xác minh và đăng tin trên NhàTrọ.",
+      "Hãy liên hệ qua email để được tư vấn quy trình xác minh và đăng tin trên Rental Light.",
   },
   {
     question: "Có vấn đề về thanh toán hoặc hóa đơn?",
@@ -80,7 +80,7 @@ export default function ContactPage() {
           </h1>
           <p className="mt-4 max-w-[62ch] text-base leading-relaxed text-muted-foreground sm:text-lg">
             Có câu hỏi về tìm phòng, hợp đồng hay thanh toán? Hãy liên hệ đội
-            ngũ NhàTrọ qua kênh bạn thuận tiện nhất.
+            ngũ Rental Light qua kênh bạn thuận tiện nhất.
           </p>
         </Container>
       </section>

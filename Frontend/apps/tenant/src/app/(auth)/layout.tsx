@@ -43,7 +43,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         </div>
 
         <footer className="relative z-10 px-6 pb-6 text-center text-xs text-muted-foreground">
-          <span className="font-medium text-foreground/80">NhàTrọ</span>
+          <span className="font-medium text-foreground/80">Rental Light</span>
           <span aria-hidden className="mx-2 text-border">·</span>
           <Link
             href="/dieu-khoan"

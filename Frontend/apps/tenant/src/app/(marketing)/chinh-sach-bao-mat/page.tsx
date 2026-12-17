@@ -2,15 +2,15 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal/legal-page";
 
 export const metadata: Metadata = {
-  title: "Chính sách bảo mật · NhàTrọ",
-  description: "Cách NhàTrọ thu thập, sử dụng và bảo vệ dữ liệu cá nhân của bạn.",
+  title: "Chính sách bảo mật · Rental Light",
+  description: "Cách Rental Light thu thập, sử dụng và bảo vệ dữ liệu cá nhân của bạn.",
 };
 
 export default function PrivacyPage() {
   return (
     <LegalPage
       title="Chính sách bảo mật"
-      description="NhàTrọ tôn trọng quyền riêng tư của bạn. Trang này giải thích cách chúng tôi xử lý dữ liệu cá nhân."
+      description="Rental Light tôn trọng quyền riêng tư của bạn. Trang này giải thích cách chúng tôi xử lý dữ liệu cá nhân."
       updatedAt="11/12/2026"
       intro="Chúng tôi chỉ thu thập những thông tin cần thiết để vận hành nền tảng và luôn cố gắng bảo vệ dữ liệu của bạn một cách hợp lý."
       sections={[

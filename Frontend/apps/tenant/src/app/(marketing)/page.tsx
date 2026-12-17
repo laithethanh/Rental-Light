@@ -17,7 +17,7 @@ import { HERO_MAIN_IMAGE } from "@/lib/home-images";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-const TITLE = "NhàTrọ — Thuê trọ nhẹ nhàng";
+const TITLE = "Rental Light — Thuê nhà nhẹ nhàng";
 const DESCRIPTION =
   "Tìm phòng trọ, căn hộ cho thuê phù hợp: lọc theo khu vực và giá, đặt lịch xem, đặt cọc minh bạch và quản lý hợp đồng ngay trên điện thoại.";
 
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
     type: "website",
     locale: "vi_VN",
-    siteName: "NhàTrọ",
+    siteName: "Rental Light",
     images: [{ url: HERO_MAIN_IMAGE, width: 1200, height: 800 }],
   },
   twitter: {
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  name: "NhàTrọ",
+  name: "Rental Light",
   url: SITE_URL,
   inLanguage: "vi-VN",
   potentialAction: {

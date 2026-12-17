@@ -6,7 +6,7 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 
 export const metadata: Metadata = {
-  title: "Không tìm thấy trang | NhàTrọ",
+  title: "Không tìm thấy trang | Rental Light",
   description:
     "Trang bạn tìm không tồn tại hoặc đã được di chuyển. Quay về trang chủ hoặc tiếp tục tìm phòng.",
   robots: { index: false, follow: false },

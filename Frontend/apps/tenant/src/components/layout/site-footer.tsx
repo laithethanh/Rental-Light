@@ -30,7 +30,7 @@ export function SiteFooter() {
           <div className="lg:col-span-1">
             <Brand showTagline />
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
-              Nền tảng thuê trọ dành cho người thuê: tìm phòng, ký hợp đồng và
+              Nền tảng thuê nhà dành cho người thuê: tìm phòng, ký hợp đồng và
               thanh toán minh bạch.
             </p>
           </div>
@@ -58,11 +58,11 @@ export function SiteFooter() {
             <ul className="mt-4 space-y-2.5">
               <li>
                 <a
-                  href="mailto:hotro@nhatro.vn"
+                  href="mailto:hotro@rentallight.vn"
                   className="inline-flex items-center gap-2 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Mail className="size-4" aria-hidden />
-                  hotro@nhatro.vn
+                  hotro@rentallight.vn
                 </a>
               </li>
               <li>
@@ -90,7 +90,7 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 NhàTrọ. Made in Vietnam.</p>
+          <p>© 2026 Rental Light. Made in Vietnam.</p>
           <p>Giá và thông tin hiển thị chỉ mang tính tham khảo.</p>
         </div>
       </Container>

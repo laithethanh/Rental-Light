@@ -2,17 +2,17 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal/legal-page";
 
 export const metadata: Metadata = {
-  title: "Điều khoản sử dụng · NhàTrọ",
-  description: "Điều khoản sử dụng nền tảng thuê trọ NhàTrọ.",
+  title: "Điều khoản sử dụng · Rental Light",
+  description: "Điều khoản sử dụng nền tảng thuê nhà Rental Light.",
 };
 
 export default function TermsPage() {
   return (
     <LegalPage
       title="Điều khoản sử dụng"
-      description="Các quy định khi sử dụng nền tảng NhàTrọ để tìm phòng, đặt lịch xem và quản lý việc thuê trọ."
+      description="Các quy định khi sử dụng nền tảng Rental Light để tìm phòng, đặt lịch xem và quản lý việc thuê nhà."
       updatedAt="11/12/2026"
-      intro="Khi tạo tài khoản và sử dụng NhàTrọ, bạn đồng ý tuân thủ các điều khoản dưới đây. Vui lòng đọc kỹ trước khi tiếp tục."
+      intro="Khi tạo tài khoản và sử dụng Rental Light, bạn đồng ý tuân thủ các điều khoản dưới đây. Vui lòng đọc kỹ trước khi tiếp tục."
       sections={[
         {
           heading: "1. Tài khoản người dùng",
@@ -38,7 +38,7 @@ export default function TermsPage() {
         {
           heading: "4. Thay đổi điều khoản",
           paragraphs: [
-            "NhàTrọ có thể cập nhật điều khoản này theo thời gian. Phiên bản mới sẽ được công bố trên trang này.",
+            "Rental Light có thể cập nhật điều khoản này theo thời gian. Phiên bản mới sẽ được công bố trên trang này.",
           ],
         },
       ]}

@@ -148,7 +148,7 @@ export function LoginForm({ next, registered }: LoginFormProps) {
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           {nextPath
             ? nextIntentMessage(nextPath)
-            : "Đăng nhập để tiếp tục quản lý việc thuê trọ của bạn."}
+            : "Đăng nhập để tiếp tục quản lý việc thuê nhà của bạn."}
         </p>
       </header>
 
@@ -158,7 +158,7 @@ export function LoginForm({ next, registered }: LoginFormProps) {
           className="mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300"
         >
           <CheckCircle2 className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden />
-          <span>Tạo tài khoản thành công. Đăng nhập để bắt đầu sử dụng NhàTrọ.</span>
+          <span>Tạo tài khoản thành công. Đăng nhập để bắt đầu sử dụng Rental Light.</span>
         </div>
       )}
 

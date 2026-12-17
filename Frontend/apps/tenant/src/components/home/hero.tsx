@@ -56,7 +56,7 @@ export async function HomeHero() {
             className="home-rise mt-5 text-display font-extrabold text-white lg:text-foreground"
             style={{ animationDelay: "140ms" }}
           >
-            Thuê trọ nhẹ nhàng, sống an tâm.
+            Thuê nhà nhẹ nhàng, sống an tâm.
           </h1>
 
           <p

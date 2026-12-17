@@ -163,7 +163,7 @@ export function RegisterVerifyForm({ next }: RegisterVerifyFormProps) {
           await session.refetch();
           clearPending();
           toast({
-            title: "Chào mừng bạn đến NhàTrọ",
+            title: "Chào mừng bạn đến Rental Light",
             description: "Tài khoản của bạn đã sẵn sàng.",
             variant: "success",
           });

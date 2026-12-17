@@ -1,4 +1,5 @@
 import { Moon, Sun } from "lucide-react";
+import { BRAND_NAME } from "@repo/ui/brand";
 import { useTheme } from "@repo/ui/vite";
 import type { ReactNode } from "react";
 import { AuthBrand } from "./brand";
@@ -57,7 +58,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
 
         <footer className="relative px-5 pb-6 sm:px-8">
           <div className="mx-auto flex w-full max-w-[460px] flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>© {CURRENT_YEAR} Trọ Tốt</span>
+            <span>© {CURRENT_YEAR} {BRAND_NAME}</span>
             <a
               href={`${TENANT_APP_URL}/login`}
               className="font-medium text-primary transition-colors hover:text-primary-hover hover:underline"

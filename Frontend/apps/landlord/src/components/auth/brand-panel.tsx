@@ -49,7 +49,7 @@ export function LandlordBrandPanel() {
       />
 
       <div className="relative z-10 flex h-full flex-col justify-between gap-8 p-9 xl:p-12">
-        <AuthBrand tone="light" subtitle="Quản lý nhà trọ" />
+        <AuthBrand tone="light" />
 
         <div>
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-white/80 backdrop-blur">

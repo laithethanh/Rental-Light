@@ -4,8 +4,8 @@ import { AuthFormSkeleton } from "@/components/auth/auth-form-skeleton";
 import { LoginFormGate } from "@/components/auth/login-form-gate";
 
 export const metadata: Metadata = {
-  title: "Đăng nhập · NhàTrọ",
-  description: "Đăng nhập vào NhàTrọ để quản lý việc thuê trọ của bạn.",
+  title: "Đăng nhập · Rental Light",
+  description: "Đăng nhập vào Rental Light để quản lý việc thuê nhà của bạn.",
 };
 
 type LoginSearchParams = Promise<{

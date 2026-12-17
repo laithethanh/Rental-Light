@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { MoveOutPage } from "@/components/portal/move-out/move-out-page";
 
 export const metadata: Metadata = {
-  title: "Trả phòng | NhàTrọ",
+  title: "Trả phòng | Rental Light",
   description:
     "Gửi yêu cầu trả phòng, theo dõi trạng thái và xem quyết toán sau khi bàn giao.",
 };
