@@ -3,6 +3,7 @@
 import { ImagePlus, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getApiErrorMessage } from "@repo/api-client";
+import { useImageCrop } from "@repo/ui";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { uploadApi } from "@/lib/api-domains";
@@ -32,6 +33,7 @@ export function AddMaintenanceImages({
 }: AddMaintenanceImagesProps) {
   const { toast } = useToast();
   const mutation = useAddMaintenanceImages(requestId);
+  const { crop: cropImage, dialog: cropDialog } = useImageCrop();
   const [items, setItems] = useState<UploadGridItem[]>([]);
 
   const max = Math.max(0, Math.min(10, maxSlots));
@@ -84,7 +86,7 @@ export function AddMaintenanceImages({
   }, []);
 
   const handleFiles = useCallback(
-    (files: File[]) => {
+    async (files: File[]) => {
       const remaining = max - itemsRef.current.length;
 
       if (remaining <= 0) {
@@ -125,7 +127,18 @@ export function AddMaintenanceImages({
         return;
       }
 
-      const newItems: UploadGridItem[] = accepted.map(({ id, file }) => ({
+      const cropped: { id: string; file: File }[] = [];
+      for (const { id, file } of accepted) {
+        const result = await cropImage(file, "maintenance");
+        if (result === null) break;
+        cropped.push({ id, file: result });
+      }
+
+      if (cropped.length === 0) {
+        return;
+      }
+
+      const newItems: UploadGridItem[] = cropped.map(({ id, file }) => ({
         id,
         file,
         previewUrl: URL.createObjectURL(file),
@@ -133,11 +146,11 @@ export function AddMaintenanceImages({
       }));
 
       setItems((previous) => [...previous, ...newItems]);
-      accepted.forEach(({ id, file }) => {
+      cropped.forEach(({ id, file }) => {
         void uploadOne(id, file);
       });
     },
-    [max, toast, uploadOne],
+    [cropImage, max, toast, uploadOne],
   );
 
   const handleRemove = useCallback((id: string) => {
@@ -208,7 +221,9 @@ export function AddMaintenanceImages({
         items={items}
         max={max}
         disabled={mutation.isPending}
-        onFiles={handleFiles}
+        onFiles={(files) => {
+          void handleFiles(files);
+        }}
         onRemove={handleRemove}
         onRetry={handleRetry}
       />
@@ -236,6 +251,7 @@ export function AddMaintenanceImages({
           Lưu ảnh
         </Button>
       </div>
+      {cropDialog}
     </div>
   );
 }

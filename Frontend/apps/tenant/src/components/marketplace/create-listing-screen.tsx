@@ -21,6 +21,7 @@ import {
   type FormEvent,
 } from "react";
 import { getApiErrorMessage } from "@repo/api-client";
+import { useImageCrop } from "@repo/ui";
 import { createListingFormSchema } from "@repo/contracts";
 import type { CreateListingFormValues } from "@repo/contracts";
 import type {
@@ -138,6 +139,7 @@ export function CreateListingScreen({
 }) {
   const router = useRouter();
   const { status } = useSession();
+  const { crop: cropImage, dialog: cropDialog } = useImageCrop();
   const editingId = initialListingId ?? null;
   const [step, setStep] = useState<1 | 2>(initialStep);
   const [category, setCategory] = useState<ListingCategory>("phong_tro");
@@ -494,14 +496,14 @@ export function CreateListingScreen({
   }, []);
 
   const handleFiles = useCallback(
-    (files: FileList | null) => {
+    async (files: FileList | null) => {
       if (files === null) return;
 
-      const accepted: ImageItem[] = [];
+      const candidates: File[] = [];
       let skipped = 0;
 
       for (const file of Array.from(files)) {
-        if (images.length + accepted.length >= MAX_IMAGES) break;
+        if (images.length + candidates.length >= MAX_IMAGES) break;
         if (!file.type.startsWith("image/")) {
           skipped += 1;
           continue;
@@ -510,11 +512,17 @@ export function CreateListingScreen({
           skipped += 1;
           continue;
         }
+        candidates.push(file);
+      }
 
+      const accepted: ImageItem[] = [];
+      for (const file of candidates) {
+        const cropped = await cropImage(file, "listing");
+        if (cropped === null) break;
         accepted.push({
           id: createId(),
-          file,
-          previewUrl: URL.createObjectURL(file),
+          file: cropped,
+          previewUrl: URL.createObjectURL(cropped),
           status: "uploading",
         });
       }
@@ -526,12 +534,16 @@ export function CreateListingScreen({
         }));
       }
 
+      if (accepted.length === 0) {
+        return;
+      }
+
       setImages((previous) => [...previous, ...accepted]);
       for (const item of accepted) {
         void uploadOne(item);
       }
     },
-    [images.length, uploadOne],
+    [cropImage, images.length, uploadOne],
   );
 
   const removeImage = (id: string) => {
@@ -1141,7 +1153,7 @@ export function CreateListingScreen({
               multiple
               className="sr-only"
               onChange={(event) => {
-                handleFiles(event.target.files);
+                void handleFiles(event.target.files);
                 event.target.value = "";
               }}
             />
@@ -1216,6 +1228,7 @@ export function CreateListingScreen({
           </button>
         </div>
       </form>
+      {cropDialog}
     </div>
   );
 }

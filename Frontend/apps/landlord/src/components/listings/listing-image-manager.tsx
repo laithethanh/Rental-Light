@@ -1,5 +1,5 @@
 ﻿import { createUploadApi } from "@repo/api-client";
-import { Button, IconButton } from "@repo/ui";
+import { Button, IconButton, useImageCrop } from "@repo/ui";
 import {
   ChevronLeft,
   ChevronRight,
@@ -36,6 +36,7 @@ export function ListingImageManager({
 }: ListingImageManagerProps) {
   const uploadApi = useMemo(() => createUploadApi(api), []);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { crop: cropImage, dialog: cropDialog } = useImageCrop();
   const [uploadingCount, setUploadingCount] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -104,10 +105,19 @@ export function ListingImageManager({
       return;
     }
 
-    setUploadingCount((count) => count + accepted.length);
+    const cropped: { file: File; originalName: string }[] = [];
+    for (const file of accepted) {
+      const result = await cropImage(file, "listing");
+      if (result === null) break;
+      cropped.push({ file: result, originalName: file.name });
+    }
+
+    if (cropped.length === 0) return;
+
+    setUploadingCount((count) => count + cropped.length);
 
     const uploaded: ListingImageItem[] = [];
-    for (const file of accepted) {
+    for (const { file, originalName } of cropped) {
       try {
         const result = await uploadApi.upload("listing", file);
         uploaded.push({
@@ -117,7 +127,7 @@ export function ListingImageManager({
         });
       } catch {
         setUploadError(
-          `Không thể tải lên "${file.name}". Vui lòng thử lại.`,
+          `Không thể tải lên "${originalName}". Vui lòng thử lại.`,
         );
       } finally {
         setUploadingCount((count) => Math.max(0, count - 1));
@@ -262,6 +272,7 @@ export function ListingImageManager({
           {uploadError}
         </p>
       ) : null}
+      {cropDialog}
     </div>
   );
 }

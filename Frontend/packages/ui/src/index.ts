@@ -63,6 +63,12 @@ export {
   type TurnstileWidgetHandle,
   type TurnstileWidgetProps,
 } from "./components/turnstile-widget";
+export {
+  ImageCropDialog,
+  useImageCrop,
+  type ImageCropDialogProps,
+  type UseImageCropResult,
+} from "./components/image-crop-dialog";
 export { cn } from "./lib/cn";
 export {
   buildPaginationRange,

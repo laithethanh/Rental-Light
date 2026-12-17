@@ -45,8 +45,18 @@ export function UserMenu({ className }: { className?: string }) {
           className,
         )}
       >
-        <span className="inline-flex size-7 items-center justify-center rounded-full bg-secondary text-xs font-bold text-secondary-foreground">
-          {initialsOf(user.fullName)}
+        <span className="inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary text-xs font-bold text-secondary-foreground">
+          {user.avatar !== null && user.avatar !== "" ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={user.avatar}
+              alt=""
+              className="size-full object-cover"
+              loading="lazy"
+            />
+          ) : (
+            initialsOf(user.fullName)
+          )}
         </span>
         <span className="hidden max-w-32 truncate sm:inline">{user.fullName}</span>
         <ChevronDown className="size-3.5 opacity-70" aria-hidden />

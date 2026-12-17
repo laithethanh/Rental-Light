@@ -12,9 +12,12 @@ import {
 } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { getApiErrorMessage } from "@repo/api-client";
+import { useImageCrop } from "@repo/ui";
 import { useToast } from "@/components/providers/toast-provider";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/hooks/use-session";
+import { GalleryLightbox } from "@/components/property/detail/gallery-lightbox";
 import { updateMeSchema } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import {
@@ -64,12 +67,15 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
   const updateProfile = useUpdateProfile();
   const uploadAvatar = useUploadAvatar();
   const deleteAvatar = useDeleteAvatar();
+  const { crop: cropImage, dialog: cropDialog } = useImageCrop();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const currentName = user?.fullName ?? "";
   const [fullName, setFullName] = useState(currentName);
   const [syncedName, setSyncedName] = useState(currentName);
   const [nameError, setNameError] = useState<string | undefined>();
+  const [avatarViewerOpen, setAvatarViewerOpen] = useState(false);
+  const [deleteAvatarConfirmOpen, setDeleteAvatarConfirmOpen] = useState(false);
 
   if (currentName !== syncedName) {
     setSyncedName(currentName);
@@ -80,6 +86,7 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
     return null;
   }
 
+  const avatarUrl = user.avatar !== null && user.avatar !== "" ? user.avatar : null;
   const avatarBusy = uploadAvatar.isPending || deleteAvatar.isPending;
   const nameChanged = fullName.trim() !== user.fullName;
 
@@ -143,7 +150,9 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
     }
 
     try {
-      await uploadAvatar.mutateAsync(file);
+      const cropped = await cropImage(file, "avatar");
+      if (cropped === null) return;
+      await uploadAvatar.mutateAsync(cropped);
       await refetch();
       toast({ title: "Đã cập nhật ảnh đại diện", variant: "success" });
     } catch (error) {
@@ -172,11 +181,20 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-4">
-        <div className="relative size-20 shrink-0 overflow-hidden rounded-full border border-border bg-secondary">
-          {user.avatar !== null && user.avatar !== "" ? (
+        <button
+          type="button"
+          disabled={avatarUrl === null || avatarBusy}
+          aria-label={avatarUrl === null ? "Chưa có ảnh đại diện" : "Xem ảnh đại diện"}
+          title={avatarUrl === null ? undefined : "Nhấn để xem ảnh lớn"}
+          onClick={() => {
+            if (avatarUrl !== null) setAvatarViewerOpen(true);
+          }}
+          className="relative size-20 shrink-0 overflow-hidden rounded-full border border-border bg-secondary outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring enabled:cursor-zoom-in"
+        >
+          {avatarUrl !== null ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={user.avatar}
+              src={avatarUrl}
               alt={`Ảnh đại diện của ${user.fullName}`}
               className="size-full object-cover"
               loading="lazy"
@@ -193,7 +211,7 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
               <Loader2 className="size-5 animate-spin text-foreground" aria-hidden />
             </span>
           )}
-        </div>
+        </button>
 
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
@@ -224,9 +242,7 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
                 size="lg"
                 className="h-9 gap-1.5"
                 disabled={avatarBusy}
-                onClick={() => {
-                  void handleRemoveAvatar();
-                }}
+                onClick={() => setDeleteAvatarConfirmOpen(true)}
               >
                 <Trash2 className="size-4" aria-hidden />
                 Xoá ảnh
@@ -371,6 +387,33 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
           </Button>
         </div>
       </div>
+      <ConfirmDialog
+        open={deleteAvatarConfirmOpen}
+        onOpenChange={setDeleteAvatarConfirmOpen}
+        title="Xoá ảnh đại diện?"
+        description="Ảnh đại diện hiện tại sẽ bị gỡ khỏi tài khoản của bạn."
+        confirmLabel="Xoá ảnh"
+        destructive
+        loading={deleteAvatar.isPending}
+        onConfirm={() => {
+          void handleRemoveAvatar().finally(() => {
+            setDeleteAvatarConfirmOpen(false);
+          });
+        }}
+      />
+      <GalleryLightbox
+        open={avatarViewerOpen}
+        onOpenChange={setAvatarViewerOpen}
+        images={
+          avatarUrl !== null
+            ? [{ id: 0, url: avatarUrl, alt: `Ảnh đại diện của ${user.fullName}` }]
+            : []
+        }
+        alt={`Ảnh đại diện của ${user.fullName}`}
+        index={0}
+        onIndexChange={() => {}}
+      />
+      {cropDialog}
     </div>
   );
 }

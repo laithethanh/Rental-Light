@@ -1,6 +1,6 @@
 import type { UploadResult } from "@repo/api-client";
 import { createUploadApi } from "@repo/api-client";
-import { Button } from "@repo/ui";
+import { Button, useImageCrop } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import {
   ImagePlus,
@@ -128,6 +128,7 @@ export function IdentityImageSlot({
 }: IdentityImageSlotProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const { crop: cropImage, dialog: cropDialog } = useImageCrop();
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [broken, setBroken] = useState(false);
@@ -167,7 +168,9 @@ export function IdentityImageSlot({
 
     setUploading(true);
     try {
-      const result = await uploadApi.upload("kyc", file);
+      const cropped = await cropImage(file, "kyc");
+      if (cropped === null) return;
+      const result = await uploadApi.upload("kyc", cropped);
       setBroken(false);
       onUploaded(result);
     } catch (uploadError) {
@@ -308,6 +311,7 @@ export function IdentityImageSlot({
         onOpenChange={setViewerOpen}
         images={showPreview ? [{ url: previewUrl, alt: label, caption: label }] : []}
       />
+      {cropDialog}
     </div>
   );
 }

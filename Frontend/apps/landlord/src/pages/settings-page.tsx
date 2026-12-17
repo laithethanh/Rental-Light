@@ -1,7 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { changePasswordSchema, type ChangePasswordInput } from "@repo/contracts";
-import type { UploadResult } from "@repo/api-client";
 import type { SessionInfo } from "@repo/types";
 import {
   Button,
@@ -10,6 +9,7 @@ import {
   Tabs,
   TextField,
   toast,
+  useImageCrop,
 } from "@repo/ui";
 import { useSession } from "@repo/ui/vite";
 import {
@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   KeyRound,
   Laptop,
+  Loader2,
   LogOut,
   Mail,
   MonitorSmartphone,
@@ -27,18 +28,18 @@ import {
   TriangleAlert,
   UserRound,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { FileUploadField } from "../components/ui/file-upload-field";
 import { PasswordStrength } from "../components/auth/password-strength";
 import {
   ContactChangeDialog,
   type ContactChannel,
 } from "../components/settings/contact-change-dialog";
 import { PageHeader } from "../components/ui/page-header";
+import { ImageViewer } from "../components/ui/image-viewer";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
-import { accountAuthApi, meApi } from "../lib/account-api";
+import { accountAuthApi, meApi, uploadApi } from "../lib/account-api";
 import { getErrorMessage } from "../lib/errors";
 import { formatDateTimeValue, formatRelative, getInitials } from "../lib/format";
 import { parseUserAgent } from "../lib/user-agent";
@@ -46,6 +47,7 @@ import { queryKeys } from "../lib/query-keys";
 
 const TAB_VALUES = ["account", "security", "sessions", "danger"] as const;
 type TabValue = (typeof TAB_VALUES)[number];
+const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
 
 const isTabValue = (value: string | null): value is TabValue =>
   value !== null && (TAB_VALUES as readonly string[]).includes(value);
@@ -157,8 +159,13 @@ function AccountTab() {
   const session = useSession();
   const queryClient = useQueryClient();
   const user = session.user;
+  const { crop: cropImage, dialog: cropDialog } = useImageCrop();
 
-  const [avatarFiles, setAvatarFiles] = useState<UploadResult[]>([]);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [avatarViewerOpen, setAvatarViewerOpen] = useState(false);
+  const [deleteAvatarConfirmOpen, setDeleteAvatarConfirmOpen] = useState(false);
   const [contactDialog, setContactDialog] = useState<ContactChannel | null>(null);
 
   const nameForm = useForm<{ fullName: string }>({
@@ -185,7 +192,14 @@ function AccountTab() {
     mutationFn: (mediaId: number) => meApi.attachAvatar(mediaId),
     onSuccess: async () => {
       toast.success("Đã cập nhật ảnh đại diện.");
-      setAvatarFiles([]);
+      await session.refetch();
+    },
+  });
+
+  const deleteAvatarMutation = useMutation({
+    mutationFn: () => meApi.deleteAvatar(),
+    onSuccess: async () => {
+      toast.success("Đã xoá ảnh đại diện.");
       await session.refetch();
     },
     onError: (error) => {
@@ -195,11 +209,42 @@ function AccountTab() {
 
   if (user === null) return null;
 
+  const avatarUrl =
+    user.avatar !== null && user.avatar.trim() !== "" ? user.avatar : null;
+
+  const handleAvatarSubmit = async (file: File | undefined) => {
+    if (file === undefined || avatarBusy) return;
+    setAvatarError(null);
+
+    if (!file.type.startsWith("image/")) {
+      setAvatarError("Vui lòng chọn ảnh PNG, JPG hoặc WEBP.");
+      return;
+    }
+
+    if (file.size > MAX_AVATAR_BYTES) {
+      setAvatarError("Ảnh đại diện cần nhỏ hơn 10MB.");
+      return;
+    }
+
+    setAvatarBusy(true);
+    try {
+      const cropped = await cropImage(file, "avatar");
+      if (cropped === null) return;
+      const uploaded = await uploadApi.upload("avatar", cropped);
+      await avatarMutation.mutateAsync(uploaded.mediaId);
+    } catch (error) {
+      const message = getErrorMessage(error);
+      setAvatarError(message);
+      toast.error(message);
+    } finally {
+      setAvatarBusy(false);
+      if (avatarInputRef.current !== null) avatarInputRef.current.value = "";
+    }
+  };
+
   const handleNameSubmit = nameForm.handleSubmit((values) => {
     nameMutation.mutate(values.fullName.trim());
   });
-
-  const uploadedAvatar = avatarFiles[avatarFiles.length - 1];
 
   return (
     <div className="space-y-5">
@@ -209,39 +254,74 @@ function AccountTab() {
       >
         <div className="grid gap-5 sm:grid-cols-[auto_1fr] sm:items-start">
           <div className="flex flex-col items-center gap-3">
-            <div className="grid size-20 place-items-center overflow-hidden rounded-full bg-primary/10 text-xl font-semibold text-primary">
-              {user.avatar !== null ? (
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="sr-only"
+              disabled={avatarBusy}
+              onChange={(event) => {
+                void handleAvatarSubmit(event.target.files?.[0]);
+              }}
+            />
+            <button
+              type="button"
+              disabled={avatarUrl === null || avatarBusy}
+              aria-label={avatarUrl === null ? "Chưa có ảnh đại diện" : "Xem ảnh đại diện"}
+              title={avatarUrl === null ? undefined : "Nhấn để xem ảnh lớn"}
+              onClick={() => {
+                if (avatarUrl !== null) setAvatarViewerOpen(true);
+              }}
+              className="group relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/10 text-xl font-semibold text-primary outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring enabled:cursor-zoom-in"
+            >
+              {avatarUrl !== null ? (
                 <img
-                  src={user.avatar}
+                  src={avatarUrl}
                   alt={user.fullName}
                   className="size-full object-cover"
                 />
               ) : (
                 getInitials(user.fullName)
               )}
+              {avatarBusy ? (
+                <span className="absolute inset-0 grid place-items-center bg-background/60">
+                  <Loader2 className="size-5 animate-spin text-foreground" aria-hidden />
+                </span>
+              ) : null}
+            </button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={avatarBusy}
+                loading={avatarBusy}
+                onClick={() => avatarInputRef.current?.click()}
+                leftIcon={<Camera className="size-3.5" strokeWidth={1.9} aria-hidden />}
+              >
+                Đổi ảnh
+              </Button>
+              {avatarUrl !== null ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-destructive hover:bg-destructive/10"
+                  disabled={avatarBusy}
+                  loading={deleteAvatarMutation.isPending}
+                  onClick={() => setDeleteAvatarConfirmOpen(true)}
+                  leftIcon={<Trash2 className="size-3.5" strokeWidth={1.9} aria-hidden />}
+                >
+                  Xoá ảnh
+                </Button>
+              ) : null}
             </div>
-            <FileUploadField
-              label="Ảnh đại diện"
-              purpose="avatar"
-              accept="image/*"
-              value={avatarFiles}
-              onChange={setAvatarFiles}
-              hint="PNG/JPG, tối đa 10MB."
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={uploadedAvatar === undefined}
-              loading={avatarMutation.isPending}
-              onClick={() => {
-                if (uploadedAvatar !== undefined) {
-                  avatarMutation.mutate(uploadedAvatar.mediaId);
-                }
-              }}
-              leftIcon={<Camera className="size-3.5" strokeWidth={1.9} aria-hidden />}
-            >
-              Lưu ảnh đại diện
-            </Button>
+            <p className="text-xs text-muted-foreground">
+              PNG, JPG hoặc WEBP, tối đa 10MB.
+            </p>
+            {avatarError !== null ? (
+              <p role="alert" className="text-xs font-medium text-destructive">
+                {avatarError}
+              </p>
+            ) : null}
           </div>
 
           <form
@@ -316,6 +396,34 @@ function AccountTab() {
           }}
         />
       ) : null}
+
+      {cropDialog}
+      <ImageViewer
+        open={avatarViewerOpen}
+        onOpenChange={setAvatarViewerOpen}
+        images={
+          avatarUrl !== null
+            ? [{ url: avatarUrl, alt: `Ảnh đại diện của ${user.fullName}` }]
+            : []
+        }
+      />
+      <ConfirmDialog
+        open={deleteAvatarConfirmOpen}
+        onOpenChange={setDeleteAvatarConfirmOpen}
+        variant="destructive"
+        title="Xoá ảnh đại diện?"
+        description="Ảnh đại diện hiện tại sẽ bị gỡ khỏi tài khoản của bạn."
+        confirmLabel="Xoá ảnh"
+        loading={deleteAvatarMutation.isPending}
+        onConfirm={async () => {
+          try {
+            await deleteAvatarMutation.mutateAsync();
+            setDeleteAvatarConfirmOpen(false);
+          } catch {
+            setDeleteAvatarConfirmOpen(false);
+          }
+        }}
+      />
     </div>
   );
 }

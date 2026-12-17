@@ -16,6 +16,32 @@ export type UploadPurpose =
   | "app_logo"
   | "bank_qr";
 
+export interface UploadImageSpec {
+  aspectWidth: number;
+  aspectHeight: number;
+  maxEdge: number;
+  label: string;
+}
+
+export const UPLOAD_IMAGE_SPECS: Record<UploadPurpose, UploadImageSpec | null> = {
+  avatar: { aspectWidth: 1, aspectHeight: 1, maxEdge: 512, label: "ảnh đại diện" },
+  house: { aspectWidth: 4, aspectHeight: 3, maxEdge: 1600, label: "ảnh nhà" },
+  room: { aspectWidth: 4, aspectHeight: 3, maxEdge: 1600, label: "ảnh phòng" },
+  listing: { aspectWidth: 16, aspectHeight: 10, maxEdge: 1600, label: "ảnh tin đăng" },
+  maintenance: { aspectWidth: 1, aspectHeight: 1, maxEdge: 1600, label: "ảnh sự cố" },
+  payment_proof: null,
+  meter_reading: null,
+  kyc: { aspectWidth: 8, aspectHeight: 5, maxEdge: 1600, label: "ảnh giấy tờ" },
+  contract_pdf: null,
+  handover: { aspectWidth: 3, aspectHeight: 2, maxEdge: 1600, label: "ảnh biên bản bàn giao" },
+  chat_attachment: null,
+  app_logo: { aspectWidth: 1, aspectHeight: 1, maxEdge: 1024, label: "logo" },
+  bank_qr: null,
+};
+
+export const getUploadImageSpec = (purpose: UploadPurpose): UploadImageSpec | null =>
+  UPLOAD_IMAGE_SPECS[purpose];
+
 export interface UploadResult {
   mediaId: number;
   objectKey: string;

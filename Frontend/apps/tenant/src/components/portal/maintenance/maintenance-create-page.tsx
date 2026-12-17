@@ -21,6 +21,7 @@ import {
 } from "react";
 import type { MaintenancePriority } from "@repo/types";
 import { getApiErrorMessage } from "@repo/api-client";
+import { useImageCrop } from "@repo/ui";
 import { EmptyState } from "@/components/data/empty-state";
 import { SkeletonCard } from "@/components/data/skeleton-card";
 import { Alert } from "@/components/feedback/alert";
@@ -61,6 +62,7 @@ export function MaintenanceCreatePage() {
   const { toast } = useToast();
   const contractsQuery = useActiveContractsForMaintenance();
   const createMutation = useCreateMaintenance();
+  const { crop: cropImage, dialog: cropDialog } = useImageCrop();
 
   const contracts = useMemo(
     () => contractsQuery.data ?? [],
@@ -126,7 +128,7 @@ export function MaintenanceCreatePage() {
   }, []);
 
   const handleFiles = useCallback(
-    (files: File[]) => {
+    async (files: File[]) => {
       const remaining = MAX_IMAGES - itemsRef.current.length;
 
       if (remaining <= 0) {
@@ -167,7 +169,18 @@ export function MaintenanceCreatePage() {
         return;
       }
 
-      const newItems: UploadGridItem[] = accepted.map(({ id, file }) => ({
+      const cropped: { id: string; file: File }[] = [];
+      for (const { id, file } of accepted) {
+        const result = await cropImage(file, "maintenance");
+        if (result === null) break;
+        cropped.push({ id, file: result });
+      }
+
+      if (cropped.length === 0) {
+        return;
+      }
+
+      const newItems: UploadGridItem[] = cropped.map(({ id, file }) => ({
         id,
         file,
         previewUrl: URL.createObjectURL(file),
@@ -175,11 +188,11 @@ export function MaintenanceCreatePage() {
       }));
 
       setItems((previous) => [...previous, ...newItems]);
-      accepted.forEach(({ id, file }) => {
+      cropped.forEach(({ id, file }) => {
         void uploadOne(id, file);
       });
     },
-    [toast, uploadOne],
+    [cropImage, toast, uploadOne],
   );
 
   const handleRemove = useCallback((id: string) => {
@@ -550,7 +563,9 @@ export function MaintenanceCreatePage() {
             items={items}
             max={MAX_IMAGES}
             disabled={createMutation.isPending}
-            onFiles={handleFiles}
+            onFiles={(files) => {
+              void handleFiles(files);
+            }}
             onRemove={handleRemove}
             onRetry={handleRetry}
           />
@@ -591,6 +606,7 @@ export function MaintenanceCreatePage() {
           </Button>
         </div>
       </form>
+      {cropDialog}
     </div>
   );
 }

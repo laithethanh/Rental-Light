@@ -190,7 +190,7 @@ export type {
   UpdateRoomStatusInput,
   UpdateServiceInput,
 } from "./landlordProperty";
-export { createUploadApi } from "./upload";
-export type { UploadApi, UploadPurpose, UploadResult } from "./upload";
+export { createUploadApi, getUploadImageSpec, UPLOAD_IMAGE_SPECS } from "./upload";
+export type { UploadApi, UploadImageSpec, UploadPurpose, UploadResult } from "./upload";
 export { createFileApi } from "./files";
 export type { FileApi, SignedFileResult } from "./files";

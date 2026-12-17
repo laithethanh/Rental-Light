@@ -1,5 +1,5 @@
 ﻿import { createUploadApi, type UploadPurpose, type UploadResult } from "@repo/api-client";
-import { Button, Field } from "@repo/ui";
+import { Button, Field, useImageCrop } from "@repo/ui";
 import { FileText, Image as ImageIcon, Loader2, UploadCloud, X } from "lucide-react";
 import {
   useId,
@@ -55,6 +55,7 @@ export function FileUploadField({
 }: FileUploadFieldProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const { crop: cropImage, dialog: cropDialog } = useImageCrop();
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -97,8 +98,10 @@ export function FileUploadField({
     const uploaded: UploadResult[] = [];
     try {
       for (const file of accepted) {
+        const cropped = await cropImage(file, purpose);
+        if (cropped === null) break;
         try {
-          uploaded.push(await uploadApi.upload(purpose, file));
+          uploaded.push(await uploadApi.upload(purpose, cropped));
         } catch (uploadError) {
           setLocalError(
             `Tải tệp "${file.name}" thất bại: ${getErrorMessage(uploadError)}`,
@@ -127,7 +130,8 @@ export function FileUploadField({
   };
 
   return (
-    <Field
+    <>
+      <Field
       id={inputId}
       label={label}
       hint={
@@ -261,7 +265,9 @@ export function FileUploadField({
           </ul>
         ) : null}
       </div>
-    </Field>
+      </Field>
+      {cropDialog}
+    </>
   );
 }
 

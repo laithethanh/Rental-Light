@@ -1,4 +1,6 @@
-import type { SVGProps } from "react";
+"use client";
+
+import { useId, type SVGProps } from "react";
 import { cn } from "./lib/cn";
 
 export const BRAND_NAME = "Rental Light";
@@ -8,6 +10,10 @@ export function BrandMark({
   className,
   ...props
 }: SVGProps<SVGSVGElement>) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const gid = (name: string) => `rl-${name}-${uid}`;
+  const url = (name: string) => `url(#${gid(name)})`;
+
   return (
     <svg
       viewBox="-.5 -.5 266 266"
@@ -20,7 +26,7 @@ export function BrandMark({
     >
       <defs>
         <radialGradient
-          id="rl-g1"
+          id={gid("g1")}
           gradientUnits="userSpaceOnUse"
           cx="75"
           cy="46.805"
@@ -30,7 +36,7 @@ export function BrandMark({
           <stop offset="1" stopColor="#93c5fd" />
         </radialGradient>
         <radialGradient
-          id="rl-g2"
+          id={gid("g2")}
           gradientUnits="userSpaceOnUse"
           gradientTransform="translate(175.875 56.736) rotate(60) scale(1 0.5) translate(-175.875 -56.736)"
           cx="175.875"
@@ -41,7 +47,7 @@ export function BrandMark({
           <stop offset="1" stopColor="#2563eb" />
         </radialGradient>
         <linearGradient
-          id="rl-g3"
+          id={gid("g3")}
           gradientUnits="userSpaceOnUse"
           x1="131.328"
           y1="160.52"
@@ -54,7 +60,7 @@ export function BrandMark({
           <stop offset="1" stopColor="#bfdbfe" />
         </linearGradient>
         <radialGradient
-          id="rl-g10"
+          id={gid("g10")}
           gradientUnits="userSpaceOnUse"
           cx="86.92"
           cy="177.524"
@@ -65,7 +71,7 @@ export function BrandMark({
           <stop offset="1" stopColor="#60a5fa" />
         </radialGradient>
         <linearGradient
-          id="rl-g12"
+          id={gid("g12")}
           gradientUnits="userSpaceOnUse"
           x1="132.048"
           y1="252.942"
@@ -78,7 +84,7 @@ export function BrandMark({
           <stop offset="1" stopColor="#93c5fd" />
         </linearGradient>
         <radialGradient
-          id="rl-g13"
+          id={gid("g13")}
           gradientUnits="userSpaceOnUse"
           cx="99.827"
           cy="215.636"
@@ -92,27 +98,27 @@ export function BrandMark({
       </defs>
       <path
         d="M147.7 176.59l14.24-1.65c23.48-4.68 31.47-15.04 42.11-31.84 6.22-8.96 8.08-14.94 11.06-21.58l-20.42 4.57 9.64-6.23 14.7-11.79c4.75-7 8.74-44.79 2.04-62.99l-3.21-10.36-10.58 17.35-18.2 18.57-23.2 16.27-10.89 26.97.61-21.87-7.95 4.73c-28.29 16.84-31.11 23.58-36.41 45.73l4.17 4.35 9.59 8.47 4.83 3.6 25.72-20.94 21.7-22 16.53-19.32c.96.45-18.66 33.31-52.93 62.18l-5.58 4.29 8 9.42Z"
-        fill="url(#rl-g3)"
+        fill={url("g3")}
       />
       <path
         d="M125.89 24.78 30.37 106.13c-12.5 11.2-3.2 23.9 10.15 24.07H63.1V124.13a6.5 6.5 0 00-6.5-6.5H40.12l92.22-82.56Z"
-        fill="url(#rl-g2)"
+        fill={url("g2")}
       />
       <path
         d="M206.06 159.14l-4.15 3.71-.2 41.76a8.2 8.2 0 01-9.2 6.41l-34.07.04-62.71-.03-2.67 2.81a6.38 6.38 0 004.14 10.17l49.24-.06 48.83.05a20.56 20.56 0 0019.78-20.73l-.1-43.72Z"
-        fill="url(#rl-g12)"
+        fill={url("g12")}
       />
       <path
         d="M135.27 163.1l-17.53 14.62-17.18 10.35-13.86 7.92 5.95 2.23c9 3.2 34.79 12.19 74.35-15.36 11.69-4.42-8.46-.58-19.3-6.27Z"
-        fill="url(#rl-g13)"
+        fill={url("g13")}
       />
       <path
         d="M100.53 137.24l-2.5 3.73c-3.35 4.99-10.07 22.84-10.04 37.74l.01 6.51 17.61-9.8 24.22-16.53-18.59-16.42-1.63 8.66-1.69-9.21Z"
-        fill="url(#rl-g10)"
+        fill={url("g10")}
       />
       <path
         d="M132.34 35.07l40.01 35.24 10.91-8.63-41.66-36.37a18.85 18.85 0 00-15.71-.53Z"
-        fill="url(#rl-g1)"
+        fill={url("g1")}
       />
       <path d="M50.1 129.8V188.35a6.5 6.5 0 0013 0V129.8Z" fill="#1d4ed8" />
       <path
