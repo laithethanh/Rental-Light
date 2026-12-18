@@ -20,7 +20,7 @@ const SUMMARY_STATUS_NOTE: Partial<
   Record<LandlordSubscription["status"], string>
 > = {
   locked:
-    "Các thao tác ghi trên nhà đang tạm chặn cho đến khi hóa đơn còn nợ được thanh toán.",
+    "Cấu hình nhà, phòng, dịch vụ, ảnh và tạo hợp đồng mới đang tạm chặn cho đến khi hóa đơn còn nợ được thanh toán. Bạn vẫn xem, sửa và thanh toán hóa đơn bình thường.",
   canceled:
     "Gói quản lý đã bị hủy. Vui lòng liên hệ bộ phận hỗ trợ nếu bạn cần tiếp tục quản lý nhà.",
 };

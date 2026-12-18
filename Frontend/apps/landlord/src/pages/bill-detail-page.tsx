@@ -23,9 +23,7 @@ import { MetricCard } from "../components/ui/metric-card";
 import { MoneyText } from "../components/ui/money-text";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
-import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useBillActions, useBillDetail } from "../hooks/use-bills";
-import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import {
   BILL_TONE,
@@ -49,7 +47,6 @@ export function BillDetailPage() {
   const bill = detailQuery.data?.bill;
   const houseId = routeHouseValid ? routeHouseId : (bill?.houseId ?? null);
 
-  const subscription = useHouseWritable(houseId);
   const canViewPayments = permissions.has(PERMISSION_CODES.PAYMENT_VIEW);
   const canConfirmPayment = permissions.has(PERMISSION_CODES.PAYMENT_CONFIRM);
 
@@ -142,13 +139,11 @@ export function BillDetailPage() {
 
   const detail = detailQuery.data;
   const currentBill = detail.bill;
-  const locked = subscription.locked;
   const canManage = permissions.has(PERMISSION_CODES.BILL_MANAGE);
-  const canEdit = canManage && !locked && currentBill.status === "draft";
-  const canIssue = canManage && !locked && currentBill.status === "draft";
+  const canEdit = canManage && currentBill.status === "draft";
+  const canIssue = canManage && currentBill.status === "draft";
   const canCancel =
     canManage &&
-    !locked &&
     (currentBill.status === "draft" || currentBill.status === "unpaid");
 
   const typeLabel =
@@ -211,7 +206,6 @@ export function BillDetailPage() {
               {canEdit ? (
                 <Button
                   variant="outline"
-                  disabled={locked}
                   leftIcon={<Pencil className="size-4" strokeWidth={1.9} aria-hidden />}
                   onClick={() => setEditOpen(true)}
                 >
@@ -220,7 +214,6 @@ export function BillDetailPage() {
               ) : null}
               {canIssue ? (
                 <Button
-                  disabled={locked}
                   leftIcon={<Send className="size-4" strokeWidth={1.9} aria-hidden />}
                   onClick={() => setIssueOpen(true)}
                 >
@@ -230,7 +223,6 @@ export function BillDetailPage() {
               {canCancel ? (
                 <Button
                   variant="outline"
-                  disabled={locked}
                   leftIcon={<Ban className="size-4" strokeWidth={1.9} aria-hidden />}
                   onClick={() => setCancelOpen(true)}
                 >
@@ -240,10 +232,6 @@ export function BillDetailPage() {
             </>
           }
         />
-
-        {locked ? (
-          <SubscriptionLockBanner description="Gia hạn gói để sửa, phát hành hoặc hủy hóa đơn của nhà này." />
-        ) : null}
 
         <div className="grid gap-3 sm:grid-cols-3">
           <MetricCard
@@ -352,7 +340,6 @@ export function BillDetailPage() {
                 bill={currentBill}
                 houseId={currentBill.houseId}
                 canCollectCash={canConfirmPayment}
-                locked={locked}
               />
             ) : null}
           </div>

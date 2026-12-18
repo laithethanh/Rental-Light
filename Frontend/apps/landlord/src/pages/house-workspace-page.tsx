@@ -206,6 +206,7 @@ export function HouseWorkspacePage() {
         ) : tab === "rooms" ? (
           <RoomsTab
             houseId={house.id}
+            roomCount={summary.roomsCount}
             canManage={canManageRoom}
             locked={locked}
           />

@@ -116,6 +116,8 @@ export const queryKeys = {
   signedFile: (mediaId: number) =>
     ["landlord", "file", "signed", mediaId] as const,
   subscriptions: () => ["landlord", "subscriptions"] as const,
+  subscriptionPricing: () =>
+    ["landlord", "subscription", "pricing"] as const,
   subscription: (houseId: number) => ["landlord", "subscription", houseId] as const,
   permissions: (userId: number | null) =>
     ["landlord", "me", "permissions", userId] as const,

@@ -95,7 +95,7 @@ export const AppSetting = defineModel<AppSettingAttributes, AppSettingCreationAt
     subscriptionGraceDays: {
       type: DataTypes.TINYINT.UNSIGNED,
       allowNull: false,
-      defaultValue: 3,
+      defaultValue: 7,
     },
     subscriptionWarnDaysBefore: {
       type: DataTypes.TINYINT.UNSIGNED,

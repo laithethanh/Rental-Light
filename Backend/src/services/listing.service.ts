@@ -71,7 +71,7 @@ const readSettings = async (): Promise<AppSettingAttributes> => {
     settings ?? ({
       vatPercent: '8',
       subscriptionPricePerRoom: '10000',
-      subscriptionGraceDays: 3,
+      subscriptionGraceDays: 7,
       subscriptionWarnDaysBefore: 3,
     } as unknown as AppSettingAttributes)
   );

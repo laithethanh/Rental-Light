@@ -4,9 +4,10 @@ import type { ResourceScope } from '../types/rbac';
 import { appError } from '../utils/AppError';
 
 /**
- * Blocks house-scoped write operations while the landlord's management-fee
- * subscription for that house is locked. Reads, payments and buying listings
- * stay available, and platform administrators are exempt.
+ * Blocks house configuration writes while the landlord's management-fee
+ * subscription for that house is locked. Reads, existing contract/billing
+ * operations, payments and buying listings stay available, and platform
+ * administrators are exempt.
  */
 export const requireHouseSubscriptionWritable = (
   resolveScope: (req: Request) => Promise<ResourceScope>,

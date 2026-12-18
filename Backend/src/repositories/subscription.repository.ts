@@ -1,4 +1,4 @@
-import { QueryTypes, type Transaction } from 'sequelize';
+import { Op, QueryTypes, type Transaction } from 'sequelize';
 import { sequelize } from '../config/database';
 import {
   LandlordSubscription,
@@ -83,6 +83,56 @@ export const listAllSubscriptions = async (): Promise<SubscriptionInstance[]> =>
   (await LandlordSubscription.findAll({
     order: [['houseId', 'ASC']],
   })) as SubscriptionInstance[];
+
+export const listSubscriptionHouseIds = async (): Promise<number[]> => {
+  const rows = (await LandlordSubscription.findAll({
+    attributes: ['houseId'],
+    raw: true,
+  })) as unknown as Array<{ houseId: number }>;
+  return rows.map((row) => Number(row.houseId));
+};
+
+export const listSubscriptionHouseIdsByLandlord = async (
+  landlordId: number,
+): Promise<number[]> => {
+  const rows = (await LandlordSubscription.findAll({
+    where: { landlordId },
+    attributes: ['houseId'],
+    raw: true,
+  })) as unknown as Array<{ houseId: number }>;
+  return rows.map((row) => Number(row.houseId));
+};
+
+export const cancelOpenInvoices = async (
+  subscriptionId: number,
+  transaction: Transaction,
+): Promise<number> => {
+  const [affected] = await SubscriptionInvoice.update(
+    { status: 'canceled' },
+    {
+      where: {
+        subscriptionId,
+        status: { [Op.in]: ['pending', 'overdue'] },
+      },
+      transaction,
+    },
+  );
+  return affected;
+};
+
+export const cancelPendingPayments = async (
+  subscriptionId: number,
+  transaction: Transaction,
+): Promise<number> => {
+  const [affected] = await SubscriptionPayment.update(
+    { status: 'canceled' },
+    {
+      where: { subscriptionId, status: 'pending' },
+      transaction,
+    },
+  );
+  return affected;
+};
 
 export const createSubscription = async (
   values: LandlordSubscriptionCreationAttributes,

@@ -8,6 +8,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { getErrorMessage, getFieldErrors } from "../../lib/errors";
 import { sanitizeMoneyInput, toMoneyInput } from "../../lib/property";
+import { SubscriptionFeeEstimate } from "../subscription/subscription-fee-estimate";
 
 const moneyField = z
   .string()
@@ -66,6 +67,7 @@ export interface RoomFormModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   room: Room | null;
+  estimatedRoomCount: number;
   onSubmit: (input: CreateRoomInput | UpdateRoomInput) => Promise<void>;
 }
 
@@ -73,6 +75,7 @@ export function RoomFormModal({
   open,
   onOpenChange,
   room,
+  estimatedRoomCount,
   onSubmit,
 }: RoomFormModalProps) {
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -181,6 +184,8 @@ export function RoomFormModal({
             {submitError}
           </div>
         ) : null}
+
+        <SubscriptionFeeEstimate roomCount={estimatedRoomCount} />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField

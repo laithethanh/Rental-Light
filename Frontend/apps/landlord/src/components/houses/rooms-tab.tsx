@@ -43,11 +43,17 @@ const isRoomStatus = (value: string): value is RoomStatus =>
 
 export interface RoomsTabProps {
   houseId: number;
+  roomCount: number;
   canManage: boolean;
   locked: boolean;
 }
 
-export function RoomsTab({ houseId, canManage, locked }: RoomsTabProps) {
+export function RoomsTab({
+  houseId,
+  roomCount,
+  canManage,
+  locked,
+}: RoomsTabProps) {
   const queryClient = useQueryClient();
   const canCreate = canManage;
   const canDelete = canManage;
@@ -291,6 +297,9 @@ export function RoomsTab({ houseId, canManage, locked }: RoomsTabProps) {
           if (!open) setEditingRoom(null);
         }}
         room={editingRoom}
+        estimatedRoomCount={
+          editingRoom === null ? roomCount + 1 : roomCount
+        }
         onSubmit={async (input) => {
           await saveRoom.mutateAsync(input);
         }}

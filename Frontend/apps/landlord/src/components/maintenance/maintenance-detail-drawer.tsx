@@ -52,7 +52,6 @@ export interface MaintenanceDetailDrawerProps {
   onOpenChange: (open: boolean) => void;
   canManage: boolean;
   canBill: boolean;
-  locked: boolean;
   onOpenBill?: (billId: number) => void;
 }
 
@@ -63,7 +62,6 @@ export function MaintenanceDetailDrawer({
   onOpenChange,
   canManage,
   canBill,
-  locked,
   onOpenBill,
 }: MaintenanceDetailDrawerProps) {
   const detailQuery = useMaintenanceDetail(open ? requestId : null);
@@ -84,7 +82,7 @@ export function MaintenanceDetailDrawer({
     );
   }
 
-  const writable = canManage && !locked;
+  const writable = canManage;
   const canAssign = writable && request.status === "open";
   const canProcess = writable && request.status === "assigned";
   const canFix = writable && request.status === "processing";
@@ -93,7 +91,6 @@ export function MaintenanceDetailDrawer({
   const canCharge =
     canManage &&
     canBill &&
-    !locked &&
     request.status === "fixed" &&
     request.costBearer === "tenant" &&
     request.contractId !== null &&
@@ -149,12 +146,6 @@ export function MaintenanceDetailDrawer({
       }
     >
       <div className="space-y-5">
-        {locked ? (
-          <p className="rounded-lg border border-status-red-fg/25 bg-status-red-bg/50 px-3 py-2 text-xs text-status-red-fg">
-            Gói quản lý đã khóa. Gia hạn để tiếp tục xử lý yêu cầu.
-          </p>
-        ) : null}
-
         <section className="grid gap-2.5 sm:grid-cols-2">
           <Meta label="Mức ưu tiên">
             <StatusBadge domain="maintenance_priority" status={request.priority} />

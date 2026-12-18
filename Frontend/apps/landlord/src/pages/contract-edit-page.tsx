@@ -13,11 +13,9 @@ import {
   type ContractTermsErrors,
   type ContractTermsValues,
 } from "../components/contracts/contract-form-fields";
-import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, LoadingBlock, PageSkeleton } from "../components/ui/states";
 import { useContractActions, useContractDetail } from "../hooks/use-contracts";
-import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import { formatVnd } from "../lib/format";
 import { landlordDepositApi } from "../lib/lease-api";
@@ -79,8 +77,6 @@ export function ContractEditPage() {
 function ContractEditForm({ contract }: { contract: ContractDetail }) {
   const navigate = useNavigate();
   const actions = useContractActions(contract.id);
-  const subscription = useHouseWritable(contract.room.house.id);
-  const locked = subscription.locked;
   const [terms, setTerms] = useState<ContractTermsValues>(() =>
     termsFromContract(contract),
   );
@@ -210,10 +206,6 @@ function ContractEditForm({ contract }: { contract: ContractDetail }) {
         }
       />
 
-      {locked ? (
-        <SubscriptionLockBanner description="Gia hạn gói quản lý của nhà này để chỉnh sửa hợp đồng." />
-      ) : null}
-
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <div className="space-y-4">
           <section className="surface-panel space-y-4 p-4 sm:p-5">
@@ -289,7 +281,6 @@ function ContractEditForm({ contract }: { contract: ContractDetail }) {
             <Button
               onClick={() => void submit()}
               loading={actions.update.isPending}
-              disabled={locked}
               leftIcon={<Save />}
               fullWidth
             >

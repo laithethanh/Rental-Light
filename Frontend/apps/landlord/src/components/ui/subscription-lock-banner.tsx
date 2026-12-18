@@ -7,7 +7,7 @@ export interface SubscriptionLockBannerProps {
 }
 
 export function SubscriptionLockBanner({
-  description = "Gia hạn gói quản lý để tiếp tục thao tác trên nhà này.",
+  description = "Gia hạn gói quản lý để tiếp tục cấu hình nhà, phòng, dịch vụ, ảnh và tạo hợp đồng mới.",
   className,
 }: SubscriptionLockBannerProps) {
   return (

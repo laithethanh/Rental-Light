@@ -12,6 +12,7 @@ import { getErrorMessage, getFieldErrors } from "../../lib/errors";
 import { queryKeys } from "../../lib/query-keys";
 import { publicApi } from "../../lib/public-api";
 import { slugify } from "../../lib/property";
+import { SubscriptionFeeEstimate } from "../subscription/subscription-fee-estimate";
 import type { House } from "@repo/types";
 
 const slugSchema = z
@@ -192,6 +193,8 @@ export function HouseFormModal({
             {submitError}
           </div>
         ) : null}
+
+        <SubscriptionFeeEstimate />
 
         <section className="space-y-4">
           <div>

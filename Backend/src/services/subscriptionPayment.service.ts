@@ -5,6 +5,7 @@ import * as orderRepository from '../repositories/listing.repository';
 import * as repository from '../repositories/subscription.repository';
 import { appError } from '../utils/AppError';
 import { formatMoney } from '../utils/money';
+import { notify } from './notification.service';
 import {
   amountMatches,
   buildPaymentUrl,
@@ -228,6 +229,16 @@ export const handleVnpayIpn = async (
 
     if (invoice !== null && invoice.status !== 'paid') {
       await repository.saveInvoice(invoice, { status: 'paid', paidAt }, transaction);
+      await notify(
+        locked.landlordId,
+        'payment',
+        'Đã thanh toán phí quản lý',
+        `Đã ghi nhận thanh toán ${formatMoney(invoice.totalAmount)} đ cho hóa đơn kỳ ${invoice.periodStart} - ${invoice.periodEnd}. Gói quản lý đã hoạt động trở lại.`,
+        'subscription_invoice',
+        invoice.id,
+        ['in_app', 'push'],
+        { transaction },
+      );
     }
 
     const subscription = await repository.getSubscriptionById(

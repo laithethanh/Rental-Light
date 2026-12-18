@@ -26,6 +26,19 @@ const idempotencyKeyOf = (req: Request): string => {
   return key;
 };
 
+export const getSubscriptionPricing = async (
+  _req: Request,
+  res: Response,
+): Promise<void> => {
+  const pricing = await subscriptionService.getSubscriptionPricing();
+  ApiResponse.success(
+    res,
+    { pricing },
+    'Lấy bảng giá phí quản lý thành công.',
+    200,
+  );
+};
+
 export const listLandlordSubscriptions = async (
   req: Request,
   res: Response,

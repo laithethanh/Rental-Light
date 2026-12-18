@@ -19,9 +19,7 @@ import { sanitizeMeterInput } from "../lib/billing";
 import { PageHeader } from "../components/ui/page-header";
 import { SelectMenu } from "../components/ui/select-menu";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
-import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useBillActions } from "../hooks/use-bills";
-import { useHouseWritable } from "../hooks/use-house-writable";
 import {
   useHouseMeterServices,
   useHouseReadings,
@@ -126,8 +124,6 @@ interface MeterReadingsContentProps {
 
 function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps) {
   const navigate = useNavigate();
-  const subscription = useHouseWritable(houseId);
-  const locked = subscription.locked;
 
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -150,12 +146,11 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
   const assignments = useRoomServiceAssignments(roomIds);
 
   const prevPeriod = useMemo(() => previousPeriod(month, year), [month, year]);
-  const readingsQuery = useHouseReadings(houseId, month, year, !locked);
+  const readingsQuery = useHouseReadings(houseId, month, year);
   const prevReadingsQuery = useHouseReadings(
     houseId,
     prevPeriod.month,
     prevPeriod.year,
-    !locked,
   );
 
   const readings = useMemo(
@@ -366,14 +361,9 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
             month={month}
             year={year}
             onChange={changePeriod}
-            disabled={locked}
           />
         }
       />
-
-      {locked ? (
-        <SubscriptionLockBanner description="Gia hạn gói để tiếp tục ghi chỉ số và tạo hóa đơn cho nhà này." />
-      ) : null}
 
       {servicesQuery.isError ? (
         <ErrorBlock
@@ -391,7 +381,7 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
         />
       ) : null}
 
-      {!locked && readingsQuery.isError ? (
+      {readingsQuery.isError ? (
         <ErrorBlock
           error={readingsQuery.error}
           title="Không tải được chỉ số"
@@ -428,7 +418,7 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
                 ariaLabel="Chọn dịch vụ"
                 className="max-w-72 min-w-[11rem] font-medium"
                 value={serviceId === null ? "" : String(serviceId)}
-                disabled={locked || meterServices.length <= 1}
+                disabled={meterServices.length <= 1}
                 onChange={(value) => changeService(Number(value))}
                 options={meterServices.map((service) => ({
                   value: String(service.id),
@@ -486,7 +476,7 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
             <>
               <MeterReadingGrid
                 drafts={drafts}
-                disabled={locked || saveReadings.isPending}
+                disabled={saveReadings.isPending}
                 onPatch={patchReading}
                 onOpenHistory={(roomId) => {
                   const room = drafts.find((draft) => draft.roomId === roomId);
@@ -500,7 +490,7 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
               />
               <MeterReadingCards
                 drafts={drafts}
-                disabled={locked || saveReadings.isPending}
+                disabled={saveReadings.isPending}
                 onPatch={patchReading}
                 onOpenHistory={(roomId) => {
                   const room = drafts.find((draft) => draft.roomId === roomId);
@@ -521,7 +511,7 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
                 </p>
                 <Button
                   loading={saveReadings.isPending}
-                  disabled={locked || dirtyDrafts.length === 0}
+                  disabled={dirtyDrafts.length === 0}
                   leftIcon={<Save className="size-4" strokeWidth={1.9} aria-hidden />}
                   onClick={handleSave}
                 >

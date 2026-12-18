@@ -102,8 +102,9 @@ export function SubscriptionAlert({
                 Có nhà đang bị khóa do chưa thanh toán phí quản lý
               </p>
               <p className="mt-0.5 text-xs leading-relaxed text-status-red-fg/90">
-                {listHouseNames(locked, houses)}. Một số thao tác tạo/sửa đã
-                tạm chặn.
+                {listHouseNames(locked, houses)}. Cấu hình nhà, phòng, dịch vụ,
+                ảnh và tạo hợp đồng mới đang tạm chặn; hóa đơn, thanh toán và
+                hợp đồng hiện có vẫn xử lý bình thường.
               </p>
             </div>
           </div>
@@ -136,7 +137,7 @@ export function SubscriptionAlert({
               </p>
               <p className="mt-0.5 text-xs leading-relaxed text-status-yellow-fg/90">
                 {listHouseNames(warning, houses)}. Vui lòng thanh toán trước hạn
-                để tránh bị tạm khóa thao tác.
+                để tránh bị tạm khóa cấu hình nhà và tạo hợp đồng mới.
               </p>
             </div>
           </div>

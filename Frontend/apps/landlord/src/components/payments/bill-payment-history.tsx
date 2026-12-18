@@ -16,7 +16,6 @@ export interface BillPaymentHistoryProps {
   bill: Bill;
   houseId: number;
   canCollectCash: boolean;
-  locked?: boolean;
 }
 
 const COLLECTIBLE_STATUSES = new Set(["unpaid", "partial", "overdue"]);
@@ -25,7 +24,6 @@ export function BillPaymentHistory({
   bill,
   houseId,
   canCollectCash,
-  locked = false,
 }: BillPaymentHistoryProps) {
   const paymentsQuery = useBillPayments(bill.id, true);
   const [drawerPaymentId, setDrawerPaymentId] = useState<number | null>(null);
@@ -35,7 +33,6 @@ export function BillPaymentHistory({
   const remaining = billRemaining(bill.totalAmount, bill.paidAmount);
   const canCollect =
     canCollectCash &&
-    !locked &&
     COLLECTIBLE_STATUSES.has(bill.status) &&
     compareMoney(remaining, 0) > 0;
 

@@ -32,6 +32,13 @@ const requireSubscriptionManage = requirePermission(
 );
 
 router.get(
+  '/landlord/subscription-pricing',
+  authenticate,
+  requireSubscriptionView,
+  controller.getSubscriptionPricing,
+);
+
+router.get(
   '/landlord/subscriptions',
   authenticate,
   requireSubscriptionView,

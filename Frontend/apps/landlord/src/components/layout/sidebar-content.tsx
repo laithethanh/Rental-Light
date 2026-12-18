@@ -161,13 +161,13 @@ export function SidebarContent({
                               )}
                               title={
                                 itemBadge === "locked"
-                                  ? "Có nhà đang bị khóa do chưa thanh toán phí quản lý"
+                                  ? "Có nhà đang bị khóa cấu hình do chưa thanh toán phí quản lý"
                                   : "Có nhà sắp đến hạn thanh toán phí quản lý"
                               }
                             >
                               <span className="sr-only">
                                 {itemBadge === "locked"
-                                  ? "Cần thanh toán phí quản lý"
+                                  ? "Cần thanh toán phí quản lý để mở khóa cấu hình nhà"
                                   : "Sắp đến hạn thanh toán phí quản lý"}
                               </span>
                             </span>

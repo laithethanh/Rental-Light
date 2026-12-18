@@ -22,7 +22,6 @@ export interface MoveOutRequestListProps {
   contractId: number;
   houseId: number;
   canHandle: boolean;
-  locked: boolean;
   handoversHref?: string;
   settlementHref: string;
   statusFilter?: MoveOutRequestStatus | "all";
@@ -32,7 +31,6 @@ export function MoveOutRequestList({
   contractId,
   houseId,
   canHandle,
-  locked,
   handoversHref,
   settlementHref,
   statusFilter = "all",
@@ -89,7 +87,7 @@ export function MoveOutRequestList({
         <ul className="space-y-2.5">
           {requests.map((request) => {
             const canAct =
-              canHandle && !locked && request.status === "pending";
+              canHandle && request.status === "pending";
             return (
               <li
                 key={request.id}

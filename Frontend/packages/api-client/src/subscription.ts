@@ -3,6 +3,7 @@ import type {
   LandlordSubscription,
   SubscriptionInvoiceStatus,
   SubscriptionPaymentResult,
+  SubscriptionPricing,
   SubscriptionStatus,
 } from "@repo/types";
 import type { ApiClient } from "./client";
@@ -22,6 +23,13 @@ export interface ListAdminSubscriptionInvoicesQuery {
 }
 
 export const createSubscriptionApi = (api: ApiClient) => ({
+  getPricing: async (): Promise<SubscriptionPricing> => {
+    const response = await api.get<{ pricing: SubscriptionPricing }>(
+      "/landlord/subscription-pricing",
+    );
+
+    return response.pricing;
+  },
   listMine: async (): Promise<LandlordSubscription[]> => {
     const response = await api.get<{ subscriptions: LandlordSubscription[] }>(
       "/landlord/subscriptions",

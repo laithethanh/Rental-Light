@@ -18,9 +18,7 @@ import { PageHeader } from "../components/ui/page-header";
 import { SelectMenu } from "../components/ui/select-menu";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { StatusTabs } from "../components/ui/status-tabs";
-import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useBillActions, useHouseBills } from "../hooks/use-bills";
-import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import { BILL_STATUS_TABS } from "../lib/billing";
 import { useHouseContext } from "../lib/house-context";
@@ -113,8 +111,6 @@ function BillsContent({
   const now = new Date();
   const navigate = useNavigate();
   const permissions = usePermissions();
-  const subscription = useHouseWritable(houseId);
-  const locked = subscription.locked;
   const canManage = permissions.has(PERMISSION_CODES.BILL_MANAGE);
 
   const [status, setStatus] = useState<BillStatus | "all">("all");
@@ -206,7 +202,6 @@ function BillsContent({
             <>
               <Button
                 variant="outline"
-                disabled={locked}
                 leftIcon={
                   <ReceiptText className="size-4" strokeWidth={1.9} aria-hidden />
                 }
@@ -215,7 +210,6 @@ function BillsContent({
                 Hóa đơn phát sinh
               </Button>
               <Button
-                disabled={locked}
                 leftIcon={
                   <Sparkles className="size-4" strokeWidth={1.9} aria-hidden />
                 }
@@ -227,10 +221,6 @@ function BillsContent({
           ) : undefined
         }
       />
-
-      {locked ? (
-        <SubscriptionLockBanner description="Gia hạn gói để tiếp tục tạo, sửa và phát hành hóa đơn cho nhà này." />
-      ) : null}
 
       <StatusTabs
         tabs={BILL_STATUS_TABS.map((tab) => ({
@@ -332,7 +322,6 @@ function BillsContent({
               </Button>
             ) : canManage ? (
               <Button
-                disabled={locked}
                 leftIcon={
                   <Sparkles className="size-4" strokeWidth={1.9} aria-hidden />
                 }
@@ -360,7 +349,6 @@ function BillsContent({
                   onPrint={(target) =>
                     navigate(`${detailHref(target.id)}?print=1`)
                   }
-                  actionsDisabled={locked}
                 />
               </li>
             ))}
@@ -386,7 +374,6 @@ function BillsContent({
             Đã chọn {selectedDraftIds.length} hóa đơn nháp.
           </p>
           <Button
-            disabled={locked}
             onClick={() => setConfirmOpen(true)}
           >
             Phát hành đã chọn

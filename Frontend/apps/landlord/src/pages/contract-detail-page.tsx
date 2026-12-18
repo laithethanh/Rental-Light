@@ -27,7 +27,6 @@ import { ContractActions } from "../components/contracts/contract-actions";
 import { ContractPdfCard } from "../components/contracts/contract-pdf-card";
 import { MoveOutRequestList } from "../components/move-outs/move-out-request-list";
 import { SettlementWorkspace } from "../components/settlements/settlement-workspace";
-import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { ContractStatusStepper } from "../components/contracts/contract-status-stepper";
 import { HandoverCard } from "../components/contracts/handover-card";
 import { HandoverFormSheet } from "../components/contracts/handover-form-sheet";
@@ -41,7 +40,6 @@ import { InfoItem } from "../components/ui/info-item";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, LoadingBlock, PageSkeleton } from "../components/ui/states";
 import { useContractDetail } from "../hooks/use-contracts";
-import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import {
   displayOrDash,
@@ -113,7 +111,6 @@ export function ContractDetailPage() {
 
   const houseId = routeHouseId ?? contract?.room.house.id ?? null;
   const basePath = routeHouseId === null ? "" : `/houses/${routeHouseId}`;
-  const subscription = useHouseWritable(houseId);
 
   const activeOccupants = useMemo(
     () =>
@@ -190,8 +187,7 @@ export function ContractDetailPage() {
 
   const canManage = permissions.has(PERMISSION_CODES.CONTRACT_MANAGE);
   const isTerminal = TERMINAL.has(contract.status);
-  const subscriptionLocked = subscription.locked;
-  const writeLocked = isTerminal || subscriptionLocked;
+  const writeLocked = isTerminal;
   const remaining = remainingDaysLabel(contract.endDate);
   const depositHandovers = contract.handovers.filter(
     (handover) => handover.type === "move_in",
@@ -201,7 +197,7 @@ export function ContractDetailPage() {
   );
   const hasMoveIn = depositHandovers.length > 0;
   const hasMoveOut = moveOutHandovers.length > 0;
-  const canManageHandovers = canManage && !subscriptionLocked;
+  const canManageHandovers = canManage && !isTerminal;
   const canCreateMoveIn = canManageHandovers && !isTerminal && !hasMoveIn;
   const canCreateMoveOut =
     canManageHandovers &&
@@ -260,15 +256,12 @@ export function ContractDetailPage() {
                 contract={contract}
                 houseId={houseId}
                 canManage={canManage}
-                locked={subscriptionLocked}
                 onOpenRentChange={() => setRentOpen(true)}
               />
             )}
           </>
         }
       />
-
-      {subscriptionLocked ? <SubscriptionLockBanner /> : null}
 
       {contract.status === "terminated" ? (
         <div className="flex items-start gap-2.5 rounded-xl border border-destructive/25 bg-destructive/[0.04] px-4 py-3 text-sm">
@@ -646,9 +639,7 @@ export function ContractDetailPage() {
             <p className="text-xs text-muted-foreground">
               Lịch sử điều chỉnh giá thuê áp dụng cho hợp đồng này.
             </p>
-            {canManage &&
-            !subscriptionLocked &&
-            contract.status === "active" ? (
+            {canManage && contract.status === "active" ? (
               <Button
                 size="sm"
                 variant="outline"
@@ -688,7 +679,6 @@ export function ContractDetailPage() {
           contractId={contract.id}
           houseId={houseId ?? contract.room.house.id}
           canHandle={permissions.has(PERMISSION_CODES.MOVE_OUT_HANDLE)}
-          locked={subscriptionLocked}
           handoversHref={`${basePath}/contracts/${contract.id}?tab=handovers`}
           settlementHref={`${basePath}/contracts/${contract.id}/settlement`}
         />

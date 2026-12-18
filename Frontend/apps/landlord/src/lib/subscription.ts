@@ -3,9 +3,36 @@ import type {
   LandlordSubscription,
   SubscriptionInvoice,
   SubscriptionInvoiceStatus,
+  SubscriptionPricing,
 } from "@repo/types";
 import { formatDate, formatDecimal } from "@repo/formatters";
+import { addMoney, multiplyMoney, percentageMoney } from "./money";
 import { queryKeys } from "./query-keys";
+
+export interface SubscriptionEstimate {
+  roomCount: number;
+  baseAmount: string;
+  vatPercent: string;
+  vatAmount: string;
+  totalAmount: string;
+}
+
+export const estimateMonthlySubscription = (
+  pricing: SubscriptionPricing,
+  roomCount: number,
+): SubscriptionEstimate => {
+  const normalizedRoomCount = Math.max(0, Math.trunc(roomCount));
+  const baseAmount = multiplyMoney(pricing.pricePerRoom, normalizedRoomCount);
+  const vatAmount = percentageMoney(baseAmount, pricing.vatPercent);
+
+  return {
+    roomCount: normalizedRoomCount,
+    baseAmount,
+    vatPercent: pricing.vatPercent,
+    vatAmount,
+    totalAmount: addMoney(baseAmount, vatAmount),
+  };
+};
 
 export const isUnpaidInvoiceStatus = (
   status: SubscriptionInvoiceStatus,

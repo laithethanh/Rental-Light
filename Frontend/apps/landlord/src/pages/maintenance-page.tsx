@@ -13,9 +13,7 @@ import { MaintenanceDetailDrawer } from "../components/maintenance/maintenance-d
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { StatusTabs } from "../components/ui/status-tabs";
-import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useHouseMaintenanceRequests } from "../hooks/use-maintenance";
-import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import {
   displayOrDash,
@@ -136,8 +134,6 @@ function MaintenanceContent({
 }) {
   const navigate = useNavigate();
   const permissions = usePermissions();
-  const subscription = useHouseWritable(houseId);
-  const locked = subscription.locked;
   const canManage = permissions.has(PERMISSION_CODES.MAINTENANCE_MANAGE);
   const canBill = permissions.has(PERMISSION_CODES.BILL_MANAGE);
 
@@ -211,10 +207,6 @@ function MaintenanceContent({
             : `Danh sách yêu cầu bảo trì của ${houseName}.`
         }
       />
-
-      {locked ? (
-        <SubscriptionLockBanner description="Gia hạn gói để tiếp tục phân công và xử lý sự cố của nhà này." />
-      ) : null}
 
       <StatusTabs
         tabs={STATUS_TABS.map((tab) => ({ value: tab.value, label: tab.label }))}
@@ -382,7 +374,6 @@ function MaintenanceContent({
         }}
         canManage={canManage}
         canBill={canBill}
-        locked={locked}
         onOpenBill={(billId) => navigate(billHref(billId))}
       />
     </div>

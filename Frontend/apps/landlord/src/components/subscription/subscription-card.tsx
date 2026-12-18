@@ -172,8 +172,9 @@ export function SubscriptionCard({
                 : ""}
             </p>
             <p className="mt-0.5 opacity-90">
-              Các thao tác tạo/sửa nhà, phòng, hợp đồng, hóa đơn, thanh toán...
-              đang tạm chặn cho đến khi phí quản lý còn nợ được thanh toán.
+              Cấu hình nhà, phòng, dịch vụ, ảnh và tạo hợp đồng mới đang tạm
+              chặn cho đến khi phí quản lý còn nợ được thanh toán. Hóa đơn,
+              thanh toán và hợp đồng hiện có vẫn xử lý bình thường.
             </p>
           </div>
         </div>
@@ -189,7 +190,7 @@ export function SubscriptionCard({
             </p>
             <p className="mt-0.5 opacity-90">
               Thanh toán trước ngày {formatDate(subscription.nextDueDate)} để
-              tránh bị tạm khóa thao tác trên nhà này.
+              tránh bị tạm khóa cấu hình nhà và tạo hợp đồng mới.
             </p>
           </div>
         </div>

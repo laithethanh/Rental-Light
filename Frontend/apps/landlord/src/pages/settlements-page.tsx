@@ -4,9 +4,7 @@ import { RefreshCw, Scale, ShieldAlert } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
-import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useHouseSettlementAggregate } from "../hooks/use-settlements";
-import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import { displayOrDash, formatVnd } from "../lib/format";
 import { useHouseContext } from "../lib/house-context";
@@ -77,8 +75,6 @@ function SettlementsContent({
   onSelectHouse: (houseId: number) => void;
 }) {
   const query = useHouseSettlementAggregate(houseId);
-  const subscription = useHouseWritable(houseId);
-  const locked = subscription.locked;
   const contractsHref = isHouseScoped
     ? `/houses/${houseId}/contracts`
     : "/contracts";
@@ -111,10 +107,6 @@ function SettlementsContent({
           </Button>
         }
       />
-
-      {locked ? (
-        <SubscriptionLockBanner description="Gói quản lý đã khóa. Bạn vẫn có thể xem nhưng chưa thể tiếp tục xử lý quyết toán." />
-      ) : null}
 
       {!isHouseScoped && houses.length > 1 ? (
         <div className="surface-panel p-3">

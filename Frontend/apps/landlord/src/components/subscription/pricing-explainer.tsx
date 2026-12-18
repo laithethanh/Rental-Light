@@ -1,32 +1,15 @@
-import type { LandlordSubscription } from "@repo/types";
 import { formatMoney } from "@repo/formatters";
 import { Calculator, ChevronDown } from "lucide-react";
 import { cn } from "../../lib/cn";
-import { formatCount } from "../../lib/format";
+import { useSubscriptionPricing } from "../../hooks/use-subscription-pricing";
+import { formatVatPercent } from "../../lib/subscription";
 
 export interface PricingExplainerProps {
-  subscriptions: readonly LandlordSubscription[];
   className?: string;
 }
 
-const uniqueJoin = (values: readonly number[]): string => {
-  const unique = Array.from(new Set(values)).sort((left, right) => left - right);
-  return unique.map((value) => formatCount(value)).join(", ");
-};
-
-export function PricingExplainer({
-  subscriptions,
-  className,
-}: PricingExplainerProps) {
-  if (subscriptions.length === 0) return null;
-
-  const sample = subscriptions[0];
-  const warnDays = uniqueJoin(
-    subscriptions.map((subscription) => subscription.warnDaysBefore),
-  );
-  const graceDays = uniqueJoin(
-    subscriptions.map((subscription) => subscription.graceDays),
-  );
+export function PricingExplainer({ className }: PricingExplainerProps) {
+  const { pricing, isLoading, isError } = useSubscriptionPricing();
 
   return (
     <details className={cn("surface-panel group overflow-hidden", className)}>
@@ -51,44 +34,64 @@ export function PricingExplainer({
 
       <div className="border-t border-border px-4 py-4 text-sm sm:px-5">
         <p className="font-medium text-foreground">
-          Phí mỗi tháng = Số phòng đang quản lý × Đơn giá mỗi phòng
+          Phí mỗi tháng = Số phòng đang quản lý × Đơn giá mỗi phòng + VAT (nếu
+          có)
         </p>
 
-        {sample !== undefined ? (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/25 px-3 py-2.5 text-xs">
-            <span className="text-muted-foreground">Ví dụ:</span>
-            <span className="font-medium text-foreground">
-              {formatCount(sample.roomCount)} phòng
-            </span>
-            <span className="text-muted-foreground">×</span>
-            <span className="font-medium text-foreground">
-              {formatMoney(sample.pricePerRoom)}
-            </span>
-            <span className="text-muted-foreground">=</span>
-            <span className="money font-semibold text-foreground">
-              {formatMoney(sample.monthlyAmount)}
-            </span>
-          </div>
-        ) : null}
+        {isLoading ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Đang tải bảng giá...
+          </p>
+        ) : isError || pricing === undefined ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Chưa thể tải bảng giá. Vui lòng thử lại sau.
+          </p>
+        ) : (
+          <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+            <div className="rounded-xl border border-border bg-muted/25 px-3 py-2.5">
+              <dt className="text-muted-foreground">Đơn giá mỗi phòng</dt>
+              <dd className="mt-0.5 font-semibold text-foreground">
+                {formatMoney(pricing.pricePerRoom, { unit: "phòng" })}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-border bg-muted/25 px-3 py-2.5">
+              <dt className="text-muted-foreground">VAT</dt>
+              <dd className="mt-0.5 font-semibold text-foreground">
+                {formatVatPercent(pricing.vatPercent)}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-border bg-muted/25 px-3 py-2.5">
+              <dt className="text-muted-foreground">
+                Cảnh báo trước khi đến hạn
+              </dt>
+              <dd className="mt-0.5 font-semibold text-foreground">
+                {pricing.warnDaysBefore} ngày
+              </dd>
+            </div>
+            <div className="rounded-xl border border-border bg-muted/25 px-3 py-2.5">
+              <dt className="text-muted-foreground">
+                Ân hạn trước khi tạm khóa
+              </dt>
+              <dd className="mt-0.5 font-semibold text-foreground">
+                {pricing.graceDays} ngày
+              </dd>
+            </div>
+          </dl>
+        )}
 
         <ul className="mt-3 space-y-1.5 text-xs leading-relaxed text-muted-foreground">
           <li>
-            • Hệ thống gửi cảnh báo sắp đến hạn trước{" "}
-            <strong className="font-semibold text-foreground">
-              {warnDays} ngày
-            </strong>{" "}
-            (warnDaysBefore).
+            • Tháng đầu tiên được tính theo số ngày còn lại của tháng; các kỳ
+            tiếp theo tính đủ tháng.
           </li>
           <li>
-            • Gói bị chuyển sang trạng thái khóa nếu quá hạn thêm{" "}
-            <strong className="font-semibold text-foreground">
-              {graceDays} ngày
-            </strong>{" "}
-            ân hạn (graceDays).
+            • Hệ thống gửi cảnh báo sắp đến hạn trước thời hạn trên. Gói chuyển
+            sang trạng thái khóa nếu quá hạn thêm số ngày ân hạn.
           </li>
           <li>
-            • Mỗi hóa đơn gồm thành tiền trước VAT, VAT (nếu có) và tổng thanh
-            toán theo dữ liệu do hệ thống cung cấp.
+            • Khi gói bị khóa, bạn vẫn xem dữ liệu, chăm sóc hóa đơn, thanh
+            toán, hợp đồng và yêu cầu hiện có; chỉ tạm dừng cấu hình nhà, phòng,
+            dịch vụ, ảnh và tạo hợp đồng mới.
           </li>
         </ul>
       </div>

@@ -29,7 +29,6 @@ import {
   useContractSettlement,
   useSettlementActions,
 } from "../../hooks/use-settlements";
-import { useHouseWritable } from "../../hooks/use-house-writable";
 import { usePermissions } from "../../hooks/use-permissions";
 import { getErrorMessage } from "../../lib/errors";
 import {
@@ -40,7 +39,6 @@ import {
 import { PERMISSION_CODES } from "../../lib/permissions";
 import { addMoney } from "../../lib/money";
 import { ErrorBlock, LoadingBlock } from "../ui/states";
-import { SubscriptionLockBanner } from "../ui/subscription-lock-banner";
 
 const MONEY_INPUT = /^\d+(\.\d{1,2})?$/;
 const SETTLEMENT_BILL_STATUSES = new Set(["unpaid", "partial", "paid", "overdue"]);
@@ -91,7 +89,6 @@ export function SettlementWorkspace({
   houseId,
 }: SettlementWorkspaceProps) {
   const permissions = usePermissions();
-  const subscription = useHouseWritable(houseId);
   const contractQuery = useContractDetail(contractId);
   const settlementQuery = useContractSettlement(contractId);
   const billsQuery = useContractBillOptions(houseId, contractId);
@@ -128,7 +125,6 @@ export function SettlementWorkspace({
 
   const contract = contractQuery.data;
   const canManage = permissions.has(PERMISSION_CODES.SETTLEMENT_MANAGE);
-  const locked = subscription.locked;
 
   if (settlementQuery.isLoading) {
     return <LoadingBlock label="Đang tải bản quyết toán..." />;
@@ -152,10 +148,6 @@ export function SettlementWorkspace({
 
   return (
     <div className="space-y-4">
-      {locked ? (
-        <SubscriptionLockBanner description="Gia hạn gói để tiếp tục lập và hoàn tất quyết toán." />
-      ) : null}
-
       <ContractSummary contract={contract} />
 
       {settlement === null ? (
@@ -170,7 +162,6 @@ export function SettlementWorkspace({
           action={
             canManage && eligibleForCreate ? (
               <Button
-                disabled={locked}
                 leftIcon={<ReceiptText />}
                 onClick={() => setCreateOpen(true)}
               >
@@ -185,7 +176,6 @@ export function SettlementWorkspace({
           contract={contract}
           bills={billsQuery.data ?? []}
           canManage={canManage}
-          locked={locked}
           savePending={actions.update.isPending}
           confirmPending={actions.confirm.isPending}
           onSave={async (input) => {
@@ -319,7 +309,6 @@ function SettlementDetail({
   contract,
   bills,
   canManage,
-  locked,
   savePending,
   confirmPending,
   onSave,
@@ -330,17 +319,15 @@ function SettlementDetail({
   contract: ContractDetail;
   bills: Bill[];
   canManage: boolean;
-  locked: boolean;
   savePending: boolean;
   confirmPending: boolean;
   onSave: (input: SettlementInput) => Promise<void>;
   onConfirm: () => void;
   onComplete: () => void;
 }) {
-  const writable = canManage && !locked && settlement.status === "draft";
+  const writable = canManage && settlement.status === "draft";
   const canComplete =
     canManage &&
-    !locked &&
     settlement.status === "confirmed" &&
     (contract.status === "finished" || contract.status === "terminated");
   const [values, setValues] = useState<SettlementFormValues>(() =>
@@ -427,7 +414,7 @@ function SettlementDetail({
               Cập nhật lần cuối {formatDateTimeValue(settlement.updatedAt)}
             </p>
           </div>
-          {canManage && !locked ? (
+          {canManage ? (
             <div className="flex flex-wrap gap-2">
               {settlement.status === "draft" ? (
                 <>
@@ -455,12 +442,12 @@ function SettlementDetail({
           ) : null}
         </div>
 
-        {settlement.status === "draft" && canManage && !locked && dirty ? (
+        {settlement.status === "draft" && canManage && dirty ? (
           <p className="mt-3 rounded-lg bg-status-yellow-bg/50 px-3 py-2 text-xs text-status-yellow-fg">
             Bạn có thay đổi chưa lưu. Lưu thay đổi trước khi xác nhận quyết toán.
           </p>
         ) : null}
-        {settlement.status === "draft" && canManage && !locked && !dirty ? (
+        {settlement.status === "draft" && canManage && !dirty ? (
           <p className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
             Kiểm tra kỹ các khoản trước khi xác nhận. Sau khi xác nhận, bản quyết
             toán không thể chỉnh sửa.

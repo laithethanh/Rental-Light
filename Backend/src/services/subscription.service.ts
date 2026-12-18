@@ -1,18 +1,26 @@
-import type { Transaction } from 'sequelize';
+import { UniqueConstraintError, type Transaction } from 'sequelize';
 import Decimal from 'decimal.js';
-import { sequelize } from '../config/database';
 import { AppSetting, House, Room } from '../models';
+import type { LandlordSubscriptionAttributes } from '../models';
 import * as repository from '../repositories/subscription.repository';
 import { appError } from '../utils/AppError';
 import { getVietnamTimeParts } from '../utils/dateTime';
+import { logger } from '../utils/logger';
 import { formatMoney, toMoney } from '../utils/money';
+import { withTransactionRetry } from '../utils/transaction';
+import { notify } from './notification.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_PRICE_PER_ROOM = '10000';
+const DEFAULT_WARN_DAYS_BEFORE = 3;
+const DEFAULT_GRACE_DAYS = 7;
+const INVOICE_RELATED_TYPE = 'subscription_invoice';
+const SUBSCRIPTION_RELATED_TYPE = 'landlord_subscription';
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 
-const todayInVietnam = (): string => {
-  const { year, month, day } = getVietnamTimeParts(new Date());
+const toTodayInVietnam = (now: Date): string => {
+  const { year, month, day } = getVietnamTimeParts(now);
   return `${year}-${pad(month)}-${pad(day)}`;
 };
 
@@ -28,16 +36,49 @@ const currentPeriod = (today: string): { start: string; end: string } => {
   const year = Number(today.slice(0, 4));
   const month = Number(today.slice(5, 7));
   const start = `${year}-${pad(month)}-01`;
-  const end = formatDateOnly(
-    new Date(Date.UTC(year, month, 0)),
-  );
+  const end = formatDateOnly(new Date(Date.UTC(year, month, 0)));
   return { start, end };
+};
+
+const activationPeriod = (today: string): { start: string; end: string } => {
+  const end = currentPeriod(today).end;
+  return { start: today, end };
 };
 
 const nextPeriod = (periodEnd: string): { start: string; end: string } => {
   const nextStart = addDays(periodEnd, 1);
   return currentPeriod(nextStart);
 };
+
+const daysInMonth = (dateOnly: string): number => {
+  const year = Number(dateOnly.slice(0, 4));
+  const month = Number(dateOnly.slice(5, 7));
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+};
+
+const daysInclusive = (start: string, end: string): number =>
+  Math.max(
+    1,
+    Math.round((parseDateOnly(end).getTime() - parseDateOnly(start).getTime()) / DAY_MS) + 1,
+  );
+
+const proratedAmount = (
+  monthlyAmount: string,
+  periodStart: string,
+  periodEnd: string,
+): string => {
+  const monthDays = daysInMonth(periodStart);
+  const billableDays = Math.min(monthDays, daysInclusive(periodStart, periodEnd));
+  const amount = toMoney(monthlyAmount)
+    .times(billableDays)
+    .div(monthDays)
+    .toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+
+  return formatMoney(amount);
+};
+
+const monthLabelOf = (dateOnly: string): string =>
+  `${pad(Number(dateOnly.slice(5, 7)))}/${dateOnly.slice(0, 4)}`;
 
 interface Settings {
   pricePerRoom: string;
@@ -64,9 +105,9 @@ const loadSettings = async (): Promise<Settings> => {
     | null;
 
   return {
-    pricePerRoom: formatMoney(row?.subscriptionPricePerRoom ?? '10000'),
-    warnDaysBefore: Math.max(0, Number(row?.subscriptionWarnDaysBefore ?? 3)),
-    graceDays: Math.max(0, Number(row?.subscriptionGraceDays ?? 3)),
+    pricePerRoom: formatMoney(row?.subscriptionPricePerRoom ?? DEFAULT_PRICE_PER_ROOM),
+    warnDaysBefore: Math.max(0, Number(row?.subscriptionWarnDaysBefore ?? DEFAULT_WARN_DAYS_BEFORE)),
+    graceDays: Math.max(0, Number(row?.subscriptionGraceDays ?? DEFAULT_GRACE_DAYS)),
     vatPercent: formatMoney(row?.vatPercent ?? '0'),
   };
 };
@@ -127,12 +168,134 @@ const serializeSubscription = async (
     : undefined,
 });
 
+const notifySubscriptionEvent = async (
+  subscription: repository.SubscriptionInstance,
+  transaction: Transaction,
+  event: 'created' | 'warning' | 'locked' | 'paid',
+  invoice?: repository.SubscriptionInvoiceInstance,
+): Promise<void> => {
+  const type = 'payment' as const;
+  const channels = ['in_app', 'push'] as const;
+
+  if (event === 'created' && invoice !== undefined) {
+    const monthLabel = monthLabelOf(invoice.periodStart);
+    await notify(
+      subscription.landlordId,
+      type,
+      `Hóa đơn phí quản lý tháng ${monthLabel}`,
+      `Hóa đơn kỳ ${invoice.periodStart} - ${invoice.periodEnd}: ${formatMoney(invoice.totalAmount)} đ, hạn thanh toán ${invoice.dueDate}.`,
+      INVOICE_RELATED_TYPE,
+      invoice.id,
+      [...channels],
+      { transaction },
+    );
+    return;
+  }
+
+  if (event === 'warning' && invoice !== undefined) {
+    const monthLabel = monthLabelOf(invoice.periodStart);
+    await notify(
+      subscription.landlordId,
+      type,
+      'Phí quản lý sắp đến hạn thanh toán',
+      `Hóa đơn phí quản lý tháng ${monthLabel} (${formatMoney(invoice.totalAmount)} đ) sẽ đến hạn ngày ${invoice.dueDate}. Vui lòng thanh toán để tránh bị tạm khóa.`,
+      INVOICE_RELATED_TYPE,
+      invoice.id,
+      [...channels],
+      { transaction },
+    );
+    return;
+  }
+
+  if (event === 'locked' && invoice !== undefined) {
+    const monthLabel = monthLabelOf(invoice.periodStart);
+    await notify(
+      subscription.landlordId,
+      type,
+      'Phí quản lý quá hạn - tạm khóa nhà',
+      `Hóa đơn phí quản lý tháng ${monthLabel} (${formatMoney(invoice.totalAmount)} đ) đã quá hạn ${subscription.graceDays} ngày. Một số thao tác cấu hình nhà đang bị tạm khóa cho đến khi thanh toán.`,
+      INVOICE_RELATED_TYPE,
+      invoice.id,
+      [...channels],
+      { transaction },
+    );
+    return;
+  }
+
+  if (event === 'paid' && invoice !== undefined) {
+    const monthLabel = monthLabelOf(invoice.periodStart);
+    await notify(
+      subscription.landlordId,
+      type,
+      'Đã thanh toán phí quản lý',
+      `Đã ghi nhận thanh toán ${formatMoney(invoice.totalAmount)} đ cho hóa đơn tháng ${monthLabel}. Gói quản lý đã hoạt động trở lại.`,
+      INVOICE_RELATED_TYPE,
+      invoice.id,
+      [...channels],
+      { transaction },
+    );
+  }
+};
+
+const deactivateSubscription = async (
+  subscription: repository.SubscriptionInstance,
+  transaction: Transaction,
+): Promise<void> => {
+  const wasCanceled = subscription.status === 'canceled';
+
+  await repository.cancelOpenInvoices(subscription.id, transaction);
+  await repository.cancelPendingPayments(subscription.id, transaction);
+
+  const needsSave =
+    subscription.status !== 'canceled' ||
+    subscription.roomCount !== 0 ||
+    !toMoney(subscription.monthlyAmount).equals(0) ||
+    subscription.lockedAt !== null;
+
+  if (needsSave) {
+    await repository.saveSubscription(
+      subscription,
+      {
+        status: 'canceled',
+        roomCount: 0,
+        monthlyAmount: '0.00',
+        lockedAt: null,
+      },
+      transaction,
+    );
+  }
+
+  if (!wasCanceled) {
+    await notify(
+      subscription.landlordId,
+      'payment',
+      'Tạm dừng phí quản lý',
+      'Nhà hiện không còn phòng quản lý nên phí quản lý đã tạm dừng. Phí sẽ được tính lại khi bạn thêm phòng mới.',
+      SUBSCRIPTION_RELATED_TYPE,
+      subscription.id,
+      ['in_app', 'push'],
+      { transaction },
+    );
+  }
+};
+
+interface EnsureInvoiceResult {
+  invoice: repository.SubscriptionInvoiceInstance;
+  created: boolean;
+  reopened: boolean;
+}
+
 const ensureInvoice = async (
   subscription: repository.SubscriptionInstance,
   settings: Settings,
   transaction: Transaction,
-) => {
-  const totals = computeInvoiceTotals(subscription.monthlyAmount, settings.vatPercent);
+): Promise<EnsureInvoiceResult> => {
+  const amount = proratedAmount(
+    subscription.monthlyAmount,
+    subscription.currentPeriodStart,
+    subscription.currentPeriodEnd,
+  );
+  const totals = computeInvoiceTotals(amount, settings.vatPercent);
   const existing = await repository.getInvoice(
     subscription.id,
     subscription.currentPeriodStart,
@@ -141,20 +304,26 @@ const ensureInvoice = async (
   );
 
   if (existing !== null) {
-    if (existing.status !== 'paid') {
-      await repository.saveInvoice(
-        existing,
-        {
-          roomCount: subscription.roomCount,
-          pricePerRoom: subscription.pricePerRoom,
-          amount: totals.amount,
-          vatPercent: settings.vatPercent,
-          vatAmount: totals.vatAmount,
-          totalAmount: totals.totalAmount,
-        },
-        transaction,
-      );
+    if (existing.status === 'paid') {
+      return { invoice: existing, created: false, reopened: false };
     }
+
+    const reopened = existing.status === 'canceled';
+    await repository.saveInvoice(
+      existing,
+      {
+        ...(reopened
+          ? { status: 'pending', dueDate: subscription.nextDueDate, paidAt: null }
+          : {}),
+        roomCount: subscription.roomCount,
+        pricePerRoom: subscription.pricePerRoom,
+        amount: totals.amount,
+        vatPercent: settings.vatPercent,
+        vatAmount: totals.vatAmount,
+        totalAmount: totals.totalAmount,
+      },
+      transaction,
+    );
     await repository.ensureInvoiceItem(
       existing.id,
       subscription.houseId,
@@ -162,7 +331,7 @@ const ensureInvoice = async (
       totals.amount,
       transaction,
     );
-    return existing;
+    return { invoice: existing, created: false, reopened };
   }
 
   const invoice = await repository.createInvoice(
@@ -190,7 +359,7 @@ const ensureInvoice = async (
     transaction,
   );
 
-  return invoice;
+  return { invoice, created: true, reopened: false };
 };
 
 const recalculateStatus = async (
@@ -199,6 +368,8 @@ const recalculateStatus = async (
   today: string,
   transaction: Transaction,
 ): Promise<repository.SubscriptionInstance> => {
+  const previousStatus = subscription.status;
+
   for (let guard = 0; guard < 24; guard += 1) {
     if (today <= subscription.currentPeriodEnd) break;
 
@@ -221,33 +392,18 @@ const recalculateStatus = async (
       },
       transaction,
     );
-    const nextTotals = computeInvoiceTotals(subscription.monthlyAmount, settings.vatPercent);
-    const nextInvoice = await repository.createInvoice(
-      {
-        subscriptionId: subscription.id,
-        periodStart: next.start,
-        periodEnd: next.end,
-        roomCount: subscription.roomCount,
-        pricePerRoom: subscription.pricePerRoom,
-        amount: nextTotals.amount,
-        vatPercent: settings.vatPercent,
-        vatAmount: nextTotals.vatAmount,
-        totalAmount: nextTotals.totalAmount,
-        status: 'pending',
-        dueDate: next.end,
-      },
-      transaction,
-    );
-    await repository.ensureInvoiceItem(
-      nextInvoice.id,
-      subscription.houseId,
-      subscription.roomCount,
-      nextTotals.amount,
-      transaction,
-    );
   }
 
-  const invoice = await ensureInvoice(subscription, settings, transaction);
+  const { invoice, created, reopened } = await ensureInvoice(
+    subscription,
+    settings,
+    transaction,
+  );
+
+  if (created || reopened) {
+    await notifySubscriptionEvent(subscription, transaction, 'created', invoice);
+  }
+
   const graceDeadline = addDays(invoice.dueDate, settings.graceDays);
   const warnFrom = addDays(invoice.dueDate, -settings.warnDaysBefore);
 
@@ -258,6 +414,9 @@ const recalculateStatus = async (
         { status: 'active', lockedAt: null },
         transaction,
       );
+    }
+    if (previousStatus === 'locked' || previousStatus === 'warning') {
+      await notifySubscriptionEvent(subscription, transaction, 'paid', invoice);
     }
     return subscription;
   }
@@ -272,14 +431,29 @@ const recalculateStatus = async (
         { status: 'locked', lockedAt: new Date() },
         transaction,
       );
+      await notifySubscriptionEvent(subscription, transaction, 'locked', invoice);
     }
     return subscription;
   }
 
-  if (today >= warnFrom && subscription.status !== 'warning') {
+  if (today >= warnFrom) {
+    if (subscription.status !== 'warning') {
+      await repository.saveSubscription(
+        subscription,
+        { status: 'warning', lockedAt: null },
+        transaction,
+      );
+      if (previousStatus === 'active') {
+        await notifySubscriptionEvent(subscription, transaction, 'warning', invoice);
+      }
+    }
+    return subscription;
+  }
+
+  if (subscription.status !== 'active' || subscription.lockedAt !== null) {
     await repository.saveSubscription(
       subscription,
-      { status: 'warning', lockedAt: null },
+      { status: 'active', lockedAt: null },
       transaction,
     );
   }
@@ -287,35 +461,43 @@ const recalculateStatus = async (
   return subscription;
 };
 
-const syncHouse = async (
+const syncHouseTransaction = async (
   houseId: number,
   settings: Settings,
   today: string,
-): Promise<boolean> => {
-  const house = (await House.findByPk(houseId, {
-    attributes: ['id', 'landlordId'],
-  })) as { id: number; landlordId: number } | null;
+): Promise<boolean> =>
+  withTransactionRetry(async (transaction) => {
+    const house = (await House.findByPk(houseId, {
+      attributes: ['id', 'landlordId'],
+      transaction,
+    })) as { id: number; landlordId: number } | null;
 
-  if (house === null) return false;
-
-  const roomCount = await Room.count({ where: { houseId } });
-
-  if (roomCount === 0) return false;
-
-  const monthlyAmount = formatMoney(
-    toMoney(settings.pricePerRoom).mul(roomCount),
-  );
-
-  await sequelize.transaction(async (transaction) => {
-    let subscription = await repository.getSubscriptionByHouseId(
+    const subscription = await repository.getSubscriptionByHouseId(
       houseId,
       transaction,
       true,
     );
 
-    if (subscription === null) {
-      const period = currentPeriod(today);
-      subscription = await repository.createSubscription(
+    if (house === null) {
+      if (subscription === null) return false;
+      await deactivateSubscription(subscription, transaction);
+      return true;
+    }
+
+    const roomCount = await Room.count({ where: { houseId }, transaction });
+
+    if (roomCount === 0) {
+      if (subscription === null) return false;
+      await deactivateSubscription(subscription, transaction);
+      return true;
+    }
+
+    const monthlyAmount = formatMoney(toMoney(settings.pricePerRoom).mul(roomCount));
+    let current = subscription;
+
+    if (current === null) {
+      const period = activationPeriod(today);
+      current = await repository.createSubscription(
         {
           houseId,
           landlordId: house.landlordId,
@@ -333,48 +515,87 @@ const syncHouse = async (
         transaction,
       );
     } else {
-      const changes: Partial<{
-        landlordId: number;
-        pricePerRoom: string;
-        roomCount: number;
-        monthlyAmount: string;
-        warnDaysBefore: number;
-        graceDays: number;
-      }> = {};
+      const changes: Partial<LandlordSubscriptionAttributes> = {};
 
-      if (subscription.landlordId !== house.landlordId) {
+      if (current.landlordId !== house.landlordId) {
         changes.landlordId = house.landlordId;
       }
-      if (!toMoney(subscription.pricePerRoom).equals(settings.pricePerRoom)) {
+      if (!toMoney(current.pricePerRoom).equals(settings.pricePerRoom)) {
         changes.pricePerRoom = settings.pricePerRoom;
       }
-      if (subscription.roomCount !== roomCount) {
+      if (current.roomCount !== roomCount) {
         changes.roomCount = roomCount;
       }
-      if (!toMoney(subscription.monthlyAmount).equals(monthlyAmount)) {
+      if (!toMoney(current.monthlyAmount).equals(monthlyAmount)) {
         changes.monthlyAmount = monthlyAmount;
       }
-      if (subscription.warnDaysBefore !== settings.warnDaysBefore) {
+      if (current.warnDaysBefore !== settings.warnDaysBefore) {
         changes.warnDaysBefore = settings.warnDaysBefore;
       }
-      if (subscription.graceDays !== settings.graceDays) {
+      if (current.graceDays !== settings.graceDays) {
         changes.graceDays = settings.graceDays;
+      }
+      if (current.status === 'canceled') {
+        changes.status = 'active';
+        changes.lockedAt = null;
+        if (today > current.currentPeriodEnd) {
+          const period = activationPeriod(today);
+          changes.currentPeriodStart = period.start;
+          changes.currentPeriodEnd = period.end;
+          changes.nextDueDate = period.end;
+        }
       }
 
       if (Object.keys(changes).length > 0) {
-        await repository.saveSubscription(subscription, changes, transaction);
+        await repository.saveSubscription(current, changes, transaction);
       }
     }
 
-    await recalculateStatus(subscription, settings, today, transaction);
+    await recalculateStatus(current, settings, today, transaction);
+    return true;
   });
 
-  return true;
+const syncHouse = async (
+  houseId: number,
+  settings: Settings,
+  today: string,
+): Promise<boolean> => {
+  try {
+    return await syncHouseTransaction(houseId, settings, today);
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) {
+      return syncHouseTransaction(houseId, settings, today);
+    }
+    throw error;
+  }
 };
 
-export const syncSubscriptions = async (houseId?: number) => {
+const syncHouseIdsBestEffort = async (
+  houseIds: Iterable<number>,
+  settings: Settings,
+  today: string,
+): Promise<{ synced: number }> => {
+  let synced = 0;
+
+  for (const houseId of new Set(houseIds)) {
+    try {
+      if (await syncHouse(houseId, settings, today)) {
+        synced += 1;
+      }
+    } catch (error) {
+      logger.error('subscription_sync_failed', {
+        operation: 'subscription_sync',
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+      });
+    }
+  }
+
+  return { synced };
+};
+
+export const syncSubscriptions = async (houseId?: number, now: Date = new Date()) => {
   const settings = await loadSettings();
-  const today = todayInVietnam();
+  const today = toTodayInVietnam(now);
 
   if (houseId !== undefined) {
     const synced = await syncHouse(houseId, settings, today);
@@ -384,22 +605,58 @@ export const syncSubscriptions = async (houseId?: number) => {
   const houses = (await House.findAll({
     attributes: ['id'],
   })) as unknown as Array<{ id: number }>;
+  const subscriptionHouseIds = await repository.listSubscriptionHouseIds();
+  const houseIds = [
+    ...houses.map((house) => Number(house.id)),
+    ...subscriptionHouseIds,
+  ];
 
-  let synced = 0;
+  return syncHouseIdsBestEffort(houseIds, settings, today);
+};
 
-  for (const house of houses) {
-    if (await syncHouse(house.id, settings, today)) {
-      synced += 1;
-    }
-  }
+export const syncLandlordSubscriptions = async (
+  landlordId: number,
+  now: Date = new Date(),
+) => {
+  const settings = await loadSettings();
+  const today = toTodayInVietnam(now);
+  const houses = (await House.findAll({
+    where: { landlordId },
+    attributes: ['id'],
+  })) as unknown as Array<{ id: number }>;
+  const subscriptionHouseIds =
+    await repository.listSubscriptionHouseIdsByLandlord(landlordId);
 
-  return { synced };
+  return syncHouseIdsBestEffort(
+    [...houses.map((house) => Number(house.id)), ...subscriptionHouseIds],
+    settings,
+    today,
+  );
+};
+
+export const getSubscriptionPricing = async () => {
+  const settings = await loadSettings();
+  return {
+    pricePerRoom: settings.pricePerRoom,
+    vatPercent: settings.vatPercent,
+    warnDaysBefore: settings.warnDaysBefore,
+    graceDays: settings.graceDays,
+  };
 };
 
 export const listLandlordSubscriptions = async (
   landlordId: number,
   houseIds?: number[],
 ) => {
+  try {
+    await syncLandlordSubscriptions(landlordId);
+  } catch (error) {
+    logger.warn('subscription_lazy_sync_failed', {
+      operation: 'subscription_lazy_sync',
+      errorType: error instanceof Error ? error.name : 'UnknownError',
+    });
+  }
+
   const subscriptions = await repository.listSubscriptionsByLandlord(
     landlordId,
     houseIds,
@@ -413,6 +670,31 @@ export const getLandlordSubscription = async (
   landlordId: number,
   houseId: number,
 ) => {
+  const existing = await repository.getSubscriptionByHouseId(houseId);
+
+  if (existing !== null && existing.landlordId !== landlordId) {
+    throw appError('SUBSCRIPTION_NOT_FOUND');
+  }
+
+  if (existing === null) {
+    const house = (await House.findByPk(houseId, {
+      attributes: ['id', 'landlordId'],
+    })) as { id: number; landlordId: number } | null;
+
+    if (house === null || house.landlordId !== landlordId) {
+      throw appError('SUBSCRIPTION_NOT_FOUND');
+    }
+  }
+
+  try {
+    await syncSubscriptions(houseId);
+  } catch (error) {
+    logger.warn('subscription_lazy_sync_failed', {
+      operation: 'subscription_lazy_sync',
+      errorType: error instanceof Error ? error.name : 'UnknownError',
+    });
+  }
+
   const subscription = await repository.getSubscriptionByHouseId(houseId);
 
   if (subscription === null || subscription.landlordId !== landlordId) {

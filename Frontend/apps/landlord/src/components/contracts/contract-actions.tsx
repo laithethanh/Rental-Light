@@ -32,7 +32,6 @@ export interface ContractActionsProps {
   contract: ContractDetail;
   houseId: number;
   canManage: boolean;
-  locked?: boolean;
   onOpenRentChange?: () => void;
 }
 
@@ -40,7 +39,6 @@ export function ContractActions({
   contract,
   houseId,
   canManage,
-  locked = false,
   onOpenRentChange,
 }: ContractActionsProps) {
   const actions = useContractActions(contract.id);
@@ -62,7 +60,7 @@ export function ContractActions({
     return () => document.removeEventListener("mousedown", handle);
   }, [menuOpen]);
 
-  if (!canManage || locked) return null;
+  if (!canManage) return null;
 
   const blockers: string[] = [];
   if (contract.contractPdfMediaId === null) {

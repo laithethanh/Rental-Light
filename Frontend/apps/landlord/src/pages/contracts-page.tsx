@@ -206,7 +206,11 @@ export function ContractsPage() {
                 <Button leftIcon={<Plus />}>Tạo hợp đồng</Button>
               </Link>
             ) : canManage ? (
-              <Button leftIcon={<Plus />} disabled title="Gói quản lý đã bị khóa">
+              <Button
+                leftIcon={<Plus />}
+                disabled
+                title="Gói quản lý đã khóa nên chưa thể tạo hợp đồng mới"
+              >
                 Tạo hợp đồng
               </Button>
             ) : null}

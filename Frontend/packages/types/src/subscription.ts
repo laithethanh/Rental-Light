@@ -41,6 +41,13 @@ export interface LandlordSubscription {
   invoices?: SubscriptionInvoice[];
 }
 
+export interface SubscriptionPricing {
+  pricePerRoom: string;
+  vatPercent: string;
+  warnDaysBefore: number;
+  graceDays: number;
+}
+
 export type SubscriptionPaymentStatus =
   | "pending"
   | "success"

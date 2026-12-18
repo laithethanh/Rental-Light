@@ -206,11 +206,14 @@ export function SubscriptionBillingPage() {
           retrying={isFetching}
         />
       ) : subscriptions.length === 0 ? (
-        <EmptySubscriptions
-          hasHouses={houses.length > 0}
-          refreshing={isFetching}
-          onRefresh={handleRefresh}
-        />
+        <div className="space-y-4">
+          <EmptySubscriptions
+            hasHouses={houses.length > 0}
+            refreshing={isFetching}
+            onRefresh={handleRefresh}
+          />
+          <PricingExplainer />
+        </div>
       ) : (
         <>
           <SubscriptionAlert
@@ -235,7 +238,7 @@ export function SubscriptionBillingPage() {
             ))}
           </div>
 
-          <PricingExplainer subscriptions={subscriptions} />
+          <PricingExplainer />
 
           <p className="flex items-start gap-2 rounded-xl bg-muted px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
             <Info className="mt-0.5 size-4 shrink-0" strokeWidth={1.9} aria-hidden />
@@ -275,11 +278,11 @@ function EmptySubscriptions({
   return (
     <EmptyState
       icon={<Building2 className="size-5" strokeWidth={1.8} aria-hidden />}
-      title={hasHouses ? "Nhà của bạn chưa có gói quản lý" : "Chưa có phí quản lý"}
+      title={hasHouses ? "Chưa phát sinh phí quản lý" : "Chưa có phí quản lý"}
       description={
         hasHouses
-          ? "Gói quản lý sẽ xuất hiện sau khi nhà được tạo và đồng bộ. Nếu nhà vừa tạo mà chưa thấy, vui lòng chờ ít phút hoặc liên hệ bộ phận hỗ trợ."
-          : "Phí quản lý được tính theo số phòng đang quản lý của mỗi nhà. Hãy thêm nhà trọ đầu tiên để bắt đầu."
+          ? "Phí quản lý chỉ bắt đầu tính khi nhà có ít nhất một phòng. Thêm phòng vào nhà để hệ thống ghi nhận gói quản lý."
+          : "Phí quản lý được tính theo số phòng đang quản lý của mỗi nhà. Hãy tạo nhà trọ và thêm phòng để bắt đầu."
       }
       action={
         <div className="flex flex-wrap items-center justify-center gap-2">

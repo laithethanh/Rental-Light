@@ -466,7 +466,7 @@ export const LandlordSubscription = defineModel<
     currentPeriodEnd: { type: DataTypes.DATEONLY, allowNull: false },
     nextDueDate: { type: DataTypes.DATEONLY, allowNull: false },
     warnDaysBefore: { type: DataTypes.TINYINT.UNSIGNED, allowNull: false, defaultValue: 3 },
-    graceDays: { type: DataTypes.TINYINT.UNSIGNED, allowNull: false, defaultValue: 3 },
+    graceDays: { type: DataTypes.TINYINT.UNSIGNED, allowNull: false, defaultValue: 7 },
     lockedAt: { type: DataTypes.DATE, allowNull: true },
     createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
     updatedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },

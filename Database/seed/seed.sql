@@ -4,7 +4,7 @@
 INSERT INTO app_settings (id, appName, currency, timeZone, defaultCommissionPercent, depositHoldHours,
                           lateFeePercent, lateFeeGraceDays, vatPercent, subscriptionPricePerRoom,
                           subscriptionGraceDays, subscriptionWarnDaysBefore)
-VALUES (1, 'Rental Management System', 'VND', 'Asia/Ho_Chi_Minh', 0, 24, 0, 0, 8, 10000, 3, 3);
+VALUES (1, 'Rental Management System', 'VND', 'Asia/Ho_Chi_Minh', 0, 24, 0, 0, 8, 10000, 7, 3);
 
 INSERT INTO amenities (name, icon) VALUES
     ('Điều hòa', 'air-conditioner'),

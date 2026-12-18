@@ -37,8 +37,10 @@ import { queueMediaDeletion, resolveMediaUrls } from './media/media.service';
 import { recordActivity } from './activityLog.service';
 import { createNotification } from './notification.service';
 import { bumpPublicCatalogCache } from './publicCatalogCache.service';
+import { syncSubscriptions } from './subscription.service';
 import { withTransactionRetry } from '../utils/transaction';
 import { nowInVietnam } from '../utils/dateTime';
+import { logger } from '../utils/logger';
 import { appError } from '../utils/AppError';
 import type {
   CreateHouseInput,
@@ -67,6 +69,17 @@ const plain = <T>(value: unknown): T => {
 const today = (): string => {
   const { year, month, day } = nowInVietnam();
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+};
+
+const syncHouseSubscriptionBestEffort = async (houseId: number): Promise<void> => {
+  try {
+    await syncSubscriptions(houseId);
+  } catch (error) {
+    logger.error('subscription_property_sync_failed', {
+      operation: 'property_subscription_sync',
+      errorType: error instanceof Error ? error.name : 'UnknownError',
+    });
+  }
 };
 
 const isPositiveFiniteDecimal = (value: string): boolean => {
@@ -372,6 +385,7 @@ export const deleteHouse = async (actorId: number, houseId: number, context: Req
   });
   await Promise.all(mediaIds.map((mediaId) => queueMediaDeletion(mediaId)));
   void bumpPublicCatalogCache();
+  await syncHouseSubscriptionBestEffort(houseId);
 };
 
 export const submitHouseForReview = async (actorId: number, houseId: number, context: RequestContext) => {
@@ -742,6 +756,7 @@ export const createRoom = async (actorId: number, houseId: number, input: Create
       return created;
     });
     void bumpPublicCatalogCache();
+    await syncHouseSubscriptionBestEffort(houseId);
     return plain<Record<string, unknown>>(room);
   } catch (error) {
     if (error instanceof UniqueConstraintError) throw appError('ROOM_NUMBER_TAKEN');
@@ -833,9 +848,11 @@ export const updateRoomStatus = async (
 
 export const deleteRoom = async (actorId: number, roomId: number, context: RequestContext): Promise<void> => {
   let mediaIds: number[] = [];
+  let houseIdForSync: number | null = null;
   await withTransactionRetry(async (transaction) => {
     const room = await repository.getRoomForUpdate(roomId, transaction);
     if (room === null) throw appError('ROOM_NOT_FOUND');
+    houseIdForSync = room.houseId;
     const house = await repository.getHouse(room.houseId, transaction);
     if (house === null) throw appError('HOUSE_NOT_FOUND');
     const mutation = assertHouseContentEditable(house, actorId);
@@ -868,6 +885,7 @@ export const deleteRoom = async (actorId: number, roomId: number, context: Reque
   });
   await Promise.all(mediaIds.map((mediaId) => queueMediaDeletion(mediaId)));
   void bumpPublicCatalogCache();
+  if (houseIdForSync !== null) await syncHouseSubscriptionBestEffort(houseIdForSync);
 };
 
 export const addRoomImage = async (actorId: number, roomId: number, input: { mediaId: number; isPrimary: boolean; sortOrder: number }) => {

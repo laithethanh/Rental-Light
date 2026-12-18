@@ -7,9 +7,7 @@ import { Link, useParams } from "react-router-dom";
 import { MoveOutRequestList } from "../components/move-outs/move-out-request-list";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
-import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banner";
 import { useHouseMoveOutAggregate } from "../hooks/use-move-outs";
-import { useHouseWritable } from "../hooks/use-house-writable";
 import { usePermissions } from "../hooks/use-permissions";
 import { displayOrDash } from "../lib/format";
 import { useHouseContext } from "../lib/house-context";
@@ -80,8 +78,6 @@ function MoveOutsContent({
   onSelectHouse: (houseId: number) => void;
 }) {
   const query = useHouseMoveOutAggregate(houseId);
-  const subscription = useHouseWritable(houseId);
-  const locked = subscription.locked;
   const permissions = usePermissions();
   const canHandle = permissions.has(PERMISSION_CODES.MOVE_OUT_HANDLE);
   const [statusFilter, setStatusFilter] = useState<MoveOutRequestStatus | "all">(
@@ -137,10 +133,6 @@ function MoveOutsContent({
           </Button>
         }
       />
-
-      {locked ? (
-        <SubscriptionLockBanner description="Gia hạn gói để tiếp tục duyệt yêu cầu trả phòng của nhà này." />
-      ) : null}
 
       {!isHouseScoped && houses.length > 1 ? (
         <div className="surface-panel p-3">
@@ -263,7 +255,6 @@ function MoveOutsContent({
                   contractId={contract.id}
                   houseId={houseId}
                   canHandle={canHandle}
-                  locked={locked}
                   handoversHref={handoversHref}
                   settlementHref={settlementHref}
                   statusFilter={statusFilter}

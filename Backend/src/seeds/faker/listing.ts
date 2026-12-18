@@ -652,7 +652,7 @@ const seedSubscriptions = async (
           : dateAhead(faker.number.int({ min: 1, max: 15 })),
       ),
       warnDaysBefore: 3,
-      graceDays: 3,
+      graceDays: 7,
       lockedAt: status === 'locked' ? dateAgo(faker.number.int({ min: 1, max: 20 })) : null,
       createdAt: dateAgo(faker.number.int({ min: 60, max: 400 })),
       updatedAt: dateAgo(1),
