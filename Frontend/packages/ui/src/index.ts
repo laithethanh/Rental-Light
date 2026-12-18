@@ -20,6 +20,15 @@ export {
   type TextareaProps,
   type TextFieldProps,
 } from "./components/field";
+export {
+  AuthErrorBanner,
+  AuthPasswordField,
+  AuthSubmitButton,
+  AuthTextField,
+  type AuthPasswordFieldProps,
+  type AuthSubmitButtonProps,
+  type AuthTextFieldProps,
+} from "./components/auth-form";
 export { Tabs, type TabItem, type TabsProps } from "./components/tabs";
 export {
   SegmentedControl,

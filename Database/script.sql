@@ -1,13 +1,17 @@
 -- Active: 1792554190256@@127.0.0.1@3306@rental_management_system
 SELECT * FROM users; WHERE email="tenant@demo.rental";
 
+SELECT * FROM landlord_profiles;
+
+SELECT * FROM landlord_subscriptions;
+
 SELECT * FROM notifications WHERE `userId`=33;
 
 SELECT * FROM media_assets WHERE id = 2721;
 
 SELECT COUNT(*) FROM houses;
 
-SELECT * FROM user_roles
+SELECT * FROM user_roles;
 
 SELECT * from sessions;
 

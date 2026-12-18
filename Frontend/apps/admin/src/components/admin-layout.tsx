@@ -1,6 +1,6 @@
+import { BrandMark } from "@repo/ui/brand";
 import { LogoutConfirmDialog, useSession, useTheme } from "@repo/ui/vite";
 import {
-  Building2,
   FileText,
   LayoutList,
   LogOut,
@@ -104,12 +104,14 @@ export function AdminLayout() {
     <div className="min-h-screen bg-background md:grid md:grid-cols-[260px_1fr]">
       <aside className="hidden bg-sidebar text-sidebar-foreground md:flex md:flex-col">
         <div className="flex items-center gap-2.5 px-5 py-5">
-          <span className="grid size-9 place-items-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-            <Building2 className="size-5" />
-          </span>
+          <BrandMark className="size-9 shrink-0" />
           <div>
-            <p className="text-sm font-semibold text-white">Trọ Tốt</p>
-            <p className="text-xs text-sidebar-foreground">Bảng quản trị</p>
+            <p className="text-sm font-semibold text-white">
+              Rental <span className="text-sky-300">Light</span>
+            </p>
+            <p className="text-xs text-sidebar-foreground">
+              Bảng quản trị nền tảng
+            </p>
           </div>
         </div>
 
@@ -143,9 +145,7 @@ export function AdminLayout() {
       <div className="flex min-h-screen flex-col">
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-background/85 px-4 py-3 backdrop-blur md:px-6">
           <div className="md:hidden">
-            <span className="grid size-9 place-items-center rounded-lg bg-sidebar text-white">
-              <Building2 className="size-5" />
-            </span>
+            <BrandMark className="size-9 shrink-0" />
           </div>
           <h1 className="flex-1 text-base font-semibold text-foreground">
             {pageTitle}

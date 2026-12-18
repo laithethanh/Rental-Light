@@ -11,6 +11,7 @@
     "./pagination": "./src/lib/pagination.ts",
     "./styles.css": "./src/styles/theme.css",
     "./console.css": "./src/styles/console.css",
+    "./auth.css": "./src/styles/auth.css",
     "./vite": "./src/vite/index.ts"
   },
   "scripts": {

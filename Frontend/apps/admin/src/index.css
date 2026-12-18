@@ -1,3 +1,4 @@
 @import "tailwindcss";
 @import "@repo/ui/styles.css";
 @import "@repo/ui/console.css";
+@import "@repo/ui/auth.css";
