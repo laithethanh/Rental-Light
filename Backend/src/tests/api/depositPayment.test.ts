@@ -132,6 +132,40 @@ describe('Deposit hold and direct payment API', () => {
     expect(await selectStatus('rooms', roomId)).toBe('reserved');
   });
 
+  it('lets a landlord hold an offline deposit for a room without a paid listing', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const roomId = await createRoom(sequelize, houseId, {
+      depositAmount: '1500000.00',
+      paidListing: false,
+    });
+
+    const response = await landlord.agent
+      .post(`/api/houses/${houseId}/deposits`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ roomId, phone: tenant.phone })
+      .expect(201);
+
+    expect(response.body.data.deposit.status).toBe('pending');
+    expect(await selectStatus('rooms', roomId)).toBe('reserved');
+  });
+
+  it('still requires a paid listing for a tenant online deposit', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const roomId = await createRoom(sequelize, houseId, { paidListing: false });
+
+    const response = await tenant.agent
+      .post(`/api/rooms/${roomId}/deposits`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .send({})
+      .expect(409);
+
+    expect(response.body.code).toBe('ROOM_NOT_AVAILABLE');
+  });
+
   it('replays an idempotent payment and confirms a deposit only once', async () => {
     const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');

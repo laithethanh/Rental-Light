@@ -141,7 +141,15 @@ const isAccountReferenced = async (
   return payments + houses > 0;
 };
 
-const assertBankChangeOtp = async (userId: number, otpCode: string): Promise<void> => {
+interface BankChangeOtpReservation {
+  otp: OtpCodeInstance;
+  reservationToken: string;
+}
+
+const reserveBankChangeOtp = async (
+  userId: number,
+  otpCode: string,
+): Promise<BankChangeOtpReservation> => {
   const user = await getAuthenticatedUser(userId);
   assertUserActive(user);
 
@@ -152,8 +160,7 @@ const assertBankChangeOtp = async (userId: number, otpCode: string): Promise<voi
   const phone = user.phone;
   const transaction = await sequelize.transaction();
   let committed = false;
-  let otpToRelease: OtpCodeInstance | null = null;
-  let otpReservation: string | null = null;
+  let reservation: BankChangeOtpReservation | null = null;
 
   try {
     const otp = await findLatestOtp({
@@ -170,22 +177,47 @@ const assertBankChangeOtp = async (userId: number, otpCode: string): Promise<voi
     }
 
     assertOtpUsable(otp);
-    otpToRelease = otp;
-    otpReservation = await reserveValidOtp(otpCode, otp);
-
+    const reservationToken = await reserveValidOtp(otpCode, otp);
+    reservation = { otp, reservationToken };
     await transaction.commit();
     committed = true;
-    await consumeOtpAfterCommit(otp, otpReservation);
+
+    return reservation;
   } catch (error) {
     if (!committed) {
-      await transaction.rollback();
-      if (otpToRelease !== null && otpReservation !== null) {
-        await releaseOtpReservation(otpToRelease, otpReservation).catch(() => undefined);
-      }
+      await transaction.rollback().catch(() => undefined);
+    }
+
+    if (reservation !== null) {
+      await releaseOtpReservation(reservation.otp, reservation.reservationToken).catch(
+        () => undefined,
+      );
     }
 
     throw error;
   }
+};
+
+const runBankChangeWithOtp = async <T>(
+  userId: number,
+  otpCode: string,
+  run: () => Promise<T>,
+): Promise<T> => {
+  const reservation = await reserveBankChangeOtp(userId, otpCode);
+  let result: T;
+
+  try {
+    result = await run();
+  } catch (error) {
+    await releaseOtpReservation(reservation.otp, reservation.reservationToken).catch(
+      () => undefined,
+    );
+    throw error;
+  }
+
+  await consumeOtpAfterCommit(reservation.otp, reservation.reservationToken);
+
+  return result;
 };
 
 const validateBankFields = (input: {
@@ -259,12 +291,12 @@ export const createMyBankAccount = async (
   const identity = buildAccountIdentity(values);
 
   await assertLandlordApproved(userId);
-  await assertBankChangeOtp(userId, input.otpCode);
 
   let created: BankAccountRow;
 
   try {
-    created = await withTransactionRetry(async (transaction) => {
+    created = await runBankChangeWithOtp(userId, input.otpCode, () =>
+      withTransactionRetry(async (transaction) => {
       const user = await getAuthenticatedUser(userId, {
         transaction,
         lockForUpdate: true,
@@ -361,7 +393,8 @@ export const createMyBankAccount = async (
       );
 
       return account;
-    });
+    }),
+    );
   } catch (error) {
     if (error instanceof UniqueConstraintError) {
       throw mapUniqueConstraintError(error);
@@ -381,11 +414,11 @@ export const updateMyBankAccount = async (
 ): Promise<BankAccountView> => {
   await assertLandlordApproved(userId);
   await assertOwnedAccountExists(userId, accountId);
-  await assertBankChangeOtp(userId, input.otpCode);
 
   const mediaToDelete: number[] = [];
 
-  const updated = await withTransactionRetry(async (transaction) => {
+  const updated = await runBankChangeWithOtp(userId, input.otpCode, () =>
+    withTransactionRetry(async (transaction) => {
     const user = await getAuthenticatedUser(userId, {
       transaction,
       lockForUpdate: true,
@@ -567,7 +600,8 @@ export const updateMyBankAccount = async (
     }
 
     throw error;
-  });
+  }),
+  );
 
   for (const mediaId of mediaToDelete) {
     await queueMediaDeletion(mediaId);
@@ -584,9 +618,9 @@ export const setDefaultBankAccount = async (
 ): Promise<BankAccountView> => {
   await assertLandlordApproved(userId);
   await assertOwnedAccountExists(userId, accountId);
-  await assertBankChangeOtp(userId, otpCode);
 
-  const updated = await withTransactionRetry(async (transaction) => {
+  const updated = await runBankChangeWithOtp(userId, otpCode, () =>
+    withTransactionRetry(async (transaction) => {
     const user = await getAuthenticatedUser(userId, {
       transaction,
       lockForUpdate: true,
@@ -652,7 +686,8 @@ export const setDefaultBankAccount = async (
     }
 
     throw error;
-  });
+  }),
+  );
 
   return toView(updated);
 };
@@ -665,9 +700,9 @@ export const deactivateMyBankAccount = async (
 ): Promise<BankAccountView> => {
   await assertLandlordApproved(userId);
   await assertOwnedAccountExists(userId, accountId);
-  await assertBankChangeOtp(userId, otpCode);
 
-  const updated = await withTransactionRetry(async (transaction) => {
+  const updated = await runBankChangeWithOtp(userId, otpCode, () =>
+    withTransactionRetry(async (transaction) => {
     const user = await getAuthenticatedUser(userId, {
       transaction,
       lockForUpdate: true,
@@ -752,7 +787,8 @@ export const deactivateMyBankAccount = async (
     })) as unknown as BankAccountRow;
 
     return refreshed;
-  });
+  }),
+  );
 
   return toView(updated);
 };

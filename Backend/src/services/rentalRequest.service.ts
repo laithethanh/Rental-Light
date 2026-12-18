@@ -539,7 +539,7 @@ export const cancelRentalRequest = async (
   applyTransition({
     requestId,
     actorId,
-    allowedFrom: ['pending', 'confirmed'],
+    allowedFrom: ['pending', 'confirmed', 'viewed'],
     to: 'canceled',
     eventKey: 'rental_request.canceled',
     audience: 'house',

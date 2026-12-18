@@ -169,6 +169,56 @@ describe('contract.service', () => {
     ).rejects.toMatchObject({ code: 'CONTRACT_ROOM_HAS_OPEN_CONTRACT' });
   });
 
+  it('rejects creating a contract for a room under maintenance', async () => {
+    const { landlord, tenant, room } = await setup();
+    await updateRow(sequelize, 'rooms', room, { status: 'maintenance' });
+
+    await expect(
+      createDraft({ landlordId: landlord.id, tenantPhone: tenant.phone, roomId: room }),
+    ).rejects.toMatchObject({ code: 'ROOM_NOT_AVAILABLE' });
+  });
+
+  it('rejects creating a contract when another tenant holds a deposit on the room', async () => {
+    const { landlord, tenant, room } = await setup();
+    const otherTenant = await createPhoneUser('Other Tenant');
+    await createDeposit(sequelize, { userId: otherTenant.id, roomId: room }, { status: 'held' });
+
+    await expect(
+      createDraft({ landlordId: landlord.id, tenantPhone: tenant.phone, roomId: room }),
+    ).rejects.toMatchObject({ code: 'DEPOSIT_ROOM_ALREADY_HELD' });
+  });
+
+  it('rejects activating a contract when the room is under maintenance', async () => {
+    const { landlord, tenant, room } = await setup();
+    const draft = await createDraft({
+      landlordId: landlord.id,
+      tenantPhone: tenant.phone,
+      roomId: room,
+    });
+    await sendAndUpload(landlord.id, draft.id);
+    await updateRow(sequelize, 'rooms', room, { status: 'maintenance' });
+
+    await expect(activateContract(landlord.id, draft.id, context)).rejects.toMatchObject({
+      code: 'ROOM_NOT_AVAILABLE',
+    });
+  });
+
+  it('rejects activating a contract when another tenant holds a deposit on the room', async () => {
+    const { landlord, tenant, room } = await setup();
+    const draft = await createDraft({
+      landlordId: landlord.id,
+      tenantPhone: tenant.phone,
+      roomId: room,
+    });
+    await sendAndUpload(landlord.id, draft.id);
+    const otherTenant = await createPhoneUser('Other Tenant');
+    await createDeposit(sequelize, { userId: otherTenant.id, roomId: room }, { status: 'pending' });
+
+    await expect(activateContract(landlord.id, draft.id, context)).rejects.toMatchObject({
+      code: 'DEPOSIT_ROOM_ALREADY_HELD',
+    });
+  });
+
   it('rejects a non-positive monthly rent and a negative deposit', async () => {
     const { landlord, tenant, house, room } = await setup();
 

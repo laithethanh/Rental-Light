@@ -4,7 +4,7 @@ import { withTransactionRetry } from '../utils/transaction';
 import { assertUserActive } from '../utils/userStatus';
 import { appError } from '../utils/AppError';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
-import { House, LandlordProfile, type LandlordKycStatus } from '../models';
+import { LandlordProfile, type LandlordKycStatus } from '../models';
 import type {
   SubmitLandlordApplicationInput,
   UpdateLandlordProfileInput,
@@ -236,39 +236,20 @@ export const updateMyLandlordProfile = async (
       (changes.displayName !== undefined && changes.displayName !== existing.displayName) ||
       (changes.taxCode !== undefined && changes.taxCode !== existing.taxCode);
 
-    if (existing.kycStatus === 'approved' && profileChanged) {
-      await LandlordProfile.update(
-        {
-          ...changes,
-          kycStatus: 'pending',
-          reviewedBy: null,
-          reviewedAt: null,
-          rejectReason: null,
-        },
-        { where: { userId }, transaction },
-      );
+    await LandlordProfile.update(changes, { where: { userId }, transaction });
 
-      await House.update(
-        { listingStatus: 'hidden', hiddenByAdmin: false, hiddenReason: null },
-        {
-          where: { landlordId: userId, listingStatus: 'published' },
-          transaction,
-        },
-      );
-
+    if (existing.kycStatus === 'approved' && profileChanged && changes.taxCode !== undefined) {
       await createNotification(
         {
           userId,
-          title: 'Hồ sơ chủ trọ cần duyệt lại',
+          title: 'Thông tin hồ sơ chủ trọ đã thay đổi',
           message:
-            'Thông tin hồ sơ chủ trọ vừa thay đổi nên hồ sơ được đưa về trạng thái chờ duyệt và tin đăng đã tạm ẩn.',
+            'Mã số thuế của bạn vừa được cập nhật. Quản trị viên có thể kiểm tra lại nếu cần.',
           relatedType: 'landlord_profile',
           relatedId: userId,
         },
         transaction,
       );
-    } else {
-      await LandlordProfile.update(changes, { where: { userId }, transaction });
     }
 
     await recordActivity(

@@ -773,6 +773,12 @@ export const createContract = async (
       throw appError('ROOM_NOT_FOUND');
     }
 
+    if (room.status === 'maintenance') {
+      throw appError('ROOM_NOT_AVAILABLE', {
+        message: 'Phòng đang bảo trì nên không thể tạo hợp đồng.',
+      });
+    }
+
     const house = (await House.findByPk(houseId, {
       attributes: ['id', 'landlordId', 'name'],
       transaction,
@@ -823,6 +829,19 @@ export const createContract = async (
       })),
       transaction,
     );
+
+    const blockingDeposit = await Deposit.count({
+      where: {
+        roomId: room.id,
+        status: { [Op.in]: ['pending', 'held'] },
+        userId: { [Op.ne]: tenant.id },
+      },
+      transaction,
+    });
+
+    if (blockingDeposit > 0) {
+      throw appError('DEPOSIT_ROOM_ALREADY_HELD');
+    }
 
     const openCount = await Contract.count({
       where: { roomId: room.id, status: { [Op.in]: OPEN_CONTRACT_STATUSES } },
@@ -1305,6 +1324,38 @@ export const activateContract = async (
 
     if (room === null) {
       throw appError('ROOM_NOT_FOUND');
+    }
+
+    if (room.status === 'maintenance') {
+      throw appError('ROOM_NOT_AVAILABLE', {
+        message: 'Phòng đang bảo trì nên không thể kích hoạt hợp đồng.',
+      });
+    }
+
+    const otherOpenContract = await Contract.count({
+      where: {
+        roomId: room.id,
+        id: { [Op.ne]: contractId },
+        status: { [Op.in]: OPEN_CONTRACT_STATUSES },
+      },
+      transaction,
+    });
+
+    if (otherOpenContract > 0) {
+      throw appError('CONTRACT_ROOM_HAS_OPEN_CONTRACT');
+    }
+
+    const blockingDeposit = await Deposit.count({
+      where: {
+        roomId: room.id,
+        status: { [Op.in]: ['pending', 'held'] },
+        userId: { [Op.ne]: info.tenantId },
+      },
+      transaction,
+    });
+
+    if (blockingDeposit > 0) {
+      throw appError('DEPOSIT_ROOM_ALREADY_HELD');
     }
 
     const requiresDeposit = toMoney(info.depositAmount).greaterThan(0);

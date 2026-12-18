@@ -9,6 +9,7 @@ import {
   createListingOrder,
   handleVnpayIpn,
   reconcilePendingOrders,
+  submitListing,
 } from '../../services/listing.service';
 import { runExpireJob } from '../../services/listingJobs.service';
 import { resetDatabase } from '../helpers/database';
@@ -26,6 +27,7 @@ const VNPAY_HASH_SECRET = 'integration-test-vnpay-secret';
 interface ListingRow {
   status: string;
   tier: string;
+  packageId: number | null;
   expiresAt: Date | null;
   boostUntil: Date | null;
 }
@@ -39,7 +41,7 @@ interface OrderRow {
 
 const getListing = async (listingId: number): Promise<ListingRow> => {
   const rows = await sequelize.query<ListingRow>(
-    'SELECT status, tier, expiresAt, boostUntil FROM listings WHERE id = ?',
+    'SELECT status, tier, packageId, expiresAt, boostUntil FROM listings WHERE id = ?',
     { replacements: [listingId], type: QueryTypes.SELECT },
   );
   const row = rows[0];
@@ -453,6 +455,57 @@ describe('listing order payment flow', () => {
 
     expect((await getOrder(order.orderCode)).status).toBe('failed');
     expect((await getListing(listingId)).status).toBe('expired');
+  });
+
+  it('does not let a failed renewal bypass payment using a previous paid order', async () => {
+    const { userId, packageId, listingId } = await createOwnedListing({
+      tier: 'vip',
+      durationDays: 30,
+      price: '100000.00',
+    });
+
+    const { order: firstOrder } = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-bypass-first-payment',
+      ipAddress: '127.0.0.1',
+    });
+    await handleVnpayIpn(
+      buildIpnQuery({
+        orderCode: firstOrder.orderCode,
+        totalAmount: firstOrder.totalAmount,
+        transactionNo: 'TXN-BYPASS-FIRST',
+      }),
+    );
+    expect((await getListing(listingId)).status).toBe('published');
+
+    await updateRow(sequelize, 'listings', listingId, { status: 'hidden' });
+
+    const { order: renewalOrder } = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      type: 'renew',
+      idempotencyKey: 'idem-bypass-renewal-payment',
+      ipAddress: '127.0.0.1',
+    });
+    await handleVnpayIpn(
+      buildIpnQuery({
+        orderCode: renewalOrder.orderCode,
+        totalAmount: renewalOrder.totalAmount,
+        responseCode: '24',
+        transactionNo: 'TXN-BYPASS-RENEWAL',
+      }),
+    );
+
+    const failed = await getListing(listingId);
+    expect(failed.status).toBe('draft');
+    expect(failed.packageId).toBeNull();
+
+    await expect(submitListing(userId, listingId)).rejects.toMatchObject({
+      code: 'LISTING_INVALID_STATE',
+    });
   });
 
   it('expires published listings whose expiry has passed', async () => {

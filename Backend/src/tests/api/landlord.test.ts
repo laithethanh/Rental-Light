@@ -409,7 +409,7 @@ describe('landlord application API', () => {
       .expect(400);
   });
 
-  it('resets an approved profile to pending when its details change', async () => {
+  it('keeps an approved profile and published house when its display name changes', async () => {
     const phone = '0915000003';
     const userId = await makeApprovedLandlord(phone);
     const houseId = await createHouse(sequelize, userId, { listingStatus: 'published' });
@@ -421,13 +421,13 @@ describe('landlord application API', () => {
       .send({ displayName: 'Nha tro Doi Ten' })
       .expect(200);
 
-    expect(response.body.data.profile.kycStatus).toBe('pending');
+    expect(response.body.data.profile.kycStatus).toBe('approved');
 
     const house = await sequelize.query<{ listingStatus: string }>(
       'SELECT listingStatus FROM houses WHERE id = ?',
       { replacements: [houseId], type: QueryTypes.SELECT },
     );
-    expect(house[0]?.listingStatus).toBe('hidden');
+    expect(house[0]?.listingStatus).toBe('published');
   });
 
   it('forbids profile updates for a suspended landlord', async () => {

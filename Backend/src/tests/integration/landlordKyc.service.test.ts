@@ -182,32 +182,37 @@ describe('identity service', () => {
     await expectAppError(createIdentity(second), 'ID_CARD_ALREADY_USED');
   });
 
-  it('resets an approved landlord profile to pending when identity changes', async () => {
+  it('keeps an approved landlord profile and published houses when identity changes', async () => {
     const userId = await createUser(sequelize);
     await createIdentity(userId);
     await approveProfile(userId);
+    const houseId = await createHouse(sequelize, userId, { listingStatus: 'published' });
 
     await createIdentity(userId, '079203009999');
 
-    const profile = await rawRow<{ kycStatus: string; reviewedAt: Date | null }>(
-      'SELECT kycStatus, reviewedAt FROM landlord_profiles WHERE userId = ?',
+    const profile = await rawRow<{ kycStatus: string }>(
+      'SELECT kycStatus FROM landlord_profiles WHERE userId = ?',
       [userId],
     );
-    const notification = await rawRow<{ title: string }>(
-      'SELECT title FROM notifications WHERE userId = ? ORDER BY id DESC LIMIT 1',
-      [userId],
+    const house = await rawRow<{ listingStatus: string }>(
+      'SELECT listingStatus FROM houses WHERE id = ?',
+      [houseId],
     );
-    const activity = await rawRow<{ actionType: string }>(
+    const reset = await rawRow<{ actionType: string }>(
       "SELECT actionType FROM activity_logs WHERE actionType = 'landlord.kyc.reset' LIMIT 1",
     );
 
-    expect(profile?.kycStatus).toBe('pending');
-    expect(profile?.reviewedAt).toBeNull();
-    expect(notification?.title).toContain('duyệt lại');
-    expect(activity?.actionType).toBe('landlord.kyc.reset');
+    expect(profile?.kycStatus).toBe('approved');
+    expect(house?.listingStatus).toBe('published');
+    expect(reset).toBeNull();
+    expect(
+      await rawRow<{ actionType: string }>(
+        "SELECT actionType FROM activity_logs WHERE actionType = 'identity.update' LIMIT 1",
+      ),
+    ).not.toBeNull();
   });
 
-  it('resets approval when any omitted identity detail changes', async () => {
+  it('keeps approval when any omitted identity detail changes', async () => {
     const userId = await createUser(sequelize);
     const identity = await createIdentity(userId);
     await approveProfile(userId);
@@ -232,7 +237,7 @@ describe('identity service', () => {
       [userId],
     );
 
-    expect(profile?.kycStatus).toBe('pending');
+    expect(profile?.kycStatus).toBe('approved');
   });
 });
 
@@ -644,7 +649,7 @@ describe('identity service extras', () => {
   ];
 
   it.each(identityFieldChanges)(
-    'resets an approved profile when identity changes: %o',
+    'keeps approval when an identity detail changes: %o',
     async (patch) => {
       const userId = await createApprovedLandlord();
       const identity = await getMyIdentity(userId);
@@ -671,7 +676,7 @@ describe('identity service extras', () => {
         [userId],
       );
 
-      expect(profile?.kycStatus).toBe('pending');
+      expect(profile?.kycStatus).toBe('approved');
     },
   );
 });
@@ -745,7 +750,7 @@ describe('landlord profile service', () => {
     expect(result.kycStatus).toBe('approved');
   });
 
-  it('resets approval and hides published houses when details change', async () => {
+  it('keeps approval and published houses when profile details change', async () => {
     const userId = await createApprovedLandlord();
     const houseId = await createHouse(sequelize, userId, { listingStatus: 'published' });
 
@@ -759,14 +764,10 @@ describe('landlord profile service', () => {
       'SELECT listingStatus FROM houses WHERE id = ?',
       [houseId],
     );
-    const notification = await rawRow<{ title: string }>(
-      'SELECT title FROM notifications WHERE userId = ? ORDER BY id DESC LIMIT 1',
-      [userId],
-    );
 
-    expect(result.kycStatus).toBe('pending');
-    expect(house?.listingStatus).toBe('hidden');
-    expect(notification?.title).toContain('duy');
+    expect(result.kycStatus).toBe('approved');
+    expect(result.displayName).toBe('New House Name');
+    expect(house?.listingStatus).toBe('published');
   });
 
   it('maps a duplicate tax code to a conflict', async () => {
@@ -1172,6 +1173,50 @@ describe('bank account service extras', () => {
       ),
       'BANK_ACCOUNT_DUPLICATE',
     );
+  });
+
+  it('keeps the OTP usable after the account update fails', async () => {
+    const userId = await createApprovedLandlord();
+    await createMyBankAccount(
+      userId,
+      {
+        otpCode: await createBankAccountOtp(userId),
+        bankName: 'Vietcombank',
+        accountNumber: '0123456789',
+        accountHolder: 'NGUYEN VAN DUC',
+      },
+      context,
+    );
+    const second = await createMyBankAccount(
+      userId,
+      {
+        otpCode: await createBankAccountOtp(userId),
+        bankName: 'Vietcombank',
+        accountNumber: '9876543210',
+        accountHolder: 'NGUYEN VAN DUC',
+      },
+      context,
+    );
+    const otpCode = await createBankAccountOtp(userId, '654321');
+
+    await expectAppError(
+      updateMyBankAccount(
+        userId,
+        second.id,
+        { otpCode, accountNumber: '0123456789' },
+        context,
+      ),
+      'BANK_ACCOUNT_DUPLICATE',
+    );
+
+    const updated = await updateMyBankAccount(
+      userId,
+      second.id,
+      { otpCode, accountNumber: '1112223334' },
+      context,
+    );
+
+    expect(updated.accountNumberMasked).toBe('******3334');
   });
 
   it('rejects setting an inactive account as default and no-ops repeat deactivation', async () => {

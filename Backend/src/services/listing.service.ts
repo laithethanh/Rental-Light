@@ -930,7 +930,7 @@ const applyOrderFailure = async (
         locked.listingId,
         ['pending_payment'],
         stillExpired ? 'expired' : 'draft',
-        {},
+        { packageId: null, tier: 'normal' },
         transaction,
       );
     }
@@ -1493,7 +1493,11 @@ export const submitListing = async (userId: number, listingId: number) => {
   }
 
   const paidOrder = await repository.findSuccessfulOrderByListing(listingId);
-  if (paidOrder === null) {
+  if (
+    paidOrder === null ||
+    paidOrder.packageId !== listing.packageId ||
+    paidOrder.tier !== listing.tier
+  ) {
     throw appError('LISTING_INVALID_STATE', {
       message: 'Tin đăng cần được thanh toán trước khi gửi duyệt.',
     });

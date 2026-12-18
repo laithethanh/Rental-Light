@@ -1,6 +1,7 @@
-import type { Transaction } from 'sequelize';
+import { Op, type Transaction } from 'sequelize';
 import {
   Contract,
+  ContractOccupant,
   MaintenanceComment,
   MaintenanceImage,
   MaintenanceRequest,
@@ -209,7 +210,19 @@ export const createMaintenanceRequest = async (
     }
 
     if (contract.tenantId !== actorId) {
-      throw appError('FORBIDDEN');
+      const occupant = await ContractOccupant.findOne({
+        where: {
+          contractId: contract.id,
+          userId: actorId,
+          moveOutDate: { [Op.is]: null },
+        },
+        attributes: ['id'],
+        transaction,
+      });
+
+      if (occupant === null) {
+        throw appError('FORBIDDEN');
+      }
     }
 
     const room = (await Room.findByPk(contract.roomId, {
@@ -229,7 +242,7 @@ export const createMaintenanceRequest = async (
       {
         roomId: room.id,
         contractId: contract.id,
-        tenantId: contract.tenantId,
+        tenantId: actorId,
         title: input.title,
         description: input.description ?? null,
         priority: input.priority,

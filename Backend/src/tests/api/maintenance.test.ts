@@ -12,6 +12,7 @@ import {
   createRoom,
   createUser,
   findRoleId,
+  insertRow,
   nextSequence,
   toE164Phone,
 } from '../helpers/factories';
@@ -195,6 +196,70 @@ describe('Maintenance request API', () => {
     );
 
     expect(Number(bills[0]?.total)).toBe(1);
+  });
+
+  it('lets an active occupant create and cancel a maintenance request', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const occupant = await makeAccount('tenant');
+    const house = await createHouse(sequelize, landlord.userId);
+    const room = await createRoom(sequelize, house);
+    const contractId = await createContract(sequelize, {
+      roomId: room,
+      landlordId: landlord.userId,
+      tenantId: tenant.userId,
+    });
+
+    await insertRow(sequelize, 'contract_occupants', {
+      contractId,
+      userId: occupant.userId,
+      fullName: 'Nguoi o cung',
+      isRepresentative: false,
+      moveOutDate: null,
+    });
+
+    const requestId = await createTenantRequest(occupant, contractId);
+
+    const cancelled = await occupant.agent
+      .post(`/api/maintenance-requests/${requestId}/cancel`)
+      .set('Authorization', bearer(occupant.accessToken))
+      .expect(200);
+
+    expect(cancelled.body.data.maintenanceRequest.status).toBe('canceled');
+  });
+
+  it('lets an active occupant create, list and cancel their own request', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const occupant = await makeAccount('tenant');
+    const house = await createHouse(sequelize, landlord.userId);
+    const room = await createRoom(sequelize, house);
+    const contractId = await createContract(sequelize, {
+      roomId: room,
+      landlordId: landlord.userId,
+      tenantId: tenant.userId,
+    });
+
+    await insertRow(sequelize, 'contract_occupants', {
+      contractId,
+      userId: occupant.userId,
+      fullName: 'Nguoi o cung',
+      isRepresentative: false,
+      moveOutDate: null,
+    });
+
+    const requestId = await createTenantRequest(occupant, contractId);
+    const mine = await occupant.agent
+      .get('/api/me/maintenance-requests')
+      .set('Authorization', bearer(occupant.accessToken))
+      .expect(200);
+
+    expect(mine.body.data.map((item: { id: number }) => item.id)).toContain(requestId);
+
+    await occupant.agent
+      .post(`/api/maintenance-requests/${requestId}/cancel`)
+      .set('Authorization', bearer(occupant.accessToken))
+      .expect(200);
   });
 
   it('hides another tenant’s maintenance request', async () => {

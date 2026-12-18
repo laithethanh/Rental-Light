@@ -138,6 +138,36 @@ describe('Rental request API', () => {
     ).toContain('Lịch xem phòng đã được xác nhận');
   });
 
+  it('lets the tenant cancel a request after the landlord marked it viewed', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const house = await createHouse(sequelize, landlord.userId, {
+      listingStatus: 'published',
+    });
+    const room = await createRoom(sequelize, house);
+    const created = await tenant.agent
+      .post(`/api/rooms/${room}/rental-requests`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .send({ appointmentDate: futureAppointment(), quantityPeople: 1 })
+      .expect(201);
+    const requestId = created.body.data.rentalRequest.id as number;
+
+    await landlord.agent
+      .post(`/api/rental-requests/${requestId}/confirm`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .expect(200);
+    await landlord.agent
+      .post(`/api/rental-requests/${requestId}/mark-viewed`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .expect(200);
+    const cancelled = await tenant.agent
+      .post(`/api/rental-requests/${requestId}/cancel`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(200);
+
+    expect(cancelled.body.data.rentalRequest.status).toBe('canceled');
+  });
+
   it('rejects a viewing request that exceeds the room remaining capacity', async () => {
     const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');

@@ -1,8 +1,6 @@
 import { Op, UniqueConstraintError } from 'sequelize';
 import { idCardCipher } from '../config/fieldEncryption';
 import {
-  House,
-  LandlordProfile,
   MediaAsset,
   UserIdentity,
   type Gender,
@@ -22,7 +20,6 @@ import type { UpsertIdentityInput } from '../validators/identity.validator';
 import { recordActivity } from './activityLog.service';
 import { attachMedia } from './media/mediaAttachment.service';
 import { queueMediaDeletion } from './media/media.service';
-import { createNotification } from './notification.service';
 import { bumpPublicCatalogCache } from './publicCatalogCache.service';
 import type { RequestContext } from './session.service';
 import { getAuthenticatedUser } from './user.service';
@@ -228,72 +225,6 @@ export const upsertMyIdentity = async (
         if (released !== null) {
           mediaToDelete.push(released);
         }
-      }
-    }
-
-    const identityChanged =
-      existing === null ||
-      existing.idCardHash !== idCardHash ||
-      oldFrontMediaId !== input.idCardFrontMediaId ||
-      oldBackMediaId !== input.idCardBackMediaId ||
-      (existing.idCardIssuedDate ?? null) !== (input.idCardIssuedDate ?? null) ||
-      (existing.idCardIssuedPlace ?? null) !== (input.idCardIssuedPlace ?? null) ||
-      (existing.dateOfBirth ?? null) !== (input.dateOfBirth ?? null) ||
-      (existing.gender ?? null) !== (input.gender ?? null) ||
-      (existing.hometown ?? null) !== (input.hometown ?? null) ||
-      (existing.permanentAddress ?? null) !== (input.permanentAddress ?? null);
-
-    if (identityChanged) {
-      const profile = (await LandlordProfile.findByPk(userId, {
-        transaction,
-        lock: transaction.LOCK.UPDATE,
-      })) as unknown as { kycStatus: string } | null;
-
-      if (profile !== null && profile.kycStatus === 'approved') {
-        await LandlordProfile.update(
-          {
-            kycStatus: 'pending',
-            reviewedBy: null,
-            reviewedAt: null,
-            rejectReason: null,
-          },
-          { where: { userId }, transaction },
-        );
-
-        await House.update(
-          { listingStatus: 'hidden', hiddenByAdmin: false, hiddenReason: null },
-          {
-            where: { landlordId: userId, listingStatus: 'published' },
-            transaction,
-          },
-        );
-
-        await createNotification(
-          {
-            userId,
-            title: 'Hồ sơ chủ trọ cần duyệt lại',
-            message:
-              'Thông tin định danh của bạn vừa thay đổi nên hồ sơ chủ trọ được đưa về trạng thái chờ duyệt.',
-            relatedType: 'landlord_profile',
-            relatedId: userId,
-          },
-          transaction,
-        );
-
-        await recordActivity(
-          {
-            userId,
-            actionType: 'landlord.kyc.reset',
-            entityType: 'landlord_profile',
-            entityId: userId,
-            description:
-              'Hồ sơ chủ trọ được đưa về chờ duyệt do thông tin định danh thay đổi.',
-            oldData: { kycStatus: profile.kycStatus },
-            newData: { kycStatus: 'pending' },
-            context,
-          },
-          { transaction },
-        );
       }
     }
 

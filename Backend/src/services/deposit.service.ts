@@ -230,12 +230,16 @@ const loadRoomAndHouse = async (
 const assertRoomBookable = async (
   room: RoomInstance,
   transaction: Transaction,
+  options: { requirePaidListing?: boolean } = {},
 ): Promise<void> => {
   if (room.status !== 'available') {
     throw appError('ROOM_NOT_AVAILABLE');
   }
 
-  if (!(await publicRepository.hasActivePaidListingForRoom(room.id))) {
+  if (
+    options.requirePaidListing !== false &&
+    !(await publicRepository.hasActivePaidListingForRoom(room.id))
+  ) {
     throw appError('ROOM_NOT_AVAILABLE');
   }
 
@@ -521,7 +525,7 @@ export const createHouseDeposit = async (
       throw appError('CONTRACT_TENANT_NOT_FOUND');
     }
 
-    await assertRoomBookable(room, transaction);
+    await assertRoomBookable(room, transaction, { requirePaidListing: false });
 
     let deposit: DepositInstance;
 
