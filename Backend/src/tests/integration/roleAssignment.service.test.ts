@@ -6,6 +6,7 @@ import { ensureRoleAssignmentInTransaction } from '../../services/roleAssignment
 import type { RoleScopeType } from '../../models';
 import { resetDatabase } from '../helpers/database';
 import {
+  createRoleAssignment,
   createUser,
   daysFromNow,
   findRoleId,
@@ -47,6 +48,63 @@ describe('ensureRoleAssignmentInTransaction', () => {
     await expect(
       ensure({ userId, roleName: 'tenant', scopeType: 'platform', grantedBy: null }),
     ).rejects.toMatchObject({ code: 'ROLE_SCOPE_MISMATCH' });
+  });
+
+  it('rejects assigning a role to a locked account', async () => {
+    const userId = await createUser(sequelize, { status: 'locked' });
+
+    await expect(
+      ensure({
+        userId,
+        roleName: 'landlord',
+        scopeType: 'self',
+        grantedBy: null,
+      }),
+    ).rejects.toMatchObject({ code: 'ACCOUNT_NOT_ACTIVE' });
+  });
+
+  it('protects the last active admin from being moved to another role', async () => {
+    const userId = await createUser(sequelize);
+    const adminRoleId = await findRoleId(sequelize, 'admin');
+    await createRoleAssignment(sequelize, {
+      userId,
+      roleId: adminRoleId,
+      scopeType: 'platform',
+    });
+
+    await expect(
+      ensure({
+        userId,
+        roleName: 'landlord',
+        scopeType: 'self',
+        grantedBy: null,
+      }),
+    ).rejects.toMatchObject({ code: 'LAST_ADMIN_PROTECTED' });
+  });
+
+  it('allows moving an admin when another active admin remains', async () => {
+    const userId = await createUser(sequelize);
+    const otherAdminId = await createUser(sequelize);
+    const adminRoleId = await findRoleId(sequelize, 'admin');
+    await createRoleAssignment(sequelize, {
+      userId,
+      roleId: adminRoleId,
+      scopeType: 'platform',
+    });
+    await createRoleAssignment(sequelize, {
+      userId: otherAdminId,
+      roleId: adminRoleId,
+      scopeType: 'platform',
+    });
+
+    const result = await ensure({
+      userId,
+      roleName: 'landlord',
+      scopeType: 'self',
+      grantedBy: null,
+    });
+
+    expect(result.created).toBe(true);
   });
 
   it('creates a self-scoped assignment once and is idempotent', async () => {

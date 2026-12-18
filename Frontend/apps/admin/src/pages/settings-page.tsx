@@ -61,12 +61,19 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
     },
   });
 
+  const filled =
+    vatPercent.trim() !== "" &&
+    pricePerRoom.trim() !== "" &&
+    graceDays.trim() !== "" &&
+    warnDays.trim() !== "";
+
   const vatValue = Number(vatPercent);
   const priceValue = Number(pricePerRoom);
   const graceValue = Number(graceDays);
   const warnValue = Number(warnDays);
 
   const valid =
+    filled &&
     Number.isFinite(vatValue) &&
     vatValue >= 0 &&
     vatValue <= 100 &&

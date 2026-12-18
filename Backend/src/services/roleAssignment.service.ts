@@ -1,7 +1,8 @@
 import { type Transaction } from 'sequelize';
-import { ADMIN_ROLE_NAME } from '../constants/rbac';
-import { Role, User, UserRole, type RoleScopeType } from '../models';
+import { Role, User, UserRole, type RoleScopeType, type UserStatus } from '../models';
 import { appError } from '../utils/AppError';
+import { isUserActive } from '../utils/userStatus';
+import { countActiveAdmins, lockAdminRoleRow } from './role.service';
 
 export interface EnsureRoleAssignmentInput {
   userId: number;
@@ -27,6 +28,9 @@ export interface EnsuredRoleAssignment {
 export const ensureRoleAssignmentInTransaction = async (
   input: EnsureRoleAssignmentInput,
 ): Promise<EnsuredRoleAssignment> => {
+  // Thứ tự khóa: roles(admin) → users → user_roles.
+  const adminRoleId = await lockAdminRoleRow(input.transaction);
+
   const role = (await Role.findOne({
     where: { name: input.roleName },
     attributes: ['id', 'name', 'scopeType'],
@@ -42,23 +46,18 @@ export const ensureRoleAssignmentInTransaction = async (
   }
 
   const targetUser = (await User.findByPk(input.userId, {
-    attributes: ['id'],
+    attributes: ['id', 'status'],
     transaction: input.transaction,
     lock: input.transaction.LOCK.UPDATE,
-  })) as { id: number } | null;
+  })) as { id: number; status: UserStatus } | null;
 
   if (targetUser === null) {
     throw appError('USER_NOT_FOUND');
   }
 
-  const adminRole =
-    role.name === ADMIN_ROLE_NAME
-      ? { id: role.id }
-      : ((await Role.findOne({
-          where: { name: ADMIN_ROLE_NAME },
-          attributes: ['id'],
-          transaction: input.transaction,
-        })) as { id: number } | null);
+  if (!isUserActive(targetUser)) {
+    throw appError('ACCOUNT_NOT_ACTIVE');
+  }
 
   const openAssignments = (await UserRole.findAll({
     where: { userId: input.userId, revokedAt: null },
@@ -83,11 +82,12 @@ export const ensureRoleAssignmentInTransaction = async (
   }
 
   if (
-    adminRole !== null &&
-    role.id !== adminRole.id &&
+    adminRoleId !== null &&
+    role.id !== adminRoleId &&
     openAssignments.some(
-      (assignment) => assignment.roleId === adminRole.id && notExpired(assignment),
-    )
+      (assignment) => assignment.roleId === adminRoleId && notExpired(assignment),
+    ) &&
+    (await countActiveAdmins(input.userId, input.transaction)) === 0
   ) {
     throw appError('LAST_ADMIN_PROTECTED');
   }

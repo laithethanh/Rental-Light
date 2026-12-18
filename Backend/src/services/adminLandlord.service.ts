@@ -19,6 +19,7 @@ import { createNotification } from './notification.service';
 import { invalidateUserAccessCache } from './rbac.service';
 import { bumpPublicCatalogCache } from './publicCatalogCache.service';
 import { ensureRoleAssignmentInTransaction } from './roleAssignment.service';
+import { lockAdminRoleRow } from './role.service';
 import { getIdentityRow, toIdentityView } from './identity.service';
 import { revokeUserSessions, type RequestContext } from './session.service';
 
@@ -449,6 +450,7 @@ const approveInTransaction = async (
   context: RequestContext,
   transaction: import('sequelize').Transaction,
 ): Promise<void> => {
+  await lockAdminRoleRow(transaction);
   const profile = await lockApplication(userId, transaction);
 
   if (profile.kycStatus !== 'pending') {
@@ -658,6 +660,7 @@ export const reinstateLandlord = async (
   context: RequestContext,
 ): Promise<AdminLandlordDetail> => {
   await withTransactionRetry(async (transaction) => {
+    await lockAdminRoleRow(transaction);
     const profile = await lockApplication(userId, transaction);
 
     if (profile.kycStatus !== 'suspended') {
