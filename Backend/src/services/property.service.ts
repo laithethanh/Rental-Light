@@ -107,15 +107,21 @@ const assertHouseContentEditable = (house: repository.HouseInstance, actorId?: n
     throw appError('FORBIDDEN', { details: { reason: 'house_hidden_by_admin' } });
   }
 
-  if (house.listingStatus === 'pending_review') {
-    throw appError('STATE_CONFLICT', { message: 'Nhà đang chờ duyệt nên chưa thể chỉnh sửa.' });
-  }
-
   if (actorId !== undefined && actorId !== house.landlordId && house.listingStatus === 'published') {
     throw appError('FORBIDDEN', { details: { reason: 'published_listing_requires_review' } });
   }
 
-  return { requiresReview: house.listingStatus === 'published' || house.listingStatus === 'hidden' };
+  if (house.listingStatus === 'pending_review') {
+    throw appError('STATE_CONFLICT', { message: 'Nhà đang chờ duyệt nên chưa thể chỉnh sửa.' });
+  }
+
+  if (house.listingStatus === 'published') {
+    throw appError('STATE_CONFLICT', {
+      message: 'Nhà đang được hiển thị nên chưa thể chỉnh sửa nội dung.',
+    });
+  }
+
+  return { requiresReview: house.listingStatus === 'hidden' };
 };
 
 const resetHouseForReviewIfNeeded = async (
@@ -975,22 +981,39 @@ export const listRoomAssets = async (roomId: number) => {
   return repository.listRoomAssets(roomId);
 };
 
-export const createRoomAsset = async (roomId: number, input: CreateRoomAssetInput) => {
-  if (await repository.getRoom(roomId) === null) throw appError('ROOM_NOT_FOUND');
-  return repository.insertRoomAsset({ ...input, roomId });
+export const createRoomAsset = async (roomId: number, input: CreateRoomAssetInput, actorId?: number) =>
+  withTransactionRetry(async (transaction) => {
+    await loadRoomForContentMutation(roomId, actorId, transaction);
+    return repository.insertRoomAsset({ ...input, roomId }, transaction);
+  });
+
+export const updateRoomAsset = async (roomId: number, assetId: number, input: UpdateRoomAssetInput, actorId?: number) =>
+  withTransactionRetry(async (transaction) => {
+    await loadRoomForContentMutation(roomId, actorId, transaction);
+    const asset = await repository.findRoomAsset(roomId, assetId, transaction);
+    if (asset === null) throw appError('ASSET_NOT_FOUND');
+    await repository.updateRoomAsset(roomId, assetId, input, transaction);
+    return repository.findRoomAsset(roomId, assetId, transaction);
+  });
+
+export const deleteRoomAsset = async (roomId: number, assetId: number, actorId?: number): Promise<void> => {
+  await withTransactionRetry(async (transaction) => {
+    await loadRoomForContentMutation(roomId, actorId, transaction);
+    const asset = await repository.findRoomAsset(roomId, assetId, transaction);
+    if (asset === null) throw appError('ASSET_NOT_FOUND');
+    await repository.deleteRoomAsset(roomId, assetId, transaction);
+  });
 };
 
-export const updateRoomAsset = async (roomId: number, assetId: number, input: UpdateRoomAssetInput) => {
-  const asset = await repository.findRoomAsset(roomId, assetId);
-  if (asset === null) throw appError('ASSET_NOT_FOUND');
-  await repository.updateRoomAsset(roomId, assetId, input);
-  return repository.findRoomAsset(roomId, assetId);
-};
-
-export const deleteRoomAsset = async (roomId: number, assetId: number): Promise<void> => {
-  const asset = await repository.findRoomAsset(roomId, assetId);
-  if (asset === null) throw appError('ASSET_NOT_FOUND');
-  await repository.deleteRoomAsset(roomId, assetId);
+const loadHouseForServiceMutation = async (
+  houseId: number,
+  actorId: number | undefined,
+  transaction: import('sequelize').Transaction,
+): Promise<void> => {
+  const house = await repository.getHouseForUpdate(houseId, transaction);
+  if (house === null) throw appError('HOUSE_NOT_FOUND');
+  const mutation = assertHouseContentEditable(house, actorId);
+  await resetHouseForReviewIfNeeded(house, mutation, transaction);
 };
 
 export const listHouseServices = (houseId: number, query: ListServicesQuery) => repository.listServices(houseId, query);
@@ -1004,7 +1027,7 @@ export const createHouseService = async (actorId: number, houseId: number, input
       });
     }
     const created = await withTransactionRetry(async (transaction) => {
-      if (await repository.getHouse(houseId, transaction) === null) throw appError('HOUSE_NOT_FOUND');
+      await loadHouseForServiceMutation(houseId, actorId, transaction);
       const { effectiveFrom: _effectiveFrom, ...serviceInput } = input;
       const service = await Service.create({ ...serviceInput, houseId }, { transaction }) as unknown as ModelInstance<ServiceAttributes, ServiceCreationAttributes>;
       await ServicePriceHistory.create({ serviceId: service.id, price: input.price, effectiveFrom, changedBy: actorId }, { transaction });
@@ -1034,6 +1057,7 @@ export const updateHouseService = async (actorId: number, serviceId: number, inp
     const updated = await withTransactionRetry(async (transaction) => {
       const service = await repository.getService(serviceId, transaction);
       if (service === null) throw appError('SERVICE_NOT_FOUND');
+      await loadHouseForServiceMutation(service.houseId, actorId, transaction);
       const { effectiveFrom, ...changes } = input;
       const oldPrice = new Decimal(service.price);
       const newPrice = changes.price === undefined ? oldPrice : new Decimal(changes.price);
@@ -1075,6 +1099,7 @@ export const deactivateHouseService = async (actorId: number, serviceId: number,
   await withTransactionRetry(async (transaction) => {
     const service = await repository.getService(serviceId, transaction);
     if (service === null) throw appError('SERVICE_NOT_FOUND');
+    await loadHouseForServiceMutation(service.houseId, actorId, transaction);
     if (!service.isActive) return;
     const affected = await repository.updateServiceActiveIf(serviceId, transaction);
     if (affected !== 1) return;
@@ -1093,6 +1118,7 @@ export const addServicePrice = async (actorId: number, serviceId: number, input:
     const result = await withTransactionRetry(async (transaction) => {
       const service = await repository.getService(serviceId, transaction);
       if (service === null) throw appError('SERVICE_NOT_FOUND');
+      await loadHouseForServiceMutation(service.houseId, actorId, transaction);
       const latestEffectivePrice = (await ServicePriceHistory.findOne({
         where: { serviceId, effectiveFrom: { [Op.lte]: today() } },
         order: [['effectiveFrom', 'DESC'], ['id', 'DESC']],

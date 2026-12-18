@@ -9,6 +9,7 @@ import {
 } from '../middleware/rateLimit.middleware';
 import { requireAnyPermission } from '../middleware/requireAnyPermission';
 import { requirePermission } from '../middleware/requirePermission';
+import { requireLandlordActive } from '../middleware/requireLandlordActive';
 import {
   validateBody,
   validateParams,
@@ -96,6 +97,9 @@ const requireCancel = requireAnyPermission(
 const requireCreateForHouse = requirePermission(PERMISSION_CODES.DEPOSIT_MANAGE, {
   resolveScope: houseScope,
 });
+const requireHouseLandlordActive = requireLandlordActive(houseScope);
+const requireDepositLandlordActive = requireLandlordActive(depositScope);
+const requireRefundTransferLandlordActive = requireLandlordActive(refundTransferScope);
 
 router.post(
   '/rooms/:roomId/deposits',
@@ -115,6 +119,7 @@ router.post(
   depositWriteRateLimiter,
   validateParams(houseDepositParamSchema),
   requireCreateForHouse,
+  requireHouseLandlordActive,
   validateBody(createHouseDepositSchema),
   controller.createHouseDeposit,
 );
@@ -167,6 +172,7 @@ router.post(
   depositWriteRateLimiter,
   validateParams(depositIdParamSchema),
   requireManage,
+  requireDepositLandlordActive,
   validateBody(forfeitDepositSchema),
   controller.forfeitDeposit,
 );
@@ -178,6 +184,7 @@ router.post(
   depositWriteRateLimiter,
   validateParams(depositIdParamSchema),
   requireManage,
+  requireDepositLandlordActive,
   validateBody(createRefundTransferSchema),
   controller.createRefundTransfer,
 );
@@ -189,6 +196,7 @@ router.patch(
   depositWriteRateLimiter,
   validateParams(refundTransferIdParamSchema),
   requireManageTransfer,
+  requireRefundTransferLandlordActive,
   validateBody(updateRefundTransferSchema),
   controller.updateRefundTransfer,
 );

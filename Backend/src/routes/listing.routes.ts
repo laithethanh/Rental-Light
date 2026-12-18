@@ -10,6 +10,10 @@ import {
   publicReadRateLimiter,
 } from '../middleware/rateLimit.middleware';
 import { requirePermission } from '../middleware/requirePermission';
+import { requireLandlordActive } from '../middleware/requireLandlordActive';
+import { requireHouseSubscriptionWritable } from '../middleware/requireHouseSubscriptionActive';
+import { Listing } from '../models';
+import { appError } from '../utils/AppError';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate.middleware';
 import type { ResourceScope } from '../types/rbac';
 import {
@@ -51,6 +55,37 @@ const requireListingView = requirePermission(PERMISSION_CODES.LISTING_VIEW, {
 });
 const requireListingModerate = requirePermission(PERMISSION_CODES.LISTING_MODERATE);
 const requireListingPriceManage = requirePermission(PERMISSION_CODES.LISTING_PRICE_MANAGE);
+
+const listingHouseScope = async (req: Request): Promise<ResourceScope> => {
+  const userId = req.auth?.userId ?? 0;
+  let houseId: number | null = null;
+
+  if (req.params.listingId !== undefined) {
+    const listing = (await Listing.findByPk(Number(req.params.listingId), {
+      attributes: ['id', 'houseId'],
+    })) as { id: number; houseId: number | null } | null;
+
+    if (listing === null) {
+      throw appError('LISTING_NOT_FOUND');
+    }
+
+    houseId = listing.houseId;
+  } else if (req.body !== undefined && req.body !== null) {
+    const body = req.body as { houseId?: unknown };
+    if (body.houseId !== undefined && body.houseId !== null) {
+      houseId = Number(body.houseId);
+    }
+  }
+
+  return {
+    houseId,
+    ownerUserIds: [userId],
+    subjectUserIds: [userId],
+  };
+};
+
+const requireListingLandlordActive = requireLandlordActive(selfScope);
+const requireListingHouseSubscription = requireHouseSubscriptionWritable(listingHouseScope);
 
 router.get(
   '/public/listings',
@@ -99,9 +134,12 @@ router.get(
 router.post(
   '/listings',
   authenticate,
+  requireActiveUser,
   adminWriteRateLimiter,
   requireListingCreate,
+  requireListingLandlordActive,
   validateBody(createListingSchema),
+  requireListingHouseSubscription,
   controller.createListing,
 );
 router.get(
@@ -121,26 +159,35 @@ router.get(
 router.patch(
   '/listings/:listingId',
   authenticate,
+  requireActiveUser,
   adminWriteRateLimiter,
   requireListingUpdate,
+  requireListingLandlordActive,
   validateParams(listingIdParamSchema),
+  requireListingHouseSubscription,
   validateBody(updateListingSchema),
   controller.updateListing,
 );
 router.delete(
   '/listings/:listingId',
   authenticate,
+  requireActiveUser,
   adminWriteRateLimiter,
   requireListingUpdate,
+  requireListingLandlordActive,
   validateParams(listingIdParamSchema),
+  requireListingHouseSubscription,
   controller.deleteListing,
 );
 router.patch(
   '/listings/:listingId/visibility',
   authenticate,
+  requireActiveUser,
   adminWriteRateLimiter,
   requireListingUpdate,
+  requireListingLandlordActive,
   validateParams(listingIdParamSchema),
+  requireListingHouseSubscription,
   validateBody(hideListingSchema),
   controller.setListingVisibility,
 );
@@ -163,18 +210,24 @@ router.delete(
 router.post(
   '/listings/:listingId/orders',
   authenticate,
+  requireActiveUser,
   adminWriteRateLimiter,
   requireListingCreate,
+  requireListingLandlordActive,
   validateParams(listingIdParamSchema),
+  requireListingHouseSubscription,
   validateBody(createListingOrderSchema),
   controller.createOrder,
 );
 router.post(
   '/listings/:listingId/submit',
   authenticate,
+  requireActiveUser,
   adminWriteRateLimiter,
   requireListingUpdate,
+  requireListingLandlordActive,
   validateParams(listingIdParamSchema),
+  requireListingHouseSubscription,
   controller.submitListing,
 );
 

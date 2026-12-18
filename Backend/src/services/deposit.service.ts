@@ -922,6 +922,23 @@ export const updateRefundTransfer = async (
   context: RequestContext,
 ) => {
   const result = await withTransactionRetry(async (transaction) => {
+    const snapshot = (await DepositRefundTransfer.findByPk(transferId, {
+      transaction,
+    })) as RefundTransferInstance | null;
+
+    if (snapshot === null) {
+      throw appError('REFUND_TRANSFER_NOT_FOUND');
+    }
+
+    const deposit = (await Deposit.findByPk(snapshot.depositId, {
+      transaction,
+      lock: Transaction.LOCK.UPDATE,
+    })) as DepositInstance | null;
+
+    if (deposit === null) {
+      throw appError('DEPOSIT_NOT_FOUND');
+    }
+
     const transfer = (await DepositRefundTransfer.findByPk(transferId, {
       transaction,
       lock: Transaction.LOCK.UPDATE,
@@ -939,45 +956,51 @@ export const updateRefundTransfer = async (
       throw appError('REFUND_TRANSFER_CONFIRMATION_REQUIRED');
     }
 
-    const deposit = (await Deposit.findByPk(transfer.depositId, {
-      transaction,
-      lock: Transaction.LOCK.UPDATE,
-    })) as DepositInstance | null;
-
-    if (deposit === null) {
-      throw appError('DEPOSIT_NOT_FOUND');
-    }
-
-    const confirmedAt = input.confirmedAt ?? new Date();
+    const confirmedAt = input.status === 'success' ? (input.confirmedAt ?? new Date()) : null;
 
     await transfer.update(
       {
         status: input.status,
-        confirmedBy: actorId,
+        confirmedBy: input.status === 'success' ? actorId : null,
         confirmedAt,
         note: input.note ?? transfer.note,
       },
       { transaction },
     );
 
-    await deposit.reload({ transaction });
-
+    const successful = (await DepositRefundTransfer.sum('amount', {
+      where: { depositId: deposit.id, status: 'success' },
+      transaction,
+    })) as number | string | null;
+    const refunded = toMoney(successful ?? 0);
     const forfeited = toMoney(deposit.forfeitedAmount);
-    const refunded = toMoney(deposit.refundAmount);
-    const isSettled = refunded.plus(forfeited).greaterThanOrEqualTo(
-      toMoney(deposit.amount),
-    );
+    const isSettled =
+      refunded.plus(forfeited).greaterThanOrEqualTo(toMoney(deposit.amount));
 
-    if (isSettled) {
+    const currentBalance = toMoney(deposit.refundAmount);
+    const nextStatus = isSettled
+      ? forfeited.greaterThan(0)
+        ? 'forfeited'
+        : 'refunded'
+      : deposit.status;
+
+    if (!currentBalance.equals(refunded) || isSettled) {
       await deposit.update(
         {
-          status: forfeited.greaterThan(0) ? 'forfeited' : 'refunded',
-          refundedAt: new Date(),
-          refundedBy: actorId,
+          refundAmount: refunded.toFixed(2),
+          ...(isSettled
+            ? {
+                status: nextStatus,
+                refundedAt: new Date(),
+                refundedBy: actorId,
+              }
+            : {}),
         },
         { transaction },
       );
+    }
 
+    if (isSettled) {
       await releaseRoomIfIdle(deposit.roomId, transaction);
     }
 

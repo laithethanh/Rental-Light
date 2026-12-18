@@ -479,7 +479,7 @@ describe('Bill payment API', () => {
       .expect(403);
   });
 
-  it('keeps an overdue bill overdue when it is only partially paid', async () => {
+  it('marks an overdue bill partial when it is only partially paid', async () => {
     const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');
     const { contractId } = await makeFixture(landlord.userId, tenant.userId);
@@ -512,7 +512,7 @@ describe('Bill payment API', () => {
 
     const bill = await billRow(billId);
     expect(bill.paidAmount).toBe('2000000.00');
-    expect(bill.status).toBe('overdue');
+    expect(bill.status).toBe('partial');
     expect(bill.paidAt).toBeNull();
   });
 

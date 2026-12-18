@@ -8,6 +8,7 @@ import {
   Contract,
   ContractOccupant,
   ContractRentChange,
+  ContractSettlement,
   Deposit,
   HandoverItem,
   HandoverRecord,
@@ -197,6 +198,26 @@ const lockContractAndRoom = async (
   const contract = await lockContract(contractId, transaction);
 
   return { contract, room };
+};
+
+const requireContractSettlementStatus = async (
+  contractId: number,
+  allowedStatuses: string[],
+  transaction: Transaction,
+): Promise<void> => {
+  const settlement = (await ContractSettlement.findOne({
+    where: { contractId },
+    attributes: ['id', 'status'],
+    transaction,
+  })) as unknown as { id: number; status: string } | null;
+
+  if (settlement === null) {
+    throw appError('CONTRACT_SETTLEMENT_REQUIRED');
+  }
+
+  if (!allowedStatuses.includes(settlement.status)) {
+    throw appError('SETTLEMENT_NOT_READY');
+  }
 };
 
 const findTenantByPhone = async (
@@ -1536,6 +1557,12 @@ export const finishContract = async (
       throw appError('CONTRACT_INVALID_STATE');
     }
 
+    await requireContractSettlementStatus(
+      contractId,
+      ['confirmed', 'completed'],
+      transaction,
+    );
+
     const [updated] = await Contract.update(
       { status: 'finished' },
       { where: { id: contractId, status: 'active' }, transaction },
@@ -1587,6 +1614,12 @@ export const terminateContract = async (
     if (contract.status !== 'active') {
       throw appError('CONTRACT_INVALID_STATE');
     }
+
+    await requireContractSettlementStatus(
+      contractId,
+      ['confirmed', 'completed'],
+      transaction,
+    );
 
     const [updated] = await Contract.update(
       {
@@ -1643,6 +1676,8 @@ export const liquidateContract = async (
     if (contract.status !== 'finished' && contract.status !== 'terminated') {
       throw appError('CONTRACT_INVALID_STATE');
     }
+
+    await requireContractSettlementStatus(contractId, ['completed'], transaction);
 
     const [updated] = await Contract.update(
       { status: 'liquidated' },

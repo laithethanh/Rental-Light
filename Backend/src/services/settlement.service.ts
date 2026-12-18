@@ -155,7 +155,8 @@ const nextBillStatus = (bill: BillAttributes, paid: Decimal): BillAttributes['st
     return 'paid';
   }
 
-  return bill.status === 'overdue' ? 'overdue' : 'partial';
+  if (paid.lessThanOrEqualTo(0)) return bill.status;
+  return 'partial';
 };
 
 interface ContractContext {

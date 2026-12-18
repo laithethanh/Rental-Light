@@ -1,7 +1,10 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { PERMISSION_CODES } from '../constants/rbac';
 import * as controller from '../controllers/subscription.controller';
+import { requireActiveUser } from '../middleware/activeUser.middleware';
 import { authenticate } from '../middleware/auth.middleware';
+import { requireLandlordActive } from '../middleware/requireLandlordActive';
+import type { ResourceScope } from '../types/rbac';
 import {
   adminReadRateLimiter,
   adminWriteRateLimiter,
@@ -31,6 +34,12 @@ const requireSubscriptionManage = requirePermission(
   PERMISSION_CODES.SUBSCRIPTION_MANAGE,
 );
 
+const selfScope = async (req: Request): Promise<ResourceScope> => {
+  const userId = req.auth?.userId ?? 0;
+  return { houseId: null, ownerUserIds: [userId], subjectUserIds: [userId] };
+};
+const requireLandlordSubscriptionOwner = requireLandlordActive(selfScope);
+
 router.get(
   '/landlord/subscription-pricing',
   authenticate,
@@ -56,9 +65,11 @@ router.get(
 router.post(
   '/landlord/subscription-invoices/:invoiceId/pay',
   authenticate,
+  requireActiveUser,
   paymentWriteRateLimiter,
   validateParams(subscriptionInvoiceParamSchema),
   requireSubscriptionView,
+  requireLandlordSubscriptionOwner,
   controller.payInvoice,
 );
 

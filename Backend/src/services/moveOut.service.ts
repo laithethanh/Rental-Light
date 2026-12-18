@@ -1,4 +1,4 @@
-import { Op, type Transaction } from 'sequelize';
+import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import {
   Contract,
   ContractOccupant,
@@ -106,7 +106,9 @@ export const createMoveOutRequest = async (
   input: CreateMoveOutRequestInput,
   context: RequestContext,
 ) => {
-  const requestId = await withTransactionRetry(async (transaction) => {
+  let requestId: number;
+  try {
+    requestId = await withTransactionRetry(async (transaction) => {
     const contract = await loadContract(contractId, transaction, true);
 
     if (contract.status !== 'active') {
@@ -187,7 +189,13 @@ export const createMoveOutRequest = async (
     );
 
     return request.id;
-  });
+    });
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) {
+      throw appError('MOVE_OUT_REQUEST_EXISTS');
+    }
+    throw error;
+  }
 
   return getRequest(requestId);
 };
@@ -224,14 +232,14 @@ export const cancelMoveOutRequest = async (
       throw appError('FORBIDDEN');
     }
 
-    if (request.status !== 'pending' && request.status !== 'approved') {
+    if (request.status !== 'pending') {
       throw appError('MOVE_OUT_REQUEST_INVALID_STATE');
     }
 
     const [updated] = await MoveOutRequest.update(
       { status: 'canceled' },
       {
-        where: { id: requestId, status: { [Op.in]: [...ACTIVE_REQUEST_STATUSES] } },
+        where: { id: requestId, status: 'pending' },
         transaction,
       },
     );

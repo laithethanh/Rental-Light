@@ -159,10 +159,31 @@ export const getInvoice = async (
   lock = false,
 ): Promise<SubscriptionInvoiceInstance | null> =>
   (await SubscriptionInvoice.findOne({
-    where: { subscriptionId, periodStart },
+    where: { subscriptionId, periodStart, kind: 'regular' },
     ...(transaction === undefined ? {} : { transaction }),
     ...(lock && transaction !== undefined ? { lock: transaction.LOCK.UPDATE } : {}),
   })) as SubscriptionInvoiceInstance | null;
+
+export const getAdjustmentInvoice = async (
+  subscriptionId: number,
+  periodStart: string,
+  transaction?: Transaction,
+  lock = false,
+): Promise<SubscriptionInvoiceInstance | null> =>
+  (await SubscriptionInvoice.findOne({
+    where: { subscriptionId, periodStart, kind: 'adjustment' },
+    ...(transaction === undefined ? {} : { transaction }),
+    ...(lock && transaction !== undefined ? { lock: transaction.LOCK.UPDATE } : {}),
+  })) as SubscriptionInvoiceInstance | null;
+
+export const listActiveAdjustmentInvoices = async (
+  subscriptionId: number,
+  transaction?: Transaction,
+): Promise<SubscriptionInvoiceInstance[]> =>
+  (await SubscriptionInvoice.findAll({
+    where: { subscriptionId, kind: 'adjustment', status: { [Op.ne]: 'canceled' } },
+    ...(transaction === undefined ? {} : { transaction }),
+  })) as SubscriptionInvoiceInstance[];
 
 export const getInvoiceById = async (
   invoiceId: number,
@@ -224,6 +245,7 @@ export const ensureInvoiceItem = async (
 export interface AdminInvoiceRow {
   id: number;
   subscriptionId: number;
+  kind: string;
   periodStart: string;
   periodEnd: string;
   roomCount: number;
@@ -274,7 +296,7 @@ export const listAdminInvoicesPage = async (query: {
     WHERE ${where}`;
 
   const rows = await sequelize.query<AdminInvoiceRow>(
-    `SELECT i.id, i.subscriptionId, i.periodStart, i.periodEnd, i.roomCount,
+    `SELECT i.id, i.subscriptionId, i.kind, i.periodStart, i.periodEnd, i.roomCount,
             i.pricePerRoom, i.amount, i.vatPercent, i.vatAmount, i.totalAmount,
             i.status, i.dueDate, i.paidAt, i.createdAt,
             s.houseId, h.name AS houseName,
@@ -325,12 +347,52 @@ export const getPaymentByCode = async (
 export const getPendingPaymentByInvoice = async (
   invoiceId: number,
   transaction?: Transaction,
+  lock = false,
 ): Promise<SubscriptionPaymentInstance | null> =>
   (await SubscriptionPayment.findOne({
     where: { invoiceId, status: 'pending' },
     order: [['id', 'DESC']],
     ...(transaction === undefined ? {} : { transaction }),
+    ...(lock && transaction !== undefined ? { lock: transaction.LOCK.UPDATE } : {}),
   })) as SubscriptionPaymentInstance | null;
+
+export const expirePendingPaymentsByInvoice = async (
+  invoiceId: number,
+  now: Date,
+  transaction?: Transaction,
+): Promise<number> => {
+  const [affected] = await SubscriptionPayment.update(
+    { status: 'failed' },
+    {
+      where: {
+        invoiceId,
+        status: 'pending',
+        expiresAt: { [Op.lte]: now },
+      },
+      ...(transaction === undefined ? {} : { transaction }),
+    },
+  );
+
+  return affected;
+};
+
+export const expirePendingPayments = async (
+  now: Date,
+  transaction?: Transaction,
+): Promise<number> => {
+  const [affected] = await SubscriptionPayment.update(
+    { status: 'failed' },
+    {
+      where: {
+        status: 'pending',
+        expiresAt: { [Op.lte]: now },
+      },
+      ...(transaction === undefined ? {} : { transaction }),
+    },
+  );
+
+  return affected;
+};
 
 export const insertPayment = async (
   values: SubscriptionPaymentCreationAttributes,

@@ -8,6 +8,7 @@ import {
   getUnreadNotificationCount,
   listMyNotifications,
 } from '../../services/notification.service';
+import { buildNotificationContent } from '../../services/notification.templates';
 import { resetDatabase } from '../helpers/database';
 import { insertRow, nextSequence } from '../helpers/factories';
 
@@ -109,5 +110,54 @@ describe('contact verification notification backfill', () => {
 
     expect(result.unreadCount).toBe(0);
     expect(await Notification.count({ where: { userId } })).toBe(1);
+  });
+});
+
+describe('notification templates', () => {
+  it('renders deposit and payment events with the expected channels', () => {
+    const refunded = buildNotificationContent('deposit.refunded', {
+      roomNumber: 'A101',
+      houseName: 'Nhà Mẫu',
+      amount: '1500000.00',
+    });
+    expect(refunded).toEqual({
+      type: 'deposit',
+      title: 'Đã hoàn tiền cọc',
+      message: 'Đã hoàn 1500000.00 đ tiền cọc cho phòng A101 tại Nhà Mẫu.',
+      channels: ['in_app', 'push'],
+    });
+
+    const rejected = buildNotificationContent('payment.rejected', {
+      roomNumber: 'A101',
+      houseName: 'Nhà Mẫu',
+      amount: '500000.00',
+      reason: 'Ảnh chứng từ bị mờ',
+    });
+    expect(rejected.type).toBe('payment');
+    expect(rejected.message).toContain('Ảnh chứng từ bị mờ');
+    expect(rejected.channels).toEqual(['in_app', 'push', 'sms']);
+  });
+
+  it('renders bill and contract reminders with business dates', () => {
+    const bill = buildNotificationContent('bill.overdue', {
+      roomNumber: 'B202',
+      houseName: 'Nhà Mẫu',
+      month: 3,
+      year: 2026,
+      amount: '3200000.00',
+      dueDate: '2026-03-10',
+    });
+    expect(bill.title).toBe('Hóa đơn đã quá hạn');
+    expect(bill.message).toContain('tháng 03/2026');
+
+    const terminated = buildNotificationContent('contract.terminated', {
+      contractCode: 'HD-2026-001',
+      houseName: 'Nhà Mẫu',
+      roomNumber: 'B202',
+      reason: 'Vi phạm điều khoản',
+    });
+    expect(terminated.type).toBe('contract');
+    expect(terminated.message).toContain('Vi phạm điều khoản');
+    expect(terminated.channels).toContain('sms');
   });
 });

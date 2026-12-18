@@ -17,6 +17,7 @@ import {
   createListingBoostPrice,
   createListingPackage,
   createUser,
+  ensureLandlordProfile,
   updateRow,
 } from '../helpers/factories';
 
@@ -101,9 +102,10 @@ const createOwnedListing = async (overrides: {
   tier?: 'normal' | 'vip';
   durationDays?: number;
   price?: string;
-  status?: 'draft' | 'published';
+  status?: 'draft' | 'published' | 'expired';
 }) => {
   const userId = await createUser(sequelize);
+  await ensureLandlordProfile(sequelize, userId);
   const packageId = await createListingPackage(sequelize, {
     tier: overrides.tier ?? 'vip',
     durationDays: overrides.durationDays ?? 30,
@@ -345,6 +347,112 @@ describe('listing order payment flow', () => {
     ).toDecimalPlaces(0);
     expect(boostDays.toNumber()).toBeGreaterThanOrEqual(6);
     expect(boostDays.toNumber()).toBeLessThanOrEqual(8);
+  });
+
+  it('sends a VIP listing to review instead of publishing when the landlord is not approved', async () => {
+    const { userId, packageId, listingId } = await createOwnedListing({
+      tier: 'vip',
+      durationDays: 30,
+      price: '100000.00',
+    });
+    await ensureLandlordProfile(sequelize, userId, 'pending');
+
+    const { order } = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-vip-unapproved',
+      ipAddress: '127.0.0.1',
+    });
+
+    await handleVnpayIpn(
+      buildIpnQuery({
+        orderCode: order.orderCode,
+        totalAmount: order.totalAmount,
+        transactionNo: 'TXN-VIP-UNAPPROVED',
+      }),
+    );
+
+    const listing = await getListing(listingId);
+    expect(listing.status).toBe('pending_review');
+    expect(listing.tier).toBe('vip');
+    expect(
+      await countRows(
+        "SELECT COUNT(*) AS total FROM activity_logs WHERE actionType = 'listing.vip_auto_publish'",
+        [],
+      ),
+    ).toBe(0);
+  });
+
+  it('renews a published listing and extends its expiry from the current expiry date', async () => {
+    const { userId, packageId, listingId } = await createOwnedListing({
+      tier: 'normal',
+      durationDays: 30,
+      price: '50000.00',
+      status: 'published',
+    });
+    const currentExpiry = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    await updateRow(sequelize, 'listings', listingId, { expiresAt: currentExpiry });
+
+    const { order } = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      type: 'renew',
+      idempotencyKey: 'idem-renew-published',
+      ipAddress: '127.0.0.1',
+    });
+
+    await handleVnpayIpn(
+      buildIpnQuery({
+        orderCode: order.orderCode,
+        totalAmount: order.totalAmount,
+        transactionNo: 'TXN-RENEW-PUBLISHED',
+      }),
+    );
+
+    const listing = await getListing(listingId);
+    expect(listing.status).toBe('published');
+    const extendedDays = new Decimal(
+      (new Date(listing.expiresAt as unknown as string).getTime() -
+        currentExpiry.getTime()) /
+        (24 * 60 * 60 * 1000),
+    ).toDecimalPlaces(0);
+    expect(extendedDays.toNumber()).toBe(30);
+  });
+
+  it('keeps an expired listing expired when a renewal order fails', async () => {
+    const { userId, packageId, listingId } = await createOwnedListing({
+      tier: 'normal',
+      durationDays: 30,
+      price: '50000.00',
+      status: 'expired',
+    });
+    await updateRow(sequelize, 'listings', listingId, {
+      expiresAt: new Date(Date.now() - 60 * 60 * 1000),
+    });
+
+    const { order } = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      type: 'renew',
+      idempotencyKey: 'idem-renew-failed-expired',
+      ipAddress: '127.0.0.1',
+    });
+    expect((await getListing(listingId)).status).toBe('pending_payment');
+
+    await handleVnpayIpn(
+      buildIpnQuery({
+        orderCode: order.orderCode,
+        totalAmount: order.totalAmount,
+        responseCode: '24',
+        transactionNo: 'TXN-RENEW-FAILED-EXPIRED',
+      }),
+    );
+
+    expect((await getOrder(order.orderCode)).status).toBe('failed');
+    expect((await getListing(listingId)).status).toBe('expired');
   });
 
   it('expires published listings whose expiry has passed', async () => {

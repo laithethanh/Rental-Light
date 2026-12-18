@@ -10,6 +10,7 @@ import {
 import * as repository from '../repositories/billing.repository';
 import { appError } from '../utils/AppError';
 import { formatMoney, toMoney } from '../utils/money';
+import { isFutureVietnamPeriod } from '../utils/dateTime';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { withTransactionRetry } from '../utils/transaction';
 
@@ -210,11 +211,20 @@ const applyReadings = async (
   }
 };
 
+const assertPeriodNotFuture = (month: number, year: number): void => {
+  if (isFutureVietnamPeriod(year, month)) {
+    throw appError('VALIDATION_ERROR', {
+      message: 'Không thể ghi chỉ số cho tháng trong tương lai.',
+    });
+  }
+};
+
 export const upsertRoomReadings = async (
   actorId: number,
   roomId: number,
   input: UpsertReadingsInput,
 ): Promise<repository.MeterReadingRow[]> => {
+  assertPeriodNotFuture(input.month, input.year);
   await withTransactionRetry(async (transaction) => {
     const room = await loadRoom(roomId, transaction);
     await applyReadings(transaction, actorId, room, input.month, input.year, input.readings);
@@ -240,6 +250,7 @@ export const upsertBulkReadings = async (
   houseId: number,
   input: BulkReadingsInput,
 ): Promise<repository.MeterReadingRow[]> => {
+  assertPeriodNotFuture(input.month, input.year);
   const roomIds = [...new Set(input.readings.map((reading) => reading.roomId))];
 
   await withTransactionRetry(async (transaction) => {

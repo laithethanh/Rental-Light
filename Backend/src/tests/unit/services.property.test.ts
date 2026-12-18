@@ -363,11 +363,10 @@ describe('property service house lifecycle', () => {
 
     const published = makeHouse({ listingStatus: 'published' });
     mocks.getHouseForUpdate.mockResolvedValueOnce(published);
-    await updateHouse(7, 3, { name: 'Updated' } as never, context);
-    expect(published.update).toHaveBeenCalledWith(
-      { name: 'Updated', listingStatus: 'draft' },
-      { transaction: tx },
-    );
+    await expect(updateHouse(7, 3, { name: 'Updated' } as never, context)).rejects.toMatchObject({
+      code: 'STATE_CONFLICT',
+    });
+    expect(published.update).not.toHaveBeenCalled();
 
     const hidden = makeHouse({ listingStatus: 'hidden' });
     mocks.getHouseForUpdate.mockResolvedValueOnce(hidden);
@@ -623,7 +622,7 @@ describe('property service pricing and room-service rules', () => {
       name: 'Water', unit: 'm3', price: '100', effectiveFrom: tomorrow,
     } as never, context)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
 
-    mocks.getHouse.mockResolvedValueOnce(null);
+    mocks.getHouseForUpdate.mockResolvedValueOnce(null);
     await expect(createHouseService(7, 3, { name: 'Water', unit: 'm3', price: '100' } as never, context)).rejects.toMatchObject({
       code: 'HOUSE_NOT_FOUND',
     });
@@ -1261,7 +1260,7 @@ describe('property service room guards and catalog reads', () => {
     await expect(deleteRoomAsset(5, 1)).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
     mocks.findRoomAsset.mockResolvedValueOnce({ id: 1 });
     await deleteRoomAsset(5, 1);
-    expect(mocks.deleteRoomAsset).toHaveBeenCalledWith(5, 1);
+    expect(mocks.deleteRoomAsset).toHaveBeenCalledWith(5, 1, tx);
   });
 });
 

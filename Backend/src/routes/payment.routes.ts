@@ -9,6 +9,7 @@ import {
   paymentWriteRateLimiter,
 } from '../middleware/rateLimit.middleware';
 import { requirePermission } from '../middleware/requirePermission';
+import { requireLandlordActive } from '../middleware/requireLandlordActive';
 import {
   validateBody,
   validateParams,
@@ -104,6 +105,9 @@ const requireConfirmBill = requirePermission(PERMISSION_CODES.PAYMENT_CONFIRM, {
 const requireBillViewHouse = requirePermission(PERMISSION_CODES.BILL_VIEW, {
   resolveScope: houseScope,
 });
+const requireHouseLandlordActive = requireLandlordActive(houseScope);
+const requireBillLandlordActive = requireLandlordActive(billScope);
+const requirePaymentLandlordActive = requireLandlordActive(paymentScope);
 
 router.post(
   '/payments',
@@ -143,6 +147,7 @@ router.post(
   paymentWriteRateLimiter,
   validateParams(housePaymentParamSchema),
   requireConfirmHouse,
+  requireHouseLandlordActive,
   validateBody(createCashPaymentSchema),
   controller.createCashPayment,
 );
@@ -154,6 +159,7 @@ router.post(
   paymentWriteRateLimiter,
   validateParams(billParamSchema),
   requireConfirmBill,
+  requireBillLandlordActive,
   validateBody(cashBillPaymentSchema),
   controller.createBillCashPayment,
 );
@@ -207,6 +213,7 @@ router.post(
   paymentWriteRateLimiter,
   validateParams(paymentIdParamSchema),
   requireConfirm,
+  requirePaymentLandlordActive,
   controller.confirmPayment,
 );
 
@@ -217,6 +224,7 @@ router.post(
   paymentWriteRateLimiter,
   validateParams(paymentIdParamSchema),
   requireConfirm,
+  requirePaymentLandlordActive,
   validateBody(rejectPaymentSchema),
   controller.rejectPayment,
 );

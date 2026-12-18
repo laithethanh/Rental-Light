@@ -26,6 +26,7 @@ import {
 import type { RequestContext } from '../../services/session.service';
 import { resetDatabase } from '../helpers/database';
 import {
+  createContractSettlement,
   createDeposit,
   createHouse,
   createMediaAsset,
@@ -34,6 +35,7 @@ import {
   insertRow,
   nextSequence,
   toE164Phone,
+  updateRow,
 } from '../helpers/factories';
 
 const context: RequestContext = {
@@ -638,6 +640,14 @@ describe('contract.service', () => {
     await sendAndUpload(landlord.id, draft.id);
     await activateContract(landlord.id, draft.id, context);
 
+    await expect(
+      finishContract(landlord.id, draft.id, context),
+    ).rejects.toMatchObject({ code: 'CONTRACT_SETTLEMENT_REQUIRED' });
+
+    await createContractSettlement(sequelize, draft.id, {
+      status: 'confirmed',
+    });
+
     const finished = await finishContract(landlord.id, draft.id, context);
     expect(finished.status).toBe('finished');
 
@@ -669,6 +679,19 @@ describe('contract.service', () => {
     await sendAndUpload(landlord.id, draft.id);
     await activateContract(landlord.id, draft.id, context);
 
+    await expect(
+      terminateContract(
+        landlord.id,
+        draft.id,
+        'Người thuê chuyển đi',
+        context,
+      ),
+    ).rejects.toMatchObject({ code: 'CONTRACT_SETTLEMENT_REQUIRED' });
+
+    const settlementId = await createContractSettlement(sequelize, draft.id, {
+      status: 'confirmed',
+    });
+
     const terminated = await terminateContract(
       landlord.id,
       draft.id,
@@ -687,6 +710,14 @@ describe('contract.service', () => {
 
     expect(contractRow[0]?.terminatedAt).not.toBeNull();
     expect(contractRow[0]?.terminationReason).toBe('Người thuê chuyển đi');
+
+    await expect(
+      liquidateContract(landlord.id, draft.id, 'Đã quyết toán', context),
+    ).rejects.toMatchObject({ code: 'SETTLEMENT_NOT_READY' });
+
+    await updateRow(sequelize, 'contract_settlements', settlementId, {
+      status: 'completed',
+    });
 
     const liquidated = await liquidateContract(
       landlord.id,
@@ -717,11 +748,44 @@ describe('contract.service', () => {
       liquidateContract(landlord.id, draft.id, null, context),
     ).rejects.toMatchObject({ code: 'CONTRACT_INVALID_STATE' });
 
+    await createContractSettlement(sequelize, draft.id, {
+      status: 'confirmed',
+    });
+
     await finishContract(landlord.id, draft.id, context);
 
     await expect(
       terminateContract(landlord.id, draft.id, null, context),
     ).rejects.toMatchObject({ code: 'CONTRACT_INVALID_STATE' });
+  });
+
+  it('rejects activation when active occupants exceed room capacity', async () => {
+    const { landlord, tenant, room } = await setup();
+    const extra = await createPhoneUser('Extra Occupant');
+    const draft = await createDraft({
+      landlordId: landlord.id,
+      tenantPhone: tenant.phone,
+      roomId: room,
+      depositAmount: '0.00',
+    });
+
+    await addOccupant(
+      landlord.id,
+      draft.id,
+      {
+        userId: extra.id,
+        fullName: 'Extra Occupant',
+        phone: extra.phone,
+        moveInDate: '2026-01-01',
+      },
+      context,
+    );
+    await sendAndUpload(landlord.id, draft.id);
+    await updateRow(sequelize, 'rooms', room, { maxPeople: 1 });
+
+    await expect(
+      activateContract(landlord.id, draft.id, context),
+    ).rejects.toMatchObject({ code: 'OCCUPANT_LIMIT_EXCEEDED' });
   });
 
   it('expires an active contract whose end date has passed', async () => {

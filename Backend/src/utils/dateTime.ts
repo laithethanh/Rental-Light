@@ -102,3 +102,13 @@ export const vietnamTimeToUtc = (input: string): Date => {
 };
 
 export const nowInVietnam = (): VietnamDateTimeParts => getVietnamTimeParts(new Date());
+
+
+export const isFutureVietnamPeriod = (
+  year: number,
+  month: number,
+  now: DateInput = new Date(),
+): boolean => {
+  const current = getVietnamTimeParts(now);
+  return year > current.year || (year === current.year && month > current.month);
+};

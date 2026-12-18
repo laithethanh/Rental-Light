@@ -5,6 +5,7 @@ import {
   METER_READING_TYPES,
 } from '../models';
 import { MONEY_REGEX } from '../utils/money';
+import { getVietnamTimeParts } from '../utils/dateTime';
 
 const positiveId = z.coerce.number().int().positive();
 
@@ -35,6 +36,22 @@ const meterValue = z
 const periodFields = {
   month: z.coerce.number().int().min(1).max(12),
   year: z.coerce.number().int().min(2000).max(2100),
+};
+
+const assertNotFuturePeriod = (
+  value: { month?: number; year?: number },
+  ctx: z.RefinementCtx,
+): void => {
+  const now = getVietnamTimeParts(new Date());
+  const year = value.year ?? now.year;
+  const month = value.month ?? now.month;
+  if (year > now.year || (year === now.year && month > now.month)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['year'],
+      message: 'Không thể tạo hóa đơn hoặc ghi chỉ số cho tháng trong tương lai.',
+    });
+  }
 };
 
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
@@ -81,7 +98,10 @@ export const upsertRoomReadingsSchema = z
     ...periodFields,
     readings: z.array(readingInputSchema).min(1).max(50),
   })
-  .superRefine((value, ctx) => assertUniqueServices(value.readings, ctx));
+  .superRefine((value, ctx) => {
+    assertNotFuturePeriod(value, ctx);
+    assertUniqueServices(value.readings, ctx);
+  });
 
 export const bulkReadingsSchema = z
   .object({
@@ -92,6 +112,7 @@ export const bulkReadingsSchema = z
       .max(500),
   })
   .superRefine((value, ctx) => {
+    assertNotFuturePeriod(value, ctx);
     const seen = new Set<string>();
 
     value.readings.forEach((reading, index) => {
@@ -119,11 +140,13 @@ export const listReadingsQuerySchema = z
   })
   .default({});
 
-export const generateBillsSchema = z.object({
-  ...periodFields,
-  dryRun: z.boolean().optional(),
-  contractIds: z.array(positiveId).max(500).optional(),
-});
+export const generateBillsSchema = z
+  .object({
+    ...periodFields,
+    dryRun: z.boolean().optional(),
+    contractIds: z.array(positiveId).max(500).optional(),
+  })
+  .superRefine((value, ctx) => assertNotFuturePeriod(value, ctx));
 
 export const listBillsQuerySchema = z
   .object({

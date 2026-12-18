@@ -21,7 +21,7 @@ import * as repository from '../repositories/billing.repository';
 import { bankAccountCipher } from '../config/fieldEncryption';
 import { appError, AppError } from '../utils/AppError';
 import { generateBusinessCode } from '../utils/businessCode';
-import { getVietnamTimeParts } from '../utils/dateTime';
+import { getVietnamTimeParts, isFutureVietnamPeriod } from '../utils/dateTime';
 import { formatMoney, toMoney } from '../utils/money';
 import { buildVietQrImageUrl } from '../utils/vietqr';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
@@ -686,6 +686,11 @@ export const generateMonthlyBills = async (
   context: RequestContext,
 ): Promise<GenerateBillsResult> => {
   const { month, year } = input;
+  if (isFutureVietnamPeriod(year, month)) {
+    throw appError('VALIDATION_ERROR', {
+      message: 'Không thể tạo hóa đơn cho tháng trong tương lai.',
+    });
+  }
   const periodStart = `${year}-${pad(month)}-01`;
   const periodEnd = `${year}-${pad(month)}-${pad(daysInMonth(year, month))}`;
   const dryRun = input.dryRun === true;
@@ -1328,6 +1333,11 @@ export const createAdhocBill = async (
 
   const month = input.month ?? Number(periodStart.slice(5, 7));
   const year = input.year ?? Number(periodStart.slice(0, 4));
+  if (isFutureVietnamPeriod(year, month)) {
+    throw appError('VALIDATION_ERROR', {
+      message: 'Không thể tạo hóa đơn cho kỳ trong tương lai.',
+    });
+  }
   const dueDate = input.dueDate ?? periodEnd;
   const issue = input.issue !== false;
 

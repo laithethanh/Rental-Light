@@ -237,6 +237,7 @@ export const ERROR_CODES = {
   SETTLEMENT_UNBALANCED: { http: 422, message: "Số liệu quyết toán không cân đối." },
   SETTLEMENT_INVALID_STATE: { http: 409, message: "Trạng thái quyết toán không cho phép thao tác này." },
   SETTLEMENT_NOT_READY: { http: 422, message: "Chưa thể hoàn tất quyết toán." },
+  CONTRACT_SETTLEMENT_REQUIRED: { http: 409, message: "Cần lập và xác nhận quyết toán hợp đồng trước khi thực hiện thao tác này." },
     // Nhóm M. Bảo trì: 6 mã
   MAINTENANCE_NOT_FOUND: { http: 404, message: "Không tìm thấy yêu cầu bảo trì." },
   MAINTENANCE_INVALID_STATE: { http: 409, message: "Trạng thái yêu cầu bảo trì không cho phép thao tác này." },

@@ -9,9 +9,11 @@ import {
   AppSetting,
   MediaAsset,
   type AppSettingAttributes,
+  type HouseAttributes,
   type ListingAttributes,
   type ListingPackageAttributes,
   type ListingStatus,
+  type RoomAttributes,
 } from '../models';
 import * as repository from '../repositories/listing.repository';
 import type {
@@ -25,6 +27,8 @@ import { recordActivity } from './activityLog.service';
 import { resolveMediaUrls } from './media/media.service';
 import { createNotification } from './notification.service';
 import { getAccessSnapshot } from './rbac.service';
+import { isLandlordApproved } from './landlordAccess.service';
+import { isHouseSubscriptionLocked } from './subscription.service';
 import type { RequestContext } from './session.service';
 import { bumpPublicCatalogCache } from './publicCatalogCache.service';
 import {
@@ -695,9 +699,19 @@ export const createListingOrder = async (input: {
   const listing = await repository.getListing(input.listingId);
   if (listing === null) throw appError('LISTING_NOT_FOUND');
   if (listing.userId !== input.userId) throw appError('FORBIDDEN');
+  if (listing.hiddenByAdmin) {
+    throw appError('FORBIDDEN', { details: { reason: 'listing_hidden_by_admin' } });
+  }
 
   if (orderType === 'boost') {
     if (listing.status !== 'published') throw appError('LISTING_INVALID_STATE');
+  } else if (orderType === 'renew') {
+    if (
+      listing.status !== 'published' &&
+      !ACTIVE_LIKE_STATUSES.includes(listing.status as (typeof ACTIVE_LIKE_STATUSES)[number])
+    ) {
+      throw appError('LISTING_INVALID_STATE');
+    }
   } else if (
     !ACTIVE_LIKE_STATUSES.includes(listing.status as (typeof ACTIVE_LIKE_STATUSES)[number])
   ) {
@@ -757,9 +771,21 @@ export const createListingOrder = async (input: {
       const lockedListing = await repository.getListingForUpdate(input.listingId, transaction);
       if (lockedListing === null) throw appError('LISTING_NOT_FOUND');
       if (lockedListing.userId !== input.userId) throw appError('FORBIDDEN');
+      if (lockedListing.hiddenByAdmin) {
+        throw appError('FORBIDDEN', { details: { reason: 'listing_hidden_by_admin' } });
+      }
 
       if (orderType === 'boost') {
         if (lockedListing.status !== 'published') throw appError('LISTING_INVALID_STATE');
+      } else if (orderType === 'renew') {
+        if (
+          lockedListing.status !== 'published' &&
+          !ACTIVE_LIKE_STATUSES.includes(
+            lockedListing.status as (typeof ACTIVE_LIKE_STATUSES)[number],
+          )
+        ) {
+          throw appError('LISTING_INVALID_STATE');
+        }
       } else if (
         !ACTIVE_LIKE_STATUSES.includes(
           lockedListing.status as (typeof ACTIVE_LIKE_STATUSES)[number],
@@ -789,7 +815,10 @@ export const createListingOrder = async (input: {
         transaction,
       );
 
-      if (orderType !== 'boost') {
+      if (
+        orderType !== 'boost' &&
+        !(orderType === 'renew' && lockedListing.status === 'published')
+      ) {
         await repository.saveListing(
           input.listingId,
           {
@@ -847,6 +876,39 @@ export interface IpnResult {
   Message: string;
 }
 
+const canAutoPublishVipListing = async (
+  listing: ListingInstance,
+  transaction?: import('sequelize').Transaction,
+): Promise<boolean> => {
+  if (listing.hiddenByAdmin) return false;
+  if (!(await isLandlordApproved(listing.userId))) return false;
+
+  if (listing.houseId !== null) {
+    const house = (await repository.getHouseForListingSource(
+      listing.houseId,
+      transaction,
+    )) as unknown as HouseAttributes | null;
+    if (
+      house === null ||
+      house.deletedAt !== null ||
+      house.listingStatus !== 'published' ||
+      house.hiddenByAdmin
+    ) {
+      return false;
+    }
+    if (await isHouseSubscriptionLocked(listing.houseId)) return false;
+  }
+
+  if (listing.roomId !== null) {
+    const room = (await repository.getRoomForListingSource(
+      listing.roomId,
+    )) as unknown as RoomAttributes | null;
+    if (room === null || room.deletedAt !== null) return false;
+  }
+
+  return true;
+};
+
 const applyOrderFailure = async (
   orderCode: string,
   gatewayTxnId: string,
@@ -858,10 +920,16 @@ const applyOrderFailure = async (
     await locked.update({ status: 'failed', gatewayTxnId }, { transaction });
 
     if (locked.orderType !== 'boost') {
+      const listing = await repository.getListingForUpdate(locked.listingId, transaction);
+      if (listing === null || listing.status !== 'pending_payment') return;
+
+      const stillExpired =
+        listing.expiresAt !== null &&
+        new Date(listing.expiresAt).getTime() <= Date.now();
       await repository.updateListingStatusIf(
         locked.listingId,
         ['pending_payment'],
-        'draft',
+        stillExpired ? 'expired' : 'draft',
         {},
         transaction,
       );
@@ -888,6 +956,7 @@ const applyOrderSuccess = async (
     const now = new Date();
 
     if (locked.orderType === 'boost') {
+      if (listing.hiddenByAdmin) return true;
       const currentBoost =
         listing.boostUntil !== null && new Date(listing.boostUntil).getTime() > now.getTime()
           ? new Date(listing.boostUntil)
@@ -906,33 +975,64 @@ const applyOrderSuccess = async (
         ? new Date(listing.expiresAt)
         : now;
     const expiresAt = new Date(baseExpiry.getTime() + durationDays * DAY_MS);
+    const isRenewal = locked.orderType === 'renew';
+    const isPublishedRenewal = isRenewal && listing.status === 'published';
+    const publishVip =
+      isPublishedRenewal ||
+      (locked.tier === 'vip' && (await canAutoPublishVipListing(listing, transaction)));
+    const fromStatuses: ListingStatus[] = isRenewal
+      ? ['pending_payment', 'published']
+      : ['pending_payment'];
+    const nextStatus: ListingStatus = publishVip ? 'published' : 'pending_review';
 
-    if (locked.tier === 'vip') {
-      await repository.updateListingStatusIf(
-        listing.id,
-        ['pending_payment'],
-        'published',
+    const extra: Partial<
+      Pick<
+        ListingAttributes,
+        | 'tier'
+        | 'packageId'
+        | 'publishedAt'
+        | 'expiresAt'
+        | 'boostUntil'
+        | 'rejectReason'
+        | 'hiddenByAdmin'
+        | 'hiddenReason'
+      >
+    > = {
+      tier: locked.tier,
+      packageId: locked.packageId,
+      rejectReason: null,
+      hiddenByAdmin: false,
+      hiddenReason: null,
+    };
+
+    if (publishVip) {
+      extra.publishedAt = listing.publishedAt ?? now;
+      extra.expiresAt = expiresAt;
+      if (!isPublishedRenewal) {
+        extra.boostUntil = new Date(now.getTime() + 7 * DAY_MS);
+      }
+    }
+
+    const affected = await repository.updateListingStatusIf(
+      listing.id,
+      fromStatuses,
+      nextStatus,
+      extra,
+      transaction,
+    );
+
+    if (affected > 0 && publishVip && !isPublishedRenewal) {
+      await recordActivity(
         {
-          tier: locked.tier,
-          packageId: locked.packageId,
-          publishedAt: listing.publishedAt ?? now,
-          expiresAt,
-          boostUntil: new Date(now.getTime() + 7 * DAY_MS),
-          rejectReason: null,
+          userId: listing.userId,
+          actionType: 'listing.vip_auto_publish',
+          entityType: 'listing',
+          entityId: listing.id,
+          description: `Tự động xuất bản tin VIP ${listing.title}.`,
+          oldData: { status: listing.status, tier: listing.tier },
+          newData: { status: 'published', tier: locked.tier, expiresAt },
         },
-        transaction,
-      );
-    } else {
-      await repository.updateListingStatusIf(
-        listing.id,
-        ['pending_payment'],
-        'pending_review',
-        {
-          tier: locked.tier,
-          packageId: locked.packageId,
-          rejectReason: null,
-        },
-        transaction,
+        { transaction },
       );
     }
 
@@ -1401,7 +1501,8 @@ export const submitListing = async (userId: number, listingId: number) => {
 
   const pkg = await repository.getPackage(listing.packageId);
   const now = new Date();
-  const publishNow = listing.tier === 'vip';
+  const publishNow =
+    listing.tier === 'vip' && (await canAutoPublishVipListing(listing));
   const durationDays = pkg?.durationDays ?? paidOrder.durationDays;
 
   const nextStatus: ListingStatus = publishNow ? 'published' : 'pending_review';

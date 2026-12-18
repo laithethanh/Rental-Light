@@ -1,4 +1,4 @@
-import { Op, Transaction } from 'sequelize';
+import { Op, Transaction, UniqueConstraintError } from 'sequelize';
 import {
   House,
   RentalRequest,
@@ -193,12 +193,13 @@ const assertRoomBookable = async (
     throw appError('ROOM_NOT_AVAILABLE');
   }
 
-  if (quantityPeople > room.maxPeople) {
+  if (room.currentPeople + quantityPeople > room.maxPeople) {
+    const remaining = Math.max(0, room.maxPeople - room.currentPeople);
     throw appError('PEOPLE_COUNT_INVALID', {
       details: [
         {
           path: 'quantityPeople',
-          message: `Phòng chỉ phù hợp tối đa ${room.maxPeople} người.`,
+          message: `Phòng chỉ còn ${remaining} chỗ trống.`,
         },
       ],
     });
@@ -248,7 +249,8 @@ export const createRentalRequest = async (
 ): Promise<RentalRequestView> => {
   assertAppointmentTime(input.appointmentDate);
 
-  return withTransactionRetry(async (transaction) => {
+  try {
+    return await withTransactionRetry(async (transaction) => {
     const room = (await Room.findByPk(input.roomId, {
       transaction,
       lock: Transaction.LOCK.UPDATE,
@@ -327,7 +329,13 @@ export const createRentalRequest = async (
       houseSlug: house.slug,
       houseAddress: house.address,
     });
-  });
+    });
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) {
+      throw appError('RENTAL_REQUEST_DUPLICATE');
+    }
+    throw error;
+  }
 };
 
 export const listMyRentalRequests = async (

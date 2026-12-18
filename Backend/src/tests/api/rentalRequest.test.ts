@@ -138,6 +138,27 @@ describe('Rental request API', () => {
     ).toContain('Lịch xem phòng đã được xác nhận');
   });
 
+  it('rejects a viewing request that exceeds the room remaining capacity', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const house = await createHouse(sequelize, landlord.userId, {
+      listingStatus: 'published',
+    });
+    const room = await createRoom(sequelize, house, {
+      maxPeople: 3,
+      currentPeople: 2,
+      status: 'available',
+    });
+
+    const response = await tenant.agent
+      .post(`/api/rooms/${room}/rental-requests`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .send({ appointmentDate: futureAppointment(), quantityPeople: 2 })
+      .expect(422);
+
+    expect(response.body.code).toBe('PEOPLE_COUNT_INVALID');
+  });
+
   it('hides the tenant phone until the schedule is confirmed', async () => {
     const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');

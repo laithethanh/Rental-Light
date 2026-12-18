@@ -520,6 +520,12 @@ export const env = {
     session: {
       absoluteTtlDays: readInteger('SESSION_ABSOLUTE_TTL_DAYS', 30, { min: 1, max: 365 }),
     },
+    cleanup: {
+      retentionDays: readInteger('AUTH_CLEANUP_RETENTION_DAYS', 30, {
+        min: 0,
+        max: 365,
+      }),
+    },
     rbac: {
       permissionCacheTtlSeconds: readInteger('RBAC_CACHE_TTL_SECONDS', 30, { min: 1, max: 300 }),
     },
@@ -770,6 +776,10 @@ export const env = {
     pendingTtlMinutes: readInteger('MEDIA_PENDING_TTL_MINUTES', 75, {
       min: 5,
       max: 1440,
+    }),
+    orphanTtlMinutes: readInteger('MEDIA_ORPHAN_TTL_MINUTES', 1440, {
+      min: 5,
+      max: 10_080,
     }),
     deleteRetryMinutes: readInteger('MEDIA_DELETE_RETRY_MINUTES', 60, {
       min: 5,

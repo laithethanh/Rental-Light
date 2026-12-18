@@ -60,13 +60,15 @@ describe('property service against the database', () => {
     } as never, context)).rejects.toMatchObject({ code: 'SERVICE_NAME_TAKEN' });
   });
 
-  it('resets a published listing to draft when its content changes', async () => {
+  it('rejects content changes while a house listing is published', async () => {
     const landlordId = await createUser(sequelize);
     const houseId = await createHouse(sequelize, landlordId, { listingStatus: 'published' });
 
-    await propertyService.updateHouse(landlordId, houseId, { name: 'Renamed house' } as never, context);
+    await expect(
+      propertyService.updateHouse(landlordId, houseId, { name: 'Renamed house' } as never, context),
+    ).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
 
-    expect(await listingStatusOf(houseId)).toBe('draft');
+    expect(await listingStatusOf(houseId)).toBe('published');
   });
 
   it('does not submit an incomplete listing and leaves the status untouched', async () => {

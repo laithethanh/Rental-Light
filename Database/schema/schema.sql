@@ -533,8 +533,10 @@ CREATE TABLE rental_requests (
     handledAt           DATETIME NULL,
     createdAt           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updatedAt           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    activeKey           TINYINT AS (IF(status IN ('pending','confirmed'), 1, NULL)) STORED,
     KEY idx_rr_room (roomId, status, appointmentDate),
     KEY idx_rr_user (userId, status),
+    UNIQUE KEY uq_rr_active (userId, roomId, activeKey),
     -- A6: lịch hẹn theo ngày (của landlord/admin "hôm nay có ai xem phòng?")
     KEY idx_rr_calendar (status, appointmentDate),
     CONSTRAINT chk_rr_people CHECK (quantityPeople BETWEEN 1 AND 20),
@@ -674,7 +676,9 @@ CREATE TABLE move_out_requests (
     handledBy           BIGINT UNSIGNED NULL,
     handledAt           DATETIME NULL,
     createdAt           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    activeKey           TINYINT AS (IF(status IN ('pending','approved'), 1, NULL)) STORED,
     KEY idx_mo_contract (contractId, status),
+    UNIQUE KEY uq_move_out_active (contractId, activeKey),
     FOREIGN KEY (contractId) REFERENCES contracts(id) ON DELETE RESTRICT,
     FOREIGN KEY (requestedBy) REFERENCES users(id) ON DELETE RESTRICT,
     FOREIGN KEY (handledBy) REFERENCES users(id) ON DELETE SET NULL
@@ -1322,6 +1326,7 @@ CREATE TABLE landlord_subscriptions (
 CREATE TABLE subscription_invoices (
     id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     subscriptionId  BIGINT UNSIGNED NOT NULL,
+    kind            ENUM('regular','adjustment') NOT NULL DEFAULT 'regular',
     periodStart     DATE NOT NULL,
     periodEnd       DATE NOT NULL,
     roomCount       SMALLINT UNSIGNED NOT NULL,
@@ -1335,7 +1340,7 @@ CREATE TABLE subscription_invoices (
     paidAt          DATETIME NULL,
     createdAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updatedAt       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_subscription_invoice_period (subscriptionId, periodStart),
+    UNIQUE KEY uq_subscription_invoice_period (subscriptionId, periodStart, kind),
     KEY idx_subscription_invoice_due (status, dueDate),
     CONSTRAINT chk_subscription_invoice_amount CHECK (amount > 0),
     CONSTRAINT chk_subscription_invoice_total CHECK (totalAmount >= amount),

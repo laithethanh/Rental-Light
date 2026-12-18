@@ -178,11 +178,16 @@ describe('moveOut.service', () => {
       { contractId: contract, requestedBy: tenant },
       { status: 'approved' },
     );
-    const pending = await seedMoveOutRequest(
-      sequelize,
-      { contractId: contract, requestedBy: tenant },
-      { status: 'pending' },
-    );
+    await expect(
+      cancelMoveOutRequest(tenant, approved, context),
+    ).rejects.toMatchObject({ code: 'MOVE_OUT_REQUEST_INVALID_STATE' });
+    await expect(
+      seedMoveOutRequest(
+        sequelize,
+        { contractId: contract, requestedBy: tenant },
+        { status: 'pending' },
+      ),
+    ).rejects.toThrow();
 
     const deposit = await createDeposit(
       sequelize,
@@ -215,7 +220,6 @@ describe('moveOut.service', () => {
     await completeSettlement(landlord, settlement.id, context);
 
     expect(await getRequestStatus(approved)).toBe('completed');
-    expect(await getRequestStatus(pending)).toBe('canceled');
   });
 });
 

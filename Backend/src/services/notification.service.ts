@@ -16,7 +16,7 @@ import { enqueueNotificationDelivery } from './notificationDelivery.service';
 import {
   buildNotificationContent,
   type NotificationEventKey,
-  type RentalRequestNotificationPayload,
+  type NotificationPayloadMap,
 } from './notification.templates';
 
 export interface CreateNotificationInput {
@@ -244,10 +244,10 @@ export const ensureContactVerificationNotification = async (
   });
 };
 
-export const notifyEvent = async (
-  eventKey: NotificationEventKey,
+export const notifyEvent = async <K extends NotificationEventKey>(
+  eventKey: K,
   userId: number,
-  payload: RentalRequestNotificationPayload,
+  payload: NotificationPayloadMap[K],
   related: { type: string | null; id: number | null },
   options: NotifyOptions,
 ): Promise<NotificationAttributes | null> => {
@@ -318,10 +318,10 @@ export const notifyHouseMembers = async (
 /**
  * Notify the house owner.
  */
-export const notifyHouseAudience = async (
+export const notifyHouseAudience = async <K extends NotificationEventKey>(
   houseId: number,
-  eventKey: NotificationEventKey,
-  payload: RentalRequestNotificationPayload,
+  eventKey: K,
+  payload: NotificationPayloadMap[K],
   related: { type: string | null; id: number | null },
   options: NotifyOptions,
 ): Promise<number> => {

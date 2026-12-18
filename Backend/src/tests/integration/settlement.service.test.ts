@@ -32,7 +32,7 @@ interface SetupOptions {
   finalBill?: {
     totalAmount: string;
     paidAmount?: string;
-    status?: 'unpaid' | 'partial' | 'paid';
+    status?: 'unpaid' | 'partial' | 'overdue' | 'paid';
   };
 }
 
@@ -301,6 +301,32 @@ describe('settlement.service', () => {
       forfeitedAmount: '1500000.00',
     });
     expect(await countOffsetPayments(contract)).toBe(1);
+  });
+
+  it('moves an overdue bill to partial when the settlement offsets only part of it', async () => {
+    const { landlord, contract, finalBillId } = await setup({
+      depositAmount: '3000000.00',
+      finalBill: { totalAmount: '4000000.00', status: 'overdue' },
+    });
+
+    const settlement = await createSettlement(
+      landlord,
+      contract,
+      { finalBillId },
+      context,
+    );
+    expect(settlement.unpaidDeduction).toBe('4000000.00');
+    expect(settlement.refundAmount).toBe('0.00');
+    expect(settlement.amountDue).toBe('1000000.00');
+
+    await confirmSettlement(landlord, settlement.id, context);
+    await finishContract(contract);
+    await completeSettlement(landlord, settlement.id, context);
+
+    expect(await getBill(finalBillId as number)).toMatchObject({
+      status: 'partial',
+      paidAmount: '3000000.00',
+    });
   });
 
   it('refund scenario: releases the room and refunds the full deposit', async () => {

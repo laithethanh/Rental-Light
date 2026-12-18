@@ -1,10 +1,12 @@
 import { randomBytes } from 'node:crypto';
+import { UniqueConstraintError } from 'sequelize';
 import { sequelize } from '../config/database';
 import { env } from '../config/env';
 import * as orderRepository from '../repositories/listing.repository';
 import * as repository from '../repositories/subscription.repository';
 import { appError } from '../utils/AppError';
 import { formatMoney } from '../utils/money';
+import { logger } from '../utils/logger';
 import { notify } from './notification.service';
 import {
   amountMatches,
@@ -80,58 +82,86 @@ export const payInvoice = async (input: {
     });
   }
 
-  const payment = await sequelize.transaction(async (transaction) => {
-    const invoice = await repository.getInvoiceById(input.invoiceId, transaction, true);
+  let payment: repository.SubscriptionPaymentInstance;
 
-    if (invoice === null) {
-      throw appError('SUBSCRIPTION_NOT_FOUND');
+  try {
+    payment = await sequelize.transaction(async (transaction) => {
+      const reused = await repository.getPaymentByIdempotencyKey(
+        input.idempotencyKey,
+        transaction,
+        true,
+      );
+
+      if (reused !== null) {
+        if (reused.invoiceId !== input.invoiceId || reused.landlordId !== input.landlordId) {
+          throw appError('IDEMPOTENCY_KEY_REUSED');
+        }
+
+        return reused;
+      }
+
+      const invoice = await repository.getInvoiceById(input.invoiceId, transaction, true);
+
+      if (invoice === null) {
+        throw appError('SUBSCRIPTION_NOT_FOUND');
+      }
+
+      const subscription = await repository.getSubscriptionById(
+        invoice.subscriptionId,
+        transaction,
+        true,
+      );
+
+      if (subscription === null || subscription.landlordId !== input.landlordId) {
+        throw appError('SUBSCRIPTION_NOT_FOUND');
+      }
+
+      if (invoice.status === 'paid') {
+        throw appError('BUSINESS_RULE_VIOLATION', {
+          message: 'Hoá đơn này đã được thanh toán.',
+        });
+      }
+
+      if (invoice.status === 'canceled') {
+        throw appError('BUSINESS_RULE_VIOLATION', {
+          message: 'Hoá đơn này đã bị huỷ.',
+        });
+      }
+
+      const now = new Date();
+      await repository.expirePendingPaymentsByInvoice(invoice.id, now, transaction);
+
+      const pending = await repository.getPendingPaymentByInvoice(invoice.id, transaction, true);
+
+      if (pending !== null) {
+        return pending;
+      }
+
+      return repository.insertPayment(
+        {
+          paymentCode: generatePaymentCode(),
+          invoiceId: invoice.id,
+          subscriptionId: subscription.id,
+          landlordId: input.landlordId,
+          amount: formatMoney(invoice.totalAmount),
+          provider: 'vnpay',
+          idempotencyKey: input.idempotencyKey,
+          expiresAt: new Date(now.getTime() + PAYMENT_TTL_MS),
+        },
+        transaction,
+      );
+    });
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) {
+      const raced = await repository.getPaymentByIdempotencyKey(input.idempotencyKey);
+      if (raced === null) throw error;
+      if (raced.invoiceId !== input.invoiceId || raced.landlordId !== input.landlordId) {
+        throw appError('IDEMPOTENCY_KEY_REUSED');
+      }
+      return paymentUrlResponse(raced, input.ipAddress);
     }
-
-    const subscription = await repository.getSubscriptionById(
-      invoice.subscriptionId,
-      transaction,
-      true,
-    );
-
-    if (subscription === null || subscription.landlordId !== input.landlordId) {
-      throw appError('SUBSCRIPTION_NOT_FOUND');
-    }
-
-    if (invoice.status === 'paid') {
-      throw appError('BUSINESS_RULE_VIOLATION', {
-        message: 'Hoá đơn này đã được thanh toán.',
-      });
-    }
-
-    if (invoice.status === 'canceled') {
-      throw appError('BUSINESS_RULE_VIOLATION', {
-        message: 'Hoá đơn này đã bị huỷ.',
-      });
-    }
-
-    const pending = await repository.getPendingPaymentByInvoice(invoice.id, transaction);
-
-    if (
-      pending !== null &&
-      (pending.expiresAt === null || pending.expiresAt.getTime() > Date.now())
-    ) {
-      return pending;
-    }
-
-    return repository.insertPayment(
-      {
-        paymentCode: generatePaymentCode(),
-        invoiceId: invoice.id,
-        subscriptionId: subscription.id,
-        landlordId: input.landlordId,
-        amount: formatMoney(invoice.totalAmount),
-        provider: 'vnpay',
-        idempotencyKey: input.idempotencyKey,
-        expiresAt: new Date(Date.now() + PAYMENT_TTL_MS),
-      },
-      transaction,
-    );
-  });
+    throw error;
+  }
 
   return paymentUrlResponse(payment, input.ipAddress);
 };
@@ -150,11 +180,16 @@ export const handleVnpayIpn = async (
 
   const paymentCode = readQueryString(query, 'vnp_TxnRef');
   const responseCode = readQueryString(query, 'vnp_ResponseCode');
+  const transactionStatus = readQueryString(query, 'vnp_TransactionStatus');
   const transactionNo = readQueryString(query, 'vnp_TransactionNo') ?? '0';
   const vnpAmount = readQueryString(query, 'vnp_Amount');
 
   if (paymentCode === null || responseCode === null) {
     return { RspCode: '99', Message: 'Missing parameters' };
+  }
+
+  if (responseCode === '00' && transactionStatus !== '00') {
+    return { RspCode: '99', Message: 'Invalid transaction status' };
   }
 
   const payment = await repository.getPaymentByCode(paymentCode);
@@ -189,80 +224,140 @@ export const handleVnpayIpn = async (
     }
   }
 
+  const markProcessed = async (): Promise<void> => {
+    const currentEvent = existingEvent ?? (await orderRepository.findWebhookEvent('vnpay', eventId));
+    if (currentEvent !== null) {
+      await orderRepository.markWebhookProcessed(currentEvent.id);
+    }
+  };
+
   if (responseCode !== '00') {
-    await sequelize.transaction(async (transaction) => {
+    const outcome = await sequelize.transaction(async (transaction) => {
       const locked = await repository.getPaymentByCode(paymentCode, transaction, true);
 
-      if (locked !== null && locked.status === 'pending') {
+      if (locked === null) return 'missing' as const;
+      if (locked.status === 'success') return 'already' as const;
+
+      if (locked.status === 'pending') {
         await repository.savePayment(
           locked,
           { status: 'failed', gatewayTxnId: transactionNo },
           transaction,
         );
       }
+
+      return 'failed' as const;
     });
 
-    const currentEvent = existingEvent ?? (await orderRepository.findWebhookEvent('vnpay', eventId));
-    if (currentEvent !== null) {
-      await orderRepository.markWebhookProcessed(currentEvent.id);
+    await markProcessed();
+
+    if (outcome === 'already') {
+      return { RspCode: '02', Message: 'Payment already confirmed' };
     }
 
     return { RspCode: '00', Message: 'Confirm Success' };
   }
 
-  await sequelize.transaction(async (transaction) => {
+  const outcome = await sequelize.transaction(async (transaction) => {
     const locked = await repository.getPaymentByCode(paymentCode, transaction, true);
 
-    if (locked === null || locked.status !== 'pending') {
-      return;
-    }
+    if (locked === null) return 'missing' as const;
+    if (locked.status === 'success') return 'already' as const;
+    if (locked.status !== 'pending') return 'ignored' as const;
 
-    const paidAt = new Date();
+    const now = new Date();
+
+    if (locked.expiresAt !== null && locked.expiresAt.getTime() <= now.getTime()) {
+      await repository.savePayment(
+        locked,
+        { status: 'failed', gatewayTxnId: transactionNo },
+        transaction,
+      );
+      return 'expired' as const;
+    }
 
     await repository.savePayment(
       locked,
-      { status: 'success', gatewayTxnId: transactionNo, paidAt },
+      { status: 'success', gatewayTxnId: transactionNo, paidAt: now },
       transaction,
     );
 
     const invoice = await repository.getInvoiceById(locked.invoiceId, transaction, true);
 
-    if (invoice !== null && invoice.status !== 'paid') {
-      await repository.saveInvoice(invoice, { status: 'paid', paidAt }, transaction);
-      await notify(
-        locked.landlordId,
-        'payment',
-        'Đã thanh toán phí quản lý',
-        `Đã ghi nhận thanh toán ${formatMoney(invoice.totalAmount)} đ cho hóa đơn kỳ ${invoice.periodStart} - ${invoice.periodEnd}. Gói quản lý đã hoạt động trở lại.`,
-        'subscription_invoice',
-        invoice.id,
-        ['in_app', 'push'],
-        { transaction },
-      );
+    if (invoice === null) {
+      return 'success' as const;
     }
 
-    const subscription = await repository.getSubscriptionById(
-      locked.subscriptionId,
-      transaction,
-      true,
+    if (invoice.status === 'paid') {
+      logger.warn('subscription_payment_overpaid', {
+        provider: 'vnpay',
+        operation: 'handle_ipn',
+        status: 'paid',
+        reason: 'invoice_already_paid',
+      });
+      return 'overpayment' as const;
+    }
+
+    if (invoice.status === 'canceled') {
+      logger.warn('subscription_payment_overpaid', {
+        provider: 'vnpay',
+        operation: 'handle_ipn',
+        status: 'canceled',
+        reason: 'invoice_canceled',
+      });
+      return 'overpayment' as const;
+    }
+
+    await repository.saveInvoice(invoice, { status: 'paid', paidAt: now }, transaction);
+    const isAdjustment = invoice.kind === 'adjustment';
+    await notify(
+      locked.landlordId,
+      'payment',
+      isAdjustment ? 'Đã thanh toán hóa đơn phí quản lý bổ sung' : 'Đã thanh toán phí quản lý',
+      `Đã ghi nhận thanh toán ${formatMoney(invoice.totalAmount)} đ cho hóa đơn kỳ ${invoice.periodStart} - ${invoice.periodEnd}.` +
+        (isAdjustment ? '' : ' Gói quản lý đã hoạt động trở lại.'),
+      'subscription_invoice',
+      invoice.id,
+      ['in_app', 'push'],
+      { transaction },
     );
 
-    if (subscription !== null) {
-      await repository.saveSubscription(
-        subscription,
-        { status: 'active', lockedAt: null },
+    if (!isAdjustment) {
+      const subscription = await repository.getSubscriptionById(
+        locked.subscriptionId,
         transaction,
+        true,
       );
+
+      if (subscription !== null && subscription.status !== 'canceled') {
+        await repository.saveSubscription(
+          subscription,
+          { status: 'active', lockedAt: null },
+          transaction,
+        );
+      }
     }
+
+    return 'success' as const;
   });
 
-  const currentEvent = existingEvent ?? (await orderRepository.findWebhookEvent('vnpay', eventId));
-  if (currentEvent !== null) {
-    await orderRepository.markWebhookProcessed(currentEvent.id);
+  await markProcessed();
+
+  if (outcome === 'missing') {
+    return { RspCode: '01', Message: 'Payment not found' };
+  }
+  if (outcome === 'expired') {
+    return { RspCode: '99', Message: 'Payment expired' };
+  }
+  if (outcome === 'already' || outcome === 'overpayment') {
+    return { RspCode: '02', Message: 'Payment already confirmed' };
   }
 
   return { RspCode: '00', Message: 'Confirm Success' };
 };
+
+export const expireSubscriptionPayments = async (now = new Date()): Promise<number> =>
+  repository.expirePendingPayments(now);
 
 export const handleVnpayReturn = async (query: Record<string, unknown>) => {
   const valid = verifyReturnSignature(query);

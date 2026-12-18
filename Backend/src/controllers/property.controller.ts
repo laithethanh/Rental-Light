@@ -288,19 +288,19 @@ export const listRoomAssets = async (req: Request, res: Response): Promise<void>
 
 export const createRoomAsset = async (req: Request, res: Response): Promise<void> => {
   const { roomId } = param<{ roomId: number }>(req);
-  const asset = await propertyService.createRoomAsset(roomId, req.body as CreateRoomAssetInput);
+  const asset = await propertyService.createRoomAsset(roomId, req.body as CreateRoomAssetInput, req.auth?.userId);
   ApiResponse.success(res, { asset }, 'Thêm tài sản phòng thành công.', 201);
 };
 
 export const updateRoomAsset = async (req: Request, res: Response): Promise<void> => {
   const { roomId, assetId } = param<{ roomId: number; assetId: number }>(req);
-  const asset = await propertyService.updateRoomAsset(roomId, assetId, req.body as UpdateRoomAssetInput);
+  const asset = await propertyService.updateRoomAsset(roomId, assetId, req.body as UpdateRoomAssetInput, req.auth?.userId);
   ApiResponse.success(res, { asset }, 'Cập nhật tài sản phòng thành công.', 200);
 };
 
 export const deleteRoomAsset = async (req: Request, res: Response): Promise<void> => {
   const { roomId, assetId } = param<{ roomId: number; assetId: number }>(req);
-  await propertyService.deleteRoomAsset(roomId, assetId);
+  await propertyService.deleteRoomAsset(roomId, assetId, req.auth?.userId);
   res.status(204).end();
 };
 

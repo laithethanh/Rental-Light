@@ -164,6 +164,35 @@ describe('media cleanup', () => {
     expect(mocks.destroy).not.toHaveBeenCalled();
   });
 
+  it('keeps orphaned uploaded assets longer than unfinished uploads', async () => {
+    vi.useFakeTimers();
+    const now = new Date('2026-02-01T00:00:00.000Z');
+    vi.setSystemTime(now);
+    mocks.findAll.mockResolvedValue([]);
+
+    await cleanupMedia();
+
+    const cutoffFor = (status: string): Date => {
+      const call = mocks.findAll.mock.calls.find(
+        ([options]) => options?.where?.status === status,
+      );
+      return call?.[0].where.updatedAt[Op.lt] as Date;
+    };
+
+    expect(cutoffFor('pending')).toEqual(
+      new Date(now.getTime() - env.media.pendingTtlMinutes * 60_000),
+    );
+    expect(cutoffFor('verifying')).toEqual(
+      new Date(now.getTime() - env.media.pendingTtlMinutes * 60_000),
+    );
+    expect(cutoffFor('failed')).toEqual(
+      new Date(now.getTime() - env.media.pendingTtlMinutes * 60_000),
+    );
+    expect(cutoffFor('uploaded')).toEqual(
+      new Date(now.getTime() - env.media.orphanTtlMinutes * 60_000),
+    );
+  });
+
   it('keeps failed deletes for a later retry', async () => {
     mocks.findAll
       .mockResolvedValueOnce([])

@@ -423,6 +423,55 @@ describe('Deposit hold and direct payment API', () => {
     expect(settled.body.data.deposit.status).toBe('refunded');
   });
 
+  it('does not mark a deposit refund complete or set confirmer fields when the transfer fails', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const roomId = await createRoom(sequelize, houseId);
+    const depositId = await createDeposit(
+      sequelize,
+      { userId: tenant.userId, roomId },
+      { amount: '1000.00', status: 'held' },
+    );
+
+    const created = await landlord.agent
+      .post(`/api/deposits/${depositId}/refund-transfers`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({
+        amount: '400.00',
+        transferMethod: 'bank_transfer',
+        transferCode: `TRF-FAIL-${nextSequence()}`,
+      })
+      .expect(201);
+
+    const failed = await landlord.agent
+      .patch(`/api/refund-transfers/${created.body.data.transfer.id}`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ status: 'failed', confirmedAt: new Date().toISOString() })
+      .expect(200);
+
+    expect(failed.body.data.transfer.status).toBe('failed');
+    expect(failed.body.data.deposit.refundAmount).toBe('0.00');
+    expect(failed.body.data.deposit.status).toBe('held');
+
+    const rows = await sequelize.query<{
+      status: string;
+      confirmedBy: number | null;
+      confirmedAt: Date | null;
+    }>(
+      'SELECT status, confirmedBy, confirmedAt FROM deposit_refund_transfers WHERE id = ?',
+      {
+        replacements: [created.body.data.transfer.id],
+        type: QueryTypes.SELECT,
+      },
+    );
+    expect(rows[0]).toMatchObject({
+      status: 'failed',
+      confirmedBy: null,
+      confirmedAt: null,
+    });
+  });
+
   it('releases the room when a held deposit is fully refunded', async () => {
     const landlord = await makeAccount('landlord');
     const tenant = await makeAccount('tenant');

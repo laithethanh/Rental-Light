@@ -41,7 +41,9 @@ export const sweepTempFiles = async (): Promise<number> => {
 const claimDeletable = async (
   status: 'pending' | 'verifying' | 'uploaded' | 'failed',
 ): Promise<number> => {
-  const cutoff = olderThan(env.media.pendingTtlMinutes);
+  const ttlMinutes =
+    status === 'uploaded' ? env.media.orphanTtlMinutes : env.media.pendingTtlMinutes;
+  const cutoff = olderThan(ttlMinutes);
   const rows = (await MediaAsset.findAll({
     where: { status, updatedAt: { [Op.lt]: cutoff } },
     limit: 100,

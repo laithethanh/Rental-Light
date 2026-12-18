@@ -26,6 +26,7 @@ interface SubscriptionRow {
 
 interface InvoiceRow {
   id: number;
+  kind: string;
   roomCount: number;
   amount: string;
   vatPercent: string;
@@ -56,7 +57,7 @@ const getSubscription = async (houseId: number): Promise<SubscriptionRow> => {
 
 const getInvoice = async (subscriptionId: number): Promise<InvoiceRow> => {
   const rows = await sequelize.query<InvoiceRow>(
-    `SELECT id, roomCount, amount, vatPercent, vatAmount, totalAmount, status, dueDate,
+    `SELECT id, kind, roomCount, amount, vatPercent, vatAmount, totalAmount, status, dueDate,
             periodStart, periodEnd
        FROM subscription_invoices WHERE subscriptionId = ? ORDER BY id ASC LIMIT 1`,
     { replacements: [subscriptionId], type: QueryTypes.SELECT },
@@ -65,6 +66,14 @@ const getInvoice = async (subscriptionId: number): Promise<InvoiceRow> => {
   if (row === undefined) throw new Error(`Invoice for subscription ${subscriptionId} not found`);
   return row;
 };
+
+const getInvoices = async (subscriptionId: number): Promise<InvoiceRow[]> =>
+  sequelize.query<InvoiceRow>(
+    `SELECT id, kind, roomCount, amount, vatPercent, vatAmount, totalAmount, status, dueDate,
+            periodStart, periodEnd
+       FROM subscription_invoices WHERE subscriptionId = ? ORDER BY id ASC`,
+    { replacements: [subscriptionId], type: QueryTypes.SELECT },
+  );
 
 const countRows = async (sql: string, replacements: unknown[]): Promise<number> => {
   const rows = await sequelize.query<{ total: number }>(sql, {
@@ -169,6 +178,91 @@ describe('landlord subscription billing', () => {
       ),
     ).toBe(1);
     expect(await countNotifications(landlordId, 'Hóa đơn phí quản lý tháng 03/2026')).toBe(1);
+  });
+
+  it('prorates a fresh invoice from the reactivation day after rooms return within the month', async () => {
+    const { houseId, roomIds } = await createHouseWithRooms(1);
+    await syncSubscriptions(houseId, FULL_MONTH_NOW);
+
+    const first = await getInvoice((await getSubscription(houseId)).id);
+    expect(first.kind).toBe('regular');
+    expect(first.periodStart).toBe('2026-03-01');
+
+    await updateRow(sequelize, 'rooms', roomIds[0] as number, { deletedAt: new Date() });
+    await syncSubscriptions(houseId, new Date('2026-03-05T00:00:00Z'));
+
+    const canceled = await getSubscription(houseId);
+    expect(canceled.status).toBe('canceled');
+
+    await createRoom(sequelize, houseId);
+    await syncSubscriptions(houseId, new Date('2026-03-20T00:00:00Z'));
+
+    const reactivated = await getSubscription(houseId);
+    expect(reactivated.status).toBe('active');
+    expect(reactivated.currentPeriodStart).toBe('2026-03-20');
+    expect(reactivated.currentPeriodEnd).toBe('2026-03-31');
+    expect(reactivated.nextDueDate).toBe('2026-03-31');
+
+    const invoices = await getInvoices(reactivated.id);
+    expect(invoices).toHaveLength(2);
+    expect(invoices[0]?.status).toBe('canceled');
+    expect(invoices[1]).toMatchObject({
+      kind: 'regular',
+      periodStart: '2026-03-20',
+      periodEnd: '2026-03-31',
+      roomCount: 1,
+      amount: '3871.00',
+      vatAmount: '309.68',
+      totalAmount: '4180.68',
+      status: 'pending',
+    });
+  });
+
+  it('creates and updates a prorated adjustment invoice when rooms are added after the period invoice is paid', async () => {
+    const { landlordId, houseId } = await createHouseWithRooms(1);
+    await syncSubscriptions(houseId, FULL_MONTH_NOW);
+
+    const subscription = await getSubscription(houseId);
+    const paidInvoice = await getInvoice(subscription.id);
+    await updateRow(sequelize, 'subscription_invoices', paidInvoice.id, {
+      status: 'paid',
+      paidAt: new Date(),
+    });
+
+    await createRoom(sequelize, houseId);
+    await syncSubscriptions(houseId, new Date('2026-03-16T00:00:00Z'));
+
+    let invoices = await getInvoices(subscription.id);
+    expect(invoices).toHaveLength(2);
+    expect(invoices[1]).toMatchObject({
+      kind: 'adjustment',
+      periodStart: '2026-03-16',
+      periodEnd: '2026-03-31',
+      roomCount: 1,
+      amount: '5161.00',
+      vatAmount: '412.88',
+      totalAmount: '5573.88',
+      status: 'pending',
+      dueDate: '2026-03-31',
+    });
+    expect(await countNotifications(landlordId, 'Hóa đơn phí quản lý bổ sung tháng 03/2026')).toBe(1);
+
+    await syncSubscriptions(houseId, new Date('2026-03-16T00:00:00Z'));
+    expect(await getInvoices(subscription.id)).toHaveLength(2);
+
+    await createRoom(sequelize, houseId);
+    await syncSubscriptions(houseId, new Date('2026-03-16T00:00:00Z'));
+
+    invoices = await getInvoices(subscription.id);
+    expect(invoices).toHaveLength(2);
+    expect(invoices[1]).toMatchObject({
+      kind: 'adjustment',
+      roomCount: 2,
+      amount: '10323.00',
+      vatAmount: '825.84',
+      totalAmount: '11148.84',
+    });
+    expect(await countNotifications(landlordId, 'Hóa đơn phí quản lý bổ sung tháng 03/2026')).toBe(1);
   });
 
   it('recalculates the monthly amount when the room count changes', async () => {

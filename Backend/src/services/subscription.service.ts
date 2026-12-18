@@ -132,6 +132,7 @@ const computeInvoiceTotals = (
 const serializeInvoice = (invoice: repository.SubscriptionInvoiceInstance) => ({
   id: invoice.id,
   subscriptionId: invoice.subscriptionId,
+  kind: invoice.kind,
   periodStart: invoice.periodStart,
   periodEnd: invoice.periodEnd,
   roomCount: invoice.roomCount,
@@ -179,11 +180,12 @@ const notifySubscriptionEvent = async (
 
   if (event === 'created' && invoice !== undefined) {
     const monthLabel = monthLabelOf(invoice.periodStart);
+    const isAdjustment = invoice.kind === 'adjustment';
     await notify(
       subscription.landlordId,
       type,
-      `Hóa đơn phí quản lý tháng ${monthLabel}`,
-      `Hóa đơn kỳ ${invoice.periodStart} - ${invoice.periodEnd}: ${formatMoney(invoice.totalAmount)} đ, hạn thanh toán ${invoice.dueDate}.`,
+      `${isAdjustment ? 'Hóa đơn phí quản lý bổ sung' : 'Hóa đơn phí quản lý'} tháng ${monthLabel}`,
+      `${isAdjustment ? 'Hóa đơn bổ sung' : 'Hóa đơn'} kỳ ${invoice.periodStart} - ${invoice.periodEnd}: ${formatMoney(invoice.totalAmount)} đ, hạn thanh toán ${invoice.dueDate}.`,
       INVOICE_RELATED_TYPE,
       invoice.id,
       [...channels],
@@ -285,9 +287,107 @@ interface EnsureInvoiceResult {
   reopened: boolean;
 }
 
+const syncPaidPeriodAdjustments = async (
+  subscription: repository.SubscriptionInstance,
+  settings: Settings,
+  paidInvoice: repository.SubscriptionInvoiceInstance,
+  today: string,
+  transaction: Transaction,
+): Promise<void> => {
+  if (today > subscription.currentPeriodEnd) return;
+
+  const adjustments = await repository.listActiveAdjustmentInvoices(
+    subscription.id,
+    transaction,
+  );
+  const coveredRooms = adjustments
+    .filter(
+      (invoice) =>
+        invoice.periodStart >= subscription.currentPeriodStart &&
+        invoice.periodStart <= subscription.currentPeriodEnd,
+    )
+    .reduce((total, invoice) => total + invoice.roomCount, paidInvoice.roomCount);
+
+  if (subscription.roomCount <= coveredRooms) return;
+
+  const extraRooms = subscription.roomCount - coveredRooms;
+  const existing = await repository.getAdjustmentInvoice(
+    subscription.id,
+    today,
+    transaction,
+    true,
+  );
+
+  if (existing !== null && existing.status === 'paid') return;
+
+  const roomCount = (existing?.roomCount ?? 0) + extraRooms;
+  const extraMonthlyAmount = formatMoney(
+    toMoney(subscription.pricePerRoom).mul(roomCount),
+  );
+  const amount = proratedAmount(
+    extraMonthlyAmount,
+    today,
+    subscription.currentPeriodEnd,
+  );
+  const totals = computeInvoiceTotals(amount, settings.vatPercent);
+
+  if (existing !== null) {
+    await repository.saveInvoice(
+      existing,
+      {
+        ...(existing.status === 'canceled'
+          ? { status: 'pending', dueDate: subscription.nextDueDate, paidAt: null }
+          : {}),
+        roomCount,
+        pricePerRoom: subscription.pricePerRoom,
+        amount: totals.amount,
+        vatPercent: settings.vatPercent,
+        vatAmount: totals.vatAmount,
+        totalAmount: totals.totalAmount,
+      },
+      transaction,
+    );
+    await repository.ensureInvoiceItem(
+      existing.id,
+      subscription.houseId,
+      roomCount,
+      totals.amount,
+      transaction,
+    );
+    return;
+  }
+
+  const invoice = await repository.createInvoice(
+    {
+      subscriptionId: subscription.id,
+      kind: 'adjustment',
+      periodStart: today,
+      periodEnd: subscription.currentPeriodEnd,
+      roomCount,
+      pricePerRoom: subscription.pricePerRoom,
+      amount: totals.amount,
+      vatPercent: settings.vatPercent,
+      vatAmount: totals.vatAmount,
+      totalAmount: totals.totalAmount,
+      status: 'pending',
+      dueDate: subscription.nextDueDate,
+    },
+    transaction,
+  );
+  await repository.ensureInvoiceItem(
+    invoice.id,
+    subscription.houseId,
+    roomCount,
+    totals.amount,
+    transaction,
+  );
+  await notifySubscriptionEvent(subscription, transaction, 'created', invoice);
+};
+
 const ensureInvoice = async (
   subscription: repository.SubscriptionInstance,
   settings: Settings,
+  today: string,
   transaction: Transaction,
 ): Promise<EnsureInvoiceResult> => {
   const amount = proratedAmount(
@@ -305,6 +405,13 @@ const ensureInvoice = async (
 
   if (existing !== null) {
     if (existing.status === 'paid') {
+      await syncPaidPeriodAdjustments(
+        subscription,
+        settings,
+        existing,
+        today,
+        transaction,
+      );
       return { invoice: existing, created: false, reopened: false };
     }
 
@@ -337,6 +444,7 @@ const ensureInvoice = async (
   const invoice = await repository.createInvoice(
     {
       subscriptionId: subscription.id,
+      kind: 'regular',
       periodStart: subscription.currentPeriodStart,
       periodEnd: subscription.currentPeriodEnd,
       roomCount: subscription.roomCount,
@@ -397,6 +505,7 @@ const recalculateStatus = async (
   const { invoice, created, reopened } = await ensureInvoice(
     subscription,
     settings,
+    today,
     transaction,
   );
 
@@ -536,14 +645,12 @@ const syncHouseTransaction = async (
         changes.graceDays = settings.graceDays;
       }
       if (current.status === 'canceled') {
+        const period = activationPeriod(today);
         changes.status = 'active';
         changes.lockedAt = null;
-        if (today > current.currentPeriodEnd) {
-          const period = activationPeriod(today);
-          changes.currentPeriodStart = period.start;
-          changes.currentPeriodEnd = period.end;
-          changes.nextDueDate = period.end;
-        }
+        changes.currentPeriodStart = period.start;
+        changes.currentPeriodEnd = period.end;
+        changes.nextDueDate = period.end;
       }
 
       if (Object.keys(changes).length > 0) {
@@ -740,6 +847,7 @@ export const listAdminSubscriptionInvoices = async (query: {
     items: rows.map((row) => ({
       id: row.id,
       subscriptionId: row.subscriptionId,
+      kind: row.kind,
       periodStart: row.periodStart,
       periodEnd: row.periodEnd,
       roomCount: row.roomCount,

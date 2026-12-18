@@ -50,6 +50,9 @@ export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 export const SUBSCRIPTION_INVOICE_STATUSES = ['pending', 'paid', 'overdue', 'canceled'] as const;
 export type SubscriptionInvoiceStatus = (typeof SUBSCRIPTION_INVOICE_STATUSES)[number];
 
+export const SUBSCRIPTION_INVOICE_KINDS = ['regular', 'adjustment'] as const;
+export type SubscriptionInvoiceKind = (typeof SUBSCRIPTION_INVOICE_KINDS)[number];
+
 export const SUBSCRIPTION_PAYMENT_STATUSES = ['pending', 'success', 'failed', 'canceled'] as const;
 export type SubscriptionPaymentStatus = (typeof SUBSCRIPTION_PAYMENT_STATUSES)[number];
 
@@ -482,6 +485,7 @@ export const LandlordSubscription = defineModel<
 export interface SubscriptionInvoiceAttributes extends Timestamps {
   id: number;
   subscriptionId: number;
+  kind: SubscriptionInvoiceKind;
   periodStart: string;
   periodEnd: string;
   roomCount: number;
@@ -497,7 +501,7 @@ export interface SubscriptionInvoiceAttributes extends Timestamps {
 
 export type SubscriptionInvoiceCreationAttributes = CreationOf<
   SubscriptionInvoiceAttributes,
-  'id' | 'vatPercent' | 'vatAmount' | 'totalAmount' | 'status' | 'paidAt' | 'createdAt' | 'updatedAt'
+  'id' | 'kind' | 'vatPercent' | 'vatAmount' | 'totalAmount' | 'status' | 'paidAt' | 'createdAt' | 'updatedAt'
 >;
 
 export const SubscriptionInvoice = defineModel<
@@ -509,6 +513,11 @@ export const SubscriptionInvoice = defineModel<
   {
     id: { type: DataTypes.BIGINT.UNSIGNED, primaryKey: true, autoIncrement: true },
     subscriptionId: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false },
+    kind: {
+      type: DataTypes.ENUM(...SUBSCRIPTION_INVOICE_KINDS),
+      allowNull: false,
+      defaultValue: 'regular',
+    },
     periodStart: { type: DataTypes.DATEONLY, allowNull: false },
     periodEnd: { type: DataTypes.DATEONLY, allowNull: false },
     roomCount: { type: DataTypes.SMALLINT.UNSIGNED, allowNull: false },

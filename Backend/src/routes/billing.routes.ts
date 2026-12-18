@@ -1,4 +1,4 @@
-﻿import { Router, type Request } from 'express';
+import { Router, type Request } from 'express';
 import { PERMISSION_CODES } from '../constants/rbac';
 import * as controller from '../controllers/billing.controller';
 import { requireActiveUser } from '../middleware/activeUser.middleware';
@@ -10,6 +10,7 @@ import {
   meterWriteRateLimiter,
 } from '../middleware/rateLimit.middleware';
 import { requirePermission } from '../middleware/requirePermission';
+import { requireLandlordActive } from '../middleware/requireLandlordActive';
 import {
   validateBody,
   validateParams,
@@ -112,6 +113,10 @@ const requireBillViewBill = requirePermission(PERMISSION_CODES.BILL_VIEW, {
 const requireBillList = requirePermission(PERMISSION_CODES.BILL_VIEW, {
   allowAnyScope: true,
 });
+const requireHouseLandlordActive = requireLandlordActive(houseScope);
+const requireRoomLandlordActive = requireLandlordActive(roomScope);
+const requireBillLandlordActive = requireLandlordActive(billScope);
+const requireContractLandlordActive = requireLandlordActive(contractScope);
 
 router.get(
   '/houses/:houseId/meter-readings',
@@ -131,6 +136,7 @@ router.put(
   meterWriteRateLimiter,
   validateParams(roomParamSchema),
   requireMeterRecordRoom,
+  requireRoomLandlordActive,
   validateBody(upsertRoomReadingsSchema),
   controller.upsertRoomReadings,
 );
@@ -142,6 +148,7 @@ router.post(
   meterWriteRateLimiter,
   validateParams(houseParamSchema),
   requireMeterRecordHouse,
+  requireHouseLandlordActive,
   validateBody(bulkReadingsSchema),
   controller.upsertBulkReadings,
 );
@@ -153,6 +160,7 @@ router.post(
   billWriteRateLimiter,
   validateParams(houseParamSchema),
   requireBillManageHouse,
+  requireHouseLandlordActive,
   validateBody(generateBillsSchema),
   controller.generateBills,
 );
@@ -195,6 +203,7 @@ router.patch(
   billWriteRateLimiter,
   validateParams(billParamSchema),
   requireBillManageBill,
+  requireBillLandlordActive,
   validateBody(updateBillSchema),
   controller.updateBill,
 );
@@ -206,6 +215,7 @@ router.post(
   billWriteRateLimiter,
   validateParams(billParamSchema),
   requireBillManageBill,
+  requireBillLandlordActive,
   controller.issueBill,
 );
 
@@ -216,6 +226,7 @@ router.post(
   billWriteRateLimiter,
   validateParams(houseParamSchema),
   requireBillManageHouse,
+  requireHouseLandlordActive,
   validateBody(issueBillsSchema),
   controller.issueHouseBills,
 );
@@ -227,6 +238,7 @@ router.post(
   billWriteRateLimiter,
   validateParams(billParamSchema),
   requireBillManageBill,
+  requireBillLandlordActive,
   validateBody(cancelBillSchema),
   controller.cancelBill,
 );
@@ -238,6 +250,7 @@ router.post(
   billWriteRateLimiter,
   validateParams(contractParamSchema),
   requireBillManageContract,
+  requireContractLandlordActive,
   validateBody(createAdhocBillSchema),
   controller.createAdhocBill,
 );

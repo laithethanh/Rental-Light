@@ -8,6 +8,7 @@ import {
   rentalRequestWriteRateLimiter,
 } from '../middleware/rateLimit.middleware';
 import { requirePermission } from '../middleware/requirePermission';
+import { requireLandlordActive } from '../middleware/requireLandlordActive';
 import {
   validateBody,
   validateParams,
@@ -70,6 +71,7 @@ const requireHandle = requirePermission(PERMISSION_CODES.REQUEST_HANDLE, {
 const requireCancel = requirePermission(PERMISSION_CODES.REQUEST_CREATE, {
   resolveScope: rentalRequestScope,
 });
+const requireRequestLandlordActive = requireLandlordActive(rentalRequestScope);
 
 router.post(
   '/rooms/:roomId/rental-requests',
@@ -120,6 +122,7 @@ router.post(
   rentalRequestWriteRateLimiter,
   validateParams(rentalRequestIdParamSchema),
   requireHandle,
+  requireRequestLandlordActive,
   controller.confirmRentalRequest,
 );
 
@@ -130,6 +133,7 @@ router.post(
   rentalRequestWriteRateLimiter,
   validateParams(rentalRequestIdParamSchema),
   requireHandle,
+  requireRequestLandlordActive,
   validateBody(rejectRentalRequestSchema),
   controller.rejectRentalRequest,
 );
@@ -141,6 +145,7 @@ router.post(
   rentalRequestWriteRateLimiter,
   validateParams(rentalRequestIdParamSchema),
   requireHandle,
+  requireRequestLandlordActive,
   controller.markRentalRequestViewed,
 );
 
@@ -151,6 +156,7 @@ router.post(
   rentalRequestWriteRateLimiter,
   validateParams(rentalRequestIdParamSchema),
   requireHandle,
+  requireRequestLandlordActive,
   controller.markRentalRequestNoShow,
 );
 

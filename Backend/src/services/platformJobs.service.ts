@@ -2,6 +2,7 @@ import { Op } from 'sequelize';
 import { sequelize } from '../config/database';
 import { Listing } from '../models';
 import * as repository from '../repositories/listing.repository';
+import { cleanupAuth } from './authCleanup.service';
 import * as listingService from './listing.service';
 import { notify } from './notification.service';
 import * as subscriptionPaymentService from './subscriptionPayment.service';
@@ -10,15 +11,18 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const RECONCILE_INTERVAL_MS = 10 * 60 * 1000;
 const RETRY_WEBHOOKS_INTERVAL_MS = 5 * 60 * 1000;
 const REMINDER_INTERVAL_MS = 60 * 60 * 1000;
+const AUTH_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 const REMIND_BEFORE_DAYS = 3;
 
 let reconcileTimer: NodeJS.Timeout | undefined;
 let retryTimer: NodeJS.Timeout | undefined;
 let reminderTimer: NodeJS.Timeout | undefined;
+let authCleanupTimer: NodeJS.Timeout | undefined;
 
 let reconcileBusy = false;
 let retryBusy = false;
 let reminderBusy = false;
+let authCleanupBusy = false;
 
 const runReconcile = async (): Promise<void> => {
   if (reconcileBusy) return;
@@ -121,12 +125,26 @@ const runListingReminders = async (): Promise<void> => {
   }
 };
 
+const runAuthCleanup = async (): Promise<void> => {
+  if (authCleanupBusy) return;
+  authCleanupBusy = true;
+
+  try {
+    await cleanupAuth();
+  } catch (error) {
+    console.error('[platform-jobs] auth cleanup job failed', error);
+  } finally {
+    authCleanupBusy = false;
+  }
+};
+
 export const startPlatformJobs = (): void => {
   if (reconcileTimer !== undefined) return;
 
   void runReconcile();
   void runRetryWebhooks();
   void runListingReminders();
+  void runAuthCleanup();
 
   reconcileTimer = setInterval(() => {
     void runReconcile();
@@ -137,10 +155,14 @@ export const startPlatformJobs = (): void => {
   reminderTimer = setInterval(() => {
     void runListingReminders();
   }, REMINDER_INTERVAL_MS);
+  authCleanupTimer = setInterval(() => {
+    void runAuthCleanup();
+  }, AUTH_CLEANUP_INTERVAL_MS);
 
   reconcileTimer.unref();
   retryTimer.unref();
   reminderTimer.unref();
+  authCleanupTimer.unref();
 };
 
 export const stopPlatformJobs = (): void => {
@@ -155,5 +177,9 @@ export const stopPlatformJobs = (): void => {
   if (reminderTimer !== undefined) {
     clearInterval(reminderTimer);
     reminderTimer = undefined;
+  }
+  if (authCleanupTimer !== undefined) {
+    clearInterval(authCleanupTimer);
+    authCleanupTimer = undefined;
   }
 };

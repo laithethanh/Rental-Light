@@ -8,6 +8,7 @@ import {
   contractWriteRateLimiter,
 } from '../middleware/rateLimit.middleware';
 import { requirePermission } from '../middleware/requirePermission';
+import { requireLandlordActive } from '../middleware/requireLandlordActive';
 import {
   validateBody,
   validateParams,
@@ -60,6 +61,7 @@ const requireCancel = requirePermission(PERMISSION_CODES.MOVE_OUT_CREATE, {
 const requireHandle = requirePermission(PERMISSION_CODES.MOVE_OUT_HANDLE, {
   resolveScope: requestScope,
 });
+const requireRequestLandlordActive = requireLandlordActive(requestScope);
 
 router.post(
   '/contracts/:contractId/move-out-requests',
@@ -99,6 +101,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(moveOutRequestParamSchema),
   requireHandle,
+  requireRequestLandlordActive,
   controller.approveMoveOutRequest,
 );
 
@@ -109,6 +112,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(moveOutRequestParamSchema),
   requireHandle,
+  requireRequestLandlordActive,
   validateBody(rejectMoveOutRequestSchema),
   controller.rejectMoveOutRequest,
 );

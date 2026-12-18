@@ -5,6 +5,7 @@ import { hashPassword } from '../../services/password.service';
 import { clearAccessCache } from '../../services/rbac.service';
 import { resetDatabase } from '../helpers/database';
 import {
+  createContractSettlement,
   createHouse,
   createRoleAssignment,
   createRoom,
@@ -12,6 +13,7 @@ import {
   findRoleId,
   nextSequence,
   toE164Phone,
+  updateRow,
 } from '../helpers/factories';
 import { bearer, loginAs } from '../helpers/http';
 
@@ -350,6 +352,18 @@ describe('Contract API', () => {
       .send({})
       .expect(403);
 
+    const missingSettlement = await landlord.agent
+      .post(`/api/contracts/${finishId}/finish`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({})
+      .expect(409);
+
+    expect(missingSettlement.body.code).toBe('CONTRACT_SETTLEMENT_REQUIRED');
+
+    await createContractSettlement(sequelize, finishId, {
+      status: 'confirmed',
+    });
+
     const finished = await landlord.agent
       .post(`/api/contracts/${finishId}/finish`)
       .set('Authorization', bearer(landlord.accessToken))
@@ -381,6 +395,18 @@ describe('Contract API', () => {
       { replacements: { contractId: lifecycleId } },
     );
 
+    await landlord.agent
+      .post(`/api/contracts/${lifecycleId}/terminate`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ terminationReason: 'Người thuê chuyển đi' })
+      .expect(409);
+
+    const lifecycleSettlementId = await createContractSettlement(
+      sequelize,
+      lifecycleId,
+      { status: 'confirmed' },
+    );
+
     const terminated = await landlord.agent
       .post(`/api/contracts/${lifecycleId}/terminate`)
       .set('Authorization', bearer(landlord.accessToken))
@@ -388,6 +414,16 @@ describe('Contract API', () => {
       .expect(200);
 
     expect(terminated.body.data.contract.status).toBe('terminated');
+
+    await landlord.agent
+      .post(`/api/contracts/${lifecycleId}/liquidate`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ note: 'Đã quyết toán' })
+      .expect(422);
+
+    await updateRow(sequelize, 'contract_settlements', lifecycleSettlementId, {
+      status: 'completed',
+    });
 
     const liquidated = await landlord.agent
       .post(`/api/contracts/${lifecycleId}/liquidate`)

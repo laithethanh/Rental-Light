@@ -980,11 +980,7 @@ export const applySuccessfulPayment = async (
 
     const paid = toMoney(bill.paidAmount).plus(toMoney(amount));
     const isPaid = paid.greaterThanOrEqualTo(toMoney(bill.totalAmount));
-    const nextStatus = isPaid
-      ? 'paid'
-      : bill.status === 'overdue'
-        ? 'overdue'
-        : 'partial';
+    const nextStatus = isPaid ? 'paid' : 'partial';
 
     await bill.update(
       {

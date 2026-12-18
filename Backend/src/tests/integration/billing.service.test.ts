@@ -126,6 +126,31 @@ describe('billing.service', () => {
     expect(rerun.skipped.map((item) => item.reason)).toEqual(['exists']);
   });
 
+  it('rejects generating bills for a future period', async () => {
+    const { landlord, house, contract } = await setup();
+    const futureYear = new Date().getFullYear() + 1;
+
+    await expect(
+      generateMonthlyBills(landlord, house, { month: 1, year: futureYear }, context),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+
+    await expect(
+      createAdhocBill(
+        landlord,
+        contract,
+        {
+          month: 1,
+          year: futureYear,
+          periodStart: `${futureYear}-01-01`,
+          periodEnd: `${futureYear}-01-31`,
+          issue: false,
+          items: [],
+        },
+        context,
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+
   it('prorates a mid-month start and mid-month rent change', async () => {
     const { landlord, house, contract } = await setup({
       startDate: '2026-01-16',

@@ -9,6 +9,7 @@ import {
 } from '../middleware/rateLimit.middleware';
 import { requireAnyPermission } from '../middleware/requireAnyPermission';
 import { requirePermission } from '../middleware/requirePermission';
+import { requireLandlordActive } from '../middleware/requireLandlordActive';
 import {
   validateBody,
   validateParams,
@@ -93,6 +94,7 @@ const requireBillManageRequest = requirePermission(PERMISSION_CODES.BILL_MANAGE,
 const requireCancel = requirePermission(PERMISSION_CODES.MAINTENANCE_CREATE, {
   resolveScope: maintenanceScope,
 });
+const requireRequestLandlordActive = requireLandlordActive(maintenanceScope);
 
 router.post(
   '/maintenance-requests',
@@ -142,6 +144,7 @@ router.post(
   maintenanceWriteRateLimiter,
   validateParams(maintenanceRequestParamSchema),
   requireManageRequest,
+  requireRequestLandlordActive,
   validateBody(assignMaintenanceRequestSchema),
   controller.assignMaintenanceRequest,
 );
@@ -153,6 +156,7 @@ router.post(
   maintenanceWriteRateLimiter,
   validateParams(maintenanceRequestParamSchema),
   requireManageRequest,
+  requireRequestLandlordActive,
   validateBody(updateMaintenanceStatusSchema),
   controller.updateMaintenanceStatus,
 );
@@ -199,6 +203,7 @@ router.post(
   maintenanceWriteRateLimiter,
   validateParams(maintenanceRequestParamSchema),
   requireManageRequest,
+  requireRequestLandlordActive,
   requireBillManageRequest,
   validateBody(chargeMaintenanceToTenantSchema),
   controller.chargeMaintenanceToTenant,

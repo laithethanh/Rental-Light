@@ -8,6 +8,7 @@ import {
   contractWriteRateLimiter,
 } from '../middleware/rateLimit.middleware';
 import { requirePermission } from '../middleware/requirePermission';
+import { requireLandlordActive } from '../middleware/requireLandlordActive';
 import {
   validateBody,
   validateParams,
@@ -57,6 +58,8 @@ const requireManageByContract = requirePermission(PERMISSION_CODES.SETTLEMENT_MA
 const requireManage = requirePermission(PERMISSION_CODES.SETTLEMENT_MANAGE, {
   resolveScope: settlementScope,
 });
+const requireContractLandlordActive = requireLandlordActive(contractScope);
+const requireSettlementLandlordActive = requireLandlordActive(settlementScope);
 
 router.get(
   '/contracts/:contractId/settlement',
@@ -75,6 +78,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(contractSettlementParamSchema),
   requireManageByContract,
+  requireContractLandlordActive,
   validateBody(createSettlementSchema),
   controller.createSettlement,
 );
@@ -86,6 +90,7 @@ router.patch(
   contractWriteRateLimiter,
   validateParams(settlementParamSchema),
   requireManage,
+  requireSettlementLandlordActive,
   validateBody(updateSettlementSchema),
   controller.updateSettlement,
 );
@@ -97,6 +102,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(settlementParamSchema),
   requireManage,
+  requireSettlementLandlordActive,
   controller.confirmSettlement,
 );
 
@@ -107,6 +113,7 @@ router.post(
   contractWriteRateLimiter,
   validateParams(settlementParamSchema),
   requireManage,
+  requireSettlementLandlordActive,
   controller.completeSettlement,
 );
 
