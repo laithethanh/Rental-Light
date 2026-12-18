@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
+    "seed:reset": "tsx src/seeds/seedReset.ts",
     "seed:fake": "tsx src/seeds/seed.ts",
     "seed:backfill-listings": "tsx src/seeds/backfillListings.ts",
     "test": "vitest run",

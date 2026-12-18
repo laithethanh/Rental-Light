@@ -34,3 +34,21 @@ export const resetSeedData = async (): Promise<void> => {
     await sequelize.query('SET FOREIGN_KEY_CHECKS = 1');
   }
 };
+
+const main = async (): Promise<void> => {
+  await sequelize.authenticate();
+
+  try {
+    await resetSeedData();
+    console.log('[reset] Hoàn tất.');
+  } finally {
+    await sequelize.close();
+  }
+};
+
+if (require.main === module) {
+  main().catch((error: unknown) => {
+    console.error('[reset] Thất bại:', error);
+    process.exitCode = 1;
+  });
+}
