@@ -19,7 +19,7 @@ import { isUserActive } from '../utils/userStatus';
 import { recordActivity } from './activityLog.service';
 import { invalidateUserAccessCache } from './rbac.service';
 import { canAssignRole } from './role.policy';
-import type { RequestContext } from './session.service';
+import { revokeUserSessions, type RequestContext } from './session.service';
 
 interface RoleRow {
   id: number;
@@ -205,6 +205,10 @@ export const assignRole = async (
   input: AssignRoleInput,
   context: RequestContext,
 ): Promise<RoleAssignmentSummary> => {
+  if (actor.userId === input.userId) {
+    throw appError('CANNOT_MODIFY_SELF');
+  }
+
   const role = await getRole(input.roleId);
 
   if (
@@ -230,6 +234,9 @@ export const assignRole = async (
   try {
     await withTransactionRetry(async (transaction) => {
       created = null;
+
+      // Thứ tự khóa: roles(admin) → users → user_roles.
+      const adminRoleId = await lockAdminRoleRow(transaction);
 
       const targetUser = (await User.findByPk(input.userId, {
         attributes: ['id', 'status'],
@@ -262,14 +269,29 @@ export const assignRole = async (
         throw appError('ROLE_ALREADY_ASSIGNED');
       }
 
+      if (
+        adminRoleId !== null &&
+        role.id !== adminRoleId &&
+        activeAssignments.some(
+          (assignment) => assignment.roleId === adminRoleId && notExpired(assignment),
+        ) &&
+        (await countActiveAdmins(input.userId, transaction)) === 0
+      ) {
+        throw appError('LAST_ADMIN_PROTECTED');
+      }
+
       // Mỗi tài khoản chỉ giữ một vai trò: thu hồi vai trò đang hoạt động trước khi gán vai trò mới.
       const revokedAt = new Date();
 
       for (const assignment of activeAssignments) {
-        await UserRole.update(
+        const [affected] = await UserRole.update(
           { revokedAt },
           { where: { id: assignment.id, revokedAt: null }, transaction },
         );
+
+        if (affected !== 1) {
+          throw appError('STATE_CONFLICT');
+        }
 
         await recordActivity(
           {
@@ -331,6 +353,12 @@ export const assignRole = async (
         },
         { transaction },
       );
+
+      await revokeUserSessions(input.userId, context, {
+        reason: 'admin',
+        eventType: 'session_revoked',
+        transaction,
+      });
     });
   } catch (error) {
     if (error instanceof UniqueConstraintError) {
@@ -435,6 +463,12 @@ export const revokeRoleAssignment = async (
       },
       { transaction },
     );
+
+    await revokeUserSessions(userId, context, {
+      reason: 'admin',
+      eventType: 'session_revoked',
+      transaction,
+    });
   });
 
   if (revoked === null) {

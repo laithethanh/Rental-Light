@@ -1186,6 +1186,8 @@ CREATE TABLE listings (
     expiresAt       DATETIME NULL,
     boostUntil      DATETIME NULL COMMENT 'Hạn đẩy tin (nếu có)',
     rejectReason    VARCHAR(500) NULL,
+    hiddenByAdmin   BOOLEAN NOT NULL DEFAULT FALSE,
+    hiddenReason    VARCHAR(500) NULL,
     reviewedBy      BIGINT UNSIGNED NULL,
     reviewedAt      DATETIME NULL,
     viewCount       INT UNSIGNED NOT NULL DEFAULT 0,

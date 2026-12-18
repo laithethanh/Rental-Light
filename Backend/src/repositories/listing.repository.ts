@@ -118,6 +118,8 @@ export const updateListingStatusIf = async (
       | 'expiresAt'
       | 'boostUntil'
       | 'rejectReason'
+      | 'hiddenByAdmin'
+      | 'hiddenReason'
       | 'reviewedBy'
       | 'reviewedAt'
     >
@@ -314,6 +316,15 @@ export const getPackage = async (
     transaction === undefined ? {} : { transaction },
   )) as unknown as ListingPackageInstance | null;
 
+export const getPackageForUpdate = async (
+  packageId: number,
+  transaction: Transaction,
+): Promise<ListingPackageInstance | null> =>
+  (await ListingPackage.findByPk(packageId, {
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  })) as unknown as ListingPackageInstance | null;
+
 export const insertPackage = (input: {
   code: string;
   name: string;
@@ -328,8 +339,12 @@ export const insertPackage = (input: {
 export const savePackage = async (
   packageId: number,
   input: UpdateListingPackageInput,
+  transaction?: Transaction,
 ): Promise<number> => {
-  const [affected] = await ListingPackage.update(input, { where: { id: packageId } });
+  const [affected] = await ListingPackage.update(input, {
+    where: { id: packageId },
+    ...(transaction === undefined ? {} : { transaction }),
+  });
   return affected;
 };
 
@@ -845,19 +860,23 @@ export const listBoostPrices = async (): Promise<ListingBoostPriceAttributes[]> 
 export const saveBoostPrice = async (
   packageId: number,
   input: UpdateBoostPriceInput,
+  transaction?: Transaction,
 ): Promise<ListingBoostPriceInstance> => {
-  const existing = await getBoostPrice(packageId);
+  const existing = await getBoostPrice(packageId, transaction);
 
   if (existing === null) {
-    return (await ListingBoostPrice.create({
-      packageId,
-      price: input.price,
-      durationDays: input.durationDays ?? 7,
-      isActive: input.isActive ?? true,
-    })) as unknown as ListingBoostPriceInstance;
+    return (await ListingBoostPrice.create(
+      {
+        packageId,
+        price: input.price,
+        durationDays: input.durationDays ?? 7,
+        isActive: input.isActive ?? true,
+      },
+      transaction === undefined ? {} : { transaction },
+    )) as unknown as ListingBoostPriceInstance;
   }
 
-  await existing.update(input);
+  await existing.update(input, transaction === undefined ? {} : { transaction });
   return existing;
 };
 

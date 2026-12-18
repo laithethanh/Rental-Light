@@ -1,12 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { Op } from 'sequelize';
+import { Op, UniqueConstraintError } from 'sequelize';
 import Decimal from 'decimal.js';
 import { sequelize } from '../config/database';
 import { env } from '../config/env';
 import { PERMISSION_CODES } from '../constants/rbac';
 import { matchingPermissionGrants } from '../middleware/permissionPolicy';
 import {
-  ActivityLog,
   AppSetting,
   MediaAsset,
   type AppSettingAttributes,
@@ -21,8 +20,12 @@ import type {
   PublicListingRow,
 } from '../repositories/listing.repository';
 import { appError } from '../utils/AppError';
+import { withTransactionRetry } from '../utils/transaction';
+import { recordActivity } from './activityLog.service';
 import { resolveMediaUrls } from './media/media.service';
+import { createNotification } from './notification.service';
 import { getAccessSnapshot } from './rbac.service';
+import type { RequestContext } from './session.service';
 import { bumpPublicCatalogCache } from './publicCatalogCache.service';
 import {
   amountMatches,
@@ -215,6 +218,8 @@ const serializeListing = (listing: ListingInstance) => ({
   expiresAt: listing.expiresAt,
   boostUntil: listing.boostUntil,
   rejectReason: listing.rejectReason,
+  hiddenByAdmin: Boolean(listing.hiddenByAdmin),
+  hiddenReason: listing.hiddenReason,
   viewCount: listing.viewCount,
   createdAt: listing.createdAt,
   updatedAt: listing.updatedAt,
@@ -312,6 +317,9 @@ export const updateListing = async (
   const listing = await repository.getListing(listingId);
   if (listing === null) throw appError('LISTING_NOT_FOUND');
   if (listing.userId !== userId) throw appError('FORBIDDEN');
+  if (listing.hiddenByAdmin) {
+    throw appError('FORBIDDEN', { details: { reason: 'listing_hidden_by_admin' } });
+  }
   if (!ACTIVE_LIKE_STATUSES.includes(listing.status as (typeof ACTIVE_LIKE_STATUSES)[number])) {
     throw appError('LISTING_INVALID_STATE');
   }
@@ -409,6 +417,9 @@ export const deleteListing = async (userId: number, listingId: number): Promise<
   const listing = await repository.getListing(listingId);
   if (listing === null) throw appError('LISTING_NOT_FOUND');
   if (listing.userId !== userId) throw appError('FORBIDDEN');
+  if (listing.hiddenByAdmin) {
+    throw appError('FORBIDDEN', { details: { reason: 'listing_hidden_by_admin' } });
+  }
   if (listing.status === 'pending_payment') throw appError('LISTING_INVALID_STATE');
 
   await repository.saveListing(listingId, { status: 'canceled' });
@@ -420,27 +431,61 @@ export const setListingVisibility = async (
   userId: number,
   listingId: number,
   hidden: boolean,
+  context?: RequestContext,
 ) => {
-  const listing = await repository.getListing(listingId);
-  if (listing === null) throw appError('LISTING_NOT_FOUND');
-  if (listing.userId !== userId) throw appError('FORBIDDEN');
+  const updated = await withTransactionRetry(async (transaction) => {
+    const listing = await repository.getListingForUpdate(listingId, transaction);
+    if (listing === null) throw appError('LISTING_NOT_FOUND');
+    if (listing.userId !== userId) throw appError('FORBIDDEN');
 
-  if (hidden) {
-    if (listing.status !== 'published' && listing.status !== 'expired') {
-      throw appError('LISTING_INVALID_STATE');
+    let nextStatus: ListingStatus;
+
+    if (hidden) {
+      if (listing.status !== 'published' && listing.status !== 'expired') {
+        throw appError('LISTING_INVALID_STATE');
+      }
+      nextStatus = 'hidden';
+      await repository.saveListing(
+        listingId,
+        { status: nextStatus, hiddenByAdmin: false, hiddenReason: null },
+        transaction,
+      );
+    } else {
+      if (listing.status !== 'hidden') throw appError('LISTING_INVALID_STATE');
+      if (listing.hiddenByAdmin) {
+        throw appError('LISTING_INVALID_STATE', {
+          details: { reason: 'listing_hidden_by_admin' },
+        });
+      }
+      const stillValid =
+        listing.expiresAt !== null && new Date(listing.expiresAt).getTime() > Date.now();
+      nextStatus = stillValid ? 'published' : 'expired';
+      await repository.saveListing(
+        listingId,
+        { status: nextStatus, hiddenByAdmin: false, hiddenReason: null },
+        transaction,
+      );
     }
-    await repository.saveListing(listingId, { status: 'hidden' });
-  } else {
-    if (listing.status !== 'hidden') throw appError('LISTING_INVALID_STATE');
-    const stillValid =
-      listing.expiresAt !== null && new Date(listing.expiresAt).getTime() > Date.now();
-    await repository.saveListing(listingId, {
-      status: stillValid ? 'published' : 'expired',
-    });
-  }
 
-  const updated = await repository.getListing(listingId);
-  if (updated === null) throw appError('LISTING_NOT_FOUND');
+    await recordActivity(
+      {
+        userId,
+        actionType: hidden ? 'listing.hide' : 'listing.show',
+        entityType: 'listing',
+        entityId: listingId,
+        description: `${hidden ? 'Ẩn' : 'Hiển thị lại'} tin đăng ${listing.title}.`,
+        oldData: { status: listing.status },
+        newData: { status: nextStatus },
+        context,
+      },
+      { transaction },
+    );
+
+    const row = await repository.getListing(listingId, transaction);
+    if (row === null) throw appError('LISTING_NOT_FOUND');
+    return row;
+  });
+
   void bumpPublicCatalogCache();
   return detailOf(updated);
 };
@@ -512,25 +557,94 @@ export const listAllBoostPrices = async () => {
 };
 
 export const updateBoostPrice = async (
+  actorId: number,
   packageId: number,
   input: UpdateBoostPriceInput,
+  context?: RequestContext,
 ) => {
-  const pkg = await repository.getPackage(packageId);
-  if (pkg === null) throw appError('LISTING_PACKAGE_NOT_FOUND');
-  return repository.saveBoostPrice(packageId, input);
+  return withTransactionRetry(async (transaction) => {
+    const pkg = await repository.getPackageForUpdate(packageId, transaction);
+    if (pkg === null) throw appError('LISTING_PACKAGE_NOT_FOUND');
+
+    const previous = await repository.getBoostPrice(packageId, transaction);
+    const saved = await repository.saveBoostPrice(packageId, input, transaction);
+
+    await recordActivity(
+      {
+        userId: actorId,
+        actionType: 'listing_boost_price.update',
+        entityType: 'listing_boost_price',
+        entityId: packageId,
+        description: `Cập nhật giá đẩy tin của gói ${pkg.code}.`,
+        oldData:
+          previous === null
+            ? null
+            : {
+                price: previous.price,
+                durationDays: previous.durationDays,
+                isActive: previous.isActive,
+              },
+        newData: {
+          price: saved.price,
+          durationDays: saved.durationDays,
+          isActive: saved.isActive,
+        },
+        context,
+      },
+      { transaction },
+    );
+
+    return saved;
+  });
 };
 
 export const updatePackage = async (
+  actorId: number,
   packageId: number,
   input: UpdateListingPackageInput,
+  context?: RequestContext,
 ) => {
-  const pkg = await repository.getPackage(packageId);
-  if (pkg === null) throw appError('LISTING_PACKAGE_NOT_FOUND');
-  const affected = await repository.savePackage(packageId, input);
-  if (affected === 0) throw appError('LISTING_PACKAGE_NOT_FOUND');
-  const updated = await repository.getPackage(packageId);
-  if (updated === null) throw appError('LISTING_PACKAGE_NOT_FOUND');
-  return updated;
+  return withTransactionRetry(async (transaction) => {
+    const pkg = await repository.getPackageForUpdate(packageId, transaction);
+    if (pkg === null) throw appError('LISTING_PACKAGE_NOT_FOUND');
+
+    const affected = await repository.savePackage(packageId, input, transaction);
+    if (affected === 0) throw appError('LISTING_PACKAGE_NOT_FOUND');
+    const updated = await repository.getPackage(packageId, transaction);
+    if (updated === null) throw appError('LISTING_PACKAGE_NOT_FOUND');
+
+    await recordActivity(
+      {
+        userId: actorId,
+        actionType: 'listing_package.update',
+        entityType: 'listing_package',
+        entityId: packageId,
+        description: `Cập nhật gói đăng tin ${pkg.code}.`,
+        oldData: {
+          name: pkg.name,
+          tier: pkg.tier,
+          category: pkg.category,
+          durationDays: pkg.durationDays,
+          price: pkg.price,
+          isActive: pkg.isActive,
+          sortOrder: pkg.sortOrder,
+        },
+        newData: {
+          name: updated.name,
+          tier: updated.tier,
+          category: updated.category,
+          durationDays: updated.durationDays,
+          price: updated.price,
+          isActive: updated.isActive,
+          sortOrder: updated.sortOrder,
+        },
+        context,
+      },
+      { transaction },
+    );
+
+    return updated;
+  });
 };
 
 const buildOrderResponse = (order: ListingOrderInstance) => {
@@ -620,38 +734,102 @@ export const createListingOrder = async (input: {
 
   const orderCode = `LD${Date.now()}${randomBytes(3).toString('hex').toUpperCase()}`;
 
-  const created = await sequelize.transaction(async (transaction) => {
-    const order = await repository.insertOrder(
-      {
-        orderCode,
-        listingId: input.listingId,
-        userId: input.userId,
-        packageId: pkg.id,
-        tier: pkg.tier,
-        durationDays,
-        orderType,
-        boostDays: orderType === 'boost' ? durationDays : null,
-        amount: toMoney(amount.toFixed(2)),
-        vatPercent: toMoney(settings.vatPercent),
-        vatAmount: toMoney(vatAmount.toFixed(2)),
-        totalAmount: toMoney(totalAmount.toFixed(2)),
-        provider: 'vnpay',
-        idempotencyKey: input.idempotencyKey,
-        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-      },
-      transaction,
-    );
+  let created: ListingOrderInstance;
 
-    if (orderType !== 'boost') {
-      await repository.saveListing(
-        input.listingId,
-        { status: 'pending_payment', tier: pkg.tier, packageId: pkg.id },
+  try {
+    created = await withTransactionRetry(async (transaction) => {
+      const reused = await repository.getOrderByIdempotencyKey(
+        input.idempotencyKey,
         transaction,
       );
+
+      if (reused !== null) {
+        if (
+          reused.listingId !== input.listingId ||
+          reused.userId !== input.userId ||
+          reused.orderType !== orderType
+        ) {
+          throw appError('IDEMPOTENCY_KEY_REUSED');
+        }
+        return reused;
+      }
+
+      const lockedListing = await repository.getListingForUpdate(input.listingId, transaction);
+      if (lockedListing === null) throw appError('LISTING_NOT_FOUND');
+      if (lockedListing.userId !== input.userId) throw appError('FORBIDDEN');
+
+      if (orderType === 'boost') {
+        if (lockedListing.status !== 'published') throw appError('LISTING_INVALID_STATE');
+      } else if (
+        !ACTIVE_LIKE_STATUSES.includes(
+          lockedListing.status as (typeof ACTIVE_LIKE_STATUSES)[number],
+        )
+      ) {
+        throw appError('LISTING_INVALID_STATE');
+      }
+
+      const order = await repository.insertOrder(
+        {
+          orderCode,
+          listingId: input.listingId,
+          userId: input.userId,
+          packageId: pkg.id,
+          tier: pkg.tier,
+          durationDays,
+          orderType,
+          boostDays: orderType === 'boost' ? durationDays : null,
+          amount: toMoney(amount.toFixed(2)),
+          vatPercent: toMoney(settings.vatPercent),
+          vatAmount: toMoney(vatAmount.toFixed(2)),
+          totalAmount: toMoney(totalAmount.toFixed(2)),
+          provider: 'vnpay',
+          idempotencyKey: input.idempotencyKey,
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        },
+        transaction,
+      );
+
+      if (orderType !== 'boost') {
+        await repository.saveListing(
+          input.listingId,
+          {
+            status: 'pending_payment',
+            tier: pkg.tier,
+            packageId: pkg.id,
+            hiddenByAdmin: false,
+            hiddenReason: null,
+          },
+          transaction,
+        );
+      }
+
+      return order;
+    });
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) {
+      const raced = await repository.getOrderByIdempotencyKey(input.idempotencyKey);
+      if (raced === null) throw error;
+      if (
+        raced.listingId !== input.listingId ||
+        raced.userId !== input.userId ||
+        raced.orderType !== orderType
+      ) {
+        throw appError('IDEMPOTENCY_KEY_REUSED');
+      }
+      const response = buildOrderResponse(raced);
+      if (response.paymentUrl !== null) {
+        response.paymentUrl = buildPaymentUrl({
+          orderCode: raced.orderCode,
+          totalAmount: raced.totalAmount,
+          orderInfo: `Thanh toan tin dang ${raced.orderCode}`,
+          ipAddress: input.ipAddress,
+        });
+      }
+      return response;
     }
 
-    return order;
-  });
+    throw error;
+  }
 
   return {
     order: serializeOrder(created),
@@ -844,8 +1022,12 @@ export const handleVnpayReturn = async (query: Record<string, unknown>) => {
   };
 };
 
-export const approveListing = async (adminId: number, listingId: number) => {
-  const result = await sequelize.transaction(async (transaction) => {
+export const approveListing = async (
+  adminId: number,
+  listingId: number,
+  context?: RequestContext,
+) => {
+  const updated = await withTransactionRetry(async (transaction) => {
     const listing = await repository.getListingForUpdate(listingId, transaction);
     if (listing === null) throw appError('LISTING_NOT_FOUND');
     if (listing.status !== 'pending_review') throw appError('LISTING_INVALID_STATE');
@@ -856,36 +1038,54 @@ export const approveListing = async (adminId: number, listingId: number) => {
         : await repository.getPackage(listing.packageId, transaction);
     const durationDays = pkg?.durationDays ?? 30;
     const now = new Date();
+    const expiresAt = new Date(now.getTime() + durationDays * DAY_MS);
 
     await repository.saveListing(
       listingId,
       {
         status: 'published',
         publishedAt: now,
-        expiresAt: new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000),
+        expiresAt,
         reviewedBy: adminId,
         reviewedAt: now,
         rejectReason: null,
+        hiddenByAdmin: false,
+        hiddenReason: null,
       },
       transaction,
     );
 
-    await ActivityLog.create(
+    await recordActivity(
       {
         userId: adminId,
         actionType: 'listing.approve',
         entityType: 'listing',
         entityId: listingId,
-        description: 'Duyệt tin đăng',
+        description: `Duyệt tin đăng ${listing.title}.`,
+        oldData: { status: listing.status },
+        newData: { status: 'published', publishedAt: now, expiresAt },
+        context,
       },
       { transaction },
     );
 
-    return listing;
+    await createNotification(
+      {
+        userId: listing.userId,
+        title: 'Tin đăng đã được duyệt',
+        message: `Tin đăng "${listing.title}" đã được duyệt và hiển thị công khai.`,
+        type: 'system',
+        relatedType: 'listing',
+        relatedId: listingId,
+      },
+      transaction,
+    );
+
+    const row = await repository.getListing(listingId, transaction);
+    if (row === null) throw appError('LISTING_NOT_FOUND');
+    return row;
   });
 
-  const updated = await repository.getListing(result.id);
-  if (updated === null) throw appError('LISTING_NOT_FOUND');
   void bumpPublicCatalogCache();
   return detailOf(updated);
 };
@@ -894,8 +1094,10 @@ export const rejectListing = async (
   adminId: number,
   listingId: number,
   reason: string,
+  context?: RequestContext,
 ) => {
-  await sequelize.transaction(async (transaction) => {
+  const normalizedReason = reason.trim();
+  const updated = await withTransactionRetry(async (transaction) => {
     const listing = await repository.getListingForUpdate(listingId, transaction);
     if (listing === null) throw appError('LISTING_NOT_FOUND');
     if (listing.status !== 'pending_review') throw appError('LISTING_INVALID_STATE');
@@ -904,27 +1106,46 @@ export const rejectListing = async (
       listingId,
       {
         status: 'rejected',
-        rejectReason: reason,
+        rejectReason: normalizedReason,
         reviewedBy: adminId,
         reviewedAt: new Date(),
+        hiddenByAdmin: false,
+        hiddenReason: null,
       },
       transaction,
     );
 
-    await ActivityLog.create(
+    await recordActivity(
       {
         userId: adminId,
         actionType: 'listing.reject',
         entityType: 'listing',
         entityId: listingId,
-        description: 'Từ chối tin đăng',
+        description: `Từ chối tin đăng ${listing.title}.`,
+        oldData: { status: listing.status },
+        newData: { status: 'rejected', rejectReason: normalizedReason },
+        context,
       },
       { transaction },
     );
+
+    await createNotification(
+      {
+        userId: listing.userId,
+        title: 'Tin đăng bị từ chối',
+        message: `Tin đăng "${listing.title}" bị từ chối. Lý do: ${normalizedReason}`,
+        type: 'system',
+        relatedType: 'listing',
+        relatedId: listingId,
+      },
+      transaction,
+    );
+
+    const row = await repository.getListing(listingId, transaction);
+    if (row === null) throw appError('LISTING_NOT_FOUND');
+    return row;
   });
 
-  const updated = await repository.getListing(listingId);
-  if (updated === null) throw appError('LISTING_NOT_FOUND');
   void bumpPublicCatalogCache();
   return detailOf(updated);
 };
@@ -1159,6 +1380,9 @@ export const submitListing = async (userId: number, listingId: number) => {
   const listing = await repository.getListing(listingId);
   if (listing === null) throw appError('LISTING_NOT_FOUND');
   if (listing.userId !== userId) throw appError('FORBIDDEN');
+  if (listing.hiddenByAdmin) {
+    throw appError('FORBIDDEN', { details: { reason: 'listing_hidden_by_admin' } });
+  }
   if (listing.status !== 'draft' && listing.status !== 'rejected') {
     throw appError('LISTING_INVALID_STATE');
   }
@@ -1200,44 +1424,139 @@ export const submitListing = async (userId: number, listingId: number) => {
 export const adminHideListing = async (
   adminId: number,
   listingId: number,
-  reason?: string,
+  reason?: string | null,
+  context?: RequestContext,
 ) => {
-  await sequelize.transaction(async (transaction) => {
+  const updated = await withTransactionRetry(async (transaction) => {
     const listing = await repository.getListingForUpdate(listingId, transaction);
     if (listing === null) throw appError('LISTING_NOT_FOUND');
-    if (
-      listing.status !== 'published' &&
-      listing.status !== 'expired' &&
-      listing.status !== 'pending_review'
-    ) {
+    if (listing.status !== 'published' && listing.status !== 'expired') {
       throw appError('LISTING_INVALID_STATE');
     }
+
+    const normalizedReason = reason?.trim() || null;
 
     await repository.saveListing(
       listingId,
       {
         status: 'hidden',
-        rejectReason: reason ?? listing.rejectReason,
+        hiddenByAdmin: true,
+        hiddenReason: normalizedReason,
         reviewedBy: adminId,
         reviewedAt: new Date(),
       },
       transaction,
     );
 
-    await ActivityLog.create(
+    await recordActivity(
       {
         userId: adminId,
-        actionType: 'listing.hide',
+        actionType: 'listing.admin_hide',
         entityType: 'listing',
         entityId: listingId,
-        description: 'Ẩn tin đăng',
+        description: `Quản trị viên ẩn tin đăng ${listing.title}.`,
+        oldData: { status: listing.status, hiddenByAdmin: listing.hiddenByAdmin },
+        newData: {
+          status: 'hidden',
+          hiddenByAdmin: true,
+          hiddenReason: normalizedReason,
+        },
+        context,
       },
       { transaction },
     );
+
+    await createNotification(
+      {
+        userId: listing.userId,
+        title: 'Tin đăng đã bị ẩn',
+        message:
+          normalizedReason === null
+            ? `Tin đăng "${listing.title}" đã bị quản trị viên ẩn.`
+            : `Tin đăng "${listing.title}" đã bị quản trị viên ẩn. Lý do: ${normalizedReason}`,
+        type: 'system',
+        relatedType: 'listing',
+        relatedId: listingId,
+      },
+      transaction,
+    );
+
+    const row = await repository.getListing(listingId, transaction);
+    if (row === null) throw appError('LISTING_NOT_FOUND');
+    return row;
   });
 
-  const updated = await repository.getListing(listingId);
-  if (updated === null) throw appError('LISTING_NOT_FOUND');
+  void bumpPublicCatalogCache();
+  return detailOf(updated);
+};
+
+export const adminRestoreListing = async (
+  adminId: number,
+  listingId: number,
+  context?: RequestContext,
+) => {
+  const updated = await withTransactionRetry(async (transaction) => {
+    const listing = await repository.getListingForUpdate(listingId, transaction);
+    if (listing === null) throw appError('LISTING_NOT_FOUND');
+    if (listing.status !== 'hidden' || !listing.hiddenByAdmin) {
+      throw appError('LISTING_INVALID_STATE');
+    }
+
+    const now = new Date();
+    const stillValid =
+      listing.expiresAt !== null && new Date(listing.expiresAt).getTime() > now.getTime();
+    const nextStatus: ListingStatus = stillValid ? 'published' : 'expired';
+
+    await repository.saveListing(
+      listingId,
+      {
+        status: nextStatus,
+        hiddenByAdmin: false,
+        hiddenReason: null,
+        publishedAt:
+          nextStatus === 'published' ? (listing.publishedAt ?? now) : listing.publishedAt,
+      },
+      transaction,
+    );
+
+    await recordActivity(
+      {
+        userId: adminId,
+        actionType: 'listing.admin_restore',
+        entityType: 'listing',
+        entityId: listingId,
+        description: `Quản trị viên bỏ ẩn tin đăng ${listing.title}.`,
+        oldData: {
+          status: listing.status,
+          hiddenByAdmin: true,
+          hiddenReason: listing.hiddenReason,
+        },
+        newData: { status: nextStatus, hiddenByAdmin: false, hiddenReason: null },
+        context,
+      },
+      { transaction },
+    );
+
+    await createNotification(
+      {
+        userId: listing.userId,
+        title: 'Tin đăng đã được bỏ ẩn',
+        message:
+          nextStatus === 'published'
+            ? `Tin đăng "${listing.title}" đã được quản trị viên hiển thị lại.`
+            : `Tin đăng "${listing.title}" đã được bỏ ẩn nhưng đã hết hạn.`,
+        type: 'system',
+        relatedType: 'listing',
+        relatedId: listingId,
+      },
+      transaction,
+    );
+
+    const row = await repository.getListing(listingId, transaction);
+    if (row === null) throw appError('LISTING_NOT_FOUND');
+    return row;
+  });
+
   void bumpPublicCatalogCache();
   return detailOf(updated);
 };

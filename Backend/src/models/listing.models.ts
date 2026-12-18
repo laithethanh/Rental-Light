@@ -151,6 +151,8 @@ export interface ListingAttributes extends Timestamps, SoftDeletable {
   expiresAt: Date | null;
   boostUntil: Date | null;
   rejectReason: string | null;
+  hiddenByAdmin: boolean;
+  hiddenReason: string | null;
   reviewedBy: number | null;
   reviewedAt: Date | null;
   viewCount: number;
@@ -174,6 +176,8 @@ export type ListingCreationAttributes = CreationOf<
   | 'expiresAt'
   | 'boostUntil'
   | 'rejectReason'
+  | 'hiddenByAdmin'
+  | 'hiddenReason'
   | 'reviewedBy'
   | 'reviewedAt'
   | 'viewCount'
@@ -219,6 +223,8 @@ export const Listing = defineModel<ListingAttributes, ListingCreationAttributes>
     expiresAt: { type: DataTypes.DATE, allowNull: true },
     boostUntil: { type: DataTypes.DATE, allowNull: true },
     rejectReason: { type: DataTypes.STRING(500), allowNull: true },
+    hiddenByAdmin: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    hiddenReason: { type: DataTypes.STRING(500), allowNull: true },
     reviewedBy: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     reviewedAt: { type: DataTypes.DATE, allowNull: true },
     viewCount: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },

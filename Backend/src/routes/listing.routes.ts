@@ -196,6 +196,14 @@ router.post(
   controller.adminHideListing,
 );
 router.post(
+  '/admin/listings/:listingId/restore',
+  authenticate,
+  adminWriteRateLimiter,
+  validateParams(listingIdParamSchema),
+  requireListingModerate,
+  controller.adminRestoreListing,
+);
+router.post(
   '/admin/listings/:listingId/approve',
   authenticate,
   adminWriteRateLimiter,

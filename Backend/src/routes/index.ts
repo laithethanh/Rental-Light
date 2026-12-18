@@ -20,6 +20,7 @@ import rentalRequestRoutes from './rentalRequest.routes';
 import settlementRoutes from './settlement.routes';
 import settingsRoutes from './settings.routes';
 import subscriptionRoutes from './subscription.routes';
+import supportRoutes from './support.routes';
 import uploadsRoutes from './uploads.routes';
 
 const router = Router();
@@ -44,6 +45,7 @@ router.use(uploadsRoutes);
 router.use(filesRoutes);
 router.use(adminPropertyRoutes);
 router.use(settingsRoutes);
+router.use(supportRoutes);
 router.use(adminRoutes);
 router.use('/health', healthRoutes);
 

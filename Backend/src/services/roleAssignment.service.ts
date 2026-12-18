@@ -1,5 +1,6 @@
 import { type Transaction } from 'sequelize';
-import { Role, UserRole, type RoleScopeType } from '../models';
+import { ADMIN_ROLE_NAME } from '../constants/rbac';
+import { Role, User, UserRole, type RoleScopeType } from '../models';
 import { appError } from '../utils/AppError';
 
 export interface EnsureRoleAssignmentInput {
@@ -40,6 +41,25 @@ export const ensureRoleAssignmentInTransaction = async (
     throw appError('ROLE_SCOPE_MISMATCH');
   }
 
+  const targetUser = (await User.findByPk(input.userId, {
+    attributes: ['id'],
+    transaction: input.transaction,
+    lock: input.transaction.LOCK.UPDATE,
+  })) as { id: number } | null;
+
+  if (targetUser === null) {
+    throw appError('USER_NOT_FOUND');
+  }
+
+  const adminRole =
+    role.name === ADMIN_ROLE_NAME
+      ? { id: role.id }
+      : ((await Role.findOne({
+          where: { name: ADMIN_ROLE_NAME },
+          attributes: ['id'],
+          transaction: input.transaction,
+        })) as { id: number } | null);
+
   const openAssignments = (await UserRole.findAll({
     where: { userId: input.userId, revokedAt: null },
     transaction: input.transaction,
@@ -62,13 +82,27 @@ export const ensureRoleAssignmentInTransaction = async (
     return { assignmentId: existing.id, created: false };
   }
 
+  if (
+    adminRole !== null &&
+    role.id !== adminRole.id &&
+    openAssignments.some(
+      (assignment) => assignment.roleId === adminRole.id && notExpired(assignment),
+    )
+  ) {
+    throw appError('LAST_ADMIN_PROTECTED');
+  }
+
   const revokedAt = new Date();
 
   for (const assignment of openAssignments) {
-    await UserRole.update(
+    const [affected] = await UserRole.update(
       { revokedAt },
       { where: { id: assignment.id, revokedAt: null }, transaction: input.transaction },
     );
+
+    if (affected !== 1) {
+      throw appError('STATE_CONFLICT');
+    }
   }
 
   const assignment = (await UserRole.create(

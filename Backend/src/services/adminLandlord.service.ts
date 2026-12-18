@@ -20,7 +20,7 @@ import { invalidateUserAccessCache } from './rbac.service';
 import { bumpPublicCatalogCache } from './publicCatalogCache.service';
 import { ensureRoleAssignmentInTransaction } from './roleAssignment.service';
 import { getIdentityRow, toIdentityView } from './identity.service';
-import type { RequestContext } from './session.service';
+import { revokeUserSessions, type RequestContext } from './session.service';
 
 interface AdminLandlordProfileRow {
   userId: number;
@@ -434,6 +434,12 @@ const ensureLandlordRole = async (
       },
       { transaction },
     );
+
+    await revokeUserSessions(userId, context, {
+      reason: 'admin',
+      eventType: 'session_revoked',
+      transaction,
+    });
   }
 };
 
@@ -607,6 +613,12 @@ export const suspendLandlord = async (
         transaction,
       },
     );
+
+    await revokeUserSessions(userId, context, {
+      reason: 'admin',
+      eventType: 'session_revoked',
+      transaction,
+    });
 
     await notifyDecision(
       userId,

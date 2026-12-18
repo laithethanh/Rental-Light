@@ -3,6 +3,7 @@ import * as listingService from '../services/listing.service';
 import * as subscriptionPaymentService from '../services/subscriptionPayment.service';
 import { appError } from '../utils/AppError';
 import { ApiResponse } from '../utils/ApiResponse';
+import { getRequestContext } from '../utils/requestContext';
 import type {
   CreateListingInput,
   ListAdminListingsQuery,
@@ -82,7 +83,12 @@ export const setListingVisibility = async (req: Request, res: Response): Promise
   const auth = requireAuth(req);
   const { listingId } = param<{ listingId: number }>(req);
   const body = req.body as { hidden: boolean };
-  const listing = await listingService.setListingVisibility(auth.userId, listingId, body.hidden);
+  const listing = await listingService.setListingVisibility(
+    auth.userId,
+    listingId,
+    body.hidden,
+    getRequestContext(req),
+  );
   ApiResponse.success(
     res,
     { listing },
@@ -197,7 +203,11 @@ export const listAdminListings = async (req: Request, res: Response): Promise<vo
 export const approveListing = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
   const { listingId } = param<{ listingId: number }>(req);
-  const listing = await listingService.approveListing(auth.userId, listingId);
+  const listing = await listingService.approveListing(
+    auth.userId,
+    listingId,
+    getRequestContext(req),
+  );
   ApiResponse.success(res, { listing }, 'Đã duyệt tin đăng.', 200);
 };
 
@@ -205,15 +215,23 @@ export const rejectListing = async (req: Request, res: Response): Promise<void> 
   const auth = requireAuth(req);
   const { listingId } = param<{ listingId: number }>(req);
   const { reason } = req.body as { reason: string };
-  const listing = await listingService.rejectListing(auth.userId, listingId, reason);
+  const listing = await listingService.rejectListing(
+    auth.userId,
+    listingId,
+    reason,
+    getRequestContext(req),
+  );
   ApiResponse.success(res, { listing }, 'Đã từ chối tin đăng.', 200);
 };
 
 export const updatePackage = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
   const { packageId } = param<{ packageId: number }>(req);
   const pkg = await listingService.updatePackage(
+    auth.userId,
     packageId,
     req.body as UpdateListingPackageInput,
+    getRequestContext(req),
   );
   ApiResponse.success(res, { package: pkg }, 'Cập nhật gói đăng tin thành công.', 200);
 };
@@ -240,8 +258,24 @@ export const adminHideListing = async (req: Request, res: Response): Promise<voi
   const auth = requireAuth(req);
   const { listingId } = param<{ listingId: number }>(req);
   const { reason } = req.body as { reason?: string };
-  const listing = await listingService.adminHideListing(auth.userId, listingId, reason);
+  const listing = await listingService.adminHideListing(
+    auth.userId,
+    listingId,
+    reason,
+    getRequestContext(req),
+  );
   ApiResponse.success(res, { listing }, 'Đã ẩn tin đăng.', 200);
+};
+
+export const adminRestoreListing = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
+  const { listingId } = param<{ listingId: number }>(req);
+  const listing = await listingService.adminRestoreListing(
+    auth.userId,
+    listingId,
+    getRequestContext(req),
+  );
+  ApiResponse.success(res, { listing }, 'Đã hiển thị lại tin đăng.', 200);
 };
 
 export const listBoostPrices = async (_req: Request, res: Response): Promise<void> => {
@@ -250,10 +284,13 @@ export const listBoostPrices = async (_req: Request, res: Response): Promise<voi
 };
 
 export const updateBoostPrice = async (req: Request, res: Response): Promise<void> => {
+  const auth = requireAuth(req);
   const { packageId } = param<{ packageId: number }>(req);
   const price = await listingService.updateBoostPrice(
+    auth.userId,
     packageId,
     req.body as UpdateBoostPriceInput,
+    getRequestContext(req),
   );
   ApiResponse.success(res, { price }, 'Cập nhật giá đẩy tin thành công.', 200);
 };

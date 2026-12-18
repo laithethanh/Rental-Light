@@ -1,4 +1,3 @@
-import { sequelize } from '../config/database';
 import {
   AppSetting,
   type AppSettingAttributes,
@@ -7,6 +6,7 @@ import {
 import type { ModelInstance } from '../models/types';
 import { appError } from '../utils/AppError';
 import { formatMoney } from '../utils/money';
+import { withTransactionRetry } from '../utils/transaction';
 import { recordActivity } from './activityLog.service';
 import type { RequestContext } from './session.service';
 import { syncSubscriptions } from './subscription.service';
@@ -43,40 +43,45 @@ export const updateSettings = async (input: {
   };
   context?: RequestContext;
 }) => {
-  const row = await loadRow();
+  const result = await withTransactionRetry(async (transaction) => {
+    const row = (await AppSetting.findByPk(SETTINGS_ID, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as SettingInstance | null;
 
-  const changes: Partial<{
-    vatPercent: string;
-    subscriptionPricePerRoom: string;
-    subscriptionGraceDays: number;
-    subscriptionWarnDaysBefore: number;
-  }> = {};
+    if (row === null) throw appError('NOT_FOUND');
 
-  if (input.values.vatPercent !== undefined) {
-    changes.vatPercent = formatMoney(input.values.vatPercent);
-  }
-  if (input.values.subscriptionPricePerRoom !== undefined) {
-    changes.subscriptionPricePerRoom = formatMoney(input.values.subscriptionPricePerRoom);
-  }
-  if (input.values.subscriptionGraceDays !== undefined) {
-    changes.subscriptionGraceDays = input.values.subscriptionGraceDays;
-  }
-  if (input.values.subscriptionWarnDaysBefore !== undefined) {
-    changes.subscriptionWarnDaysBefore = input.values.subscriptionWarnDaysBefore;
-  }
+    const changes: Partial<{
+      vatPercent: string;
+      subscriptionPricePerRoom: string;
+      subscriptionGraceDays: number;
+      subscriptionWarnDaysBefore: number;
+    }> = {};
 
-  if (Object.keys(changes).length === 0) {
-    return { settings: serializeSettings(row), synced: null as number | null };
-  }
+    if (input.values.vatPercent !== undefined) {
+      changes.vatPercent = formatMoney(input.values.vatPercent);
+    }
+    if (input.values.subscriptionPricePerRoom !== undefined) {
+      changes.subscriptionPricePerRoom = formatMoney(input.values.subscriptionPricePerRoom);
+    }
+    if (input.values.subscriptionGraceDays !== undefined) {
+      changes.subscriptionGraceDays = input.values.subscriptionGraceDays;
+    }
+    if (input.values.subscriptionWarnDaysBefore !== undefined) {
+      changes.subscriptionWarnDaysBefore = input.values.subscriptionWarnDaysBefore;
+    }
 
-  const oldData = Object.fromEntries(
-    Object.keys(changes).map((key) => [
-      key,
-      (row as unknown as Record<string, unknown>)[key],
-    ]),
-  );
+    if (Object.keys(changes).length === 0) {
+      return { row, changed: false, subscriptionChanged: false };
+    }
 
-  await sequelize.transaction(async (transaction) => {
+    const oldData = Object.fromEntries(
+      Object.keys(changes).map((key) => [
+        key,
+        (row as unknown as Record<string, unknown>)[key],
+      ]),
+    );
+
     await row.update(changes, { transaction });
 
     await recordActivity(
@@ -92,19 +97,25 @@ export const updateSettings = async (input: {
       },
       { transaction },
     );
+
+    const subscriptionChanged =
+      changes.subscriptionPricePerRoom !== undefined ||
+      changes.subscriptionGraceDays !== undefined ||
+      changes.subscriptionWarnDaysBefore !== undefined;
+
+    return { row, changed: true, subscriptionChanged };
   });
 
-  const subscriptionChanged =
-    changes.subscriptionPricePerRoom !== undefined ||
-    changes.subscriptionGraceDays !== undefined ||
-    changes.subscriptionWarnDaysBefore !== undefined;
+  if (!result.changed) {
+    return { settings: serializeSettings(result.row), synced: null as number | null };
+  }
 
   let synced: number | null = null;
 
-  if (subscriptionChanged) {
-    const result = await syncSubscriptions().catch(() => null);
-    synced = result?.synced ?? null;
+  if (result.subscriptionChanged) {
+    const syncResult = await syncSubscriptions().catch(() => null);
+    synced = syncResult?.synced ?? null;
   }
 
-  return { settings: serializeSettings(row), synced };
+  return { settings: serializeSettings(result.row), synced };
 };
