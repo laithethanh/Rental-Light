@@ -15,6 +15,7 @@ import {
   createUser,
   ensureLandlordProfile,
   findRoleId,
+  insertRow,
   nextSequence,
   toE164Phone,
   updateRow,
@@ -756,5 +757,47 @@ describe('Bill payment API', () => {
     expect(replay.body.data.payment.id).toBe(created.body.data.payment.id);
     expect((await billRow(billId)).paidAmount).toBe('3000000.00');
     expect((await billRow(billId)).status).toBe('paid');
+  });
+
+  it('lets an active occupant view a bill but refuses occupant payments', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const occupant = await makeAccount('tenant');
+    const { contractId } = await makeFixture(landlord.userId, tenant.userId);
+    const billId = await createBill(sequelize, {
+      contractId,
+      landlordId: landlord.userId,
+    });
+
+    await insertRow(sequelize, 'contract_occupants', {
+      contractId,
+      userId: occupant.userId,
+      fullName: 'Nguoi o cung',
+      isRepresentative: false,
+      moveOutDate: null,
+    });
+
+    const detail = await occupant.agent
+      .get(`/api/bills/${billId}`)
+      .set('Authorization', bearer(occupant.accessToken))
+      .expect(200);
+
+    expect(detail.body.data.bill.id).toBe(billId);
+    expect(detail.body.data.paymentInstruction).toBeNull();
+
+    const proofImageMediaId = await makeProofMedia(occupant.userId);
+    const rejected = await reportPayment(
+      occupant,
+      {
+        allocations: [{ billId, amount: '1000000.00' }],
+        method: 'bank_transfer',
+        amount: '1000000.00',
+        proofImageMediaId,
+      },
+      `idem-occupant-pay-${nextSequence()}`,
+    ).expect(422);
+
+    expect(rejected.body.code).toBe('PAYMENT_PAYER_INVALID');
+    expect((await billRow(billId)).paidAmount).toBe('0.00');
   });
 });

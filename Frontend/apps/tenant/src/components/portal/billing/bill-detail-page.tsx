@@ -21,6 +21,7 @@ import { StatusBadge } from "@/components/data/status-badge";
 import { Alert } from "@/components/feedback/alert";
 import { Breadcrumb } from "@/components/layout/breadcrumb";
 import { PageHeader } from "@/components/layout/page-header";
+import { useSession } from "@/components/providers/session-provider";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -58,7 +59,9 @@ function DetailSkeleton() {
   );
 }
 
-const isPayable = (bill: Bill): boolean =>
+const isPayable = (bill: Bill, userId: number | undefined): boolean =>
+  userId !== undefined &&
+  bill.tenantId === userId &&
   remainingOf(bill.totalAmount, bill.paidAmount).greaterThan(0) &&
   bill.status !== "paid" &&
   bill.status !== "canceled" &&
@@ -67,6 +70,7 @@ const isPayable = (bill: Bill): boolean =>
 export function BillDetailPage({ billId }: { billId: number }) {
   const router = useRouter();
   const { toast } = useToast();
+  const { user } = useSession();
   const query = useBillDetail(Number.isFinite(billId) ? billId : null);
   const paymentsQuery = useBillPayments(Number.isFinite(billId) ? billId : null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -118,7 +122,13 @@ export function BillDetailPage({ billId }: { billId: number }) {
 
   const { bill, details, usage } = query.data;
   const remaining = remainingOf(bill.totalAmount, bill.paidAmount);
-  const payable = isPayable(bill);
+  const payable = isPayable(bill, user?.id);
+  const isOccupantViewing =
+    user !== null &&
+    bill.tenantId !== user.id &&
+    remaining.greaterThan(0) &&
+    bill.status !== "canceled" &&
+    bill.status !== "draft";
   const payments = paymentsQuery.data?.items ?? [];
 
   const handleSubmitted = (payment: Payment) => {
@@ -170,8 +180,15 @@ export function BillDetailPage({ billId }: { billId: number }) {
 
       {bill.status === "partial" && (
         <Alert variant="warning" title="Đã thanh toán một phần">
-          Bạn đã đóng một phần hóa đơn. Số còn lại được hiển thị bên dưới để
-          thanh toán tiếp.
+          Hóa đơn đã được thanh toán một phần. Số còn lại được hiển thị bên dưới để
+          người thuê chính thanh toán tiếp.
+        </Alert>
+      )}
+
+      {isOccupantViewing && (
+        <Alert variant="info" title="Người thuê chính thanh toán hóa đơn này">
+          Bạn đang xem với tư cách người ở ghép. Chỉ người thuê chính của hợp
+          đồng mới có thể thanh toán hóa đơn này.
         </Alert>
       )}
 

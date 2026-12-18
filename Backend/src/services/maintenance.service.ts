@@ -567,8 +567,37 @@ export const cancelMaintenanceRequest = async (
 ): Promise<MaintenanceRequestDetail> => {
   await withTransactionRetry(async (transaction) => {
     const request = await loadRequestForUpdate(requestId, transaction);
+    let canCancel = request.tenantId === actorId;
 
-    if (request.tenantId !== actorId) {
+    if (!canCancel && request.contractId !== null) {
+      const contract = (await Contract.findByPk(request.contractId, {
+        attributes: ['id', 'tenantId', 'status'],
+        transaction,
+      })) as unknown as {
+        id: number;
+        tenantId: number;
+        status: string;
+      } | null;
+
+      if (contract !== null && contract.status === 'active') {
+        if (contract.tenantId === actorId) {
+          canCancel = true;
+        } else {
+          const occupant = await ContractOccupant.findOne({
+            where: {
+              contractId: contract.id,
+              userId: actorId,
+              moveOutDate: { [Op.is]: null },
+            },
+            attributes: ['id'],
+            transaction,
+          });
+          canCancel = occupant !== null;
+        }
+      }
+    }
+
+    if (!canCancel) {
       throw appError('FORBIDDEN');
     }
 

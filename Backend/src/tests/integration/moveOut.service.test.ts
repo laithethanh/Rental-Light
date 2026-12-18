@@ -24,6 +24,7 @@ import {
   createMoveOutRequest as seedMoveOutRequest,
   createRoom,
   createUser,
+  insertRow,
   updateRow,
 } from '../helpers/factories';
 
@@ -123,6 +124,47 @@ describe('moveOut.service', () => {
     await expect(
       cancelMoveOutRequest(stranger, request.id, context),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('only lets the representative occupant create a move-out request', async () => {
+    const { tenant, contract } = await setup();
+    const occupant = await createUser(sequelize, { fullName: 'Occupant' });
+    const representative = await createUser(sequelize, { fullName: 'Representative' });
+
+    await insertRow(sequelize, 'contract_occupants', {
+      contractId: contract,
+      userId: occupant,
+      fullName: 'Occupant',
+      isRepresentative: false,
+      moveOutDate: null,
+    });
+    await insertRow(sequelize, 'contract_occupants', {
+      contractId: contract,
+      userId: representative,
+      fullName: 'Representative',
+      isRepresentative: true,
+      moveOutDate: null,
+    });
+
+    await expect(
+      createMoveOutRequest(occupant, contract, { expectedMoveOutDate: vnDate(10) }, context),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+
+    const request = await createMoveOutRequest(
+      representative,
+      contract,
+      { expectedMoveOutDate: vnDate(10) },
+      context,
+    );
+    expect(request.requestedBy).toBe(representative);
+
+    const tenantRequest = await createMoveOutRequest(
+      tenant,
+      contract,
+      { expectedMoveOutDate: vnDate(10) },
+      context,
+    ).catch((error: { code?: string }) => error);
+    expect(tenantRequest).toMatchObject({ code: 'MOVE_OUT_REQUEST_EXISTS' });
   });
 
   it('approves a pending request at most once', async () => {

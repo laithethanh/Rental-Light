@@ -261,11 +261,29 @@ const resolveScope = async (type: ResourceType, id: number): Promise<ResourceSco
 
     case 'maintenance_request': {
       const maintenanceRequest = (await MaintenanceRequest.findByPk(id, {
-        attributes: ['id', 'roomId', 'tenantId'],
-      })) as { id: number; roomId: number; tenantId: number } | null;
+        attributes: ['id', 'roomId', 'contractId', 'tenantId'],
+      })) as {
+        id: number;
+        roomId: number;
+        contractId: number | null;
+        tenantId: number;
+      } | null;
 
       if (maintenanceRequest === null) {
         return null;
+      }
+
+      if (maintenanceRequest.contractId !== null) {
+        const contractScope = await scopeFromContract(maintenanceRequest.contractId);
+
+        if (contractScope !== null) {
+          return {
+            ...contractScope,
+            subjectUserIds: [
+              ...new Set([maintenanceRequest.tenantId, ...contractScope.subjectUserIds]),
+            ],
+          };
+        }
       }
 
       const roomScope = await scopeFromRoom(maintenanceRequest.roomId);
@@ -352,7 +370,9 @@ const resolveScope = async (type: ResourceType, id: number): Promise<ResourceSco
       return {
         houseId: targetScope?.houseId ?? null,
         ownerUserIds: [payment.landlordId],
-        subjectUserIds: [payment.payerId],
+        subjectUserIds: [
+          ...new Set([payment.payerId, ...(targetScope?.subjectUserIds ?? [])]),
+        ],
       };
     }
 

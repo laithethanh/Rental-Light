@@ -160,4 +160,15 @@ router.post(
   controller.markRentalRequestNoShow,
 );
 
+router.post(
+  '/rental-requests/:requestId/accept-occupant',
+  authenticate,
+  requireActiveUser,
+  rentalRequestWriteRateLimiter,
+  validateParams(rentalRequestIdParamSchema),
+  requireHandle,
+  requireRequestLandlordActive,
+  controller.acceptRentalRequestOccupant,
+);
+
 export default router;

@@ -30,6 +30,7 @@ import {
   createDeposit,
   createHouse,
   createMediaAsset,
+  createRentalRequest,
   createRoom,
   createUser,
   insertRow,
@@ -306,8 +307,79 @@ describe('contract.service', () => {
       type: QueryTypes.SELECT,
     });
 
-    expect(roomRow[0]?.status).toBe('full');
+    expect(roomRow[0]?.status).toBe('partially_rented');
     expect(Number(roomRow[0]?.currentPeople)).toBe(1);
+  });
+
+  it('links a shared-room occupant by phone, completes their request, and fills the room by capacity', async () => {
+    const { landlord, tenant, room } = await setup();
+    const draft = await createDraft({
+      landlordId: landlord.id,
+      tenantPhone: tenant.phone,
+      roomId: room,
+      depositAmount: '0.00',
+    });
+
+    await sendAndUpload(landlord.id, draft.id);
+    await activateContract(landlord.id, draft.id, context);
+
+    const second = await createPhoneUser('Second Tenant');
+    const third = await createPhoneUser('Third Tenant');
+    const secondRequest = await createRentalRequest(
+      sequelize,
+      { userId: second.id, roomId: room },
+      { status: 'confirmed' },
+    );
+
+    const added = await addOccupant(
+      landlord.id,
+      draft.id,
+      {
+        fullName: 'Second Tenant',
+        phone: second.phone,
+        moveInDate: '2026-01-01',
+      },
+      context,
+    );
+
+    expect(added?.userId).toBe(second.id);
+    const completed = await sequelize.query<{ status: string }>(
+      'SELECT status FROM rental_requests WHERE id = :requestId',
+      { replacements: { requestId: secondRequest }, type: QueryTypes.SELECT },
+    );
+    expect(completed[0]?.status).toBe('completed');
+
+    const partiallyRented = await sequelize.query<{
+      status: string;
+      currentPeople: number;
+    }>('SELECT status, currentPeople FROM rooms WHERE id = :roomId', {
+      replacements: { roomId: room },
+      type: QueryTypes.SELECT,
+    });
+    expect(partiallyRented[0]?.status).toBe('partially_rented');
+    expect(Number(partiallyRented[0]?.currentPeople)).toBe(2);
+
+    await addOccupant(
+      landlord.id,
+      draft.id,
+      {
+        userId: third.id,
+        fullName: 'Third Tenant',
+        phone: third.phone,
+        moveInDate: '2026-01-01',
+      },
+      context,
+    );
+
+    const full = await sequelize.query<{
+      status: string;
+      currentPeople: number;
+    }>('SELECT status, currentPeople FROM rooms WHERE id = :roomId', {
+      replacements: { roomId: room },
+      type: QueryTypes.SELECT,
+    });
+    expect(full[0]?.status).toBe('full');
+    expect(Number(full[0]?.currentPeople)).toBe(3);
   });
 
   it('lets only one concurrent activation succeed', async () => {
@@ -851,6 +923,19 @@ describe('contract.service', () => {
 
     await sendAndUpload(landlord.id, draft.id);
     await activateContract(landlord.id, draft.id, context);
+
+    await expect(expireContracts()).resolves.toBe(0);
+
+    const unsettled = await getContractDetail(draft.id);
+    expect(unsettled.status).toBe('active');
+
+    const occupiedRoom = await sequelize.query<{ status: string }>(
+      'SELECT status FROM rooms WHERE id = :roomId',
+      { replacements: { roomId: room }, type: QueryTypes.SELECT },
+    );
+    expect(occupiedRoom[0]?.status).not.toBe('available');
+
+    await createContractSettlement(sequelize, draft.id, { status: 'confirmed' });
 
     await expect(expireContracts()).resolves.toBe(1);
 

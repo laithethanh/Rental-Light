@@ -68,7 +68,12 @@ const buildWhere = (
   const replacements: Record<string, unknown> = {};
 
   if (owner === 'tenant') {
-    conditions.push('mr.tenantId = :tenantId');
+    conditions.push(`(mr.tenantId = :tenantId OR mr.contractId IN (
+      SELECT c.id FROM contracts c WHERE c.tenantId = :tenantId
+      UNION
+      SELECT co.contractId FROM contract_occupants co
+       WHERE co.userId = :tenantId AND co.moveOutDate IS NULL
+    ))`);
     replacements.tenantId = ownerId;
   } else {
     conditions.push('r.houseId = :houseId');

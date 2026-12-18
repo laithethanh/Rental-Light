@@ -877,6 +877,10 @@ const buildBillPaymentInstruction = async (
     return null;
   }
 
+  if (viewer.userId !== bill.tenantId) {
+    return null;
+  }
+
   if (bill.status !== 'unpaid' && bill.status !== 'partial' && bill.status !== 'overdue') {
     return null;
   }

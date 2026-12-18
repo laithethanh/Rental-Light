@@ -881,23 +881,26 @@ const canAutoPublishVipListing = async (
   transaction?: import('sequelize').Transaction,
 ): Promise<boolean> => {
   if (listing.hiddenByAdmin) return false;
+
+  if (listing.houseId === null) {
+    return listing.roomId === null;
+  }
+
   if (!(await isLandlordApproved(listing.userId))) return false;
 
-  if (listing.houseId !== null) {
-    const house = (await repository.getHouseForListingSource(
-      listing.houseId,
-      transaction,
-    )) as unknown as HouseAttributes | null;
-    if (
-      house === null ||
-      house.deletedAt !== null ||
-      house.listingStatus !== 'published' ||
-      house.hiddenByAdmin
-    ) {
-      return false;
-    }
-    if (await isHouseSubscriptionLocked(listing.houseId)) return false;
+  const house = (await repository.getHouseForListingSource(
+    listing.houseId,
+    transaction,
+  )) as unknown as HouseAttributes | null;
+  if (
+    house === null ||
+    house.deletedAt !== null ||
+    house.listingStatus !== 'published' ||
+    house.hiddenByAdmin
+  ) {
+    return false;
   }
+  if (await isHouseSubscriptionLocked(listing.houseId)) return false;
 
   if (listing.roomId !== null) {
     const room = (await repository.getRoomForListingSource(

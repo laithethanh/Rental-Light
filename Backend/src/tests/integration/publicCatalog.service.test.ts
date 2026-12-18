@@ -9,7 +9,6 @@ vi.mock('../../services/media/cloudinary.client', async (importOriginal) => {
   };
 });
 
-import { env } from '../../config/env';
 import { sequelize } from '../../config/database';
 import {
   addFavorite,
@@ -37,8 +36,6 @@ const search = (input: Record<string, unknown> = {}) =>
     sort: 'newest',
     ...input,
   } as Parameters<typeof searchPublicListings>[0]);
-
-const publicEnv = env.public as unknown as { includePartiallyRented: boolean };
 
 const countFavoriteRows = async (userId: number): Promise<number> => {
   const rows = await sequelize.query<{ total: number }>(
@@ -218,26 +215,30 @@ describe('public listing catalog against the database', () => {
       roomId: availableRoomId,
     });
 
+    const partiallyRentedRoomId = await createRoom(sequelize, houseId, {
+      status: 'partially_rented',
+      currentPeople: 1,
+      maxPeople: 3,
+      paidListing: false,
+    });
+    await createContract(
+      sequelize,
+      { roomId: partiallyRentedRoomId, landlordId, tenantId },
+      { status: 'active' },
+    );
+    const partiallyRentedListingId = await publish(landlordId, {
+      slug: 'partially-rented-listing',
+      houseId,
+      roomId: partiallyRentedRoomId,
+    });
+
     const ids = (await search()).items.map((item) => item.id);
 
     expect(ids).toContain(availableListingId);
+    expect(ids).toContain(partiallyRentedListingId);
     expect(ids).not.toContain(contractedListingId);
     expect(ids).not.toContain(depositedListingId);
     expect(ids).not.toContain(fullListingId);
-
-    if (publicEnv.includePartiallyRented) {
-      const partiallyRentedRoomId = await createRoom(sequelize, houseId, {
-        status: 'partially_rented',
-        paidListing: false,
-      });
-      const partiallyRentedListingId = await publish(landlordId, {
-        slug: 'partially-rented-listing',
-        houseId,
-        roomId: partiallyRentedRoomId,
-      });
-      const withPartiallyRented = (await search()).items.map((item) => item.id);
-      expect(withPartiallyRented).toContain(partiallyRentedListingId);
-    }
   });
 
   it('returns listing detail with room context and masks contact when expired', async () => {

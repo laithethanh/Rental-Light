@@ -4,18 +4,33 @@ import { Amenity } from '../models';
 import type { AmenityAttributes } from '../models';
 
 export const roomPublicPredicate = (alias: string, includePartiallyRented: boolean): string => {
-  const statuses = includePartiallyRented
-    ? "('available','partially_rented')"
-    : "('available')";
-
-  return [
+  const base = [
     `${alias}.deletedAt IS NULL`,
     `${alias}.isListed = 1`,
-    `${alias}.status IN ${statuses}`,
     `${alias}.currentPeople < ${alias}.maxPeople`,
-    `NOT EXISTS (SELECT 1 FROM contracts c WHERE c.roomId = ${alias}.id AND c.openKey = 1)`,
     `NOT EXISTS (SELECT 1 FROM deposits d WHERE d.roomId = ${alias}.id AND d.activeKey = 1)`,
-  ].join(' AND ');
+  ];
+
+  const noOpenContract =
+    `NOT EXISTS (SELECT 1 FROM contracts c WHERE c.roomId = ${alias}.id AND c.openKey = 1)`;
+  const hasActiveContract =
+    `EXISTS (SELECT 1 FROM contracts c WHERE c.roomId = ${alias}.id AND c.status = 'active')`;
+
+  if (!includePartiallyRented) {
+    return [
+      ...base,
+      `${alias}.status = 'available'`,
+      noOpenContract,
+    ].join(' AND ');
+  }
+
+  const bookableState = [
+    `(${alias}.status = 'available' AND ${noOpenContract})`,
+    'OR',
+    `(${alias}.status = 'partially_rented' AND ${hasActiveContract})`,
+  ].join(' ');
+
+  return [...base, `(${bookableState})`].join(' AND ');
 };
 
 /**

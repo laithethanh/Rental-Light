@@ -10,7 +10,7 @@ import {
   publicReadRateLimiter,
 } from '../middleware/rateLimit.middleware';
 import { requirePermission } from '../middleware/requirePermission';
-import { requireLandlordActive } from '../middleware/requireLandlordActive';
+import { requireHouseLandlordActive } from '../middleware/requireLandlordActive';
 import { requireHouseSubscriptionWritable } from '../middleware/requireHouseSubscriptionActive';
 import { Listing } from '../models';
 import { appError } from '../utils/AppError';
@@ -84,7 +84,7 @@ const listingHouseScope = async (req: Request): Promise<ResourceScope> => {
   };
 };
 
-const requireListingLandlordActive = requireLandlordActive(selfScope);
+const requireListingLandlordActive = requireHouseLandlordActive(listingHouseScope);
 const requireListingHouseSubscription = requireHouseSubscriptionWritable(listingHouseScope);
 
 router.get(

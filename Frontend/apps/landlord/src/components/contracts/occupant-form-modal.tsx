@@ -160,7 +160,7 @@ export function OccupantFormModal({
       description={
         isEdit
           ? "Thông tin định danh phục vụ hợp đồng và đăng ký tạm trú."
-          : "Thêm người cùng thuê. Người đại diện là khách thuê chính của hợp đồng."
+          : "Thêm người cùng thuê. Nhập đúng số điện thoại tài khoản đã đăng ký để người ở xem được hợp đồng, hóa đơn và gửi yêu cầu sửa chữa."
       }
       footer={
         <>
@@ -183,7 +183,7 @@ export function OccupantFormModal({
             required
           />
           <TextField
-            label="Số điện thoại"
+            label="Số điện thoại (liên kết tài khoản)"
             inputMode="tel"
             value={form.phone}
             onChange={(event) => set("phone", event.target.value)}

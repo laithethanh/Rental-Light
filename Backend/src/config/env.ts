@@ -792,7 +792,7 @@ export const env = {
       /\/+$/,
       '',
     ),
-    includePartiallyRented: readBoolean('PUBLIC_INCLUDE_PARTIALLY_RENTED', false),
+    includePartiallyRented: readBoolean('PUBLIC_INCLUDE_PARTIALLY_RENTED', true),
     cacheTtlSeconds: readInteger('PUBLIC_CACHE_TTL_SECONDS', 60, { min: 1, max: 3600 }),
     searchMaxLimit: readInteger('PUBLIC_SEARCH_MAX_LIMIT', 50, { min: 1, max: 100 }),
   },

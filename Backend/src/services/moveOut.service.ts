@@ -119,7 +119,12 @@ export const createMoveOutRequest = async (
 
     if (!isTenant) {
       const occupant = (await ContractOccupant.findOne({
-        where: { contractId, userId: actorId, moveOutDate: null },
+        where: {
+          contractId,
+          userId: actorId,
+          isRepresentative: true,
+          moveOutDate: null,
+        },
         transaction,
       })) as unknown as ContractOccupantAttributes | null;
 

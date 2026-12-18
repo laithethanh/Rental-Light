@@ -25,6 +25,7 @@ import { SkeletonCard } from "@/components/data/skeleton-card";
 import { StatusBadge } from "@/components/data/status-badge";
 import { Alert } from "@/components/feedback/alert";
 import { PageHeader } from "@/components/layout/page-header";
+import { useSession } from "@/components/providers/session-provider";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -48,7 +49,9 @@ const toStatus = (value: string): BillStatus | undefined =>
       ? (value as BillStatus)
       : undefined;
 
-const isPayable = (bill: Bill): boolean =>
+const isPayable = (bill: Bill, userId: number | undefined): boolean =>
+  userId !== undefined &&
+  bill.tenantId === userId &&
   remainingOf(bill.totalAmount, bill.paidAmount).greaterThan(0) &&
   bill.status !== "paid" &&
   bill.status !== "canceled" &&
@@ -57,6 +60,7 @@ const isPayable = (bill: Bill): boolean =>
 export function BillsPage() {
   const router = useRouter();
   const { toast } = useToast();
+  const { user } = useSession();
   const [statusValue, setStatusValue] = useState("");
   const status = toStatus(statusValue);
   const query = useBills(status);
@@ -243,7 +247,7 @@ export function BillsPage() {
                 key={bill.id}
                 bill={bill}
                 onPay={() => setPayTarget(bill)}
-                selectable={isPayable(bill)}
+                selectable={isPayable(bill, user?.id)}
                 selected={selectedIds.includes(bill.id)}
                 onToggleSelect={() => toggleSelect(bill)}
               />
@@ -319,8 +323,9 @@ function BillCard({
   selected: boolean;
   onToggleSelect: () => void;
 }) {
+  const { user } = useSession();
   const remaining = remainingOf(bill.totalAmount, bill.paidAmount);
-  const payable = isPayable(bill);
+  const payable = isPayable(bill, user?.id);
   const isOverdue = bill.status === "overdue";
 
   return (

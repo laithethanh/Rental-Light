@@ -14,6 +14,7 @@ import {
   HandoverRecord,
   House,
   LandlordProfile,
+  RentalRequest,
   Room,
   RoomAsset,
   User,
@@ -25,6 +26,7 @@ import {
   type DepositAttributes,
   type HandoverItemAttributes,
   type HandoverRecordAttributes,
+  type RentalRequestAttributes,
   type ResidenceStatus,
   type RoomAttributes,
   type RoomStatus,
@@ -663,10 +665,17 @@ const syncRoomPeople = async (
     throw appError('OCCUPANT_LIMIT_EXCEEDED');
   }
 
+  const nextStatus: RoomStatus =
+    contract.status === 'active'
+      ? activeCount >= room.maxPeople
+        ? 'full'
+        : 'partially_rented'
+      : room.status;
+
   await Room.update(
     {
       currentPeople: activeCount,
-      status: contract.status === 'active' ? 'full' : room.status,
+      status: nextStatus,
       version: room.version + 1,
     },
     { where: { id: room.id }, transaction },
@@ -1450,7 +1459,7 @@ export const activateContract = async (
     await Room.update(
       {
         currentPeople: activeOccupants.length,
-        status: 'full',
+        status: activeOccupants.length >= room.maxPeople ? 'full' : 'partially_rented',
         version: room.version + 1,
       },
       { where: { id: room.id }, transaction },
@@ -1801,6 +1810,19 @@ export const expireContracts = async (now = new Date()): Promise<number> => {
         const remainingDays = daysBetweenDateOnly(today, contract.endDate);
 
         if (remainingDays < 0) {
+          const settlement = (await ContractSettlement.findOne({
+            where: { contractId: contract.id },
+            attributes: ['id', 'status'],
+            transaction,
+          })) as unknown as { id: number; status: string } | null;
+
+          if (
+            settlement === null ||
+            !['confirmed', 'completed'].includes(settlement.status)
+          ) {
+            return false;
+          }
+
           const [updated] = await Contract.update(
             { status: 'finished' },
             { where: { id: contract.id, status: 'active' }, transaction },
@@ -2048,15 +2070,45 @@ export const addOccupant = async (
 
     const makeRepresentative = input.isRepresentative ?? false;
 
+    let linkedUserId = input.userId ?? null;
+    if (input.userId === undefined && input.phone !== null && input.phone !== undefined) {
+      const normalized = normalizeVietnamesePhone(input.phone);
+      if (normalized.ok) {
+        const linkedUser = (await User.findOne({
+          where: { phone: normalized.value },
+          attributes: ['id'],
+          transaction,
+        })) as unknown as { id: number } | null;
+        if (linkedUser !== null) {
+          linkedUserId = linkedUser.id;
+        }
+      }
+    }
+
     await ensureOccupantUsersExist(
-      [{ userId: input.userId, path: 'userId' }],
+      [{ userId: linkedUserId, path: 'userId' }],
       transaction,
     );
 
-    if (
-      makeRepresentative &&
-      (input.userId === null || input.userId === undefined)
-    ) {
+    if (linkedUserId !== null) {
+      const existingLinkedOccupant = await ContractOccupant.count({
+        where: { contractId, userId: linkedUserId, moveOutDate: null },
+        transaction,
+      });
+
+      if (existingLinkedOccupant > 0) {
+        throw appError('VALIDATION_ERROR', {
+          details: [
+            {
+              path: 'phone',
+              message: 'Tài khoản này đã là người ở đang hoạt động trong hợp đồng.',
+            },
+          ],
+        });
+      }
+    }
+
+    if (makeRepresentative && linkedUserId === null) {
       throw appError('OCCUPANT_REPRESENTATIVE_REQUIRED', {
         message: 'Người đại diện phải có tài khoản người dùng.',
       });
@@ -2086,7 +2138,7 @@ export const addOccupant = async (
       ContractOccupant.create(
         {
           contractId,
-          userId: input.userId ?? null,
+          userId: linkedUserId,
           fullName: input.fullName,
           phone: input.phone ?? null,
           idCardNumber: input.idCardNumber ?? null,
@@ -2131,10 +2183,24 @@ export const addOccupant = async (
       );
     }
 
-    if (makeRepresentative && input.userId !== null && input.userId !== undefined) {
+    if (makeRepresentative && linkedUserId !== null) {
       await Contract.update(
-        { tenantId: input.userId },
+        { tenantId: linkedUserId },
         { where: { id: contractId }, transaction },
+      );
+    }
+
+    if (linkedUserId !== null) {
+      await RentalRequest.update(
+        { status: 'completed', handledAt: new Date() },
+        {
+          where: {
+            userId: linkedUserId,
+            roomId: room.id,
+            status: { [Op.in]: ['pending', 'confirmed', 'viewed', 'no_show'] },
+          },
+          transaction,
+        },
       );
     }
 
@@ -2162,6 +2228,181 @@ export const addOccupant = async (
   const created = occupants.find((occupant) => occupant.id === occupantId);
 
   return created === undefined ? null : mapOccupant(created, true);
+};
+
+export const acceptRentalRequestAsOccupant = async (
+  actorId: number,
+  requestId: number,
+  context: RequestContext,
+) => {
+  return withTransactionRetry(async (transaction) => {
+    const requestRef = (await RentalRequest.findByPk(requestId, {
+      attributes: ['id', 'userId', 'roomId'],
+      transaction,
+    })) as unknown as { id: number; userId: number; roomId: number } | null;
+
+    if (requestRef === null) {
+      throw appError('RENTAL_REQUEST_NOT_FOUND');
+    }
+
+    const room = (await Room.findByPk(requestRef.roomId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as unknown as RoomAttributes | null;
+
+    if (room === null) {
+      throw appError('ROOM_NOT_FOUND');
+    }
+
+    const contractRef = (await Contract.findOne({
+      where: { roomId: room.id, status: 'active' },
+      attributes: ['id'],
+      order: [['id', 'ASC']],
+      transaction,
+    })) as unknown as { id: number } | null;
+
+    if (contractRef === null) {
+      throw appError('CONTRACT_NOT_FOUND', {
+        message: 'Phòng chưa có hợp đồng đang hiệu lực.',
+      });
+    }
+
+    const contract = await lockContract(contractRef.id, transaction);
+    ensureContractMutable(contract);
+
+    if (contract.status !== 'active' || contract.roomId !== room.id) {
+      throw appError('CONTRACT_INVALID_STATE');
+    }
+
+    const request = (await RentalRequest.findByPk(requestId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as unknown as RentalRequestAttributes | null;
+
+    if (request === null) {
+      throw appError('RENTAL_REQUEST_NOT_FOUND');
+    }
+
+    if (request.roomId !== room.id) {
+      throw appError('RENTAL_REQUEST_INVALID_STATE');
+    }
+
+    const user = (await User.findByPk(request.userId, {
+      attributes: ['id', 'fullName', 'phone'],
+      transaction,
+    })) as unknown as UserRow | null;
+
+    if (user === null) {
+      throw appError('USER_NOT_FOUND');
+    }
+
+    const existingOccupant = (await ContractOccupant.findOne({
+      where: { contractId: contract.id, userId: user.id, moveOutDate: null },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as unknown as ContractOccupantAttributes | null;
+
+    if (request.status === 'completed' && existingOccupant !== null) {
+      return {
+        contractId: contract.id,
+        occupant: mapOccupant(existingOccupant, true),
+        rentalRequest: { id: request.id, status: 'completed' as const },
+      };
+    }
+
+    if (request.status !== 'viewed') {
+      throw appError('RENTAL_REQUEST_INVALID_STATE');
+    }
+
+    let occupantRow: ContractOccupantAttributes;
+
+    if (existingOccupant !== null) {
+      occupantRow = existingOccupant;
+    } else {
+      const activeCount = await ContractOccupant.count({
+        where: { contractId: contract.id, moveOutDate: null },
+        transaction,
+      });
+
+      if (activeCount >= room.maxPeople) {
+        throw appError('OCCUPANT_LIMIT_EXCEEDED');
+      }
+
+      const created = await createWithUniqueGuard(() =>
+        ContractOccupant.create(
+          {
+            contractId: contract.id,
+            userId: user.id,
+            fullName: user.fullName,
+            phone: user.phone,
+            idCardNumber: null,
+            dateOfBirth: null,
+            gender: null,
+            hometown: null,
+            permanentAddress: null,
+            idCardFrontMediaId: null,
+            idCardBackMediaId: null,
+            isRepresentative: false,
+            moveInDate: contract.startDate,
+            moveOutDate: null,
+            residenceStatus: 'not_registered',
+            residenceRegisteredAt: null,
+          },
+          { transaction },
+        ),
+      );
+
+      occupantRow = created.get({ plain: true }) as ContractOccupantAttributes;
+      await syncRoomPeople(contract, room, transaction);
+    }
+
+    await RentalRequest.update(
+      { status: 'completed', handledBy: actorId, handledAt: new Date() },
+      {
+        where: {
+          userId: user.id,
+          roomId: room.id,
+          status: { [Op.in]: ['pending', 'confirmed', 'viewed', 'no_show'] },
+        },
+        transaction,
+      },
+    );
+
+    await recordActivity(
+      {
+        userId: actorId,
+        actionType: 'rental_request.accept_occupant',
+        entityType: 'rental_request',
+        entityId: request.id,
+        description: `Chấp nhận lịch xem phòng và thêm ${occupantRow.fullName} làm người ở.`,
+        oldData: { status: request.status },
+        newData: {
+          status: 'completed',
+          contractId: contract.id,
+          occupantId: occupantRow.id,
+        },
+        context,
+      },
+      { transaction },
+    );
+
+    await notify(
+      user.id,
+      'request',
+      'Yêu cầu xem phòng đã được chấp nhận',
+      `Chủ trọ đã thêm bạn làm người ở cho phòng ${room.roomNumber}.`,
+      'rental_request',
+      request.id,
+      ['in_app', 'push'],
+      { transaction },
+    );
+
+    return {
+      contractId: contract.id,
+      occupant: mapOccupant(occupantRow, true),
+      rentalRequest: { id: request.id, status: 'completed' as const },
+    };
+  });
 };
 
 export const updateOccupant = async (

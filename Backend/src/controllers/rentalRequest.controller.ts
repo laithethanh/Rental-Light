@@ -1,7 +1,9 @@
 import type { Request, Response } from 'express';
+import * as contractService from '../services/contract.service';
 import * as rentalRequestService from '../services/rentalRequest.service';
 import { appError } from '../utils/AppError';
 import { ApiResponse } from '../utils/ApiResponse';
+import { getRequestContext } from '../utils/requestContext';
 import type { z } from 'zod';
 import type {
   createRentalRequestSchema,
@@ -111,4 +113,23 @@ export const markRentalRequestNoShow = async (
   );
 
   ApiResponse.success(res, { rentalRequest: result }, 'Đã đánh dấu khách không đến.', 200);
+};
+
+export const acceptRentalRequestOccupant = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const auth = requireAuth(req);
+  const result = await contractService.acceptRentalRequestAsOccupant(
+    auth.userId,
+    numberParam(req, 'requestId'),
+    getRequestContext(req),
+  );
+
+  ApiResponse.success(
+    res,
+    result,
+    'Đã chấp nhận yêu cầu xem phòng và thêm người ở.',
+    200,
+  );
 };

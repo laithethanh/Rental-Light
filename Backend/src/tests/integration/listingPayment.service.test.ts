@@ -14,6 +14,7 @@ import {
 import { runExpireJob } from '../../services/listingJobs.service';
 import { resetDatabase } from '../helpers/database';
 import {
+  createHouse,
   createListing,
   createListingBoostPrice,
   createListingPackage,
@@ -351,13 +352,59 @@ describe('listing order payment flow', () => {
     expect(boostDays.toNumber()).toBeLessThanOrEqual(8);
   });
 
-  it('sends a VIP listing to review instead of publishing when the landlord is not approved', async () => {
-    const { userId, packageId, listingId } = await createOwnedListing({
+  it('auto-publishes a VIP unlinked listing without landlord KYC', async () => {
+    const userId = await createUser(sequelize);
+    const packageId = await createListingPackage(sequelize, {
       tier: 'vip',
       durationDays: 30,
       price: '100000.00',
     });
+    const listingId = await createListing(sequelize, userId, {
+      category: 'phong_tro',
+      status: 'draft',
+    });
+
+    const { order } = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-vip-unlinked',
+      ipAddress: '127.0.0.1',
+    });
+
+    await handleVnpayIpn(
+      buildIpnQuery({
+        orderCode: order.orderCode,
+        totalAmount: order.totalAmount,
+        transactionNo: 'TXN-VIP-UNLINKED',
+      }),
+    );
+
+    const listing = await getListing(listingId);
+    expect(listing.status).toBe('published');
+    expect(listing.tier).toBe('vip');
+    expect(
+      await countRows(
+        "SELECT COUNT(*) AS total FROM activity_logs WHERE actionType = 'listing.vip_auto_publish'",
+        [],
+      ),
+    ).toBe(1);
+  });
+
+  it('sends a house-linked VIP listing to review when the landlord is not approved', async () => {
+    const userId = await createUser(sequelize);
+    const houseId = await createHouse(sequelize, userId, { listingStatus: 'published' });
     await ensureLandlordProfile(sequelize, userId, 'pending');
+    const packageId = await createListingPackage(sequelize, {
+      tier: 'vip',
+      durationDays: 30,
+      price: '100000.00',
+    });
+    const listingId = await createListing(sequelize, userId, {
+      category: 'phong_tro',
+      status: 'draft',
+      houseId,
+    });
 
     const { order } = await createListingOrder({
       userId,

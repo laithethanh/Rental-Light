@@ -289,4 +289,48 @@ describe('Maintenance request API', () => {
 
     expect(forbidden.body.code).toBe('FORBIDDEN');
   });
+
+  it('lets contract occupants see and cancel a request created by the tenant', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const occupant = await makeAccount('tenant');
+    const house = await createHouse(sequelize, landlord.userId);
+    const room = await createRoom(sequelize, house);
+    const contractId = await createContract(sequelize, {
+      roomId: room,
+      landlordId: landlord.userId,
+      tenantId: tenant.userId,
+    });
+
+    await insertRow(sequelize, 'contract_occupants', {
+      contractId,
+      userId: occupant.userId,
+      fullName: 'Nguoi o cung',
+      isRepresentative: false,
+      moveOutDate: null,
+    });
+
+    const requestId = await createTenantRequest(tenant, contractId);
+
+    const mine = await occupant.agent
+      .get('/api/me/maintenance-requests')
+      .set('Authorization', bearer(occupant.accessToken))
+      .expect(200);
+
+    expect(mine.body.data.map((item: { id: number }) => item.id)).toContain(requestId);
+
+    const detail = await occupant.agent
+      .get(`/api/maintenance-requests/${requestId}`)
+      .set('Authorization', bearer(occupant.accessToken))
+      .expect(200);
+
+    expect(detail.body.data.maintenanceRequest.id).toBe(requestId);
+
+    const cancelled = await occupant.agent
+      .post(`/api/maintenance-requests/${requestId}/cancel`)
+      .set('Authorization', bearer(occupant.accessToken))
+      .expect(200);
+
+    expect(cancelled.body.data.maintenanceRequest.status).toBe('canceled');
+  });
 });

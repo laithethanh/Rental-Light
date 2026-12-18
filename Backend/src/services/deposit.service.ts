@@ -232,6 +232,13 @@ const assertRoomBookable = async (
   transaction: Transaction,
   options: { requirePaidListing?: boolean } = {},
 ): Promise<void> => {
+  if (room.status === 'partially_rented') {
+    throw appError('ROOM_NOT_AVAILABLE', {
+      message:
+        'Phòng đang ở ghép. Hãy đặt lịch xem để chủ trọ thêm bạn vào hợp đồng hiện có.',
+    });
+  }
+
   if (room.status !== 'available') {
     throw appError('ROOM_NOT_AVAILABLE');
   }
