@@ -268,3 +268,21 @@ INSERT INTO listing_boost_prices (packageId, price, durationDays, isActive)
 SELECT id, 30000, 7, TRUE FROM listing_packages WHERE code = 'vip_7'
 UNION ALL
 SELECT id, 50000, 7, TRUE FROM listing_packages WHERE code = 'vip_30';
+
+-- =====================================================================
+-- SEED TÀI KHOẢN ADMIN DUY NHẤT CỦA HỆ THỐNG
+-- =====================================================================
+-- Đăng nhập: phone 0912345678 | email rental.system.admin@gmail.com
+-- Mật khẩu: admin@100604 (đã băm argon2id, KHÔNG lưu plaintext)
+INSERT INTO users (fullName, phone, email, password, avatarMediaId, status,
+                   phoneVerifiedAt, emailVerifiedAt, lastLoginAt,
+                   failedLoginCount, lockedUntil, deletedAt)
+VALUES ('Quản trị hệ thống', '0912345678', 'rental.system.admin@gmail.com',
+        '$argon2id$v=19$m=19456,t=2,p=1$0b54bL9TMEk2d/klpcAFNw$4a2q8rD7GrRsxcfSh8rg1/UCa9jeKJscNUtAkkviOvE',
+        NULL, 'active', NOW(), NOW(), NULL, 0, NULL, NULL);
+
+INSERT INTO user_roles (userId, roleId, scopeType, grantedBy, expiresAt, revokedAt)
+SELECT u.id, r.id, r.scopeType, NULL, NULL, NULL
+FROM users u
+JOIN roles r ON r.name = 'admin'
+WHERE u.phone = '0912345678';
