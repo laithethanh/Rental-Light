@@ -1,4 +1,8 @@
-import type { ListingCategory, ListingTier } from "@repo/types";
+import type {
+  ListingCategory,
+  ListingOrderType,
+  ListingTier,
+} from "@repo/types";
 
 export const LISTING_CATEGORY_META: Array<{
   value: ListingCategory;
@@ -27,3 +31,12 @@ export const listingCategoryLabel = (
 
 export const tierLabel = (tier: ListingTier): string =>
   tier === "vip" ? "VIP" : "Thường";
+
+export const LISTING_ORDER_TYPE_LABELS: Record<ListingOrderType, string> = {
+  new: "Đăng mới",
+  renew: "Gia hạn",
+  boost: "Đẩy tin",
+};
+
+export const listingOrderTypeLabel = (orderType: ListingOrderType): string =>
+  LISTING_ORDER_TYPE_LABELS[orderType] ?? orderType;

@@ -224,6 +224,8 @@ const serializeListing = (listing: ListingInstance) => ({
   rejectReason: listing.rejectReason,
   hiddenByAdmin: Boolean(listing.hiddenByAdmin),
   hiddenReason: listing.hiddenReason,
+  reviewedBy: listing.reviewedBy,
+  reviewedAt: listing.reviewedAt,
   viewCount: listing.viewCount,
   createdAt: listing.createdAt,
   updatedAt: listing.updatedAt,

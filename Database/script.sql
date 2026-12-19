@@ -3,6 +3,8 @@ SELECT * FROM users; WHERE email="tenant@demo.rental";
 
 SELECT * FROM landlord_profiles;
 
+SELECT * FROM listings;
+
 SELECT * FROM landlord_subscriptions;
 
 SELECT * FROM notifications WHERE `userId`=33;

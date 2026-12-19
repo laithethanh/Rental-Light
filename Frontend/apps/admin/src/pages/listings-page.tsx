@@ -1,536 +1,715 @@
-import type { MyListing } from "@repo/types";
-import { categoryLabel, formatDate, formatMoney, tierLabel } from "@repo/formatters";
 import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+  categoryLabel,
+  formatArea,
+  formatMoney,
+  LISTING_CATEGORY_META,
+  tierLabel,
+} from "@repo/formatters";
 import {
-  Check,
-  ChevronLeft,
+  PERMISSION_CODES,
+  type ListingCategory,
+  type ListingStatus,
+  type MyListing,
+} from "@repo/types";
+import {
+  Button,
+  DataTable,
+  DateTimeText,
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  PageHeader,
+  Pagination,
+  SearchInput,
+  Select,
+  StatusBadge,
+  Tabs,
+  TextField,
+  cn,
+  type DataTableColumn,
+  type TabItem,
+} from "@repo/ui";
+import { usePermissions } from "@repo/ui/vite";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  CheckCircle2,
   ChevronRight,
-  Eye,
   EyeOff,
-  Loader2,
-  Search,
+  LayoutList,
+  RotateCcw,
   X,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { Modal } from "../components/modal";
-import { StatusBadge } from "../components/status-badge";
-import { cn } from "../lib/cn";
+import {
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { ListingConfirmDialog } from "../components/listings/listing-confirm-dialog";
+import { ListingReasonDialog } from "../components/listings/listing-reason-dialog";
+import { LISTING_CATEGORY_ICONS } from "../lib/listing-category-icons";
 import { listingApi } from "../lib/listing-api";
+import { adminKeys } from "../lib/query-keys";
 
-const STATUS_TABS = [
+const PAGE_SIZE = 20;
+const DEFAULT_TAB: ListingTab = "pending_review";
+
+const LISTING_STATUS_VALUES: readonly ListingStatus[] = [
+  "draft",
+  "pending_payment",
+  "pending_review",
+  "published",
+  "expired",
+  "rejected",
+  "hidden",
+  "canceled",
+];
+
+const LISTING_TABS: ReadonlyArray<{ value: ListingTab; label: string }> = [
+  { value: "all", label: "Tất cả" },
   { value: "pending_review", label: "Chờ duyệt" },
   { value: "published", label: "Đã đăng" },
   { value: "rejected", label: "Bị từ chối" },
-  { value: "expired", label: "Hết hạn" },
   { value: "hidden", label: "Đã ẩn" },
-  { value: "", label: "Tất cả" },
-] as const;
+  { value: "expired", label: "Hết hạn" },
+];
+
+const EMPTY_COPY: Record<ListingTab, { title: string; description: string }> = {
+  all: {
+    title: "Chưa có tin đăng nào",
+    description: "Tin đăng của chủ trọ sẽ xuất hiện ở đây khi được tạo.",
+  },
+  draft: {
+    title: "Không có tin nháp",
+    description: "Chưa có tin đăng nào đang ở trạng thái nháp.",
+  },
+  pending_payment: {
+    title: "Không có tin chờ thanh toán",
+    description: "Chưa có tin đăng nào đang chờ thanh toán gói đăng tin.",
+  },
+  pending_review: {
+    title: "Không có tin chờ duyệt",
+    description: "Tất cả tin đã gửi duyệt đã được xử lý.",
+  },
+  published: {
+    title: "Không có tin đã đăng",
+    description: "Chưa có tin nào đang hiển thị công khai.",
+  },
+  rejected: {
+    title: "Không có tin bị từ chối",
+    description: "Chưa có tin nào bị từ chối.",
+  },
+  hidden: {
+    title: "Không có tin đã ẩn",
+    description: "Chưa có tin nào bị ẩn khỏi trang công khai.",
+  },
+  expired: {
+    title: "Không có tin hết hạn",
+    description: "Chưa có tin nào hết hạn đăng.",
+  },
+  canceled: {
+    title: "Không có tin đã huỷ",
+    description: "Chưa có tin nào bị huỷ.",
+  },
+};
+
+type ListingTab = "all" | ListingStatus;
+type ListingDialogKind = "approve" | "reject" | "hide" | "restore";
+
+interface ListingDialogState {
+  kind: ListingDialogKind;
+  listing: MyListing;
+}
+
+const DESTRUCTIVE_OUTLINE_CLASS =
+  "border-destructive/40 text-destructive hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive focus-visible:ring-destructive/30";
+
+const isListingStatus = (value: string): value is ListingStatus =>
+  (LISTING_STATUS_VALUES as readonly string[]).includes(value);
+
+const parseListingTab = (value: string | null): ListingTab => {
+  if (value === "all") return "all";
+
+  return value !== null && isListingStatus(value) ? value : DEFAULT_TAB;
+};
+
+const parseCategory = (value: string | null): ListingCategory | "" => {
+  if (value === null) return "";
+
+  return LISTING_CATEGORY_META.some((item) => item.value === value)
+    ? (value as ListingCategory)
+    : "";
+};
+
+const parseUserId = (value: string | null): number | undefined => {
+  if (value === null || !/^[1-9]\d*$/.test(value)) return undefined;
+
+  const parsed = Number(value);
+
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
+};
+
+const parsePage = (value: string | null): number => {
+  if (value === null) return 1;
+
+  const parsed = Number.parseInt(value, 10);
+
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+};
+
+const stopRowActivation = (
+  event: ReactMouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>,
+) => {
+  event.stopPropagation();
+};
 
 export function ListingsPage() {
-  const queryClient = useQueryClient();
-  const [status, setStatus] = useState<string>("pending_review");
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [detailId, setDetailId] = useState<number | null>(null);
-  const [rejecting, setRejecting] = useState<MyListing | null>(null);
-  const [reason, setReason] = useState("");
-  const [actionError, setActionError] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const permissions = usePermissions();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const query = useQuery({
-    queryKey: ["admin-listings", page, status, search],
-    queryFn: () =>
-      listingApi.listAdmin({
-        page,
-        limit: 20,
-        status: status === "" ? undefined : (status as MyListing["status"]),
-        search: search === "" ? undefined : search,
-      }),
-  });
+  const q = searchParams.get("q") ?? "";
+  const status = parseListingTab(searchParams.get("status"));
+  const category = parseCategory(searchParams.get("category"));
+  const userId = parseUserId(searchParams.get("userId"));
+  const page = parsePage(searchParams.get("page"));
+  const searchTerm = q.trim().slice(0, 200);
+  const canModerate = permissions.has(PERMISSION_CODES.LISTING_MODERATE);
 
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ["admin-listings"] });
-    void queryClient.invalidateQueries({ queryKey: ["admin-listing-detail"] });
+  const [userIdDraft, setUserIdDraft] = useState<string | null>(null);
+  const [dialogState, setDialogState] = useState<ListingDialogState | null>(
+    null,
+  );
+  const userIdInput =
+    userIdDraft ?? (userId === undefined ? "" : String(userId));
+
+  const writeParams = (next: {
+    q: string;
+    status: ListingTab;
+    category: ListingCategory | "";
+    userId: number | null;
+    page: number;
+  }) => {
+    const params = new URLSearchParams();
+    const nextQ = next.q.trim();
+
+    if (next.status !== DEFAULT_TAB) params.set("status", next.status);
+    if (next.category !== "") params.set("category", next.category);
+    if (nextQ !== "") params.set("q", nextQ);
+    if (next.userId !== null) params.set("userId", String(next.userId));
+    if (next.page > 1) params.set("page", String(next.page));
+
+    setSearchParams(params, { replace: true });
   };
 
-  const approve = useMutation({
-    mutationFn: (listingId: number) => listingApi.approve(listingId),
-    onSuccess: invalidate,
-    onError: () => setActionError("Không duyệt được tin. Vui lòng thử lại."),
-  });
+  const currentParams = {
+    q,
+    status,
+    category,
+    userId: userId ?? null,
+  };
 
-  const reject = useMutation({
-    mutationFn: ({ listingId, reason }: { listingId: number; reason: string }) =>
-      listingApi.reject(listingId, reason),
-    onSuccess: () => {
-      setRejecting(null);
-      setReason("");
-      invalidate();
-    },
-    onError: () => setActionError("Không từ chối được tin. Vui lòng thử lại."),
-  });
+  const queryParams = {
+    page,
+    limit: PAGE_SIZE,
+    status: status === "all" ? undefined : status,
+    category: category === "" ? undefined : category,
+    search: searchTerm === "" ? undefined : searchTerm,
+    userId,
+  };
 
-  const hide = useMutation({
-    mutationFn: (listingId: number) => listingApi.adminHide(listingId),
-    onSuccess: invalidate,
-    onError: () => setActionError("Không ẩn được tin. Vui lòng thử lại."),
+  const query = useQuery({
+    queryKey: adminKeys.listings(queryParams),
+    queryFn: () => listingApi.listAdmin(queryParams),
+    placeholderData: keepPreviousData,
   });
 
   const items = query.data?.data ?? [];
   const pagination = query.data?.pagination ?? null;
 
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setPage(1);
-    setSearch(searchInput.trim());
+  const hasFilterInputs =
+    searchTerm !== "" || category !== "" || userId !== undefined;
+  const hasActiveFilters = hasFilterInputs || status !== DEFAULT_TAB;
+
+  const clearFilters = () => {
+    setUserIdDraft(null);
+    writeParams({
+      q: "",
+      status: DEFAULT_TAB,
+      category: "",
+      userId: null,
+      page: 1,
+    });
   };
 
-  const changeStatus = (value: string) => {
-    setStatus(value);
-    setPage(1);
+  const handleSearchChange = (value: string) => {
+    if (value.trim().slice(0, 200) === searchTerm) return;
+
+    writeParams({ ...currentParams, q: value.slice(0, 200), page: 1 });
   };
+
+  const handleCategoryChange = (value: string) => {
+    const nextCategory = parseCategory(value === "" ? null : value);
+
+    if (nextCategory === category) return;
+
+    writeParams({ ...currentParams, category: nextCategory, page: 1 });
+  };
+
+  const commitUserId = () => {
+    const trimmed = userIdInput.trim();
+
+    if (trimmed === "") {
+      if (userId !== undefined) {
+        writeParams({ ...currentParams, userId: null, page: 1 });
+      }
+
+      setUserIdDraft(null);
+      return;
+    }
+
+    if (!/^[1-9]\d*$/.test(trimmed)) {
+      setUserIdDraft(null);
+      return;
+    }
+
+    const parsed = Number(trimmed);
+
+    if (!Number.isSafeInteger(parsed)) {
+      setUserIdDraft(null);
+      return;
+    }
+
+    if (parsed === userId) {
+      setUserIdDraft(null);
+      return;
+    }
+
+    writeParams({ ...currentParams, userId: parsed, page: 1 });
+    setUserIdDraft(null);
+  };
+
+  const handleStatusChange = (value: string) => {
+    const nextStatus = parseListingTab(value);
+
+    if (nextStatus === status) return;
+
+    writeParams({ ...currentParams, status: nextStatus, page: 1 });
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    writeParams({ ...currentParams, page: Math.max(1, nextPage) });
+  };
+
+  const openDialog = (
+    event: ReactMouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>,
+    kind: ListingDialogKind,
+    listing: MyListing,
+  ) => {
+    stopRowActivation(event);
+    setDialogState({ kind, listing });
+  };
+
+  const renderActions = (listing: MyListing) => {
+    const buttons: ReactNode[] = [];
+
+    if (canModerate && listing.status === "pending_review") {
+      buttons.push(
+        <Button
+          key="reject"
+          variant="outline"
+          size="sm"
+          leftIcon={<X className="size-3.5" aria-hidden />}
+          className={DESTRUCTIVE_OUTLINE_CLASS}
+          onClick={(event) => openDialog(event, "reject", listing)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.stopPropagation();
+            }
+          }}
+        >
+          Từ chối
+        </Button>,
+        <Button
+          key="approve"
+          variant="primary"
+          size="sm"
+          leftIcon={<CheckCircle2 className="size-3.5" aria-hidden />}
+          onClick={(event) => openDialog(event, "approve", listing)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.stopPropagation();
+            }
+          }}
+        >
+          Duyệt
+        </Button>,
+      );
+    } else if (
+      canModerate &&
+      (listing.status === "published" || listing.status === "expired")
+    ) {
+      buttons.push(
+        <Button
+          key="hide"
+          variant="outline"
+          size="sm"
+          leftIcon={<EyeOff className="size-3.5" aria-hidden />}
+          className={DESTRUCTIVE_OUTLINE_CLASS}
+          onClick={(event) => openDialog(event, "hide", listing)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.stopPropagation();
+            }
+          }}
+        >
+          Ẩn
+        </Button>,
+      );
+    } else if (
+      canModerate &&
+      listing.status === "hidden" &&
+      listing.hiddenByAdmin
+    ) {
+      buttons.push(
+        <Button
+          key="restore"
+          variant="primary"
+          size="sm"
+          leftIcon={<RotateCcw className="size-3.5" aria-hidden />}
+          onClick={(event) => openDialog(event, "restore", listing)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.stopPropagation();
+            }
+          }}
+        >
+          Bỏ ẩn
+        </Button>,
+      );
+    }
+
+    if (buttons.length === 0) {
+      return (
+        <ChevronRight
+          className="ml-auto size-4 text-muted-foreground"
+          aria-hidden
+        />
+      );
+    }
+
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {buttons}
+      </div>
+    );
+  };
+
+  const columns: DataTableColumn<MyListing>[] = [
+    {
+      key: "listing",
+      header: "Tin đăng",
+      width: "30%",
+      cell: (listing) => {
+        const CategoryIcon = LISTING_CATEGORY_ICONS[listing.category];
+        const categoryName = categoryLabel(listing.category);
+        const metaLine = [
+          listing.address,
+          listing.area !== null ? formatArea(listing.area) : null,
+        ]
+          .filter((part): part is string => part !== null && part.trim() !== "")
+          .join(" · ");
+
+        return (
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              title={categoryName}
+              className="grid size-9 shrink-0 place-items-center rounded-lg bg-admin-accent-soft text-admin-accent-strong"
+            >
+              <CategoryIcon
+                className="size-4"
+                strokeWidth={1.9}
+                aria-hidden
+              />
+            </span>
+            <div className="min-w-0">
+              <p
+                className="line-clamp-2 font-medium text-foreground"
+                title={listing.title}
+              >
+                {listing.title}
+              </p>
+              <p
+                className="truncate text-xs text-muted-foreground"
+                title={metaLine}
+              >
+                {metaLine}
+              </p>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: "poster",
+      header: "Người đăng",
+      width: "92px",
+      cell: (listing) => (
+        <span className="font-mono text-xs text-foreground">
+          #{listing.userId}
+        </span>
+      ),
+    },
+    {
+      key: "price",
+      header: "Giá / Cọc",
+      width: "150px",
+      cell: (listing) => (
+        <div className="min-w-0 space-y-0.5">
+          <p className="font-medium whitespace-nowrap text-foreground tabular-nums">
+            {formatMoney(listing.price)}
+          </p>
+          {listing.depositAmount !== null ? (
+            <p className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+              Cọc {formatMoney(listing.depositAmount)}
+            </p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: "package",
+      header: "Gói",
+      width: "96px",
+      cell: (listing) => (
+        <div className="space-y-1">
+          <span
+            className={cn(
+              "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold",
+              listing.tier === "vip"
+                ? "bg-status-indigo-bg text-status-indigo-fg"
+                : "bg-status-gray-bg text-status-gray-fg",
+            )}
+          >
+            {tierLabel(listing.tier)}
+          </span>
+          {listing.packageId !== null ? (
+            <p className="font-mono text-[11px] text-muted-foreground">
+              #{listing.packageId}
+            </p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: "status",
+      header: "Trạng thái",
+      width: "140px",
+      cell: (listing) => (
+        <div className="flex flex-col items-start gap-1">
+          <StatusBadge domain="listing" status={listing.status} />
+          {listing.status === "hidden" ? (
+            <span className="text-[11px] text-muted-foreground">
+              {listing.hiddenByAdmin
+                ? "Ẩn bởi quản trị viên"
+                : "Chủ tin tự ẩn"}
+            </span>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: "expiresAt",
+      header: "Hết hạn",
+      width: "112px",
+      cell: (listing) => (
+        <DateTimeText
+          value={listing.expiresAt}
+          mode="date"
+          className="text-xs text-muted-foreground"
+        />
+      ),
+    },
+    {
+      key: "actions",
+      header: "Thao tác",
+      align: "right",
+      cell: renderActions,
+    },
+  ];
+
+  const emptyCopy = hasFilterInputs
+    ? {
+        title: "Không tìm thấy tin đăng phù hợp",
+        description:
+          "Không có tin đăng nào khớp với từ khoá và bộ lọc hiện tại.",
+      }
+    : EMPTY_COPY[status];
+
+  const tabs: TabItem[] = LISTING_TABS.map((tab) => ({
+    value: tab.value,
+    label: tab.label,
+    count:
+      tab.value === status && pagination !== null && !query.isError
+        ? pagination.total
+        : undefined,
+  }));
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1">
-          {STATUS_TABS.map((tab) => (
-            <button
-              key={tab.value === "" ? "all" : tab.value}
-              type="button"
-              onClick={() => changeStatus(tab.value)}
-              className={cn(
-                "rounded-lg px-3 py-1.5 text-sm font-medium transition",
-                status === tab.value
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <form onSubmit={submitSearch} className="flex items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Tìm theo tiêu đề, địa chỉ…"
-              className="w-64 rounded-lg border border-border bg-card py-2 pr-3 pl-9 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
-            />
-          </div>
-          <button
-            type="submit"
-            className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-foreground transition hover:bg-muted"
-          >
-            Tìm
-          </button>
-        </form>
-      </div>
-
-      {actionError ? (
-        <div className="flex items-center justify-between rounded-lg bg-status-red-bg px-3 py-2 text-sm text-status-red-fg">
-          <span>{actionError}</span>
-          <button type="button" onClick={() => setActionError(null)}>
-            <X className="size-4" />
-          </button>
-        </div>
-      ) : null}
-
-      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
-        {query.isPending ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" /> Đang tải danh sách…
-          </div>
-        ) : query.isError ? (
-          <div className="py-16 text-center text-sm text-destructive">
-            Không tải được danh sách tin đăng.
-          </div>
-        ) : items.length === 0 ? (
-          <div className="py-16 text-center text-sm text-muted-foreground">
-            Không có tin đăng nào.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
-              <thead className="border-b border-border bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">Tin đăng</th>
-                  <th className="px-4 py-2.5 font-medium">Danh mục</th>
-                  <th className="px-4 py-2.5 font-medium">Giá</th>
-                  <th className="px-4 py-2.5 font-medium">Gói</th>
-                  <th className="px-4 py-2.5 font-medium">Trạng thái</th>
-                  <th className="px-4 py-2.5 font-medium">Ngày tạo</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {items.map((listing) => (
-                  <tr key={listing.id} className="hover:bg-muted/40">
-                    <td className="px-4 py-3">
-                      <p className="max-w-[280px] truncate font-medium text-foreground">
-                        {listing.title}
-                      </p>
-                      <p className="mt-0.5 max-w-[280px] truncate text-xs text-muted-foreground">
-                        {listing.address}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {categoryLabel(listing.category)}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-foreground">
-                      {formatMoney(listing.price)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={cn(
-                          "rounded-full px-2 py-0.5 text-xs font-medium",
-                          listing.tier === "vip"
-                            ? "bg-status-indigo-bg text-status-indigo-fg"
-                            : "bg-muted text-muted-foreground",
-                        )}
-                      >
-                        {tierLabel(listing.tier)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge domain="listing" status={listing.status} />
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
-                      {formatDate(listing.createdAt)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setDetailId(listing.id)}
-                          className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
-                        >
-                          <Eye className="size-3.5" /> Xem
-                        </button>
-                        {listing.status === "pending_review" ? (
-                          <>
-                            <button
-                              type="button"
-                              disabled={approve.isPending}
-                              onClick={() => approve.mutate(listing.id)}
-                              className="inline-flex items-center gap-1 rounded-md bg-status-green-fg px-2 py-1 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-60"
-                            >
-                              <Check className="size-3.5" /> Duyệt
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRejecting(listing);
-                                setReason("");
-                              }}
-                              className="inline-flex items-center gap-1 rounded-md bg-destructive px-2 py-1 text-xs font-medium text-destructive-foreground transition hover:opacity-90"
-                            >
-                              <X className="size-3.5" /> Từ chối
-                            </button>
-                          </>
-                        ) : null}
-                        {listing.status === "published" ||
-                        listing.status === "expired" ? (
-                          <button
-                            type="button"
-                            disabled={hide.isPending}
-                            onClick={() => hide.mutate(listing.id)}
-                            className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-medium text-foreground transition hover:bg-muted disabled:opacity-60"
-                          >
-                            <EyeOff className="size-3.5" /> Ẩn tin
-                          </button>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {pagination && pagination.totalPages > 1 ? (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>
-            Trang {pagination.page}/{pagination.totalPages} · {pagination.total} tin
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((value) => Math.max(1, value - 1))}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 transition hover:bg-muted disabled:opacity-50"
-            >
-              <ChevronLeft className="size-4" /> Trước
-            </button>
-            <button
-              type="button"
-              disabled={page >= pagination.totalPages}
-              onClick={() => setPage((value) => value + 1)}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 transition hover:bg-muted disabled:opacity-50"
-            >
-              Sau <ChevronRight className="size-4" />
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      <ListingDetailModal
-        listingId={detailId}
-        onClose={() => setDetailId(null)}
-        onReject={(listing) => {
-          setDetailId(null);
-          setRejecting(listing);
-          setReason("");
-        }}
-        onApprove={(listingId) => approve.mutate(listingId)}
-        approving={approve.isPending}
+    <div>
+      <PageHeader
+        title="Duyệt tin đăng"
+        description="Duyệt tin mới và xử lý tin vi phạm."
       />
 
-      <Modal
-        open={rejecting !== null}
-        title="Từ chối tin đăng"
-        description={rejecting?.title}
-        onClose={() => setRejecting(null)}
-        footer={
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setRejecting(null)}
-              className="rounded-lg border border-border px-3 py-2 text-sm font-medium transition hover:bg-muted"
-            >
-              Huỷ
-            </button>
-            <button
-              type="button"
-              disabled={reject.isPending || reason.trim().length < 3}
-              onClick={() => {
-                if (rejecting === null) return;
-                reject.mutate({ listingId: rejecting.id, reason: reason.trim() });
-              }}
-              className="inline-flex items-center gap-2 rounded-lg bg-destructive px-3 py-2 text-sm font-medium text-destructive-foreground transition hover:opacity-90 disabled:opacity-60"
-            >
-              {reject.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-              Xác nhận từ chối
-            </button>
-          </div>
-        }
+      <Tabs
+        variant="underline"
+        ariaLabel="Lọc tin đăng theo trạng thái"
+        items={tabs}
+        value={status}
+        onValueChange={handleStatusChange}
+        className="mb-3"
+      />
+
+      <FilterBar
+        onReset={hasActiveFilters ? clearFilters : undefined}
+        resetLabel="Xoá bộ lọc"
       >
-        <label
-          htmlFor="reject-reason"
-          className="text-sm font-medium text-foreground"
-        >
-          Lý do từ chối
-        </label>
-        <textarea
-          id="reject-reason"
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          rows={4}
-          maxLength={500}
-          placeholder="VD: Hình ảnh không rõ ràng, thông tin giá không hợp lệ…"
-          className="mt-2 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
+        <SearchInput
+          value={q}
+          onChange={handleSearchChange}
+          placeholder="Tiêu đề / địa chỉ…"
+          ariaLabel="Tìm tin đăng theo tiêu đề hoặc địa chỉ"
+          debounceMs={300}
+          className="sm:ml-auto"
         />
-        <p className="mt-1 text-xs text-muted-foreground">
-          Tối thiểu 3 ký tự, tối đa 500 ký tự.
-        </p>
-      </Modal>
-    </div>
-  );
-}
-
-interface ListingDetailModalProps {
-  listingId: number | null;
-  onClose: () => void;
-  onApprove: (listingId: number) => void;
-  onReject: (listing: MyListing) => void;
-  approving: boolean;
-}
-
-function ListingDetailModal({
-  listingId,
-  onClose,
-  onApprove,
-  onReject,
-  approving,
-}: ListingDetailModalProps) {
-  const query = useQuery({
-    queryKey: ["admin-listing-detail", listingId],
-    queryFn: () => listingApi.getAdminDetail(listingId as number),
-    enabled: listingId !== null,
-  });
-
-  const detail = query.data ?? null;
-
-  return (
-    <Modal
-      open={listingId !== null}
-      title="Chi tiết tin đăng"
-      onClose={onClose}
-      className="sm:max-w-3xl"
-      footer={
-        detail && detail.status === "pending_review" ? (
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => onReject(detail)}
-              className="rounded-lg bg-destructive px-3 py-2 text-sm font-medium text-destructive-foreground transition hover:opacity-90"
-            >
-              Từ chối
-            </button>
-            <button
-              type="button"
-              disabled={approving}
-              onClick={() => onApprove(detail.id)}
-              className="inline-flex items-center gap-2 rounded-lg bg-status-green-fg px-3 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60"
-            >
-              {approving ? <Loader2 className="size-4 animate-spin" /> : null}
-              Duyệt tin
-            </button>
-          </div>
-        ) : null
-      }
-    >
-      {query.isPending ? (
-        <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Đang tải chi tiết…
-        </div>
-      ) : detail === null ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">
-          Không tải được chi tiết tin đăng.
-        </p>
-      ) : (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge domain="listing" status={detail.status} />
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-              {categoryLabel(detail.category)}
-            </span>
-            <span
-              className={cn(
-                "rounded-full px-2 py-0.5 text-xs font-medium",
-                detail.tier === "vip"
-                  ? "bg-status-indigo-bg text-status-indigo-fg"
-                  : "bg-muted text-muted-foreground",
-              )}
-            >
-              {tierLabel(detail.tier)}
-            </span>
-          </div>
-
-          <div>
-            <h3 className="text-lg font-semibold text-foreground">
-              {detail.title}
-            </h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {detail.address}
-              {detail.wardName ? `, ${detail.wardName}` : ""}
-              {detail.districtName ? `, ${detail.districtName}` : ""}
-              {`, ${detail.provinceName}`}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <InfoTile label="Giá thuê" value={formatMoney(detail.price)} />
-            <InfoTile
-              label="Tiền cọc"
-              value={
-                detail.depositAmount ? formatMoney(detail.depositAmount) : "—"
+        <Select
+          aria-label="Lọc theo loại tin"
+          value={category}
+          onChange={(event) => handleCategoryChange(event.target.value)}
+          className="h-9 w-full shrink-0 text-sm sm:w-44"
+        >
+          <option value="">Tất cả loại tin</option>
+          {LISTING_CATEGORY_META.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </Select>
+        <div className="w-full sm:w-36">
+          <TextField
+            value={userIdInput}
+            onChange={(event) => {
+              setUserIdDraft(
+                event.target.value.replace(/\D/g, "").slice(0, 15),
+              );
+            }}
+            onBlur={commitUserId}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commitUserId();
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                setUserIdDraft(null);
               }
-            />
-            <InfoTile
-              label="Diện tích"
-              value={detail.area ? `${detail.area} m²` : "—"}
-            />
-            <InfoTile label="Lượt xem" value={String(detail.viewCount)} />
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <InfoTile label="Người đăng (ID)" value={String(detail.userId)} />
-            <InfoTile
-              label="Nhà / Phòng"
-              value={`${detail.houseId ?? "—"} / ${detail.roomId ?? "—"}`}
-            />
-            <InfoTile label="Liên hệ" value={`${detail.contactName} · ${detail.contactPhone}`} />
-            <InfoTile label="Ngày tạo" value={formatDate(detail.createdAt)} />
-          </div>
-
-          {detail.rejectReason ? (
-            <div className="rounded-lg bg-status-red-bg px-3 py-2 text-sm text-status-red-fg">
-              Lý do từ chối trước đó: {detail.rejectReason}
-            </div>
-          ) : null}
-
-          <div>
-            <p className="mb-1.5 text-sm font-medium text-foreground">Mô tả</p>
-            <p className="whitespace-pre-line rounded-lg bg-muted px-3 py-2 text-sm text-foreground">
-              {detail.description}
-            </p>
-          </div>
-
-          {detail.images.length > 0 ? (
-            <div>
-              <p className="mb-1.5 text-sm font-medium text-foreground">
-                Hình ảnh
-              </p>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {detail.images.map((image) => (
-                  <a
-                    key={image.id}
-                    href={image.url ?? "#"}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="aspect-square overflow-hidden rounded-lg border border-border bg-muted"
-                  >
-                    {image.url ? (
-                      <img
-                        src={image.url}
-                        alt=""
-                        className="size-full object-cover"
-                      />
-                    ) : null}
-                  </a>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          {detail.amenities.length > 0 ? (
-            <div>
-              <p className="mb-1.5 text-sm font-medium text-foreground">
-                Tiện ích
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {detail.amenities.map((amenity) => (
-                  <span
-                    key={amenity.id}
-                    className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground"
-                  >
-                    {amenity.name}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ) : null}
+            }}
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="Người đăng ID"
+            aria-label="Lọc theo ID người đăng"
+            className="h-9 w-full text-sm"
+          />
         </div>
-      )}
-    </Modal>
-  );
-}
+      </FilterBar>
 
-function InfoTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg border border-border bg-background px-3 py-2">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-sm font-medium text-foreground">{value}</p>
+      {query.isError ? (
+        <ErrorState
+          error={query.error}
+          onRetry={() => void query.refetch()}
+        />
+      ) : (
+        <>
+          <DataTable
+            columns={columns}
+            rows={items}
+            rowKey={(listing) => listing.id}
+            loading={query.isPending}
+            skeletonRows={8}
+            onRowClick={(listing) => navigate(`/listings/${listing.id}`)}
+            ariaLabel="Danh sách tin đăng"
+            empty={
+              <EmptyState
+                icon={<LayoutList className="size-5" strokeWidth={1.8} />}
+                title={emptyCopy.title}
+                description={emptyCopy.description}
+                action={
+                  hasFilterInputs ? (
+                    <Button variant="outline" size="sm" onClick={clearFilters}>
+                      Xoá bộ lọc
+                    </Button>
+                  ) : status !== "all" ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        writeParams({
+                          ...currentParams,
+                          status: "all",
+                          page: 1,
+                        })
+                      }
+                    >
+                      Xem tất cả
+                    </Button>
+                  ) : undefined
+                }
+              />
+            }
+          />
+
+          {pagination !== null && pagination.total > 0 ? (
+            <Pagination
+              className="mt-4"
+              page={pagination.page}
+              limit={pagination.limit}
+              total={pagination.total}
+              totalPages={pagination.totalPages}
+              onPageChange={handlePageChange}
+              itemLabel="tin đăng"
+            />
+          ) : null}
+        </>
+      )}
+
+      {dialogState !== null &&
+      (dialogState.kind === "approve" || dialogState.kind === "restore") ? (
+        <ListingConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setDialogState(null);
+          }}
+          listingId={dialogState.listing.id}
+          listingTitle={dialogState.listing.title}
+          kind={dialogState.kind}
+          packageId={dialogState.listing.packageId}
+          category={dialogState.listing.category}
+        />
+      ) : null}
+
+      {dialogState !== null &&
+      (dialogState.kind === "reject" || dialogState.kind === "hide") ? (
+        <ListingReasonDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setDialogState(null);
+          }}
+          listingId={dialogState.listing.id}
+          listingTitle={dialogState.listing.title}
+          kind={dialogState.kind}
+        />
+      ) : null}
     </div>
   );
 }

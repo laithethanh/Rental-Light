@@ -35,7 +35,16 @@ export {
   type SegmentedControlProps,
   type SegmentedItem,
 } from "./components/segmented-control";
-export { Modal, ModalSection, type ModalProps } from "./components/modal";
+export {
+  MediaGallery,
+  type MediaGalleryImage,
+  type MediaGalleryProps,
+} from "./components/media-gallery";
+export {
+  Modal,
+  ModalSection,
+  type ModalProps,
+} from "./components/modal";
 export { Sheet, type SheetProps } from "./components/sheet";
 export {
   ConfirmDialog,

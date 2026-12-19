@@ -233,6 +233,10 @@ export interface MyListing {
   publishedAt: string | null;
   expiresAt: string | null;
   rejectReason: string | null;
+  hiddenByAdmin: boolean;
+  hiddenReason: string | null;
+  reviewedBy: number | null;
+  reviewedAt: string | null;
   viewCount: number;
   createdAt: string;
   updatedAt: string;

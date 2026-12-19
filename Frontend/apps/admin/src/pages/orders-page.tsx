@@ -1,5 +1,9 @@
 import type { AdminListingOrder } from "@repo/api-client";
-import { formatDate, formatMoney } from "@repo/formatters";
+import {
+  formatDate,
+  formatMoney,
+  listingOrderTypeLabel,
+} from "@repo/formatters";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -14,12 +18,6 @@ const STATUS_TABS = [
   { value: "failed", label: "Thất bại" },
   { value: "canceled", label: "Đã huỷ" },
 ] as const;
-
-const ORDER_TYPE_LABELS: Record<string, string> = {
-  new: "Đăng mới",
-  renew: "Gia hạn",
-  boost: "Đẩy tin",
-};
 
 export function OrdersPage() {
   const [status, setStatus] = useState<string>("");
@@ -117,7 +115,7 @@ export function OrdersPage() {
                       {order.package?.name ?? `#${order.packageId}`}
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
-                      {ORDER_TYPE_LABELS[order.orderType] ?? order.orderType}
+                      {listingOrderTypeLabel(order.orderType)}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-foreground">
                       {formatMoney(order.totalAmount)}
