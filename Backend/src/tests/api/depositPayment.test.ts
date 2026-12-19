@@ -7,6 +7,7 @@ import { hashPassword } from '../../services/password.service';
 import { clearAccessCache } from '../../services/rbac.service';
 import { resetDatabase } from '../helpers/database';
 import {
+  createBankAccount,
   createBill,
   createContract,
   createDeposit,
@@ -662,5 +663,89 @@ describe('Deposit hold and direct payment API', () => {
       .expect(422);
 
     expect(cashViaReport.body.code).toBe('PAYMENT_METHOD_INVALID');
+  });
+
+  it('blocks deposit creation when direct payment is disabled and hides unusable payment instructions', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+
+    const disabledHouseId = await createHouse(sequelize, landlord.userId, {
+      allowDirectPayment: false,
+    });
+    const disabledRoomId = await createRoom(sequelize, disabledHouseId);
+
+    const tenantDenied = await tenant.agent
+      .post(`/api/rooms/${disabledRoomId}/deposits`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .send({})
+      .expect(422);
+
+    expect(tenantDenied.body.code).toBe('PAYMENT_MODE_NOT_ALLOWED');
+
+    const houseDenied = await landlord.agent
+      .post(`/api/houses/${disabledHouseId}/deposits`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({ roomId: disabledRoomId, phone: tenant.phone })
+      .expect(422);
+
+    expect(houseDenied.body.code).toBe('PAYMENT_MODE_NOT_ALLOWED');
+    expect(await selectStatus('rooms', disabledRoomId)).toBe('available');
+    expect(
+      await countRows('SELECT COUNT(*) AS total FROM deposits WHERE roomId = ?', [
+        disabledRoomId,
+      ]),
+    ).toBe(0);
+
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const bankAccountId = await createBankAccount(sequelize, landlord.userId);
+    await updateRow(sequelize, 'houses', houseId, { defaultBankAccountId: bankAccountId });
+    const roomId = await createRoom(sequelize, houseId);
+
+    const created = await tenant.agent
+      .post(`/api/rooms/${roomId}/deposits`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .send({})
+      .expect(201);
+
+    const deposit = created.body.data.deposit as {
+      id: number;
+      allowDirectPayment: boolean;
+      paymentInstruction: unknown;
+    };
+
+    expect(deposit.allowDirectPayment).toBe(true);
+    expect(deposit.paymentInstruction).not.toBeNull();
+
+    await updateRow(sequelize, 'houses', houseId, { allowDirectPayment: false });
+
+    const disabledDetail = await tenant.agent
+      .get(`/api/deposits/${deposit.id}`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(200);
+
+    expect(disabledDetail.body.data.deposit.allowDirectPayment).toBe(false);
+    expect(disabledDetail.body.data.deposit.paymentInstruction).toBeNull();
+
+    const list = await tenant.agent
+      .get('/api/me/deposits')
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(200);
+
+    const listed = (
+      list.body.data.items as Array<{ id: number; allowDirectPayment: boolean }>
+    ).find((item) => item.id === deposit.id);
+
+    expect(listed?.allowDirectPayment).toBe(false);
+
+    await updateRow(sequelize, 'houses', houseId, { allowDirectPayment: true });
+    await updateRow(sequelize, 'deposits', deposit.id, { status: 'held' });
+
+    const heldDetail = await tenant.agent
+      .get(`/api/deposits/${deposit.id}`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(200);
+
+    expect(heldDetail.body.data.deposit.status).toBe('held');
+    expect(heldDetail.body.data.deposit.paymentInstruction).toBeNull();
   });
 });

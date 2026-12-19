@@ -90,6 +90,7 @@ describe('Rental request API', () => {
 
     const requestId = created.body.data.rentalRequest.id as number;
     expect(created.body.data.rentalRequest.status).toBe('pending');
+    expect(created.body.data.rentalRequest.allowDirectPayment).toBe(true);
 
     const duplicate = await tenant.agent
       .post(`/api/rooms/${room}/rental-requests`)
@@ -119,6 +120,7 @@ describe('Rental request API', () => {
       .expect(200);
 
     expect(confirmed.body.data.rentalRequest.status).toBe('confirmed');
+    expect(confirmed.body.data.rentalRequest.allowDirectPayment).toBe(true);
 
     const houseList = await landlord.agent
       .get(`/api/houses/${house}/rental-requests`)
@@ -126,6 +128,7 @@ describe('Rental request API', () => {
       .expect(200);
 
     expect(houseList.body.data.items).toHaveLength(1);
+    expect(houseList.body.data.items[0].allowDirectPayment).toBe(true);
     expect(houseList.body.data.items[0].tenant.phone).toBe(toE164Phone(tenant.phone));
 
     const notifications = await tenant.agent
@@ -136,6 +139,32 @@ describe('Rental request API', () => {
     expect(
       notifications.body.data.items.map((item: { title: string }) => item.title),
     ).toContain('Lịch xem phòng đã được xác nhận');
+  });
+
+  it('exposes disabled direct payment on tenant rental request views', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const house = await createHouse(sequelize, landlord.userId, {
+      listingStatus: 'published',
+      allowDirectPayment: false,
+    });
+    const room = await createRoom(sequelize, house);
+
+    const created = await tenant.agent
+      .post(`/api/rooms/${room}/rental-requests`)
+      .set('Authorization', bearer(tenant.accessToken))
+      .send({ appointmentDate: futureAppointment(), quantityPeople: 1 })
+      .expect(201);
+
+    expect(created.body.data.rentalRequest.allowDirectPayment).toBe(false);
+
+    const mine = await tenant.agent
+      .get('/api/me/rental-requests')
+      .set('Authorization', bearer(tenant.accessToken))
+      .expect(200);
+
+    expect(mine.body.data.items).toHaveLength(1);
+    expect(mine.body.data.items[0].allowDirectPayment).toBe(false);
   });
 
   it('lets the tenant cancel a request after the landlord marked it viewed', async () => {

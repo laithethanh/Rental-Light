@@ -152,6 +152,15 @@ export function ContractDetailPage({ contractId }: { contractId: number }) {
   const isActive = contract.status === "active";
   const hasPdf = contract.contractPdfMediaId !== null;
   const showActions = hasPdf || isActive;
+  const canRequestMoveOut =
+    isActive &&
+    (user.id === contract.tenant.id ||
+      contract.occupants.some(
+        (occupant) =>
+          occupant.userId === user.id &&
+          occupant.isRepresentative &&
+          occupant.moveOutDate === null,
+      ));
 
   return (
     <div className="space-y-5">
@@ -227,7 +236,7 @@ export function ContractDetailPage({ contractId }: { contractId: number }) {
                       variant="default"
                     />
                   )}
-                  {isActive && (
+                  {canRequestMoveOut && (
                     <Button
                       variant="outline"
                       size="lg"

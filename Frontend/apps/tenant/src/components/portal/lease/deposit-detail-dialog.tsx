@@ -166,6 +166,7 @@ function DepositDetailContent({
   const canPay =
     isPending &&
     !isExpired &&
+    deposit.allowDirectPayment &&
     deposit.paymentInstruction !== null &&
     activePayment === null;
   const notice = statusNotice(displayStatus);
@@ -249,10 +250,17 @@ function DepositDetailContent({
       )}
 
       {isPending && deposit.paymentInstruction === null && activePayment === null && (
-        <Alert variant="warning" title="Chưa có thông tin nhận tiền">
-          Chủ trọ chưa cấu hình tài khoản nhận cọc. Vui lòng liên hệ chủ trọ để
-          được hướng dẫn thanh toán.
-        </Alert>
+        deposit.allowDirectPayment ? (
+          <Alert variant="warning" title="Chưa có thông tin nhận tiền">
+            Chủ trọ chưa cấu hình tài khoản nhận cọc. Vui lòng liên hệ chủ trọ để
+            được hướng dẫn thanh toán.
+          </Alert>
+        ) : (
+          <Alert variant="warning" title="Chủ trọ đang tắt thanh toán trực tiếp">
+            Toà nhà này hiện chưa nhận thanh toán cọc qua hệ thống. Vui lòng liên
+            hệ chủ trọ để được hướng dẫn.
+          </Alert>
+        )
       )}
 
       {deposit.payments.length > 0 && (

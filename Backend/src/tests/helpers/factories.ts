@@ -608,12 +608,19 @@ export const createConversation = async (
 export const createHandoverRecord = async (
   sequelize: Sequelize,
   contractId: number,
-  overrides: { type?: 'move_in' | 'move_out'; handoverAt?: Date } = {},
+  overrides: {
+    type?: 'move_in' | 'move_out';
+    handoverAt?: Date;
+    tenantSignedAt?: Date | null;
+    landlordSignedAt?: Date | null;
+  } = {},
 ): Promise<number> => {
   return insertRow(sequelize, 'handover_records', {
     contractId,
     type: overrides.type ?? 'move_in',
     handoverAt: overrides.handoverAt ?? new Date(),
+    tenantSignedAt: overrides.tenantSignedAt ?? null,
+    landlordSignedAt: overrides.landlordSignedAt ?? null,
   });
 };
 

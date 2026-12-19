@@ -326,10 +326,19 @@ function SettlementDetail({
   onComplete: () => void;
 }) {
   const writable = canManage && settlement.status === "draft";
-  const canComplete =
-    canManage &&
-    settlement.status === "confirmed" &&
-    (contract.status === "finished" || contract.status === "terminated");
+  const contractReadyForCompletion =
+    contract.status === "finished" || contract.status === "terminated";
+  const completionAvailable =
+    settlement.status === "confirmed" && contractReadyForCompletion;
+  const moveOutHandover =
+    contract.handovers.find((handover) => handover.type === "move_out") ??
+    null;
+  const handoverSigned =
+    moveOutHandover !== null &&
+    moveOutHandover.tenantSignedAt !== null &&
+    moveOutHandover.landlordSignedAt !== null;
+  const canComplete = canManage && completionAvailable && handoverSigned;
+  const showCompleteButton = canManage && completionAvailable;
   const [values, setValues] = useState<SettlementFormValues>(() =>
     formFromSettlement(settlement),
   );
@@ -429,10 +438,11 @@ function SettlementDetail({
                   </Button>
                 </>
               ) : null}
-              {canComplete ? (
+              {showCompleteButton ? (
                 <Button
                   variant="destructive"
                   leftIcon={<AlertTriangle />}
+                  disabled={!handoverSigned}
                   onClick={onComplete}
                 >
                   Hoàn tất quyết toán
@@ -458,6 +468,13 @@ function SettlementDetail({
           contract.status === "liquidated") ? (
           <p className="mt-3 rounded-lg bg-status-yellow-bg/50 px-3 py-2 text-xs text-status-yellow-fg">
             Cần kết thúc hoặc chấm dứt hợp đồng trước khi hoàn tất quyết toán.
+          </p>
+        ) : null}
+        {canManage && completionAvailable && !handoverSigned ? (
+          <p className="mt-3 rounded-lg bg-status-yellow-bg/50 px-3 py-2 text-xs text-status-yellow-fg">
+            {moveOutHandover === null
+              ? "Chưa có biên bản bàn giao trả phòng. Hãy lập biên bản và ký đủ hai bên trước khi hoàn tất quyết toán."
+              : "Biên bản bàn giao trả phòng chưa có đủ chữ ký của người thuê và chủ trọ. Hãy ký đủ hai bên trước khi hoàn tất quyết toán."}
           </p>
         ) : null}
         {settlement.status === "completed" ? (
@@ -622,11 +639,12 @@ function SettlementDetail({
         ) : null}
       </section>
 
-      {canComplete ? (
+      {showCompleteButton ? (
         <Button
           variant="destructive"
           fullWidth
           leftIcon={<CheckCircle2 />}
+          disabled={!canComplete}
           onClick={onComplete}
         >
           Hoàn tất quyết toán

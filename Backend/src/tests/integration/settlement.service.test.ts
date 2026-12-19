@@ -15,6 +15,7 @@ import {
   createBill,
   createContract,
   createDeposit,
+  createHandoverRecord,
   createHouse,
   createRefundTransfer,
   createRoom,
@@ -59,6 +60,11 @@ const setup = async (options: SetupOptions = {}) => {
     contractId: contract,
     status: 'converted',
   });
+  const moveOutHandover = await createHandoverRecord(sequelize, contract, {
+    type: 'move_out',
+    tenantSignedAt: new Date(),
+    landlordSignedAt: new Date(),
+  });
 
   let finalBillId: number | null = null;
 
@@ -78,7 +84,16 @@ const setup = async (options: SetupOptions = {}) => {
     );
   }
 
-  return { landlord, tenant, house, room, contract, deposit, finalBillId };
+  return {
+    landlord,
+    tenant,
+    house,
+    room,
+    contract,
+    deposit,
+    finalBillId,
+    moveOutHandover,
+  };
 };
 
 const getRoom = async (roomId: number) =>
@@ -255,6 +270,70 @@ describe('settlement.service', () => {
     await expect(
       completeSettlement(landlord, settlement.id, context),
     ).rejects.toMatchObject({ code: 'CONTRACT_INVALID_STATE' });
+  });
+
+  it('rejects completion when the move-out handover is missing', async () => {
+    const { landlord, contract, finalBillId, moveOutHandover } = await setup({
+      finalBill: { totalAmount: '0.00' },
+    });
+    const settlement = await createSettlement(
+      landlord,
+      contract,
+      { finalBillId },
+      context,
+    );
+    await confirmSettlement(landlord, settlement.id, context);
+    await finishContract(contract);
+    await sequelize.query('DELETE FROM handover_records WHERE id = ?', {
+      replacements: [moveOutHandover],
+      type: QueryTypes.DELETE,
+    });
+
+    await expect(
+      completeSettlement(landlord, settlement.id, context),
+    ).rejects.toMatchObject({ code: 'SETTLEMENT_NOT_READY' });
+  });
+
+  it('rejects completion until both parties sign the move-out handover', async () => {
+    const { landlord, contract, finalBillId, moveOutHandover } = await setup({
+      depositAmount: '3000000.00',
+      finalBill: { totalAmount: '3000000.00' },
+    });
+    const settlement = await createSettlement(
+      landlord,
+      contract,
+      { finalBillId },
+      context,
+    );
+    await confirmSettlement(landlord, settlement.id, context);
+    await finishContract(contract);
+    await updateRow(sequelize, 'handover_records', moveOutHandover, {
+      tenantSignedAt: null,
+    });
+
+    await expect(
+      completeSettlement(landlord, settlement.id, context),
+    ).rejects.toMatchObject({ code: 'SETTLEMENT_NOT_READY' });
+
+    await updateRow(sequelize, 'handover_records', moveOutHandover, {
+      landlordSignedAt: null,
+    });
+
+    await expect(
+      completeSettlement(landlord, settlement.id, context),
+    ).rejects.toMatchObject({ code: 'SETTLEMENT_NOT_READY' });
+
+    await updateRow(sequelize, 'handover_records', moveOutHandover, {
+      tenantSignedAt: new Date(),
+      landlordSignedAt: new Date(),
+    });
+    const completed = await completeSettlement(
+      landlord,
+      settlement.id,
+      context,
+    );
+
+    expect(completed.status).toBe('completed');
   });
 
   it('offsets across every outstanding bill of the contract', async () => {

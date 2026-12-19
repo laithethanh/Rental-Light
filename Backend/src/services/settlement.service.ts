@@ -7,6 +7,7 @@ import {
   ContractSettlement,
   Deposit,
   DepositRefundTransfer,
+  HandoverRecord,
   MoveOutRequest,
   Payment,
   PaymentAllocation,
@@ -576,6 +577,26 @@ export const completeSettlement = async (
       )
     ) {
       throw appError('CONTRACT_INVALID_STATE');
+    }
+
+    const moveOutHandover = (await HandoverRecord.findOne({
+      where: { contractId: contract.id, type: 'move_out' },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })) as unknown as {
+      tenantSignedAt: Date | null;
+      landlordSignedAt: Date | null;
+    } | null;
+
+    if (
+      moveOutHandover === null ||
+      moveOutHandover.tenantSignedAt === null ||
+      moveOutHandover.landlordSignedAt === null
+    ) {
+      throw appError('SETTLEMENT_NOT_READY', {
+        message:
+          'Cần hoàn tất biên bản bàn giao trả phòng có đủ chữ ký của người thuê và chủ trọ trước khi hoàn tất quyết toán.',
+      });
     }
 
     if (settlement.finalBillId === null) {

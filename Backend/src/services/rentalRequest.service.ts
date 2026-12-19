@@ -81,6 +81,7 @@ export interface RentalRequestView {
   note: string | null;
   status: RentalRequestStatus;
   rejectReason: string | null;
+  allowDirectPayment: boolean;
   handledBy: number | null;
   handledAt: Date | null;
   createdAt: Date;
@@ -140,6 +141,8 @@ const toView = (row: repository.RentalRequestTenantRow): RentalRequestView => ({
   note: row.note,
   status: row.status,
   rejectReason: row.rejectReason,
+  allowDirectPayment:
+    row.allowDirectPayment === true || Number(row.allowDirectPayment) === 1,
   handledBy: row.handledBy,
   handledAt: row.handledAt,
   createdAt: row.createdAt,
@@ -220,7 +223,7 @@ const loadContext = async (
   }
 
   const house = (await House.findByPk(room.houseId, {
-    attributes: ['id', 'name', 'slug', 'address', 'landlordId', 'listingStatus'],
+    attributes: ['id', 'name', 'slug', 'address', 'landlordId', 'listingStatus', 'allowDirectPayment'],
     transaction,
   })) as HouseInstance | null;
 
@@ -261,7 +264,7 @@ export const createRentalRequest = async (
     }
 
     const house = (await House.findByPk(room.houseId, {
-      attributes: ['id', 'name', 'slug', 'address', 'landlordId', 'listingStatus'],
+      attributes: ['id', 'name', 'slug', 'address', 'landlordId', 'listingStatus', 'allowDirectPayment'],
       transaction,
     })) as HouseInstance | null;
 
@@ -328,6 +331,7 @@ export const createRentalRequest = async (
       houseName: house.name,
       houseSlug: house.slug,
       houseAddress: house.address,
+      allowDirectPayment: house.allowDirectPayment,
     });
     });
   } catch (error) {
@@ -479,6 +483,7 @@ const applyTransition = async (
       houseName: house.name,
       houseSlug: house.slug,
       houseAddress: house.address,
+      allowDirectPayment: house.allowDirectPayment,
     });
   });
 

@@ -102,11 +102,15 @@ const decodeCursor = (cursor: string): repository.DepositCursor => {
   return { createdAt: new Date(rawDate), id };
 };
 
+const isDirectPaymentAllowed = (row: repository.DepositRow): boolean =>
+  row.allowDirectPayment === true || Number(row.allowDirectPayment) === 1;
+
 const toListView = (row: repository.DepositRow) => ({
   id: row.id,
   depositCode: row.depositCode,
   amount: formatMoney(row.amount),
   status: row.status,
+  allowDirectPayment: isDirectPaymentAllowed(row),
   expiredAt: row.expiredAt,
   refundAmount: formatMoney(row.refundAmount),
   forfeitedAmount: formatMoney(row.forfeitedAmount),
@@ -139,6 +143,14 @@ const readPlainAccountNumber = (stored: string): string =>
 const buildPaymentInstruction = async (
   row: repository.DepositRow,
 ): Promise<Record<string, string> | null> => {
+  if (
+    !isDirectPaymentAllowed(row) ||
+    row.status !== 'pending' ||
+    row.expiredAt.getTime() <= Date.now()
+  ) {
+    return null;
+  }
+
   if (row.defaultBankAccountId === null) {
     return null;
   }
@@ -410,12 +422,16 @@ export const createRoomDeposit = async (
     await assertRoomBookable(room, transaction);
 
     const house = (await House.findByPk(room.houseId, {
-      attributes: ['id', 'name', 'landlordId'],
+      attributes: ['id', 'name', 'landlordId', 'allowDirectPayment'],
       transaction,
     })) as HouseInstance | null;
 
     if (house === null) {
       throw appError('HOUSE_NOT_FOUND');
+    }
+
+    if (!house.allowDirectPayment) {
+      throw appError('PAYMENT_MODE_NOT_ALLOWED');
     }
 
     let deposit: DepositInstance;
@@ -514,12 +530,16 @@ export const createHouseDeposit = async (
     }
 
     const house = (await House.findByPk(houseId, {
-      attributes: ['id', 'name', 'landlordId'],
+      attributes: ['id', 'name', 'landlordId', 'allowDirectPayment'],
       transaction,
     })) as HouseInstance | null;
 
     if (house === null) {
       throw appError('HOUSE_NOT_FOUND');
+    }
+
+    if (!house.allowDirectPayment) {
+      throw appError('PAYMENT_MODE_NOT_ALLOWED');
     }
 
     const tenant = (await User.findOne({

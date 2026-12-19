@@ -211,6 +211,11 @@ function DepositPaymentContent({
           Thời hạn giữ phòng đã kết thúc nên bạn không thể thanh toán khoản cọc
           này. Vui lòng đặt cọc lại nếu phòng vẫn còn trống.
         </Alert>
+      ) : !deposit.allowDirectPayment ? (
+        <Alert variant="warning" title="Chủ trọ đang tắt thanh toán trực tiếp">
+          Toà nhà này hiện chưa nhận thanh toán cọc qua hệ thống. Vui lòng liên
+          hệ chủ trọ để được hướng dẫn.
+        </Alert>
       ) : instruction === null ? (
         <Alert variant="warning" title="Chưa có thông tin nhận tiền">
           Chủ trọ chưa cấu hình tài khoản nhận cọc. Vui lòng liên hệ chủ trọ để

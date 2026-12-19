@@ -293,8 +293,8 @@ export function MoveOutPage({ initialContractId }: MoveOutPageProps) {
         />
         <EmptyState
           icon={<LogOut className="size-6" aria-hidden />}
-          title="Bạn không có hợp đồng đang hiệu lực"
-          description="Chỉ có thể yêu cầu trả phòng khi bạn đang thuê với hợp đồng còn hiệu lực. Hãy kiểm tra hợp đồng hoặc liên hệ chủ nhà nếu cần hỗ trợ."
+          title="Bạn không thể gửi yêu cầu trả phòng"
+          description="Chỉ người đứng tên hợp đồng (người đại diện) đang có hợp đồng còn hiệu lực mới có thể gửi yêu cầu trả phòng. Nếu bạn ở ghép, hãy nhờ người đại diện gửi yêu cầu."
           action={
             <Button
               nativeButton={false}

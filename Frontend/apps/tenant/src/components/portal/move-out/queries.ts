@@ -2,10 +2,12 @@
 
 import type { ContractSummary, MoveOutRequest, Settlement } from "@repo/types";
 import { useApiQuery } from "@/hooks/use-api-query";
+import { useSession } from "@/hooks/use-session";
 import { contractApi, moveOutApi } from "@/lib/api-domains";
 
 export const moveOutQueryKeys = {
-  activeContracts: () => ["move-out", "active-contracts"] as const,
+  activeContracts: (userId: number) =>
+    ["move-out", "active-contracts", userId] as const,
   requests: (contractId: number) =>
     ["move-out", "requests", contractId] as const,
   settlement: (contractId: number) =>
@@ -13,8 +15,11 @@ export const moveOutQueryKeys = {
 };
 
 export function useActiveContractsForMoveOut() {
+  const { user } = useSession();
+  const userId = user?.id ?? null;
+
   return useApiQuery<ContractSummary[]>(
-    moveOutQueryKeys.activeContracts(),
+    moveOutQueryKeys.activeContracts(userId ?? 0),
     async () => {
       const page = await contractApi.listMine({
         status: "active",
@@ -22,9 +27,9 @@ export function useActiveContractsForMoveOut() {
         limit: 20,
       });
 
-      return page.data;
+      return page.data.filter((contract) => contract.tenant.id === userId);
     },
-    { staleTime: 60_000 },
+    { enabled: userId !== null, staleTime: 60_000 },
   );
 }
 

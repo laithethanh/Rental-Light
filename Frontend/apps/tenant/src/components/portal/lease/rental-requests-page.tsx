@@ -61,10 +61,11 @@ const toStatus = (value: string): RentalRequestStatus | undefined =>
       : undefined;
 
 const canCancelRequest = (status: RentalRequestStatus): boolean =>
-  status === "pending" || status === "confirmed";
+  status === "pending" || status === "confirmed" || status === "viewed";
 
-const canDepositRequest = (status: RentalRequestStatus): boolean =>
-  status === "confirmed" || status === "viewed";
+const canDepositRequest = (request: RentalRequest): boolean =>
+  (request.status === "confirmed" || request.status === "viewed") &&
+  request.allowDirectPayment;
 
 export function RentalRequestsPage() {
   const [statusValue, setStatusValue] = useState("");
@@ -303,7 +304,7 @@ function RentalRequestCard({
           <Button variant="outline" size="lg" className="h-9" onClick={onOpen}>
             Xem chi tiết
           </Button>
-          {canDepositRequest(request.status) && (
+          {canDepositRequest(request) && (
             <Button
               size="lg"
               className="h-9"
@@ -492,7 +493,15 @@ function RentalRequestDetailDialog({
             <Timeline items={buildTimeline(request)} />
           </div>
 
-          {canDepositRequest(request.status) && (
+          {(request.status === "confirmed" || request.status === "viewed") &&
+            !request.allowDirectPayment && (
+              <p className="mt-4 rounded-xl border border-border bg-muted/60 px-3.5 py-3 text-xs text-muted-foreground">
+                Chủ trọ đang tắt đặt cọc trực tuyến cho nhà này. Vui lòng liên hệ
+                chủ trọ để được hướng dẫn giữ phòng.
+              </p>
+            )}
+
+          {canDepositRequest(request) && (
             <Button
               className="mt-5 h-10 w-full"
               disabled={depositLoading}

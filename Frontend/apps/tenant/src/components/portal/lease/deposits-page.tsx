@@ -271,7 +271,7 @@ function DepositCard({
           <Button variant="outline" size="lg" className="h-9" onClick={onOpen}>
             Xem chi tiết
           </Button>
-          {isPending && !expired && (
+          {isPending && !expired && deposit.allowDirectPayment && (
             <Button size="lg" className="h-9" onClick={onPay}>
               Thanh toán cọc
             </Button>

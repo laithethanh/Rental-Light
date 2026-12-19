@@ -33,6 +33,7 @@ export interface RentalRequestTenantRow {
   houseName: string;
   houseSlug: string;
   houseAddress: string;
+  allowDirectPayment: boolean | number;
 }
 
 export interface RentalRequestHouseRow {
@@ -54,6 +55,7 @@ export interface RentalRequestHouseRow {
   houseName: string;
   houseSlug: string;
   houseAddress: string;
+  allowDirectPayment: boolean | number;
   tenantId: number;
   tenantName: string | null;
   tenantPhone: string | null;
@@ -110,7 +112,8 @@ const baseSelect = `
          rr.expectedMoveInDate, rr.note, rr.status, rr.rejectReason,
          rr.handledBy, rr.handledAt, rr.createdAt, rr.updatedAt,
          r.roomNumber, r.priceRoom, r.houseId,
-         h.name AS houseName, h.slug AS houseSlug, h.address AS houseAddress
+         h.name AS houseName, h.slug AS houseSlug, h.address AS houseAddress,
+         h.allowDirectPayment
     FROM rental_requests rr
     JOIN rooms r ON r.id = rr.roomId AND r.deletedAt IS NULL
     JOIN houses h ON h.id = r.houseId AND h.deletedAt IS NULL
@@ -142,6 +145,7 @@ export const listRentalRequestsForHouse = async (
             rr.handledBy, rr.handledAt, rr.createdAt, rr.updatedAt,
             r.roomNumber, r.priceRoom, r.houseId,
             h.name AS houseName, h.slug AS houseSlug, h.address AS houseAddress,
+            h.allowDirectPayment,
             rr.userId AS tenantId, u.fullName AS tenantName,
             CASE
               WHEN rr.status IN ('confirmed', 'viewed', 'no_show', 'completed')

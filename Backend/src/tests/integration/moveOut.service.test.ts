@@ -20,6 +20,7 @@ import {
   createBill,
   createContract,
   createDeposit,
+  createHandoverRecord,
   createHouse,
   createMoveOutRequest as seedMoveOutRequest,
   createRoom,
@@ -259,6 +260,11 @@ describe('moveOut.service', () => {
     );
     await confirmSettlement(landlord, settlement.id, context);
     await updateRow(sequelize, 'contracts', contract, { status: 'finished' });
+    await createHandoverRecord(sequelize, contract, {
+      type: 'move_out',
+      tenantSignedAt: new Date(),
+      landlordSignedAt: new Date(),
+    });
     await completeSettlement(landlord, settlement.id, context);
 
     expect(await getRequestStatus(approved)).toBe('completed');

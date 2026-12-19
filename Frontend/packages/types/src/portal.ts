@@ -147,6 +147,7 @@ export interface RentalRequest {
   note: string | null;
   status: RentalRequestStatus;
   rejectReason: string | null;
+  allowDirectPayment: boolean;
   handledBy: number | null;
   handledAt: string | null;
   createdAt: string;
@@ -158,6 +159,7 @@ export interface Deposit {
   depositCode: string;
   amount: string;
   status: DepositStatus;
+  allowDirectPayment: boolean;
   expiredAt: string;
   refundAmount: string;
   forfeitedAmount: string;
