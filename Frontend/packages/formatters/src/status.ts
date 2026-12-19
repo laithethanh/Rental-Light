@@ -140,6 +140,13 @@ const USER: Record<string, StatusMeta> = {
   locked: { label: "Đã khoá", variant: "red" },
 };
 
+const REPORT: Record<string, StatusMeta> = {
+  open: { label: "Mới", variant: "yellow" },
+  reviewing: { label: "Đang xử lý", variant: "indigo" },
+  resolved: { label: "Đã giải quyết", variant: "green" },
+  dismissed: { label: "Đã bỏ qua", variant: "gray" },
+};
+
 const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   bill: BILL,
   payment: PAYMENT,
@@ -158,6 +165,7 @@ const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   subscription_invoice: SUBSCRIPTION_INVOICE,
   landlord_kyc: LANDLORD_KYC,
   user: USER,
+  report: REPORT,
 };
 
 export function getStatusMeta(domain: StatusDomain, status: string): StatusMeta {
