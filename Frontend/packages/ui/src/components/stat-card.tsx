@@ -26,6 +26,7 @@ export interface StatCardProps {
   icon?: ReactNode;
   tone?: StatCardTone;
   trend?: ReactNode;
+  footer?: ReactNode;
   className?: string;
 }
 
@@ -36,6 +37,7 @@ export function StatCard({
   icon,
   tone = "default",
   trend,
+  footer,
   className,
 }: StatCardProps) {
   return (
@@ -67,11 +69,21 @@ export function StatCard({
         ) : null}
       </div>
       {hint !== undefined || trend !== undefined ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div
+          className={cn(
+            "mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground",
+            footer !== undefined && "mb-3",
+          )}
+        >
           {trend !== undefined ? (
             <span className="font-medium text-foreground">{trend}</span>
           ) : null}
           {hint !== undefined ? <span>{hint}</span> : null}
+        </div>
+      ) : null}
+      {footer !== undefined ? (
+        <div className="mt-auto border-t border-border pt-3 text-xs text-muted-foreground">
+          {footer}
         </div>
       ) : null}
     </div>
