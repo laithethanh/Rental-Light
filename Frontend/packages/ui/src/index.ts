@@ -140,6 +140,13 @@ export {
   type RatingStarsProps,
 } from "./components/rating-stars";
 export { JsonDiff, type JsonDiffProps } from "./components/json-diff";
+export {
+  JsonViewer,
+  REDACTED_VALUE,
+  SENSITIVE_KEY_PATTERN,
+  redactSensitiveData,
+  type JsonViewerProps,
+} from "./components/json-viewer";
 export { Avatar, type AvatarProps } from "./components/avatar";
 export { MoneyText, type MoneyTextProps } from "./components/money-text";
 export {

@@ -11,6 +11,7 @@ export interface SearchInputProps {
   inputClassName?: string;
   ariaLabel?: string;
   disabled?: boolean;
+  maxLength?: number;
 }
 
 export function SearchInput({
@@ -22,6 +23,7 @@ export function SearchInput({
   inputClassName,
   ariaLabel,
   disabled = false,
+  maxLength,
 }: SearchInputProps) {
   const inputId = useId();
   const [draft, setDraft] = useState(value);
@@ -60,9 +62,16 @@ export function SearchInput({
         type="search"
         value={draft}
         disabled={disabled}
+        maxLength={maxLength}
         placeholder={placeholder}
         aria-label={ariaLabel ?? placeholder}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) =>
+          setDraft(
+            maxLength === undefined
+              ? event.target.value
+              : event.target.value.slice(0, maxLength),
+          )
+        }
         className={cn(
           "h-9 w-full rounded-lg border border-input bg-card pr-8 pl-9 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60 [&::-webkit-search-cancel-button]:appearance-none",
           inputClassName,
