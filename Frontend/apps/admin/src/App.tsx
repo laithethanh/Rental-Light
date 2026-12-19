@@ -18,7 +18,7 @@ import { LoginPage } from "./pages/login-page";
 import { NotFoundPage } from "./pages/not-found-page";
 import { ReportDetailPage } from "./pages/report-detail-page";
 import { ReportsPage } from "./pages/reports-page";
-import { ReviewsPage } from "./pages/reviews-page";
+import { AdminReviewsPage } from "./pages/reviews-page";
 import { RolesPage } from "./pages/roles-page";
 import { SettingsPage } from "./pages/settings-page";
 import { UserDetailPage } from "./pages/user-detail-page";
@@ -161,7 +161,7 @@ export default function App() {
           path="reviews"
           element={
             <RequirePermission code={PERMISSION_CODES.REVIEW_MODERATE}>
-              <ReviewsPage />
+              <AdminReviewsPage />
             </RequirePermission>
           }
         />

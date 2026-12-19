@@ -147,6 +147,11 @@ const REPORT: Record<string, StatusMeta> = {
   dismissed: { label: "Đã bỏ qua", variant: "gray" },
 };
 
+const REVIEW: Record<string, StatusMeta> = {
+  visible: { label: "Hiển thị", variant: "green" },
+  hidden: { label: "Đang ẩn", variant: "gray" },
+};
+
 const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   bill: BILL,
   payment: PAYMENT,
@@ -166,6 +171,7 @@ const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   landlord_kyc: LANDLORD_KYC,
   user: USER,
   report: REPORT,
+  review: REVIEW,
 };
 
 export function getStatusMeta(domain: StatusDomain, status: string): StatusMeta {
