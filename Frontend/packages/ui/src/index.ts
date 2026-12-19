@@ -11,6 +11,15 @@ export {
   type IconButtonVariant,
 } from "./components/icon-button";
 export {
+  MoneyInput,
+  formatMoneyInputDisplay,
+  type MoneyInputProps,
+} from "./components/money-input";
+export {
+  Switch,
+  type SwitchProps,
+} from "./components/switch";
+export {
   Field,
   Select,
   Textarea,

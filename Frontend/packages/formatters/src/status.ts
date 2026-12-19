@@ -109,6 +109,11 @@ const LISTING_ORDER: Record<string, StatusMeta> = {
   canceled: { label: "Đã huỷ", variant: "gray" },
 };
 
+const LISTING_PACKAGE: Record<string, StatusMeta> = {
+  active: { label: "Đang bán", variant: "green" },
+  inactive: { label: "Tạm ẩn", variant: "gray" },
+};
+
 const SUBSCRIPTION: Record<string, StatusMeta> = {
   active: { label: "Đang hoạt động", variant: "green" },
   warning: { label: "Sắp đến hạn", variant: "yellow" },
@@ -148,6 +153,7 @@ const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   refund_transfer: REFUND_TRANSFER,
   listing: LISTING,
   listing_order: LISTING_ORDER,
+  listing_package: LISTING_PACKAGE,
   subscription: SUBSCRIPTION,
   subscription_invoice: SUBSCRIPTION_INVOICE,
   landlord_kyc: LANDLORD_KYC,

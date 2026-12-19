@@ -11,3 +11,4 @@ export * from "./portal/maintenance";
 export * from "./portal/move-out";
 export * from "./portal/payment";
 export * from "./portal/rental-request";
+export * from "./admin/listing-catalog";

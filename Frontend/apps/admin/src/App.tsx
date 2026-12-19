@@ -3,6 +3,8 @@ import { Route, Routes } from "react-router-dom";
 import { AdminShell } from "./components/admin-shell";
 import { RequirePermission } from "./components/require-permission";
 import { ActivityLogsPage } from "./pages/activity-logs-page";
+import { AdminOrdersPage } from "./pages/admin-orders-page";
+import { AdminPackagesPage } from "./pages/admin-packages-page";
 import { DashboardPage } from "./pages/dashboard-page";
 import { HouseDetailPage } from "./pages/house-detail-page";
 import { HousesPage } from "./pages/houses-page";
@@ -12,8 +14,6 @@ import { ListingDetailPage } from "./pages/listing-detail-page";
 import { ListingsPage } from "./pages/listings-page";
 import { LoginPage } from "./pages/login-page";
 import { NotFoundPage } from "./pages/not-found-page";
-import { OrdersPage } from "./pages/orders-page";
-import { PackagesPage } from "./pages/packages-page";
 import { ReportDetailPage } from "./pages/report-detail-page";
 import { ReportsPage } from "./pages/reports-page";
 import { ReviewsPage } from "./pages/reviews-page";
@@ -113,7 +113,7 @@ export default function App() {
           path="orders"
           element={
             <RequirePermission code={PERMISSION_CODES.LISTING_MODERATE}>
-              <OrdersPage />
+              <AdminOrdersPage />
             </RequirePermission>
           }
         />
@@ -121,7 +121,7 @@ export default function App() {
           path="packages"
           element={
             <RequirePermission code={PERMISSION_CODES.LISTING_PRICE_MANAGE}>
-              <PackagesPage />
+              <AdminPackagesPage />
             </RequirePermission>
           }
         />

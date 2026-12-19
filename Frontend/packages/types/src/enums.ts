@@ -162,6 +162,7 @@ export const STATUS_DOMAINS = [
   "refund_transfer",
   "listing",
   "listing_order",
+  "listing_package",
   "subscription",
   "subscription_invoice",
   "landlord_kyc",

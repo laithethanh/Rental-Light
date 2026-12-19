@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import { Fragment, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { EmptyState } from "./empty-state";
 import { TableSkeleton } from "./table-skeleton";
@@ -25,6 +25,8 @@ export interface DataTableProps<T> {
   className?: string;
   ariaLabel?: string;
   getRowClassName?: (row: T) => string | undefined;
+  renderExpandedRow?: (row: T) => ReactNode;
+  isRowExpanded?: (row: T) => boolean;
 }
 
 const ALIGN_CLASS = {
@@ -51,6 +53,8 @@ export function DataTable<T>({
   className,
   ariaLabel = "Danh sách dữ liệu",
   getRowClassName,
+  renderExpandedRow,
+  isRowExpanded,
 }: DataTableProps<T>) {
   if (loading) {
     return (
@@ -140,39 +144,61 @@ export function DataTable<T>({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, index) => (
-                <tr
-                  key={rowKey(row, index)}
-                  tabIndex={onRowClick === undefined ? undefined : 0}
-                  onClick={
-                    onRowClick === undefined
-                      ? undefined
-                      : () => onRowClick(row)
-                  }
-                  onKeyDown={(event) => handleRowKeyDown(event, row)}
-                  className={cn(
-                    "h-12 border-b border-border/70 transition-colors last:border-b-0 even:bg-muted/20",
-                    onRowClick !== undefined &&
-                      "cursor-pointer hover:bg-secondary/60 focus-visible:bg-secondary/60 focus-visible:outline-none",
-                    getRowClassName?.(row),
-                  )}
-                >
-                  {columns.map((column) => (
-                    <td
-                      key={column.key}
+              {rows.map((row, index) => {
+                const expandedContent =
+                  isRowExpanded?.(row) === true
+                    ? renderExpandedRow?.(row)
+                    : undefined;
+
+                return (
+                  <Fragment key={rowKey(row, index)}>
+                    <tr
+                      tabIndex={onRowClick === undefined ? undefined : 0}
+                      onClick={
+                        onRowClick === undefined
+                          ? undefined
+                          : () => onRowClick(row)
+                      }
+                      onKeyDown={(event) => handleRowKeyDown(event, row)}
                       className={cn(
-                        "px-4 py-2.5 align-middle text-foreground",
-                        ALIGN_CLASS[column.align ?? "left"],
-                        column.hideBelow !== undefined &&
-                          HIDE_BELOW_CLASS[column.hideBelow],
-                        column.className,
+                        "h-12 border-b border-border/70 transition-colors last:border-b-0 even:bg-muted/20",
+                        expandedContent !== undefined &&
+                          expandedContent !== null &&
+                          "border-b-0",
+                        onRowClick !== undefined &&
+                          "cursor-pointer hover:bg-secondary/60 focus-visible:bg-secondary/60 focus-visible:outline-none",
+                        getRowClassName?.(row),
                       )}
                     >
-                      {column.cell(row)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
+                      {columns.map((column) => (
+                        <td
+                          key={column.key}
+                          className={cn(
+                            "px-4 py-2.5 align-middle text-foreground",
+                            ALIGN_CLASS[column.align ?? "left"],
+                            column.hideBelow !== undefined &&
+                              HIDE_BELOW_CLASS[column.hideBelow],
+                            column.className,
+                          )}
+                        >
+                          {column.cell(row)}
+                        </td>
+                      ))}
+                    </tr>
+                    {expandedContent !== undefined &&
+                    expandedContent !== null ? (
+                      <tr className="border-b border-border/70 last:border-b-0">
+                        <td
+                          colSpan={columns.length}
+                          className="bg-muted/30 px-4 py-4 align-top"
+                        >
+                          {expandedContent}
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -183,6 +209,10 @@ export function DataTable<T>({
           const visibleColumns = columns.filter(
             (column) => column.hideBelow === undefined,
           );
+          const expandedContent =
+            isRowExpanded?.(row) === true
+              ? renderExpandedRow?.(row)
+              : undefined;
 
           return (
             <div
@@ -215,6 +245,12 @@ export function DataTable<T>({
                   </div>
                 ))}
               </dl>
+              {expandedContent !== undefined &&
+              expandedContent !== null ? (
+                <div className="mt-3 border-t border-border/70 pt-3 text-left">
+                  {expandedContent}
+                </div>
+              ) : null}
             </div>
           );
         })}
