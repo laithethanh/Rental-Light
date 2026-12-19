@@ -2,9 +2,12 @@ export type SubscriptionStatus = "active" | "warning" | "locked" | "canceled";
 
 export type SubscriptionInvoiceStatus = "pending" | "paid" | "overdue" | "canceled";
 
+export type SubscriptionInvoiceKind = "regular" | "adjustment";
+
 export interface SubscriptionInvoice {
   id: number;
   subscriptionId: number;
+  kind: SubscriptionInvoiceKind;
   periodStart: string;
   periodEnd: string;
   roomCount: number;

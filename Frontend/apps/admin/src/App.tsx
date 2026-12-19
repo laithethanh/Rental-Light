@@ -5,6 +5,8 @@ import { RequirePermission } from "./components/require-permission";
 import { ActivityLogsPage } from "./pages/activity-logs-page";
 import { AdminOrdersPage } from "./pages/admin-orders-page";
 import { AdminPackagesPage } from "./pages/admin-packages-page";
+import { AdminSubscriptionInvoicesPage } from "./pages/admin-subscription-invoices-page";
+import { AdminSubscriptionsPage } from "./pages/admin-subscriptions-page";
 import { DashboardPage } from "./pages/dashboard-page";
 import { HouseDetailPage } from "./pages/house-detail-page";
 import { HousesPage } from "./pages/houses-page";
@@ -19,8 +21,6 @@ import { ReportsPage } from "./pages/reports-page";
 import { ReviewsPage } from "./pages/reviews-page";
 import { RolesPage } from "./pages/roles-page";
 import { SettingsPage } from "./pages/settings-page";
-import { SubscriptionInvoicesPage } from "./pages/subscription-invoices-page";
-import { SubscriptionsPage } from "./pages/subscriptions-page";
 import { UserDetailPage } from "./pages/user-detail-page";
 import { UsersPage } from "./pages/users-page";
 
@@ -129,7 +129,7 @@ export default function App() {
           path="subscriptions"
           element={
             <RequirePermission code={PERMISSION_CODES.SUBSCRIPTION_MANAGE}>
-              <SubscriptionsPage />
+              <AdminSubscriptionsPage />
             </RequirePermission>
           }
         />
@@ -137,7 +137,7 @@ export default function App() {
           path="subscription-invoices"
           element={
             <RequirePermission code={PERMISSION_CODES.SUBSCRIPTION_MANAGE}>
-              <SubscriptionInvoicesPage />
+              <AdminSubscriptionInvoicesPage />
             </RequirePermission>
           }
         />
