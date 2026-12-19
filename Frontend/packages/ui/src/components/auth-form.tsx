@@ -278,6 +278,7 @@ export function AuthErrorBanner({ message }: { message?: string | null }) {
   return (
     <div
       role="alert"
+      aria-live="assertive"
       className="animate-auth-rise flex items-start gap-2.5 rounded-xl border border-destructive/25 bg-destructive/10 px-3.5 py-3 text-sm font-medium text-destructive"
     >
       <AlertCircle

@@ -155,6 +155,10 @@ export {
   type DateTimeTextProps,
 } from "./components/date-time-text";
 export {
+  ErrorBoundary,
+  type ErrorBoundaryProps,
+} from "./components/error-boundary";
+export {
   ErrorState,
   type ErrorStateProps,
 } from "./components/error-state";

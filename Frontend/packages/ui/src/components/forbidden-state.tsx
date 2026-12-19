@@ -33,12 +33,7 @@ export function ForbiddenState({
       </span>
       <h2 className="mt-3 text-base font-semibold text-foreground">{title}</h2>
       <p className="mt-1 max-w-md text-sm leading-relaxed text-muted-foreground">
-        {description ?? (
-          <>
-            Tài khoản của bạn không được phép truy cập trang này. Vui lòng liên
-            hệ quản trị viên nếu bạn cho rằng đây là nhầm lẫn.
-          </>
-        )}
+        {description ?? "Tài khoản của bạn không được phép xem mục này."}
       </p>
       {permission !== undefined ? (
         <p className="mt-3 text-xs text-muted-foreground">

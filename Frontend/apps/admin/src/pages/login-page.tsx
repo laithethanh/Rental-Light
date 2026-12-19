@@ -126,10 +126,15 @@ export function LoginPage() {
   if (session.status === "authenticated" && status !== "success") {
     if (permissions.isLoading) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-background px-4">
-          <p className="text-sm text-muted-foreground">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex min-h-screen items-center justify-center bg-background px-4"
+        >
+          <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
             Đang kiểm tra quyền truy cập…
-          </p>
+          </span>
         </div>
       );
     }
@@ -199,7 +204,11 @@ export function LoginPage() {
           </div>
 
           {status === "success" ? (
-            <div className="animate-auth-pop py-8 text-center">
+            <div
+              role="status"
+              aria-live="polite"
+              className="animate-auth-pop py-8 text-center"
+            >
               <div className="relative mx-auto grid size-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                 <span className="animate-auth-ping absolute inset-0 rounded-full bg-emerald-500/25" />
                 <CheckCircle2
@@ -310,8 +319,8 @@ export function LoginPage() {
                   aria-hidden
                 />
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Chỉ tài khoản có quyền quản trị mới truy cập được. Phiên đăng
-                  nhập được mã hoá và giám sát.
+                  Chỉ tài khoản có quyền quản trị mới truy cập được. Thao tác
+                  quản trị được ghi nhật ký.
                 </p>
               </div>
             </>

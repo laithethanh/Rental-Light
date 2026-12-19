@@ -1,5 +1,5 @@
 import { ApiError, getApiErrorMessage } from "@repo/api-client";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { RefreshCw, TriangleAlert } from "lucide-react";
 import { cn } from "../lib/cn";
 import { Button } from "./button";
 import { ForbiddenState } from "./forbidden-state";
@@ -63,7 +63,7 @@ export function ErrorState({ error, onRetry, className }: ErrorStateProps) {
         aria-hidden
         className="grid size-12 place-items-center rounded-2xl bg-status-yellow-bg text-status-yellow-fg"
       >
-        <AlertTriangle className="size-5" strokeWidth={1.8} />
+        <TriangleAlert className="size-5" strokeWidth={1.8} />
       </span>
       <h2 className="mt-3 text-base font-semibold text-foreground">{title}</h2>
       <p className="mt-1 max-w-md text-sm leading-relaxed text-muted-foreground">

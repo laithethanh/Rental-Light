@@ -1,4 +1,12 @@
-import { Avatar, Button, ErrorState, IconButton, Sheet, Skeleton } from "@repo/ui";
+import {
+  Avatar,
+  Button,
+  ErrorBoundary,
+  ErrorState,
+  IconButton,
+  Sheet,
+  Skeleton,
+} from "@repo/ui";
 import { BrandMark } from "@repo/ui/brand";
 import {
   LogoutConfirmDialog,
@@ -10,6 +18,7 @@ import { PERMISSION_CODES } from "@repo/types";
 import {
   ChevronDown,
   ChevronRight,
+  Loader2,
   LogOut,
   Menu,
   Moon,
@@ -157,6 +166,27 @@ function SidebarContent({
           <LogOut className="size-4" strokeWidth={1.8} aria-hidden />
           Đăng xuất
         </button>
+      </div>
+    </div>
+  );
+}
+
+function SessionLoadingSplash() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4"
+    >
+      <div className="flex items-center gap-2.5">
+        <BrandMark className="size-10 shrink-0" />
+        <span className="text-lg font-semibold tracking-tight text-foreground">
+          Rental <span className="text-admin-accent-strong">Light</span>
+        </span>
+      </div>
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" aria-hidden />
+        Đang kiểm tra phiên đăng nhập…
       </div>
     </div>
   );
@@ -328,7 +358,7 @@ export function AdminShell() {
   const visibleGroups = filterNavGroups(permissions.has);
 
   if (session.status === "loading") {
-    return <ShellSkeleton />;
+    return <SessionLoadingSplash />;
   }
 
   if (session.status === "guest") {
@@ -546,7 +576,9 @@ export function AdminShell() {
             tabIndex={-1}
             className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 outline-none sm:px-6 md:py-6"
           >
-            <Outlet />
+            <ErrorBoundary key={location.pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </main>
         </div>
       </div>

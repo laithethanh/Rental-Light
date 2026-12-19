@@ -1,30 +1,27 @@
 import {
+  ClipboardCheck,
+  Flag,
   LockKeyhole,
-  Package,
-  Radar,
-  Settings2,
+  Receipt,
   ShieldCheck,
 } from "lucide-react";
 import { AdminBrand } from "./admin-brand";
 
 const PILLARS = [
   {
-    icon: ShieldCheck,
-    title: "Kiểm duyệt tin đăng",
-    description:
-      "Duyệt hoặc từ chối tin trước khi công khai đến người thuê.",
+    icon: ClipboardCheck,
+    title: "Duyệt nhà & tin đăng",
+    description: "Kiểm duyệt nhà ở và tin đăng trước khi hiển thị công khai.",
   },
   {
-    icon: Package,
-    title: "Gói đăng tin & phí quản lý",
-    description:
-      "Theo dõi đơn đăng tin, hoá đơn và dòng tiền của chủ trọ.",
+    icon: Receipt,
+    title: "Phí quản lý & hoá đơn",
+    description: "Theo dõi gói đăng tin, hoá đơn và dòng tiền của chủ trọ.",
   },
   {
-    icon: Settings2,
-    title: "Cấu hình hệ thống",
-    description:
-      "Điều chỉnh chính sách vận hành và tham số toàn nền tảng.",
+    icon: Flag,
+    title: "Kiểm duyệt cộng đồng",
+    description: "Xử lý báo cáo và đánh giá để giữ chất lượng nền tảng.",
   },
 ] as const;
 
@@ -70,15 +67,16 @@ export function AdminBrandPanel() {
 
         <div>
           <span className="animate-auth-rise auth-delay-1 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-white/80 backdrop-blur">
-            <span className="relative flex size-1.5">
-              <span className="animate-auth-ping absolute inline-flex size-full rounded-full bg-emerald-400" />
-              <span className="relative inline-flex size-1.5 rounded-full bg-emerald-400" />
-            </span>
-            Vận hành nền tảng
+            <ShieldCheck
+              className="size-3.5 text-sky-300"
+              strokeWidth={1.9}
+              aria-hidden
+            />
+            Cổng quản trị nền tảng
           </span>
 
           <h1 className="animate-auth-rise auth-delay-2 mt-6 text-4xl leading-[1.08] font-extrabold tracking-tight xl:text-[3rem]">
-            Kiểm soát toàn hệ thống,
+            Trung tâm điều hành,
             <br />
             <span className="bg-gradient-to-r from-sky-300 via-white to-emerald-200 bg-clip-text text-transparent">
               minh bạch từng bước.
@@ -86,8 +84,8 @@ export function AdminBrandPanel() {
           </h1>
 
           <p className="animate-auth-rise auth-delay-2 mt-4 max-w-sm text-[15px] leading-relaxed text-white/60">
-            Duyệt tin đăng, quản lý gói và phí, theo dõi cấu hình — tất cả trong
-            một trung tâm điều hành.
+            Duyệt nhà và tin đăng, quản lý phí, hoá đơn cùng kiểm duyệt cộng
+            đồng trong một nơi.
           </p>
 
           <ul className="animate-auth-rise auth-delay-3 mt-8 space-y-3.5">
@@ -114,30 +112,20 @@ export function AdminBrandPanel() {
         </div>
 
         <div className="animate-auth-rise auth-delay-4 max-w-md rounded-2xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-md">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-sky-200">
-              <Radar className="size-4" strokeWidth={1.9} aria-hidden />
-              <p className="text-xs font-semibold tracking-wide text-white/80">
-                Trạng thái hệ thống
-              </p>
-            </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-              <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden />
-              Ổn định
-            </span>
-          </div>
-          <p className="mt-2 text-sm leading-relaxed text-white/65">
-            Khu vực bảo mật dành riêng cho quản trị viên. Thao tác quản trị được
-            ghi nhật ký.
-          </p>
-          <div className="mt-4 flex items-center gap-2 text-xs text-white/50">
+          <div className="flex items-center gap-2 text-sky-200">
             <LockKeyhole
               className="size-4 text-emerald-400"
               strokeWidth={1.9}
               aria-hidden
             />
-            Phiên đăng nhập được mã hoá và giám sát.
+            <p className="text-xs font-semibold tracking-wide text-white/80">
+              Khu vực bảo mật
+            </p>
           </div>
+          <p className="mt-2 text-sm leading-relaxed text-white/65">
+            Chỉ tài khoản quản trị viên được cấp quyền mới truy cập được. Thao
+            tác quản trị được ghi nhật ký.
+          </p>
         </div>
       </div>
     </aside>

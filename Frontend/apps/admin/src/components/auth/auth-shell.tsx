@@ -54,11 +54,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
         <header className="relative z-10 flex items-center justify-between gap-3 px-5 pt-5 sm:px-8">
           <AdminBrand className="lg:hidden" />
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden items-center gap-1.5 rounded-full border border-border bg-card/60 px-3 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur sm:inline-flex">
-              <span
-                className="size-1.5 rounded-full bg-emerald-500"
-                aria-hidden
-              />
+            <span className="hidden items-center rounded-full border border-border bg-card/60 px-3 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur sm:inline-flex">
               Cổng quản trị
             </span>
             <ThemeToggle />
@@ -88,7 +84,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
                 href={`${TENANT_APP_URL}/login`}
                 className="font-medium text-muted-foreground transition-colors hover:text-primary hover:underline"
               >
-                Cổng người thuê
+                Cổng thuê
               </a>
             </div>
           </div>

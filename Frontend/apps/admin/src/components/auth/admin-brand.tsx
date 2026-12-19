@@ -10,7 +10,7 @@ interface AdminBrandProps {
 export function AdminBrand({
   className,
   tone = "default",
-  subtitle = "Bảng quản trị nền tảng",
+  subtitle = "Trung tâm điều hành",
 }: AdminBrandProps) {
   const light = tone === "light";
 
