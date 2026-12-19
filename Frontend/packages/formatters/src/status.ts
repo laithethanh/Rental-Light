@@ -130,6 +130,11 @@ const LANDLORD_KYC: Record<string, StatusMeta> = {
   suspended: { label: "Tạm ngưng", variant: "gray" },
 };
 
+const USER: Record<string, StatusMeta> = {
+  active: { label: "Hoạt động", variant: "green" },
+  locked: { label: "Đã khoá", variant: "red" },
+};
+
 const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   bill: BILL,
   payment: PAYMENT,
@@ -146,6 +151,7 @@ const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   subscription: SUBSCRIPTION,
   subscription_invoice: SUBSCRIPTION_INVOICE,
   landlord_kyc: LANDLORD_KYC,
+  user: USER,
 };
 
 export function getStatusMeta(domain: StatusDomain, status: string): StatusMeta {
