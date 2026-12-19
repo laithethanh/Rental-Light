@@ -36,10 +36,10 @@ import {
 import { PageHeader } from "../components/ui/page-header";
 import { StatusTabs } from "../components/ui/status-tabs";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { getErrorMessage } from "../lib/errors";
 import { listingApi } from "../lib/listing-api";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 import { queryKeys } from "../lib/query-keys";
 
 const PAGE_LIMIT = 9;

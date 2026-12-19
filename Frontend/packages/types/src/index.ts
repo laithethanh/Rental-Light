@@ -5,3 +5,5 @@ export * from "./billing";
 export * from "./landlord";
 export * from "./subscription";
 export * from "./settings";
+export * from "./rbac";
+export * from "./admin";

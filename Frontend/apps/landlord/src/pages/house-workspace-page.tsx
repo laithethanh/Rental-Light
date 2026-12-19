@@ -25,10 +25,10 @@ import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { SubscriptionAlert } from "../components/subscription/subscription-alert";
 import { useHouseSubscription } from "../hooks/use-house-subscription";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { formatHouseLocation } from "../lib/format";
 import { landlordPropertyApi } from "../lib/landlord-property-api";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 import { queryKeys } from "../lib/query-keys";
 
 export type HouseTabValue =

@@ -1,18 +1,7 @@
 import type { ApiClient } from "@repo/api-client";
 import type { House, LandlordProfile } from "@repo/types";
 
-export type { House } from "@repo/types";
-
-export interface EffectivePermission {
-  code: string;
-  module: string;
-  action: string;
-  scopeType: "platform" | "self";
-}
-
-export interface MyPermissionsResponse {
-  permissions: EffectivePermission[];
-}
+export type { EffectivePermission, House } from "@repo/types";
 
 export type LandlordProfileView = LandlordProfile;
 
@@ -27,13 +16,6 @@ export const fetchLandlordHouses = async (api: ApiClient): Promise<House[]> => {
   });
 
   return result.data;
-};
-
-export const fetchMyPermissions = async (
-  api: ApiClient,
-): Promise<EffectivePermission[]> => {
-  const result = await api.get<MyPermissionsResponse>("/me/permissions");
-  return result.permissions;
 };
 
 export const fetchLandlordProfile = (

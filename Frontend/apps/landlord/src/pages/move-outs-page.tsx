@@ -8,10 +8,10 @@ import { MoveOutRequestList } from "../components/move-outs/move-out-request-lis
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { useHouseMoveOutAggregate } from "../hooks/use-move-outs";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { displayOrDash } from "../lib/format";
 import { useHouseContext } from "../lib/house-context";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 
 export function MoveOutsPage() {
   const params = useParams();

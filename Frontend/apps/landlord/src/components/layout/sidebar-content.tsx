@@ -3,7 +3,7 @@ import { BRAND_TAGLINE, BrandMark } from "@repo/ui/brand";
 import { ExternalLink, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useLandlordSubscriptions } from "../../hooks/use-landlord-subscriptions";
-import { usePermissions } from "../../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { cn } from "../../lib/cn";
 import { useHouseContext } from "../../lib/house-context";
 import {

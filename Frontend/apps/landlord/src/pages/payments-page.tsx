@@ -16,13 +16,13 @@ import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, LoadingBlock } from "../components/ui/states";
 import { StatusTabs } from "../components/ui/status-tabs";
 import { useHousePayments, usePaymentActions } from "../hooks/use-payments";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { useHouseContext } from "../lib/house-context";
 import {
   PAYMENT_METHOD_OPTIONS,
   PAYMENT_STATUS_TABS,
 } from "../lib/payments";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 
 export function PaymentsPage() {
   const params = useParams();

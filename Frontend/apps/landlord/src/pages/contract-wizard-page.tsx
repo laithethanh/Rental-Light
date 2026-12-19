@@ -8,9 +8,9 @@ import { SubscriptionLockBanner } from "../components/ui/subscription-lock-banne
 import { PageHeader } from "../components/ui/page-header";
 import { PageSkeleton } from "../components/ui/states";
 import { useHouseWritable } from "../hooks/use-house-writable";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { useHouseContext } from "../lib/house-context";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 
 export function ContractWizardPage() {
   const params = useParams();

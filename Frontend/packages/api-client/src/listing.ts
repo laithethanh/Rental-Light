@@ -300,6 +300,13 @@ export const createListingApi = (api: ApiClient) => ({
 
     return response.listing;
   },
+  adminRestore: async (listingId: number): Promise<MyListing> => {
+    const response = await api.post<{ listing: MyListing }>(
+      `/admin/listings/${listingId}/restore`,
+    );
+
+    return response.listing;
+  },
   listAdminOrders: (query: AdminListingOrderQuery = {}) =>
     api.paginated<AdminListingOrder>({
       method: "GET",

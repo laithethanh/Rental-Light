@@ -1,0 +1,38 @@
+:root {
+  --admin-accent: #38bdf8;
+  --admin-accent-soft: #e0f2fe;
+  --admin-accent-strong: #0284c7;
+
+  --data-row-height: 48px;
+  --table-stripe: #f8fafc;
+  --table-header-bg: #f1f5f9;
+
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--ring) 35%, transparent);
+  --sidebar-active-bar: #38bdf8;
+  --surface-glass: color-mix(in srgb, var(--card) 82%, transparent);
+
+  --admin-grid-line: #e8eef6;
+}
+
+.dark {
+  --admin-accent: #38bdf8;
+  --admin-accent-soft: #082f49;
+  --admin-accent-strong: #7dd3fc;
+
+  --table-stripe: #0f1a2e;
+  --table-header-bg: #111b2e;
+
+  --sidebar-active-bar: #38bdf8;
+  --surface-glass: color-mix(in srgb, var(--card) 72%, transparent);
+
+  --admin-grid-line: #1e293b;
+}
+
+@theme inline {
+  --color-admin-accent: var(--admin-accent);
+  --color-admin-accent-soft: var(--admin-accent-soft);
+  --color-admin-accent-strong: var(--admin-accent-strong);
+  --color-table-stripe: var(--table-stripe);
+  --color-table-header: var(--table-header-bg);
+  --color-admin-grid: var(--admin-grid-line);
+}

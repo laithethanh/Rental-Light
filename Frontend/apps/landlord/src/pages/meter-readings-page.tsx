@@ -26,9 +26,9 @@ import {
   useHouseRooms,
   useRoomServiceAssignments,
 } from "../hooks/use-meter-readings";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { useHouseContext } from "../lib/house-context";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 
 type EditMap = Record<number, ReadingDraftPatch>;
 

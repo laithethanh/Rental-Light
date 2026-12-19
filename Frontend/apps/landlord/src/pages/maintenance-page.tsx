@@ -14,13 +14,13 @@ import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { StatusTabs } from "../components/ui/status-tabs";
 import { useHouseMaintenanceRequests } from "../hooks/use-maintenance";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import {
   displayOrDash,
   formatDateTimeValue,
 } from "../lib/format";
 import { useHouseContext } from "../lib/house-context";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 
 const STATUS_TABS: ReadonlyArray<{
   value: MaintenanceStatus | "all";

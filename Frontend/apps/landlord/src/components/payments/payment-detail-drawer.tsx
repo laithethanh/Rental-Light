@@ -15,9 +15,9 @@ import {
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { usePaymentActions, usePaymentDetail } from "../../hooks/use-payments";
-import { usePermissions } from "../../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { compareMoney, subMoney, sumMoney } from "../../lib/money";
-import { PERMISSION_CODES } from "../../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 import {
   canPrintReceipt,
   PAYMENT_TONE,

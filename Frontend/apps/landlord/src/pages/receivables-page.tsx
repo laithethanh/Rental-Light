@@ -21,10 +21,10 @@ import { MoneyText } from "../components/ui/money-text";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, LoadingBlock } from "../components/ui/states";
 import { useHouseReceivables } from "../hooks/use-payments";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { useHouseContext } from "../lib/house-context";
 import { compareMoney } from "../lib/money";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 
 export function ReceivablesPage() {
   const params = useParams();

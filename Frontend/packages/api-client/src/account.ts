@@ -1,5 +1,6 @@
 import type {
   CursorPage,
+  EffectivePermission,
   MeResponse,
   NotificationItem,
   NotificationType,
@@ -51,7 +52,8 @@ export const createMeApi = (api: ApiClient) => ({
   attachAvatar: (mediaId: number) =>
     api.put<{ user: PublicUser }>("/me/avatar", { mediaId }),
   deleteAvatar: () => api.delete<{ user: PublicUser }>("/me/avatar"),
-  getPermissions: () => api.get<unknown>("/me/permissions"),
+  getPermissions: () =>
+    api.get<{ permissions: EffectivePermission[] }>("/me/permissions"),
   listSessions: () => api.get<{ sessions: SessionInfo[] }>("/me/sessions"),
   revokeSession: (sessionId: number) =>
     api.delete<unknown>(`/me/sessions/${sessionId}`),
@@ -89,6 +91,16 @@ export const createNotificationApi = (api: ApiClient) => {
     unregisterDevice: (token: string) =>
       api.delete<null>(`/me/device-tokens/${encodeURIComponent(token)}`),
   };
+};
+
+export const fetchMyPermissions = async (
+  api: ApiClient,
+): Promise<EffectivePermission[]> => {
+  const response = await api.get<{ permissions: EffectivePermission[] }>(
+    "/me/permissions",
+  );
+
+  return response.permissions;
 };
 
 export type MeApi = ReturnType<typeof createMeApi>;

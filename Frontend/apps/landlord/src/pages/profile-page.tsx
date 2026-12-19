@@ -25,11 +25,11 @@ import {
 } from "../components/profile/landlord-info-card";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { landlordAccountApi } from "../lib/account-api";
 import { cn } from "../lib/cn";
 import { getErrorMessage, getFieldErrors } from "../lib/errors";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 import { queryKeys } from "../lib/query-keys";
 
 const sameProfileValues = (

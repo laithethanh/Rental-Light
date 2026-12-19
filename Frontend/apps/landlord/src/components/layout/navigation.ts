@@ -19,7 +19,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import { PERMISSION_CODES } from "../../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 
 export type NavGroupId = "overview" | "business" | "assets" | "marketing" | "account";
 

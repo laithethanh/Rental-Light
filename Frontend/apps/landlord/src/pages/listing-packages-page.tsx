@@ -13,9 +13,9 @@ import {
 } from "../components/listings/listing-utils";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { listingApi } from "../lib/listing-api";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 import { queryKeys } from "../lib/query-keys";
 
 function PackageGridSkeleton() {

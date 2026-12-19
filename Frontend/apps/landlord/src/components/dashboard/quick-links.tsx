@@ -9,8 +9,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { usePermissions } from "../../hooks/use-permissions";
-import { PERMISSION_CODES } from "../../lib/permissions";
+import { usePermissions } from "@repo/ui/vite";
+import { PERMISSION_CODES } from "@repo/types";
 import { cn } from "../../lib/cn";
 
 interface QuickLink {

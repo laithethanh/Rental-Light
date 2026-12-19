@@ -22,9 +22,9 @@ import {
 } from "../components/ui/states";
 import { useContracts } from "../hooks/use-contracts";
 import { useHouseWritable } from "../hooks/use-house-writable";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { useHouseContext } from "../lib/house-context";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 import { cn } from "../lib/cn";
 
 const CONTRACT_TABS = [

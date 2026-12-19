@@ -1,16 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
-import { useSession } from "@repo/ui/vite";
-import { api } from "../lib/api";
-import {
-  fetchMyPermissions,
-  type EffectivePermission,
-} from "../lib/landlord-api";
+import { fetchMyPermissions } from "@repo/api-client";
 import {
   hasAllPermissionCodes,
   hasAnyPermissionCode,
   hasPermissionCode,
-} from "../lib/permissions";
-import { queryKeys } from "../lib/query-keys";
+  type EffectivePermission,
+} from "@repo/types";
+import { useQuery } from "@tanstack/react-query";
+import { useSession } from "./session-provider";
 
 export interface UsePermissionsResult {
   permissions: EffectivePermission[];
@@ -29,8 +25,8 @@ export function usePermissions(): UsePermissionsResult {
   const canLoad = session.status === "authenticated" && userId !== null;
 
   const query = useQuery({
-    queryKey: queryKeys.permissions(userId),
-    queryFn: () => fetchMyPermissions(api),
+    queryKey: ["me", "permissions", userId],
+    queryFn: () => fetchMyPermissions(session.api),
     enabled: canLoad,
     staleTime: 5 * 60_000,
   });

@@ -14,7 +14,7 @@ import {
   TurnstileWidget,
   type TurnstileWidgetHandle,
 } from "@repo/ui";
-import { useSession } from "@repo/ui/vite";
+import { usePermissions, useSession } from "@repo/ui/vite";
 import {
   ArrowRight,
   CheckCircle2,
@@ -29,6 +29,7 @@ import { useForm } from "react-hook-form";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AuthShell } from "../components/auth/auth-shell";
 import { login } from "../lib/auth-api";
+import { firstAllowedPath } from "../lib/navigation";
 import {
   isTurnstileEnabled,
   TURNSTILE_LOAD_ERROR_MESSAGE,
@@ -49,7 +50,7 @@ interface LoginLocationState {
   };
 }
 
-function resolveRedirectTarget(state: unknown): string {
+function resolveRedirectTarget(state: unknown, fallback: string): string {
   const from = (state as LoginLocationState | null)?.from;
   const pathname = from?.pathname;
 
@@ -59,7 +60,7 @@ function resolveRedirectTarget(state: unknown): string {
     pathname.startsWith("//") ||
     pathname === "/login"
   ) {
-    return "/listings";
+    return fallback;
   }
 
   return `${pathname}${from?.search ?? ""}${from?.hash ?? ""}`;
@@ -93,9 +94,11 @@ function describeLoginError(error: unknown): string {
 
 export function LoginPage() {
   const session = useSession();
+  const permissions = usePermissions();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTarget = resolveRedirectTarget(location.state);
+  const defaultPath = firstAllowedPath(permissions.has) ?? "/";
+  const redirectTarget = resolveRedirectTarget(location.state, defaultPath);
 
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [formError, setFormError] = useState<string | null>(null);
@@ -111,16 +114,26 @@ export function LoginPage() {
   const { errors } = form.formState;
 
   useEffect(() => {
-    if (status !== "success") return;
+    if (status !== "success" || permissions.isLoading) return;
 
     const timer = window.setTimeout(
       () => navigate(redirectTarget, { replace: true }),
       720,
     );
     return () => window.clearTimeout(timer);
-  }, [status, navigate, redirectTarget]);
+  }, [status, permissions.isLoading, navigate, redirectTarget]);
 
   if (session.status === "authenticated" && status !== "success") {
+    if (permissions.isLoading) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-background px-4">
+          <p className="text-sm text-muted-foreground">
+            Đang kiểm tra quyền truy cập…
+          </p>
+        </div>
+      );
+    }
+
     return <Navigate to={redirectTarget} replace />;
   }
 

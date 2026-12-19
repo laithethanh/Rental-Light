@@ -20,10 +20,10 @@ import { HouseCard } from "../components/houses/house-card";
 import { HouseFormModal } from "../components/houses/house-form-modal";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, LoadingBlock } from "../components/ui/states";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { ApiError } from "../lib/errors";
 import { landlordPropertyApi } from "../lib/landlord-property-api";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 import { queryKeys } from "../lib/query-keys";
 
 const PAGE_SIZE = 12;

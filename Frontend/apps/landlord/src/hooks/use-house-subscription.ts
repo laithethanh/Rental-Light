@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LandlordSubscription } from "@repo/types";
-import { usePermissions } from "./use-permissions";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { usePermissions } from "@repo/ui/vite";
+import { PERMISSION_CODES } from "@repo/types";
 import { queryKeys } from "../lib/query-keys";
 import { subscriptionApi } from "../lib/subscription-api";
 

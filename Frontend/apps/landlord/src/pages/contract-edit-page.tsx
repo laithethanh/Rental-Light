@@ -16,11 +16,11 @@ import {
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, LoadingBlock, PageSkeleton } from "../components/ui/states";
 import { useContractActions, useContractDetail } from "../hooks/use-contracts";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { formatVnd } from "../lib/format";
 import { landlordDepositApi } from "../lib/lease-api";
 import { queryKeys } from "../lib/query-keys";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 
 export function ContractEditPage() {
   const params = useParams();

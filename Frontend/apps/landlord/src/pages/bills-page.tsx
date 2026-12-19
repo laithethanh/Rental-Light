@@ -19,10 +19,10 @@ import { SelectMenu } from "../components/ui/select-menu";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { StatusTabs } from "../components/ui/status-tabs";
 import { useBillActions, useHouseBills } from "../hooks/use-bills";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { BILL_STATUS_TABS } from "../lib/billing";
 import { useHouseContext } from "../lib/house-context";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 
 const MONTH_OPTIONS = Array.from({ length: 12 }, (_, index) => index + 1);
 

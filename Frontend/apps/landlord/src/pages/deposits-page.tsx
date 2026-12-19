@@ -10,9 +10,9 @@ import { PageHeader } from "../components/ui/page-header";
 import { StatusTabs } from "../components/ui/status-tabs";
 import { ErrorBlock, LoadingBlock, PageSkeleton } from "../components/ui/states";
 import { useDepositActions, useHouseDeposits } from "../hooks/use-deposits";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { useHouseContext } from "../lib/house-context";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 import { secondsUntil } from "@repo/formatters";
 
 const DEPOSIT_TABS = [

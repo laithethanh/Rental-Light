@@ -22,6 +22,7 @@ export interface SessionContextValue {
   user: PublicUser | null;
   roles: RoleSummary[];
   hasPlatformAccess: boolean;
+  api: ApiClient;
   refetch: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -114,10 +115,11 @@ export function SessionProvider({ api, children }: SessionProviderProps) {
       user,
       roles,
       hasPlatformAccess: roles.some((role) => role.scopeType === "platform"),
+      api,
       refetch,
       logout,
     }),
-    [status, user, roles, refetch, logout],
+    [status, user, roles, api, refetch, logout],
   );
 
   return (

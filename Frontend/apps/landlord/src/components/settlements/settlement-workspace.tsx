@@ -29,14 +29,14 @@ import {
   useContractSettlement,
   useSettlementActions,
 } from "../../hooks/use-settlements";
-import { usePermissions } from "../../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { getErrorMessage } from "../../lib/errors";
 import {
   formatDateValue,
   formatDateTimeValue,
   formatVnd,
 } from "../../lib/format";
-import { PERMISSION_CODES } from "../../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 import { addMoney } from "../../lib/money";
 import { ErrorBlock, LoadingBlock } from "../ui/states";
 

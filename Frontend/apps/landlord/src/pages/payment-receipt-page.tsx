@@ -5,8 +5,8 @@ import { ReceiptView } from "../components/payments/receipt-view";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { usePaymentReceipt } from "../hooks/use-payments";
-import { usePermissions } from "../hooks/use-permissions";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { usePermissions } from "@repo/ui/vite";
+import { PERMISSION_CODES } from "@repo/types";
 
 export function PaymentReceiptPage() {
   const params = useParams();

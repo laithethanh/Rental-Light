@@ -24,13 +24,13 @@ import { MoneyText } from "../components/ui/money-text";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { useBillActions, useBillDetail } from "../hooks/use-bills";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import {
   BILL_TONE,
   BILL_TYPE_LABEL,
   billRemaining,
 } from "../lib/billing";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 import { cn } from "../lib/cn";
 
 export function BillDetailPage() {

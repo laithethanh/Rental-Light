@@ -21,9 +21,9 @@ import {
 import { OtpDialog } from "../components/account/otp-dialog";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { getErrorMessage } from "../lib/errors";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 import { queryKeys } from "../lib/query-keys";
 import { cn } from "../lib/cn";
 import { landlordAccountApi } from "../lib/account-api";

@@ -55,6 +55,7 @@ export type { PublicApi } from "./public";
 export {
   createMeApi,
   createNotificationApi,
+  fetchMyPermissions,
 } from "./account";
 export type {
   ContactChangeConfirmInput,
@@ -194,3 +195,9 @@ export { createUploadApi, getUploadImageSpec, UPLOAD_IMAGE_SPECS } from "./uploa
 export type { UploadApi, UploadImageSpec, UploadPurpose, UploadResult } from "./upload";
 export { createFileApi } from "./files";
 export type { FileApi, SignedFileResult } from "./files";
+export { createAdminApi } from "./admin";
+export type { AdminApi } from "./admin";
+export { createAdminPropertyApi } from "./adminProperty";
+export type { AdminPropertyApi } from "./adminProperty";
+export { createSupportApi } from "./support";
+export type { SupportApi } from "./support";

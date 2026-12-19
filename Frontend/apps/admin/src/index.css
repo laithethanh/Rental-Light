@@ -2,3 +2,4 @@
 @import "@repo/ui/styles.css";
 @import "@repo/ui/console.css";
 @import "@repo/ui/auth.css";
+@import "./styles/admin.css";

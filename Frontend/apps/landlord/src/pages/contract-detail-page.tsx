@@ -40,7 +40,7 @@ import { InfoItem } from "../components/ui/info-item";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, LoadingBlock, PageSkeleton } from "../components/ui/states";
 import { useContractDetail } from "../hooks/use-contracts";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import {
   displayOrDash,
   formatContractEndDate,
@@ -50,7 +50,7 @@ import {
   remainingDaysLabel,
 } from "../lib/format";
 import { multiplyMoney } from "../lib/money";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 import { cn } from "../lib/cn";
 
 const TERMINAL = new Set(["finished", "terminated", "liquidated"]);

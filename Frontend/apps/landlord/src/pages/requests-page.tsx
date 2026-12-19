@@ -23,8 +23,8 @@ import {
   usePendingRentalRequestCount,
   useRentalRequestActions,
 } from "../hooks/use-rental-requests";
-import { usePermissions } from "../hooks/use-permissions";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { usePermissions } from "@repo/ui/vite";
+import { PERMISSION_CODES } from "@repo/types";
 
 const REQUEST_TABS = [
   { value: "pending", label: "Chờ xử lý" },

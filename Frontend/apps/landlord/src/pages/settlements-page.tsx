@@ -5,10 +5,10 @@ import { Link, useParams } from "react-router-dom";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { useHouseSettlementAggregate } from "../hooks/use-settlements";
-import { usePermissions } from "../hooks/use-permissions";
+import { usePermissions } from "@repo/ui/vite";
 import { displayOrDash, formatVnd } from "../lib/format";
 import { useHouseContext } from "../lib/house-context";
-import { PERMISSION_CODES } from "../lib/permissions";
+import { PERMISSION_CODES } from "@repo/types";
 
 export function SettlementsPage() {
   const params = useParams();
