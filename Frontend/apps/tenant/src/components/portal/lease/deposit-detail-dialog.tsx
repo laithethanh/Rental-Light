@@ -22,6 +22,14 @@ import { useDepositDetail } from "./queries";
 const isActivePaymentStatus = (status: string): boolean =>
   status === "awaiting_confirmation" || status === "pending";
 
+const TRANSFER_METHOD_LABELS: Record<string, string> = {
+  cash: "Tiền mặt",
+  bank_transfer: "Chuyển khoản",
+};
+
+const transferMethodLabel = (method: string): string =>
+  TRANSFER_METHOD_LABELS[method] ?? method;
+
 const statusNotice = (
   status: DepositStatus,
 ): { variant: "success" | "info" | "warning" | "destructive"; title: string; body: string } | null => {
@@ -261,6 +269,57 @@ function DepositDetailContent({
             hệ chủ trọ để được hướng dẫn.
           </Alert>
         )
+      )}
+
+      {deposit.refundTransfers.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Hoàn cọc
+          </p>
+          <ul className="divide-y divide-border/60 rounded-xl border border-border">
+            {deposit.refundTransfers.map((transfer) => (
+              <li key={transfer.id} className="space-y-1 px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold tabular-nums text-foreground">
+                      {formatMoney(transfer.amount)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {transferMethodLabel(transfer.transferMethod)} ·{" "}
+                      {formatDateTime(transfer.createdAt)}
+                    </p>
+                  </div>
+                  <StatusBadge
+                    domain="refund_transfer"
+                    status={transfer.status}
+                  />
+                </div>
+                {transfer.confirmedAt !== null && (
+                  <p className="text-xs text-muted-foreground">
+                    Xác nhận lúc {formatDateTime(transfer.confirmedAt)}
+                  </p>
+                )}
+                {transfer.transferCode !== null &&
+                  transfer.transferCode.trim() !== "" && (
+                    <p className="text-xs text-muted-foreground">
+                      Mã giao dịch: {transfer.transferCode}
+                    </p>
+                  )}
+                {transfer.receiverAccount !== null &&
+                  transfer.receiverAccount.trim() !== "" && (
+                    <p className="break-words text-xs text-muted-foreground">
+                      Tài khoản nhận: {transfer.receiverAccount}
+                    </p>
+                  )}
+                {transfer.note !== null && transfer.note.trim() !== "" && (
+                  <p className="break-words text-xs text-foreground">
+                    Ghi chú: {transfer.note}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {deposit.payments.length > 0 && (

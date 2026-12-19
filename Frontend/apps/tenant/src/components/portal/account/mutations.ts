@@ -8,6 +8,7 @@ import type {
   ContactVerifyRequestInput,
   UpdateProfileInput,
 } from "@repo/api-client";
+import { logoutAll } from "@/lib/auth-api";
 import { listingApi, meApi, notificationApi, uploadApi } from "@/lib/api-domains";
 import {
   accountQueryKeys,
@@ -199,5 +200,11 @@ export function useRevokeSession() {
 export function useDeleteAccount() {
   return useMutation({
     mutationFn: (currentPassword: string) => meApi.deleteMe(currentPassword),
+  });
+}
+
+export function useLogoutAll() {
+  return useMutation({
+    mutationFn: () => logoutAll(),
   });
 }

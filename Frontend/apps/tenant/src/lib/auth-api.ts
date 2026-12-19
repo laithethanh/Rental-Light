@@ -4,6 +4,7 @@ import { api } from "./api";
 export const {
   changePassword,
   login,
+  logoutAll,
   requestRegistrationOtp,
   registerTenant,
   requestPasswordReset,

@@ -19,6 +19,11 @@ import {
   type ReactNode,
 } from "react";
 import { api } from "@/lib/api";
+import { notificationApi } from "@/lib/api-domains";
+import {
+  getOrCreateDeviceToken,
+  getStoredDeviceToken,
+} from "@/lib/device-token";
 
 export type SessionStatus = "loading" | "guest" | "authenticated";
 
@@ -111,7 +116,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [loadMe, reset]);
 
+  useEffect(() => {
+    if (status !== "authenticated") return;
+
+    const token = getOrCreateDeviceToken();
+    if (token === null) return;
+
+    void notificationApi.registerDevice(token, "web").catch(() => {
+      // Best effort: device push registration is optional.
+    });
+  }, [status]);
+
   const logout = useCallback(async () => {
+    const deviceToken = getStoredDeviceToken();
+
+    if (deviceToken !== null) {
+      try {
+        await notificationApi.unregisterDevice(deviceToken);
+      } catch {
+        // Best effort: continue logging out even if unregister fails.
+      }
+    }
+
     try {
       await api.post("/auth/logout");
     } catch {

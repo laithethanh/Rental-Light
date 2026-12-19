@@ -27,7 +27,7 @@ export function useActiveContractsForMoveOut() {
         limit: 20,
       });
 
-      return page.data.filter((contract) => contract.tenant.id === userId);
+      return page.data;
     },
     { enabled: userId !== null, staleTime: 60_000 },
   );

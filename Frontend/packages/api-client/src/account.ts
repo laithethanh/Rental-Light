@@ -86,6 +86,8 @@ export const createNotificationApi = (api: ApiClient) => {
       api.post<{ updated: number }>("/me/notifications/read-all"),
     registerDevice: (token: string, platform: string) =>
       api.post<unknown>("/me/device-tokens", { token, platform }),
+    unregisterDevice: (token: string) =>
+      api.delete<null>(`/me/device-tokens/${encodeURIComponent(token)}`),
   };
 };
 

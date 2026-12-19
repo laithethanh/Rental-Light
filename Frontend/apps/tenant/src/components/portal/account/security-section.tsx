@@ -2,6 +2,7 @@
 
 import {
   KeyRound,
+  LogOut,
   Monitor,
   Smartphone,
   Trash2,
@@ -14,9 +15,10 @@ import { Alert } from "@/components/feedback/alert";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
+import { useSession } from "@/hooks/use-session";
 import { formatRelativeTime } from "@/lib/format";
 import { useMySessions } from "./queries";
-import { useRevokeSession } from "./mutations";
+import { useLogoutAll, useRevokeSession } from "./mutations";
 
 function isMobile(ua: string | null): boolean {
   return ua !== null && /android|iphone|ipad|ipod|mobile/i.test(ua);
@@ -64,8 +66,29 @@ export function SecuritySection({
 }: SecuritySectionProps) {
   const sessions = useMySessions();
   const revoke = useRevokeSession();
+  const logoutAll = useLogoutAll();
+  const { logout } = useSession();
   const { toast } = useToast();
   const [target, setTarget] = useState<SessionInfo | null>(null);
+  const [logoutAllOpen, setLogoutAllOpen] = useState(false);
+
+  const handleLogoutAll = async () => {
+    try {
+      await logoutAll.mutateAsync();
+      toast({
+        title: "Đã đăng xuất khỏi tất cả thiết bị",
+        variant: "success",
+      });
+      setLogoutAllOpen(false);
+      await logout();
+    } catch (error) {
+      toast({
+        title: "Không thể đăng xuất tất cả thiết bị",
+        description: getApiErrorMessage(error),
+        variant: "error",
+      });
+    }
+  };
 
   const handleRevoke = async () => {
     if (target === null) {
@@ -193,6 +216,18 @@ export function SecuritySection({
             })}
           </ul>
         )}
+
+        {!sessions.isPending && !sessions.isError && (
+          <Button
+            variant="outline"
+            size="lg"
+            className="mt-2 h-9 w-full"
+            onClick={() => setLogoutAllOpen(true)}
+          >
+            <LogOut className="size-4" aria-hidden />
+            Đăng xuất khỏi tất cả thiết bị
+          </Button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-3">
@@ -231,6 +266,24 @@ export function SecuritySection({
         loading={revoke.isPending}
         onConfirm={() => {
           void handleRevoke();
+        }}
+      />
+
+      <ConfirmDialog
+        open={logoutAllOpen}
+        onOpenChange={(open) => {
+          if (!open && !logoutAll.isPending) {
+            setLogoutAllOpen(false);
+          }
+        }}
+        title="Đăng xuất khỏi tất cả thiết bị?"
+        description="Tất cả phiên đăng nhập trên mọi thiết bị, kể cả thiết bị này, sẽ bị thu hồi. Bạn sẽ cần đăng nhập lại."
+        confirmLabel="Đăng xuất tất cả"
+        cancelLabel="Hủy"
+        destructive
+        loading={logoutAll.isPending}
+        onConfirm={() => {
+          void handleLogoutAll();
         }}
       />
     </div>

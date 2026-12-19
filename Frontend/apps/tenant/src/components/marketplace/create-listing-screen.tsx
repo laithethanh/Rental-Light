@@ -37,6 +37,7 @@ import { useSession } from "@/hooks/use-session";
 import { listingApi, publicApi, uploadApi } from "@/lib/api-domains";
 import { loginHref } from "@/lib/auth-redirect";
 import { LISTING_CATEGORY_META } from "@/lib/listing-categories";
+import { saveListingOrder } from "@/lib/listing-order-storage";
 import { cn } from "@/lib/utils";
 
 const MAX_IMAGES = 12;
@@ -175,6 +176,7 @@ export function CreateListingScreen({
     initialStep === 1 && editingId !== null,
   );
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [resubmitWithPaidOrder, setResubmitWithPaidOrder] = useState(false);
   const [draftReloadKey, setDraftReloadKey] = useState(0);
   const [packagesReloadKey, setPackagesReloadKey] = useState(0);
 
@@ -306,6 +308,7 @@ export function CreateListingScreen({
     setStep(1);
     setCreated(null);
     setDraftError(null);
+    setResubmitWithPaidOrder(false);
     setLoadingDraft(true);
 
     listingApi
@@ -313,6 +316,16 @@ export function CreateListingScreen({
       .then((detail) => {
         if (cancelled) return;
 
+        setResubmitWithPaidOrder(
+          detail.status === "rejected" &&
+            detail.packageId !== null &&
+            detail.orders.some(
+              (order) =>
+                order.status === "success" &&
+                order.packageId === detail.packageId &&
+                order.tier === detail.tier,
+            ),
+        );
         setCategory(detail.category);
         setTitle(detail.title);
         setDescription(detail.description);
@@ -619,6 +632,24 @@ export function CreateListingScreen({
           ? await listingApi.create(values)
           : await listingApi.update(editingId, values);
 
+      const canResubmitWithPaidOrder =
+        editingId !== null &&
+        listing.status === "rejected" &&
+        listing.packageId !== null &&
+        listing.orders.some(
+          (order) =>
+            order.status === "success" &&
+            order.packageId === listing.packageId &&
+            order.tier === listing.tier,
+        );
+
+      if (canResubmitWithPaidOrder) {
+        await listingApi.submit(listing.id);
+        router.push("/tai-khoan/tin-dang");
+        router.refresh();
+        return;
+      }
+
       setCreated({ id: listing.id, slug: listing.slug });
       setStep(2);
       setLoadingPackages(true);
@@ -642,10 +673,17 @@ export function CreateListingScreen({
     setErrors({});
 
     try {
+      const idempotencyKey = createIdempotencyKey();
+      saveListingOrder(created.id, {
+        packageId: pkg.id,
+        idempotencyKey,
+        type: "new",
+      });
+
       const result = await listingApi.purchase(
         created.id,
         pkg.id,
-        createIdempotencyKey(),
+        idempotencyKey,
       );
 
       if (result.paymentUrl !== null) {
@@ -1223,7 +1261,11 @@ export function CreateListingScreen({
             ) : (
               <ImagePlus className="size-4" aria-hidden />
             )}
-            {editingId === null ? "Lưu nháp và chọn gói" : "Lưu thay đổi và chọn gói"}
+            {editingId === null
+              ? "Lưu nháp và chọn gói"
+              : resubmitWithPaidOrder
+                ? "Lưu và gửi duyệt lại"
+                : "Lưu thay đổi và chọn gói"}
             <ArrowRight className="size-4" aria-hidden />
           </button>
         </div>

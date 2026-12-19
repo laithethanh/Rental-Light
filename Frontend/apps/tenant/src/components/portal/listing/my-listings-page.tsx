@@ -29,8 +29,14 @@ import {
   categoryLabel,
   LISTING_CATEGORY_META,
 } from "@/lib/listing-categories";
+import {
+  clearStoredListingOrder,
+  getStoredListingOrder,
+} from "@/lib/listing-order-storage";
 import { formatDate, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+type OrderMode = "boost" | "renew";
 
 type StatusMeta = { label: string; className: string };
 
@@ -68,12 +74,16 @@ export function MyListingsPage() {
   const [status, setStatus] = useState<"all" | ListingStatus>("all");
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MyListing | null>(null);
-  const [boostTarget, setBoostTarget] = useState<MyListing | null>(null);
-  const [boostCatalog, setBoostCatalog] = useState<ListingPackageCatalog | null>(
+  const [orderTarget, setOrderTarget] = useState<{
+    listing: MyListing;
+    mode: OrderMode;
+  } | null>(null);
+  const [orderCatalog, setOrderCatalog] = useState<ListingPackageCatalog | null>(
     null,
   );
-  const [boostLoading, setBoostLoading] = useState(false);
-  const [boostBuying, setBoostBuying] = useState<number | null>(null);
+  const [orderLoading, setOrderLoading] = useState(false);
+  const [orderBuying, setOrderBuying] = useState<number | null>(null);
+  const [resumingId, setResumingId] = useState<number | null>(null);
   const queryClient = useQueryClient();
 
   const listQuery = useApiQuery(
@@ -131,40 +141,40 @@ export function MyListingsPage() {
     setDeleteTarget(listing);
   };
 
-  const closeBoost = () => {
-    setBoostTarget(null);
-    setBoostCatalog(null);
-    setBoostBuying(null);
+  const closeOrder = () => {
+    setOrderTarget(null);
+    setOrderCatalog(null);
+    setOrderBuying(null);
   };
 
-  const openBoost = async (listing: MyListing) => {
+  const openOrder = async (listing: MyListing, mode: OrderMode) => {
     setError(null);
-    setBoostTarget(listing);
-    setBoostCatalog(null);
-    setBoostLoading(true);
+    setOrderTarget({ listing, mode });
+    setOrderCatalog(null);
+    setOrderLoading(true);
 
     try {
-      setBoostCatalog(await listingApi.packages(listing.category));
-    } catch (boostError) {
-      setError(getApiErrorMessage(boostError));
-      setBoostTarget(null);
+      setOrderCatalog(await listingApi.packages(listing.category));
+    } catch (orderError) {
+      setError(getApiErrorMessage(orderError));
+      setOrderTarget(null);
     } finally {
-      setBoostLoading(false);
+      setOrderLoading(false);
     }
   };
 
-  const buyBoost = async (pkg: ListingPackage) => {
-    if (boostTarget === null) return;
+  const buyOrder = async (pkg: ListingPackage) => {
+    if (orderTarget === null) return;
 
     setError(null);
-    setBoostBuying(pkg.id);
+    setOrderBuying(pkg.id);
 
     try {
       const result = await listingApi.purchase(
-        boostTarget.id,
+        orderTarget.listing.id,
         pkg.id,
         createIdempotencyKey(),
-        "boost",
+        orderTarget.mode,
       );
 
       if (result.paymentUrl !== null) {
@@ -173,22 +183,68 @@ export function MyListingsPage() {
       }
 
       setError(
-        "Đơn đẩy tin đã tạo nhưng chưa có cổng thanh toán. Vui lòng liên hệ hỗ trợ.",
+        orderTarget.mode === "boost"
+          ? "Đơn đẩy tin đã tạo nhưng chưa có cổng thanh toán. Vui lòng liên hệ hỗ trợ."
+          : "Đơn gia hạn đã tạo nhưng chưa có cổng thanh toán. Vui lòng liên hệ hỗ trợ.",
       );
-    } catch (boostError) {
-      setError(getApiErrorMessage(boostError));
+    } catch (orderError) {
+      setError(getApiErrorMessage(orderError));
     } finally {
-      setBoostBuying(null);
+      setOrderBuying(null);
     }
   };
 
-  const boostPackages =
-    boostCatalog?.packages.filter((pkg) => pkg.boostPrice !== null) ?? [];
-  const boostVatPercent = boostCatalog ? Number(boostCatalog.vatPercent) : 0;
-  const boostTotal = (pkg: ListingPackage): string => {
-    if (pkg.boostPrice === null) return "0";
-    const base = Number(pkg.boostPrice.price);
-    return String(Math.round(base * (1 + boostVatPercent / 100)));
+  const resumePayment = async (listing: MyListing) => {
+    const stored = getStoredListingOrder(listing.id);
+
+    if (stored === null) {
+      setError(
+        "Không tìm thấy thông tin thanh toán trước đó. Đã kiểm tra lại trạng thái đơn.",
+      );
+      await refresh();
+      return;
+    }
+
+    setError(null);
+    setResumingId(listing.id);
+
+    try {
+      const result = await listingApi.purchase(
+        listing.id,
+        stored.packageId,
+        stored.idempotencyKey,
+        stored.type,
+      );
+
+      if (result.paymentUrl !== null) {
+        window.location.assign(result.paymentUrl);
+        return;
+      }
+
+      clearStoredListingOrder(listing.id);
+      setError(
+        "Đơn thanh toán đã hết hiệu lực hoặc đã được xử lý. Trạng thái tin đã được cập nhật.",
+      );
+      await refresh();
+    } catch (resumeError) {
+      setError(getApiErrorMessage(resumeError));
+    } finally {
+      setResumingId(null);
+    }
+  };
+
+  const orderMode = orderTarget?.mode ?? "boost";
+  const orderPackages =
+    orderMode === "boost"
+      ? (orderCatalog?.packages.filter((pkg) => pkg.boostPrice !== null) ?? [])
+      : (orderCatalog?.packages ?? []);
+  const orderVatPercent = orderCatalog ? Number(orderCatalog.vatPercent) : 0;
+  const orderTotal = (pkg: ListingPackage): string => {
+    const raw =
+      orderMode === "boost" ? (pkg.boostPrice?.price ?? null) : pkg.price;
+    if (raw === null) return "0";
+    const base = Number(raw);
+    return String(Math.round(base * (1 + orderVatPercent / 100)));
   };
 
   return (
@@ -330,24 +386,50 @@ export function MyListingsPage() {
                       </Link>
                     )}
                     {listing.status === "pending_payment" && (
-                      <button
-                        type="button"
-                        onClick={() => void refresh()}
-                        className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-                      >
-                        <RefreshCw className="size-3.5" aria-hidden />
-                        Kiểm tra thanh toán
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={resumingId === listing.id}
+                          onClick={() => void resumePayment(listing)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
+                        >
+                          {resumingId === listing.id ? (
+                            <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                          ) : (
+                            <RefreshCw className="size-3.5" aria-hidden />
+                          )}
+                          Thanh toán lại
+                        </button>
+                        <button
+                          type="button"
+                          disabled={resumingId === listing.id}
+                          onClick={() => void refresh()}
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                        >
+                          <RefreshCw className="size-3.5" aria-hidden />
+                          Kiểm tra thanh toán
+                        </button>
+                      </>
                     )}
                     {listing.status === "published" && (
-                      <button
-                        type="button"
-                        onClick={() => void openBoost(listing)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-                      >
-                        <Rocket className="size-3.5" aria-hidden />
-                        Đẩy tin
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void openOrder(listing, "renew")}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:border-primary/40"
+                        >
+                          <RefreshCw className="size-3.5" aria-hidden />
+                          Gia hạn
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void openOrder(listing, "boost")}
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                        >
+                          <Rocket className="size-3.5" aria-hidden />
+                          Đẩy tin
+                        </button>
+                      </>
                     )}
                     {(listing.status === "published" ||
                       listing.status === "expired" ||
@@ -396,24 +478,28 @@ export function MyListingsPage() {
         hiển thị kèm cảnh báo cho người xem.
       </p>
 
-      {boostTarget !== null && (
+      {orderTarget !== null && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
           role="dialog"
           aria-modal="true"
-          aria-label="Đẩy tin nổi bật"
+          aria-label={
+            orderMode === "boost" ? "Đẩy tin nổi bật" : "Gia hạn tin đăng"
+          }
         >
           <div className="w-full max-w-lg rounded-2xl border border-border bg-background p-5 shadow-pop">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold text-foreground">Đẩy tin nổi bật</h2>
+                <h2 className="text-lg font-bold text-foreground">
+                  {orderMode === "boost" ? "Đẩy tin nổi bật" : "Gia hạn tin đăng"}
+                </h2>
                 <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
-                  {boostTarget.title}
+                  {orderTarget.listing.title}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={closeBoost}
+                onClick={closeOrder}
                 className="rounded-lg border border-border p-1.5 text-muted-foreground hover:text-foreground"
                 aria-label="Đóng"
               >
@@ -421,22 +507,24 @@ export function MyListingsPage() {
               </button>
             </div>
 
-            {boostLoading && (
+            {orderLoading && (
               <div className="mt-8 flex items-center justify-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" aria-hidden />
                 Đang tải bảng giá…
               </div>
             )}
 
-            {!boostLoading && boostPackages.length === 0 && (
+            {!orderLoading && orderPackages.length === 0 && (
               <p className="mt-6 rounded-xl border border-dashed border-border bg-surface-raised p-6 text-center text-sm text-muted-foreground">
-                Hiện chưa có gói đẩy tin khả dụng cho loại tin này.
+                {orderMode === "boost"
+                  ? "Hiện chưa có gói đẩy tin khả dụng cho loại tin này."
+                  : "Hiện chưa có gói gia hạn khả dụng cho loại tin này."}
               </p>
             )}
 
-            {!boostLoading && boostPackages.length > 0 && (
+            {!orderLoading && orderPackages.length > 0 && (
               <ul className="mt-5 space-y-2">
-                {boostPackages.map((pkg) => (
+                {orderPackages.map((pkg) => (
                   <li
                     key={pkg.id}
                     className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-raised p-3"
@@ -446,20 +534,24 @@ export function MyListingsPage() {
                         {pkg.name}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        Đẩy {pkg.boostPrice?.durationDays ?? 0} ngày ·{" "}
-                        {formatMoney(boostTotal(pkg))} (đã gồm VAT)
+                        {orderMode === "boost"
+                          ? `Đẩy ${pkg.boostPrice?.durationDays ?? 0} ngày`
+                          : `Gia hạn ${pkg.durationDays} ngày`}{" "}
+                        · {formatMoney(orderTotal(pkg))} (đã gồm VAT)
                       </p>
                     </div>
                     <button
                       type="button"
-                      disabled={boostBuying !== null}
-                      onClick={() => void buyBoost(pkg)}
+                      disabled={orderBuying !== null}
+                      onClick={() => void buyOrder(pkg)}
                       className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
                     >
-                      {boostBuying === pkg.id ? (
+                      {orderBuying === pkg.id ? (
                         <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                      ) : (
+                      ) : orderMode === "boost" ? (
                         <Rocket className="size-3.5" aria-hidden />
+                      ) : (
+                        <RefreshCw className="size-3.5" aria-hidden />
                       )}
                       Thanh toán
                     </button>
@@ -469,7 +561,9 @@ export function MyListingsPage() {
             )}
 
             <p className="mt-4 text-xs text-muted-foreground">
-              Tin đẩy sẽ được ưu tiên hiển thị. Thanh toán qua VNPay.
+              {orderMode === "boost"
+                ? "Tin đẩy sẽ được ưu tiên hiển thị. Thanh toán qua VNPay."
+                : "Tin sẽ được gia hạn thêm thời gian hiển thị sau khi thanh toán thành công. Thanh toán qua VNPay."}
             </p>
           </div>
         </div>
