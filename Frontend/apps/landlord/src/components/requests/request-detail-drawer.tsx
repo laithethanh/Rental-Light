@@ -9,6 +9,7 @@ import {
   DoorOpen,
   HandCoins,
   Phone,
+  UserPlus,
   UserRound,
   Users,
   XCircle,
@@ -101,6 +102,7 @@ export interface RequestDetailDrawerProps {
   onReject: (requestId: number, reason: string) => Promise<void>;
   onMarkViewed: (requestId: number) => Promise<void>;
   onMarkNoShow: (requestId: number) => Promise<void>;
+  onAcceptOccupant: (requestId: number) => Promise<void>;
 }
 
 export function RequestDetailDrawer({
@@ -113,6 +115,7 @@ export function RequestDetailDrawer({
   onReject,
   onMarkViewed,
   onMarkNoShow,
+  onAcceptOccupant,
 }: RequestDetailDrawerProps) {
   const [confirmAction, setConfirmAction] =
     useState<RequestConfirmAction | null>(null);
@@ -207,6 +210,17 @@ export function RequestDetailDrawer({
           onClick={() => setConfirmAction("viewed")}
         >
           Đã xem phòng
+        </Button>
+      </div>
+    ) : canHandle && request.status === "viewed" ? (
+      <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button
+          size="md"
+          loading={busy}
+          leftIcon={<UserPlus className="size-4" strokeWidth={1.9} />}
+          onClick={() => setConfirmAction("accept_occupant")}
+        >
+          Thêm người ở
         </Button>
       </div>
     ) : undefined;
@@ -372,6 +386,9 @@ export function RequestDetailDrawer({
           if (confirmAction === "confirm") await onConfirm(request.id);
           else if (confirmAction === "viewed") await onMarkViewed(request.id);
           else if (confirmAction === "no_show") await onMarkNoShow(request.id);
+          else if (confirmAction === "accept_occupant") {
+            await onAcceptOccupant(request.id);
+          }
           setConfirmAction(null);
         }}
       />

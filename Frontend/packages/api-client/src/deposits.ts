@@ -7,6 +7,7 @@ import type {
 } from "@repo/types";
 import type { ApiClient } from "./client";
 import type { ListHouseDepositsQuery } from "./landlordConsole";
+import type { CreateHouseDepositInput } from "./lease";
 
 export interface ForfeitDepositInput {
   forfeitedAmount: string;
@@ -41,6 +42,16 @@ export const createLandlordDepositApi = (api: ApiClient) => ({
   get: (depositId: number) =>
     api
       .get<{ deposit: DepositDetail }>(`/deposits/${depositId}`)
+      .then((data) => data.deposit),
+
+  createForHouse: (houseId: number, input: CreateHouseDepositInput) =>
+    api
+      .post<{ deposit: DepositDetail }>(`/houses/${houseId}/deposits`, input)
+      .then((data) => data.deposit),
+
+  cancel: (depositId: number) =>
+    api
+      .post<{ deposit: DepositDetail }>(`/deposits/${depositId}/cancel`)
       .then((data) => data.deposit),
 
   forfeit: (depositId: number, input: ForfeitDepositInput) =>

@@ -128,5 +128,25 @@ export function useRentalRequestActions(houseId: number | null) {
     onError,
   });
 
-  return { confirm, reject, markViewed, markNoShow };
+  const acceptOccupant = useMutation({
+    mutationFn: (requestId: number) =>
+      landlordRentalRequestApi.acceptOccupant(requestId),
+    onSuccess: async (result) => {
+      toast.success("Đã thêm khách vào hợp đồng đang hiệu lực.");
+      await Promise.all([
+        invalidate(),
+        queryClient.invalidateQueries({ queryKey: queryKeys.contracts() }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.contract(result.contractId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.contractOccupants(result.contractId),
+        }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.houseRooms(id) }),
+      ]);
+    },
+    onError,
+  });
+
+  return { confirm, reject, markViewed, markNoShow, acceptOccupant };
 }

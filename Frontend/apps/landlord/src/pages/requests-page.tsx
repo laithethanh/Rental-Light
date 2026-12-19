@@ -135,7 +135,7 @@ export function RequestsPage() {
   } | null>(null);
   const [quickReject, setQuickReject] = useState<HouseRentalRequest | null>(null);
 
-  const updateSnapshot = (requestId: number, updated: RentalRequest) => {
+  const updateSnapshot = (requestId: number, updated: Partial<RentalRequest>) => {
     setSelection((current) => {
       const existing =
         current.snapshot?.id === requestId
@@ -150,7 +150,7 @@ export function RequestsPage() {
       }
       return {
         ...current,
-        snapshot: { ...updated, tenant: existing.tenant },
+        snapshot: { ...existing, ...updated, tenant: existing.tenant },
       };
     });
   };
@@ -195,7 +195,8 @@ export function RequestsPage() {
     actions.confirm.isPending ||
     actions.reject.isPending ||
     actions.markViewed.isPending ||
-    actions.markNoShow.isPending;
+    actions.markNoShow.isPending ||
+    actions.acceptOccupant.isPending;
   const hasDateFilter = from !== "" || to !== "";
   const emptyCopy = EMPTY_COPY[status] ?? EMPTY_COPY.all;
   const pageTitle = "Yêu cầu thuê";
@@ -380,6 +381,9 @@ export function RequestsPage() {
                     onMarkNoShow={() =>
                       setQuickConfirm({ request, action: "no_show" })
                     }
+                    onAcceptOccupant={() =>
+                      setQuickConfirm({ request, action: "accept_occupant" })
+                    }
                   />
                 ))}
               </ul>
@@ -427,6 +431,15 @@ export function RequestsPage() {
           const updated = await actions.markNoShow.mutateAsync(requestId);
           updateSnapshot(requestId, updated);
         }}
+        onAcceptOccupant={async (requestId) => {
+          const result = await actions.acceptOccupant.mutateAsync(requestId);
+          const now = new Date().toISOString();
+          updateSnapshot(requestId, {
+            status: result.rentalRequest.status,
+            handledAt: now,
+            updatedAt: now,
+          });
+        }}
       />
 
       <ConfirmDialog
@@ -454,12 +467,22 @@ export function RequestsPage() {
         onConfirm={async () => {
           if (quickConfirm === null) return;
           const { request, action } = quickConfirm;
-          const updated =
-            action === "confirm"
-              ? await actions.confirm.mutateAsync(request.id)
-              : action === "viewed"
-                ? await actions.markViewed.mutateAsync(request.id)
-                : await actions.markNoShow.mutateAsync(request.id);
+          let updated: Partial<RentalRequest>;
+          if (action === "confirm") {
+            updated = await actions.confirm.mutateAsync(request.id);
+          } else if (action === "viewed") {
+            updated = await actions.markViewed.mutateAsync(request.id);
+          } else if (action === "no_show") {
+            updated = await actions.markNoShow.mutateAsync(request.id);
+          } else {
+            const result = await actions.acceptOccupant.mutateAsync(request.id);
+            const now = new Date().toISOString();
+            updated = {
+              status: result.rentalRequest.status,
+              handledAt: now,
+              updatedAt: now,
+            };
+          }
           updateSnapshot(request.id, updated);
           setQuickConfirm(null);
         }}

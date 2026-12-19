@@ -1,6 +1,20 @@
-import type { CursorPage, HouseRentalRequest, RentalRequest } from "@repo/types";
+import type {
+  ContractOccupant,
+  CursorPage,
+  HouseRentalRequest,
+  RentalRequest,
+} from "@repo/types";
 import type { ApiClient } from "./client";
 import type { ListHouseRentalRequestsQuery } from "./landlordConsole";
+
+export interface AcceptRentalRequestOccupantResult {
+  contractId: number;
+  occupant: ContractOccupant;
+  rentalRequest: {
+    id: number;
+    status: "completed";
+  };
+}
 
 export const createLandlordRentalRequestApi = (api: ApiClient) => ({
   list: (
@@ -40,6 +54,11 @@ export const createLandlordRentalRequestApi = (api: ApiClient) => ({
         `/rental-requests/${requestId}/mark-no-show`,
       )
       .then((data) => data.rentalRequest),
+
+  acceptOccupant: (requestId: number) =>
+    api.post<AcceptRentalRequestOccupantResult>(
+      `/rental-requests/${requestId}/accept-occupant`,
+    ),
 });
 
 export type LandlordRentalRequestApi = ReturnType<

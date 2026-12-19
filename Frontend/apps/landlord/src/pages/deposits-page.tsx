@@ -1,14 +1,15 @@
 import type { DepositStatus } from "@repo/types";
 import { Button, EmptyState } from "@repo/ui";
-import { HandCoins, RefreshCw, SearchX, TimerReset } from "lucide-react";
+import { HandCoins, Plus, RefreshCw, SearchX, TimerReset } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { CreateHouseDepositDialog } from "../components/deposits/create-house-deposit-dialog";
 import { DepositCard } from "../components/deposits/deposit-card";
 import { DepositDetailDrawer } from "../components/deposits/deposit-detail-drawer";
 import { PageHeader } from "../components/ui/page-header";
 import { StatusTabs } from "../components/ui/status-tabs";
 import { ErrorBlock, LoadingBlock, PageSkeleton } from "../components/ui/states";
-import { useHouseDeposits } from "../hooks/use-deposits";
+import { useDepositActions, useHouseDeposits } from "../hooks/use-deposits";
 import { usePermissions } from "../hooks/use-permissions";
 import { useHouseContext } from "../lib/house-context";
 import { PERMISSION_CODES } from "../lib/permissions";
@@ -97,6 +98,7 @@ export function DepositsPage() {
         : (status as DepositStatus);
 
   const listQuery = useHouseDeposits(houseId, { status: queryStatus });
+  const depositActions = useDepositActions(houseId);
 
   const items = useMemo(
     () => listQuery.data?.pages.flatMap((page) => page.items) ?? [],
@@ -114,6 +116,7 @@ export function DepositsPage() {
     houseId: number | null;
     id: number | null;
   }>({ houseId: null, id: null });
+  const [createOpen, setCreateOpen] = useState(false);
   const selectedId = selection.houseId === houseId ? selection.id : null;
 
   const setStatus = (next: string) => {
@@ -145,6 +148,16 @@ export function DepositsPage() {
   }
 
   const canManage = permissions.has(PERMISSION_CODES.DEPOSIT_MANAGE);
+  const canCancelDeposit =
+    canManage || permissions.has(PERMISSION_CODES.DEPOSIT_CREATE);
+  const canRecordCash = permissions.has(PERMISSION_CODES.PAYMENT_CONFIRM);
+  const canCreateDeposit =
+    canManage &&
+    houseId !== null &&
+    house !== null &&
+    house !== undefined &&
+    house.id === houseId &&
+    house.allowDirectPayment;
   const emptyCopy = EMPTY_COPY[status] ?? EMPTY_COPY.all;
   const pageTitle = "Tiền cọc";
   const showLoadMore =
@@ -169,15 +182,26 @@ export function DepositsPage() {
             : "Theo dõi cọc giữ phòng, hạn thanh toán, hoàn cọc và tịch thu."
         }
         actions={
-          <Button
-            variant="outline"
-            size="md"
-            loading={listQuery.isFetching && !listQuery.isFetchingNextPage}
-            leftIcon={<RefreshCw className="size-4" strokeWidth={1.9} />}
-            onClick={() => void listQuery.refetch()}
-          >
-            Làm mới
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {canCreateDeposit ? (
+              <Button
+                size="md"
+                leftIcon={<Plus className="size-4" strokeWidth={2.1} />}
+                onClick={() => setCreateOpen(true)}
+              >
+                Tạo cọc
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              size="md"
+              loading={listQuery.isFetching && !listQuery.isFetchingNextPage}
+              leftIcon={<RefreshCw className="size-4" strokeWidth={1.9} />}
+              onClick={() => void listQuery.refetch()}
+            >
+              Làm mới
+            </Button>
+          </div>
         }
       />
 
@@ -313,6 +337,20 @@ export function DepositsPage() {
         depositId={selectedId}
         houseId={houseId ?? 0}
         canManage={canManage}
+        canCancel={canCancelDeposit}
+        canRecordCash={canRecordCash}
+      />
+
+      <CreateHouseDepositDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        houseId={houseId ?? 0}
+        houseName={house?.name ?? "nhà trọ"}
+        onSubmit={async (input) => {
+          if (houseId === null) return;
+          const deposit = await depositActions.create.mutateAsync(input);
+          setSelection({ houseId, id: deposit.id });
+        }}
       />
     </div>
   );

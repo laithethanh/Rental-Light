@@ -7,12 +7,14 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type {
+  CreateHouseDepositInput,
   CreateRefundTransferInput,
   ForfeitDepositInput,
   UpdateRefundTransferInput,
 } from "@repo/api-client";
 import { getErrorMessage, refreshOnConflict } from "../lib/errors";
 import { landlordDepositApi } from "../lib/lease-api";
+import { landlordPaymentApi } from "../lib/payment-api";
 import { queryKeys } from "../lib/query-keys";
 
 const PAGE_SIZE = 20;
@@ -62,6 +64,7 @@ export function useDepositActions(houseId: number | null) {
       queryClient.invalidateQueries({ queryKey: queryKeys.houseDeposits(id) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.house(id) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.houseDashboard(id) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.houseRooms(id) }),
     ];
     if (depositId !== undefined) {
       tasks.push(
@@ -86,6 +89,59 @@ export function useDepositActions(houseId: number | null) {
         : getErrorMessage(error),
     );
   };
+
+  const create = useMutation({
+    mutationFn: (input: CreateHouseDepositInput) =>
+      landlordDepositApi.createForHouse(id, input),
+    onSuccess: async (deposit) => {
+      toast.success("Đã tạo khoản cọc giữ phòng.");
+      await Promise.all([
+        invalidate(deposit.id),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.houseRentalRequests(id),
+        }),
+      ]);
+    },
+    onError: (error) => {
+      const conflict = refreshOnConflict(queryClient, error, id);
+      toast.error(
+        conflict
+          ? "Phòng vừa được cập nhật. Vui lòng chọn lại."
+          : getErrorMessage(error),
+      );
+    },
+  });
+
+  const cancel = useMutation({
+    mutationFn: (depositId: number) => landlordDepositApi.cancel(depositId),
+    onSuccess: async (_data, depositId) => {
+      toast.success("Đã hủy cọc giữ phòng.");
+      await invalidate(depositId);
+    },
+    onError: (error, depositId) => onError(error, depositId),
+  });
+
+  const recordCash = useMutation({
+    mutationFn: (input: { depositId: number; idempotencyKey: string }) =>
+      landlordPaymentApi.createHouseCashPayment(
+        id,
+        { depositId: input.depositId },
+        input.idempotencyKey,
+      ),
+    onSuccess: async (_data, input) => {
+      toast.success("Đã ghi nhận thanh toán tiền mặt cho cọc.");
+      await Promise.all([
+        invalidate(input.depositId),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.housePayments(id),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.houseReceivables(id),
+        }),
+      ]);
+    },
+    onError: (error, input) => onError(error, input.depositId),
+  });
 
   const forfeit = useMutation({
     mutationFn: (input: {
@@ -135,5 +191,12 @@ export function useDepositActions(houseId: number | null) {
     onError: (error, input) => onError(error, input.depositId),
   });
 
-  return { forfeit, createTransfer, updateTransfer };
+  return {
+    create,
+    cancel,
+    recordCash,
+    forfeit,
+    createTransfer,
+    updateTransfer,
+  };
 }

@@ -3,7 +3,7 @@ import type {
   DepositRefundTransfer,
   HouseDeposit,
 } from "@repo/types";
-import { Button, StatusBadge } from "@repo/ui";
+import { Button, ConfirmDialog, StatusBadge } from "@repo/ui";
 import {
   BadgeCheck,
   Banknote,
@@ -16,8 +16,9 @@ import {
   ReceiptText,
   UserRound,
   Wallet,
+  XCircle,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useDepositActions, useDepositDetail } from "../../hooks/use-deposits";
 import { displayOrDash, formatDateTimeValue, formatRelative } from "../../lib/format";
 import { compareMoney, maxMoney, subMoney, sumMoney } from "../../lib/money";
@@ -25,6 +26,7 @@ import { DetailDrawer } from "../ui/detail-drawer";
 import { InfoItem } from "../ui/info-item";
 import { MoneyText } from "../ui/money-text";
 import { CountdownBadge } from "./countdown-badge";
+import { DepositCashPaymentDialog } from "./deposit-cash-payment-dialog";
 import { ForfeitDepositDialog } from "./forfeit-deposit-dialog";
 import { PaymentInstructionCard } from "./payment-instruction-card";
 import { RefundTransferDialog } from "./refund-transfer-dialog";
@@ -107,6 +109,8 @@ export interface DepositDetailDrawerProps {
   depositId: number | null;
   houseId: number;
   canManage: boolean;
+  canCancel?: boolean;
+  canRecordCash?: boolean;
 }
 
 export function DepositDetailDrawer({
@@ -115,11 +119,24 @@ export function DepositDetailDrawer({
   depositId,
   houseId,
   canManage,
+  canCancel = false,
+  canRecordCash = false,
 }: DepositDetailDrawerProps) {
   const detailQuery = useDepositDetail(open ? depositId : null);
   const actions = useDepositActions(houseId);
   const [forfeitOpen, setForfeitOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cashOpen, setCashOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setForfeitOpen(false);
+      setTransferOpen(false);
+      setCancelOpen(false);
+      setCashOpen(false);
+    }
+  }, [open]);
 
   const deposit = detailQuery.data;
 
@@ -157,10 +174,26 @@ export function DepositDetailDrawer({
     canManage &&
     REFUNDABLE_STATUSES.includes(deposit.status) &&
     compareMoney(remainingRefund, 0) > 0;
-  const showFooter = canForfeit || canCreateTransfer;
+  const showCancelAction = canCancel && deposit.status === "pending";
+  const showRecordCashAction =
+    canRecordCash &&
+    deposit.status === "pending" &&
+    deposit.allowDirectPayment;
+  const showFooter =
+    canForfeit ||
+    canCreateTransfer ||
+    showCancelAction ||
+    showRecordCashAction;
+  const busy =
+    actions.cancel.isPending ||
+    actions.recordCash.isPending ||
+    actions.forfeit.isPending ||
+    actions.createTransfer.isPending;
   const noActionReason =
     deposit.status === "pending"
-      ? "Cọc đang chờ thanh toán nên chưa thể tịch thu hoặc tạo lệnh hoàn."
+      ? !showCancelAction && !showRecordCashAction
+        ? "Cọc đang chờ thanh toán nên chưa thể tịch thu hoặc tạo lệnh hoàn."
+        : null
       : deposit.status === "refunded"
         ? "Cọc đã hoàn tất, không thể tịch thu hoặc tạo thêm lệnh hoàn."
         : deposit.status === "expired"
@@ -189,21 +222,45 @@ export function DepositDetailDrawer({
         footer={
           showFooter ? (
             <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              {showCancelAction ? (
+                <Button
+                  variant="outline"
+                  size="md"
+                  className="text-destructive hover:text-destructive"
+                  disabled={busy}
+                  leftIcon={<XCircle className="size-4" strokeWidth={1.9} />}
+                  onClick={() => setCancelOpen(true)}
+                >
+                  Hủy cọc
+                </Button>
+              ) : null}
               {canForfeit ? (
                 <Button
                   variant="outline"
                   size="md"
                   className="text-destructive hover:text-destructive"
-                  disabled={actions.createTransfer.isPending}
+                  disabled={busy}
                   onClick={() => setForfeitOpen(true)}
                 >
                   Tịch thu cọc
+                </Button>
+              ) : null}
+              {showRecordCashAction ? (
+                <Button
+                  size="md"
+                  loading={actions.recordCash.isPending}
+                  disabled={actions.cancel.isPending}
+                  leftIcon={<Banknote className="size-4" strokeWidth={1.9} />}
+                  onClick={() => setCashOpen(true)}
+                >
+                  Ghi nhận tiền mặt
                 </Button>
               ) : null}
               {canCreateTransfer ? (
                 <Button
                   size="md"
                   loading={actions.createTransfer.isPending}
+                  disabled={actions.cancel.isPending}
                   leftIcon={<Banknote className="size-4" strokeWidth={1.9} />}
                   onClick={() => setTransferOpen(true)}
                 >
@@ -444,6 +501,41 @@ export function DepositDetailDrawer({
             await actions.createTransfer.mutateAsync({
               depositId: deposit.id,
               transfer: input,
+              idempotencyKey,
+            });
+          }}
+        />
+      ) : null}
+
+      {showCancelAction ? (
+        <ConfirmDialog
+          open={cancelOpen}
+          onOpenChange={(next) => {
+            if (!actions.cancel.isPending) setCancelOpen(next);
+          }}
+          title="Hủy cọc giữ phòng?"
+          description={`Cọc ${deposit.depositCode} sẽ chuyển sang trạng thái Đã hủy. Phòng được giải phóng nếu không còn khoản giữ chỗ nào khác.`}
+          confirmLabel="Hủy cọc"
+          variant="destructive"
+          loading={actions.cancel.isPending}
+          onConfirm={async () => {
+            await actions.cancel.mutateAsync(deposit.id);
+            setCancelOpen(false);
+          }}
+        />
+      ) : null}
+
+      {showRecordCashAction ? (
+        <DepositCashPaymentDialog
+          open={cashOpen}
+          onOpenChange={setCashOpen}
+          depositCode={deposit.depositCode}
+          amount={deposit.amount}
+          tenantName={deposit.tenant.fullName ?? "Khách thuê"}
+          roomNumber={deposit.room.roomNumber}
+          onSubmit={async (idempotencyKey) => {
+            await actions.recordCash.mutateAsync({
+              depositId: deposit.id,
               idempotencyKey,
             });
           }}

@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Phone,
   UserCheck,
+  UserPlus,
   UserX,
   Users,
   X,
@@ -28,6 +29,7 @@ export interface RequestCardProps {
   onReject?: () => void;
   onMarkViewed?: () => void;
   onMarkNoShow?: () => void;
+  onAcceptOccupant?: () => void;
 }
 
 export function RequestCard({
@@ -39,6 +41,7 @@ export function RequestCard({
   onReject,
   onMarkViewed,
   onMarkNoShow,
+  onAcceptOccupant,
 }: RequestCardProps) {
   const tenantName = request.tenant.fullName ?? "Khách thuê";
   const hasNote = request.note !== null && request.note.trim() !== "";
@@ -46,6 +49,8 @@ export function RequestCard({
   const showReject = canHandle && request.status === "pending" && onReject !== undefined;
   const showViewed = canHandle && request.status === "confirmed" && onMarkViewed !== undefined;
   const showNoShow = canHandle && request.status === "confirmed" && onMarkNoShow !== undefined;
+  const showAcceptOccupant =
+    canHandle && request.status === "viewed" && onAcceptOccupant !== undefined;
   const appointmentPast =
     request.status === "pending" && isPastMoment(request.appointmentDate);
 
@@ -176,6 +181,16 @@ export function RequestCard({
                 onClick={onMarkNoShow}
               >
                 Khách không đến
+              </Button>
+            ) : null}
+            {showAcceptOccupant ? (
+              <Button
+                size="sm"
+                loading={busy}
+                leftIcon={<UserPlus className="size-3.5" strokeWidth={2.1} />}
+                onClick={onAcceptOccupant}
+              >
+                Thêm người ở
               </Button>
             ) : null}
             <Button

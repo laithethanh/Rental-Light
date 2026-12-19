@@ -11,6 +11,7 @@ export const PERMISSION_CODES = {
   REQUEST_VIEW: "request:view",
   REQUEST_HANDLE: "request:handle",
   DEPOSIT_VIEW: "deposit:view",
+  DEPOSIT_CREATE: "deposit:create",
   DEPOSIT_MANAGE: "deposit:manage",
   CONTRACT_VIEW: "contract:view",
   CONTRACT_MANAGE: "contract:manage",

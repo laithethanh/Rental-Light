@@ -1,4 +1,8 @@
-export type RequestConfirmAction = "confirm" | "viewed" | "no_show";
+export type RequestConfirmAction =
+  | "confirm"
+  | "viewed"
+  | "no_show"
+  | "accept_occupant";
 
 export const REQUEST_CONFIRM_COPY: Record<
   RequestConfirmAction,
@@ -21,5 +25,11 @@ export const REQUEST_CONFIRM_COPY: Record<
     description:
       "Trạng thái chuyển sang “Không đến”. Dùng khi khách không có mặt theo lịch hẹn.",
     confirmLabel: "Khách không đến",
+  },
+  accept_occupant: {
+    title: "Thêm khách vào hợp đồng đang hiệu lực?",
+    description:
+      "Khách sẽ được thêm làm người ở của hợp đồng đang hiệu lực cho phòng này. Yêu cầu xem phòng chuyển sang “Hoàn tất”.",
+    confirmLabel: "Thêm người ở",
   },
 };
