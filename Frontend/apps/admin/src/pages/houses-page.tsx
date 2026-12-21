@@ -1,5 +1,6 @@
 import {
   HOUSE_LISTING_STATUSES,
+  type AdminHouseListItem,
   type House,
   type HouseListingStatus,
 } from "@repo/types";
@@ -19,14 +20,14 @@ import {
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, ChevronRight } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { adminPropertyApi } from "../lib/admin-property-api";
 import { adminKeys } from "../lib/query-keys";
 
 const PAGE_SIZE = 20;
 
 type HouseTab = "all" | HouseListingStatus;
-type HouseRow = House & { roomsCount?: number };
+type HouseRow = AdminHouseListItem & { roomsCount?: number };
 
 const STATUS_TABS: ReadonlyArray<{ value: HouseTab; label: string }> = [
   { value: "all", label: "Tất cả" },
@@ -188,7 +189,7 @@ export function HousesPage() {
     ? {
         title: "Không tìm thấy nhà phù hợp",
         description:
-          "Không có nhà nào khớp với từ khoá và bộ lọc hiện tại.",
+          "Không có nhà nào khớp với từ khóa và bộ lọc hiện tại.",
       }
     : EMPTY_COPY[status];
 
@@ -249,11 +250,30 @@ export function HousesPage() {
     {
       key: "landlord",
       header: "Chủ trọ",
-      cell: (house) => (
-        <span className="font-mono text-xs text-foreground">
-          #{house.landlordId}
-        </span>
-      ),
+      width: "180px",
+      cell: (house) => {
+        const landlordName =
+          house.landlord?.fullName ?? `Người dùng #${house.landlordId}`;
+
+        return (
+          <Link
+            to={`/users/${house.landlordId}`}
+            title={landlordName}
+            className="block max-w-[180px] rounded-sm hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <p className="truncate font-medium text-foreground">
+              {landlordName}
+            </p>
+            <p className="font-mono text-[11px] text-muted-foreground">
+              #{house.landlordId}
+              {house.landlord?.phone !== undefined &&
+              house.landlord?.phone !== null
+                ? ` · ${house.landlord.phone}`
+                : ""}
+            </p>
+          </Link>
+        );
+      },
     },
     {
       key: "listingStatus",

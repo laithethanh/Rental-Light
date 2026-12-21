@@ -1,4 +1,4 @@
-import type { House, HouseDetail } from "@repo/types";
+import type { HouseDetail, AdminHouseListItem } from "@repo/types";
 import type { ApiClient } from "./client";
 
 export const createAdminPropertyApi = (api: ApiClient) => ({
@@ -9,7 +9,7 @@ export const createAdminPropertyApi = (api: ApiClient) => ({
     listingStatus?: string;
     provinceName?: string;
   }) =>
-    api.paginated<House>({
+    api.paginated<AdminHouseListItem>({
       method: "GET",
       url: "/admin/houses",
       params: query,
@@ -20,22 +20,25 @@ export const createAdminPropertyApi = (api: ApiClient) => ({
     search?: string;
     provinceName?: string;
   }) =>
-    api.paginated<House>({
+    api.paginated<AdminHouseListItem>({
       method: "GET",
       url: "/admin/houses/pending-review",
       params: query,
     }),
   getHouse: (houseId: number) =>
     api.get<HouseDetail>(`/admin/houses/${houseId}`),
-  approveHouse: async (houseId: number): Promise<House> => {
-    const response = await api.post<{ house: House }>(
+  approveHouse: async (houseId: number): Promise<HouseDetail["house"]> => {
+    const response = await api.post<{ house: HouseDetail["house"] }>(
       `/admin/houses/${houseId}/approve`,
     );
 
     return response.house;
   },
-  rejectHouse: async (houseId: number, rejectReason: string): Promise<House> => {
-    const response = await api.post<{ house: House }>(
+  rejectHouse: async (
+    houseId: number,
+    rejectReason: string,
+  ): Promise<HouseDetail["house"]> => {
+    const response = await api.post<{ house: HouseDetail["house"] }>(
       `/admin/houses/${houseId}/reject`,
       { rejectReason },
     );
@@ -45,16 +48,16 @@ export const createAdminPropertyApi = (api: ApiClient) => ({
   hideHouse: async (
     houseId: number,
     reason?: string | null,
-  ): Promise<House> => {
-    const response = await api.post<{ house: House }>(
+  ): Promise<HouseDetail["house"]> => {
+    const response = await api.post<{ house: HouseDetail["house"] }>(
       `/admin/houses/${houseId}/hide`,
       { reason: reason ?? null },
     );
 
     return response.house;
   },
-  restoreHouse: async (houseId: number): Promise<House> => {
-    const response = await api.post<{ house: House }>(
+  restoreHouse: async (houseId: number): Promise<HouseDetail["house"]> => {
+    const response = await api.post<{ house: HouseDetail["house"] }>(
       `/admin/houses/${houseId}/restore`,
     );
 

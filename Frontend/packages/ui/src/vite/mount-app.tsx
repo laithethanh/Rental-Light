@@ -3,6 +3,7 @@ import { StrictMode, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { ErrorBoundary } from "../components/error-boundary";
+import { ToastProvider } from "../components/toast";
 import { QueryProvider } from "./query-provider";
 import { SessionProvider } from "./session-provider";
 
@@ -17,9 +18,11 @@ export function mountConsoleApp({ api, app: App }: MountAppOptions) {
       <QueryProvider>
         <SessionProvider api={api}>
           <BrowserRouter>
-            <ErrorBoundary className="m-6">
-              <App />
-            </ErrorBoundary>
+            <ToastProvider>
+              <ErrorBoundary className="m-6">
+                <App />
+              </ErrorBoundary>
+            </ToastProvider>
           </BrowserRouter>
         </SessionProvider>
       </QueryProvider>

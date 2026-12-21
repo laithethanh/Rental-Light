@@ -24,6 +24,7 @@ import { UserActionsMenu } from "../components/users/user-actions-menu";
 import { UserStatusDialog } from "../components/users/user-status-dialog";
 import { adminApi } from "../lib/admin-api";
 import { adminKeys } from "../lib/query-keys";
+import { getRoleScopeLabel } from "../lib/role-labels";
 import type { UserAccountStatus } from "../lib/user-mutations";
 
 const USERS_PAGE_SIZE = 20;
@@ -33,7 +34,7 @@ type StatusFilter = "all" | UserAccountStatus;
 const STATUS_TABS: ReadonlyArray<{ value: StatusFilter; label: string }> = [
   { value: "all", label: "Tất cả" },
   { value: "active", label: "Đang hoạt động" },
-  { value: "locked", label: "Đã khoá" },
+  { value: "locked", label: "Đã khóa" },
 ];
 
 const parseStatusFilter = (value: string | null): StatusFilter =>
@@ -80,6 +81,9 @@ export function UsersPage() {
   const canManageStatus = permissions.has(
     PERMISSION_CODES.ACCOUNTS_MANAGE_OTHERS,
   );
+  const canAssignRole =
+    permissions.has(PERMISSION_CODES.ROLE_ASSIGN) &&
+    permissions.has(PERMISSION_CODES.ROLE_VIEW);
   const currentUserId = session.user?.id ?? null;
 
   const writeParams = (next: {
@@ -184,8 +188,11 @@ export function UsersPage() {
                 className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/60 px-2 py-0.5 text-xs font-medium text-secondary-foreground"
               >
                 {role.roleDisplayName}
-                <span className="font-mono text-[10px] text-muted-foreground">
-                  {role.scopeType}
+                <span
+                  className="text-[10px] font-normal text-muted-foreground"
+                  title={role.scopeType}
+                >
+                  {getRoleScopeLabel(role.scopeType)}
                 </span>
               </span>
             ))}
@@ -227,8 +234,10 @@ export function UsersPage() {
           <UserActionsMenu
             user={user}
             canManageStatus={canManageStatus}
+            canAssignRole={canAssignRole}
             isSelf={currentUserId !== null && currentUserId === user.id}
             onView={() => navigate(`/users/${user.id}`)}
+            onAssignRole={() => navigate(`/users/${user.id}?assignRole=1`)}
             onToggleStatus={() =>
               setStatusTarget({
                 userId: user.id,
@@ -246,7 +255,7 @@ export function UsersPage() {
     <div>
       <PageHeader
         title="Người dùng"
-        description="Quản lý tài khoản và phân quyền truy cập."
+        description="Quản lý tài khoản và phân quyền truy cập. Chọn Gán vai trò hoặc mở chi tiết người dùng để gán, thu hồi vai trò."
       />
 
       <FilterBar
@@ -295,7 +304,7 @@ export function UsersPage() {
                 title="Không tìm thấy người dùng"
                 description={
                   hasActiveFilters
-                    ? "Không có tài khoản nào khớp với bộ lọc hiện tại. Hãy thử từ khoá khác hoặc xoá bộ lọc."
+                    ? "Không có tài khoản nào khớp với bộ lọc hiện tại. Hãy thử từ khóa khác hoặc xoá bộ lọc."
                     : "Chưa có tài khoản người dùng nào trong hệ thống."
                 }
                 action={

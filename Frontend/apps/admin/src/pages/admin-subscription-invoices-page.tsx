@@ -15,9 +15,9 @@ import {
   MoneyText,
   PageHeader,
   Pagination,
+  SearchInput,
   StatusBadge,
   Tabs,
-  TextField,
   type DataTableColumn,
   type KeyValueItem,
   type TabItem,
@@ -35,9 +35,16 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { useSearchParams } from "react-router-dom";
+import { EntitySearchSelect } from "../components/entity-search-select";
 import { SubscriptionInvoiceKindBadge } from "../components/subscription-invoice-kind-badge";
 import { EntityLink } from "../components/subscriptions/entity-link";
 import { PeriodRange } from "../components/subscriptions/period-range";
+import {
+  getAdminHouseOption,
+  getAdminLandlordOption,
+  searchAdminHouses,
+  searchAdminLandlords,
+} from "../lib/entity-picker";
 import { adminKeys } from "../lib/query-keys";
 import { subscriptionApi } from "../lib/subscription-api";
 
@@ -55,32 +62,32 @@ const INVOICE_STATUS_VALUES: readonly InvoiceStatus[] = [
 
 const STATUS_TABS: ReadonlyArray<{ value: InvoiceTab; label: string }> = [
   { value: "all", label: "Tất cả" },
-  { value: "pending", label: "Chờ trả" },
+  { value: "pending", label: "Chờ thanh toán" },
   { value: "paid", label: "Đã trả" },
   { value: "overdue", label: "Quá hạn" },
-  { value: "canceled", label: "Đã huỷ" },
+  { value: "canceled", label: "Đã hủy" },
 ];
 
 const EMPTY_COPY: Record<InvoiceTab, { title: string; description: string }> = {
   all: {
-    title: "Chưa có hoá đơn phí quản lý",
-    description: "Hoá đơn định kỳ và điều chỉnh sẽ xuất hiện ở đây.",
+    title: "Chưa có hóa đơn phí quản lý",
+    description: "Hóa đơn định kỳ và điều chỉnh sẽ xuất hiện ở đây.",
   },
   pending: {
-    title: "Không có hoá đơn chờ trả",
-    description: "Không có hoá đơn nào đang chờ chủ trọ thanh toán.",
+    title: "Không có hóa đơn chờ thanh toán",
+    description: "Không có hóa đơn nào đang chờ chủ trọ thanh toán.",
   },
   paid: {
-    title: "Không có hoá đơn đã trả",
-    description: "Chưa có hoá đơn nào được thanh toán.",
+    title: "Không có hóa đơn đã trả",
+    description: "Chưa có hóa đơn nào được thanh toán.",
   },
   overdue: {
-    title: "Không có hoá đơn quá hạn",
-    description: "Không có hoá đơn nào quá hạn thanh toán.",
+    title: "Không có hóa đơn quá hạn",
+    description: "Không có hóa đơn nào quá hạn thanh toán.",
   },
   canceled: {
-    title: "Không có hoá đơn đã huỷ",
-    description: "Chưa có hoá đơn nào bị huỷ.",
+    title: "Không có hóa đơn đã hủy",
+    description: "Chưa có hóa đơn nào bị hủy.",
   },
 };
 
@@ -107,23 +114,6 @@ const parsePositiveInt = (value: string | null): number | undefined => {
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 };
 
-const parseIdInput = (
-  raw: string,
-): { value: number | undefined; error: string | null } => {
-  const trimmed = raw.trim();
-
-  if (trimmed === "") return { value: undefined, error: null };
-  if (!HOUSE_ID_PATTERN.test(trimmed)) {
-    return { value: undefined, error: "ID phải là số nguyên dương." };
-  }
-
-  const parsed = Number(trimmed);
-
-  return Number.isSafeInteger(parsed)
-    ? { value: parsed, error: null }
-    : { value: undefined, error: "ID phải là số nguyên dương." };
-};
-
 const stopRowActivationOnKey = (
   event: ReactKeyboardEvent<HTMLElement>,
 ) => {
@@ -131,74 +121,6 @@ const stopRowActivationOnKey = (
     event.stopPropagation();
   }
 };
-
-interface InvoiceIdFilterInputProps {
-  id: string;
-  label: string;
-  placeholder: string;
-  value: number | undefined;
-  onCommit: (value: number | undefined) => void;
-}
-
-function InvoiceIdFilterInput({
-  id,
-  label,
-  placeholder,
-  value,
-  onCommit,
-}: InvoiceIdFilterInputProps) {
-  const [draft, setDraft] = useState(value === undefined ? "" : String(value));
-  const [error, setError] = useState<string | null>(null);
-
-  const commit = () => {
-    const parsed = parseIdInput(draft);
-
-    if (parsed.error !== null) {
-      setError(parsed.error);
-      return;
-    }
-
-    setError(null);
-    onCommit(parsed.value);
-  };
-
-  return (
-    <div className="w-full sm:w-44">
-      <TextField
-        id={id}
-        type="number"
-        min={1}
-        step={1}
-        inputMode="numeric"
-        aria-label={label}
-        placeholder={placeholder}
-        value={draft}
-        error={error ?? undefined}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          if (error !== null) setError(null);
-        }}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            event.currentTarget.blur();
-          }
-        }}
-        className="h-9 w-full text-sm"
-      />
-      {error !== null ? (
-        <p
-          id={`${id}-error`}
-          role="alert"
-          className="mt-1 text-xs font-medium text-destructive"
-        >
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
 
 export function AdminSubscriptionInvoicesPage() {
   const permissions = usePermissions();
@@ -211,6 +133,8 @@ export function AdminSubscriptionInvoicesPage() {
   const houseId = parsePositiveInt(searchParams.get("houseId"));
   const landlordId = parsePositiveInt(searchParams.get("landlordId"));
   const page = parsePage(searchParams.get("page"));
+  const q = searchParams.get("q") ?? "";
+  const searchTerm = q.trim();
 
   const canReviewHouses = permissions.has(PERMISSION_CODES.HOUSE_REVIEW);
   const canViewUsers = permissions.has(PERMISSION_CODES.ACCOUNTS_VIEW);
@@ -219,9 +143,11 @@ export function AdminSubscriptionInvoicesPage() {
     status: InvoiceTab;
     houseId: number | undefined;
     landlordId: number | undefined;
+    q: string;
     page: number;
   }) => {
     const params = new URLSearchParams();
+    const nextQ = next.q.trim();
 
     if (next.status !== "all") params.set("status", next.status);
     if (next.houseId !== undefined) {
@@ -230,6 +156,7 @@ export function AdminSubscriptionInvoicesPage() {
     if (next.landlordId !== undefined) {
       params.set("landlordId", String(next.landlordId));
     }
+    if (nextQ !== "") params.set("q", nextQ);
     if (next.page > 1) params.set("page", String(next.page));
 
     setSearchParams(params, { replace: true });
@@ -241,6 +168,7 @@ export function AdminSubscriptionInvoicesPage() {
     status: status === "all" ? undefined : status,
     houseId,
     landlordId,
+    q: searchTerm === "" ? undefined : searchTerm,
   };
 
   const query = useQuery({
@@ -252,44 +180,70 @@ export function AdminSubscriptionInvoicesPage() {
   const items = query.data?.data ?? [];
   const pagination = query.data?.pagination ?? null;
   const hasIdFilters = houseId !== undefined || landlordId !== undefined;
-  const hasActiveFilters = status !== "all" || hasIdFilters;
+  const hasActiveFilters =
+    status !== "all" || hasIdFilters || searchTerm !== "";
 
   const clearFilters = () => {
     writeParams({
       status: "all",
       houseId: undefined,
       landlordId: undefined,
+      q: "",
       page: 1,
     });
   };
 
-  const handleHouseIdCommit = (nextHouseId: number | undefined) => {
+  const handleSearchChange = (value: string) => {
+    if (value.trim() === searchTerm) return;
+
+    writeParams({ status, houseId, landlordId, q: value, page: 1 });
+  };
+
+  const handleHouseFilterChange = (nextHouseId: number | undefined) => {
     if (nextHouseId === houseId) return;
 
     writeParams({
       status,
       houseId: nextHouseId,
       landlordId,
+      q: searchTerm,
       page: 1,
     });
   };
 
-  const handleLandlordIdCommit = (nextLandlordId: number | undefined) => {
+  const handleLandlordFilterChange = (nextLandlordId: number | undefined) => {
     if (nextLandlordId === landlordId) return;
 
     writeParams({
       status,
       houseId,
       landlordId: nextLandlordId,
+      q: searchTerm,
       page: 1,
     });
   };
+
+  const houseFilterName =
+    houseId === undefined
+      ? undefined
+      : items.find((invoice) => invoice.house.id === houseId)?.house.name;
+  const landlordFilterName =
+    landlordId === undefined
+      ? undefined
+      : items.find((invoice) => invoice.landlord.id === landlordId)?.landlord
+          .fullName;
 
   const handleStatusChange = (value: string) => {
     const nextStatus = parseStatus(value);
     if (nextStatus === status) return;
 
-    writeParams({ status: nextStatus, houseId, landlordId, page: 1 });
+    writeParams({
+      status: nextStatus,
+      houseId,
+      landlordId,
+      q: searchTerm,
+      page: 1,
+    });
   };
 
   const handlePageChange = (nextPage: number) => {
@@ -297,6 +251,7 @@ export function AdminSubscriptionInvoicesPage() {
       status,
       houseId,
       landlordId,
+      q: searchTerm,
       page: Math.max(1, nextPage),
     });
   };
@@ -329,8 +284,8 @@ export function AdminSubscriptionInvoicesPage() {
             variant="ghost"
             label={
               expanded
-                ? `Thu gọn hoá đơn #${invoice.id}`
-                : `Xem chi tiết hoá đơn #${invoice.id}`
+                ? `Thu gọn hóa đơn #${invoice.id}`
+                : `Xem chi tiết hóa đơn #${invoice.id}`
             }
             aria-expanded={expanded}
             icon={
@@ -350,28 +305,18 @@ export function AdminSubscriptionInvoicesPage() {
       },
     },
     {
-      key: "id",
-      header: "Hoá đơn",
-      width: "92px",
-      cell: (invoice) => (
-        <span className="font-mono text-xs font-medium whitespace-nowrap text-foreground">
-          #{invoice.id}
-        </span>
-      ),
-    },
-    {
       key: "house",
-      header: "Nhà",
-      width: "188px",
+      header: "Nhà / Hóa đơn",
+      width: "196px",
       cell: (invoice) => (
-        <div className="min-w-0 max-w-[210px]">
+        <div className="min-w-0 max-w-[220px]">
           <p
             title={invoice.house.name}
             className="truncate font-medium text-foreground"
           >
             {invoice.house.name}
           </p>
-          <p className="mt-0.5">
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
             <EntityLink
               to={`/houses/${invoice.house.id}`}
               enabled={canReviewHouses}
@@ -380,6 +325,8 @@ export function AdminSubscriptionInvoicesPage() {
             >
               #{invoice.house.id}
             </EntityLink>
+            <span aria-hidden>·</span>
+            <span className="font-mono">HĐ #{invoice.id}</span>
           </p>
         </div>
       ),
@@ -387,7 +334,7 @@ export function AdminSubscriptionInvoicesPage() {
     {
       key: "landlord",
       header: "Chủ trọ",
-      width: "200px",
+      width: "188px",
       cell: (invoice) => (
         <div className="min-w-0 max-w-[220px]">
           <p
@@ -420,7 +367,7 @@ export function AdminSubscriptionInvoicesPage() {
     {
       key: "kind",
       header: "Loại",
-      width: "96px",
+      width: "88px",
       cell: (invoice) => (
         <SubscriptionInvoiceKindBadge kind={invoice.kind} />
       ),
@@ -428,7 +375,7 @@ export function AdminSubscriptionInvoicesPage() {
     {
       key: "period",
       header: "Kỳ",
-      width: "176px",
+      width: "164px",
       cell: (invoice) => (
         <PeriodRange
           start={invoice.periodStart}
@@ -440,7 +387,7 @@ export function AdminSubscriptionInvoicesPage() {
       key: "totalAmount",
       header: "T.Tiền",
       align: "right",
-      width: "184px",
+      width: "156px",
       cell: (invoice) => (
         <div className="flex flex-col items-end gap-0.5">
           <MoneyText value={invoice.totalAmount} />
@@ -454,7 +401,7 @@ export function AdminSubscriptionInvoicesPage() {
     {
       key: "status",
       header: "Trạng thái",
-      width: "148px",
+      width: "136px",
       cell: (invoice) => (
         <StatusBadge
           domain="subscription_invoice"
@@ -464,30 +411,26 @@ export function AdminSubscriptionInvoicesPage() {
     },
     {
       key: "dueDate",
-      header: "Hạn",
-      width: "104px",
+      header: "Hạn / Đã trả",
+      width: "116px",
       cell: (invoice) => (
-        <DateTimeText
-          value={invoice.dueDate}
-          mode="date"
-          className="text-xs text-muted-foreground"
-        />
-      ),
-    },
-    {
-      key: "paidAt",
-      header: "Đã trả",
-      width: "108px",
-      cell: (invoice) =>
-        invoice.paidAt === null ? (
-          <span className="text-xs text-muted-foreground">—</span>
-        ) : (
+        <div className="flex flex-col gap-0.5">
           <DateTimeText
-            value={invoice.paidAt}
+            value={invoice.dueDate}
             mode="date"
-            className="text-xs text-muted-foreground"
+            className="text-xs text-foreground"
           />
-        ),
+          {invoice.paidAt === null ? (
+            <span className="text-[11px] text-muted-foreground">
+              Chưa thanh toán
+            </span>
+          ) : (
+            <span className="text-[11px] whitespace-nowrap text-muted-foreground">
+              Trả <DateTimeText value={invoice.paidAt} mode="date" />
+            </span>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -542,17 +485,8 @@ export function AdminSubscriptionInvoicesPage() {
   return (
     <div>
       <PageHeader
-        title="Hoá đơn phí quản lý"
-        description="Hoá đơn định kỳ và điều chỉnh phí quản lý."
-      />
-
-      <Tabs
-        variant="underline"
-        ariaLabel="Lọc hoá đơn phí quản lý theo trạng thái"
-        items={tabs}
-        value={status}
-        onValueChange={handleStatusChange}
-        className="mb-3"
+        title="Hóa đơn phí quản lý"
+        description="Hóa đơn định kỳ và điều chỉnh phí quản lý."
       />
 
       <FilterBar
@@ -560,25 +494,97 @@ export function AdminSubscriptionInvoicesPage() {
         onReset={hasActiveFilters ? clearFilters : undefined}
         resetLabel="Xoá bộ lọc"
       >
-        <InvoiceIdFilterInput
-          key={houseId === undefined ? "house:" : `house:${houseId}`}
-          id="invoice-filter-house-id"
-          label="Lọc theo ID nhà"
-          placeholder="ID nhà"
-          value={houseId}
-          onCommit={handleHouseIdCommit}
+        <Tabs
+          variant="underline"
+          ariaLabel="Lọc hóa đơn phí quản lý theo trạng thái"
+          items={tabs}
+          value={status}
+          onValueChange={handleStatusChange}
         />
-        <InvoiceIdFilterInput
-          key={
-            landlordId === undefined ? "landlord:" : `landlord:${landlordId}`
+        <EntitySearchSelect
+          id="invoice-filter-house-id"
+          label="Lọc theo nhà"
+          placeholder="Chọn nhà"
+          searchPlaceholder="Tìm theo tên hoặc địa chỉ nhà…"
+          clearLabel="Tất cả nhà"
+          value={houseId}
+          className="sm:w-48"
+          onChange={handleHouseFilterChange}
+          queryKey={(search) =>
+            adminKeys.houses({ picker: true, page: 1, limit: 20, search })
           }
+          loadOptions={searchAdminHouses}
+          resolveSelected={getAdminHouseOption}
+        />
+        <EntitySearchSelect
           id="invoice-filter-landlord-id"
-          label="Lọc theo ID chủ trọ"
-          placeholder="Chủ trọ ID"
+          label="Lọc theo chủ trọ"
+          placeholder="Chọn chủ trọ"
+          searchPlaceholder="Tìm theo tên, SĐT hoặc email…"
+          clearLabel="Tất cả chủ trọ"
           value={landlordId}
-          onCommit={handleLandlordIdCommit}
+          className="sm:w-48"
+          onChange={handleLandlordFilterChange}
+          queryKey={(search) =>
+            adminKeys.landlordApplications({
+              picker: true,
+              page: 1,
+              limit: 20,
+              search,
+            })
+          }
+          loadOptions={searchAdminLandlords}
+          resolveSelected={getAdminLandlordOption}
+        />
+        <SearchInput
+          value={q}
+          onChange={handleSearchChange}
+          placeholder="Tên nhà, chủ trọ, SĐT hoặc email…"
+          ariaLabel="Tìm hóa đơn theo tên nhà, chủ trọ, số điện thoại hoặc email"
+          debounceMs={300}
+          className="sm:ml-auto"
         />
       </FilterBar>
+
+      {hasIdFilters ? (
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>Đang lọc theo:</span>
+          {houseId !== undefined ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                writeParams({
+                  status,
+                  houseId: undefined,
+                  landlordId,
+                  q: searchTerm,
+                  page: 1,
+                })
+              }
+            >
+              {houseFilterName ?? "Nhà"} #{houseId} · Bỏ lọc
+            </Button>
+          ) : null}
+          {landlordId !== undefined ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                writeParams({
+                  status,
+                  houseId,
+                  landlordId: undefined,
+                  q: searchTerm,
+                  page: 1,
+                })
+              }
+            >
+              {landlordFilterName ?? "Chủ trọ"} #{landlordId} · Bỏ lọc
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="mb-4 flex items-start gap-2 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
         <Info
@@ -587,14 +593,14 @@ export function AdminSubscriptionInvoicesPage() {
           aria-hidden
         />
         <p>
-          Chủ trọ thanh toán qua cổng VNPay. Admin chỉ theo dõi trạng thái hoá
+          Chủ trọ thanh toán qua cổng VNPay. Admin chỉ theo dõi trạng thái hóa
           đơn tại đây.
         </p>
       </div>
 
       {query.isError ? (
         <ErrorState
-          title="Không thể tải danh sách hoá đơn phí quản lý"
+          title="Không thể tải danh sách hóa đơn phí quản lý"
           error={query.error}
           onRetry={() => void query.refetch()}
         />
@@ -609,14 +615,14 @@ export function AdminSubscriptionInvoicesPage() {
             onRowClick={(invoice) => toggleExpanded(invoice.id)}
             isRowExpanded={(invoice) => expandedIds.has(invoice.id)}
             renderExpandedRow={renderExpandedRow}
-            ariaLabel="Danh sách hoá đơn phí quản lý"
+            ariaLabel="Danh sách hóa đơn phí quản lý"
             empty={
               <EmptyState
                 icon={<ReceiptText className="size-5" strokeWidth={1.8} />}
                 title={emptyCopy.title}
                 description={
-                  hasIdFilters
-                    ? "Không có hoá đơn nào khớp với bộ lọc hiện tại."
+                  hasActiveFilters
+                    ? "Không có hóa đơn nào khớp với bộ lọc hiện tại."
                     : emptyCopy.description
                 }
                 action={
@@ -642,7 +648,7 @@ export function AdminSubscriptionInvoicesPage() {
               total={pagination.total}
               totalPages={pagination.totalPages}
               onPageChange={handlePageChange}
-              itemLabel="hoá đơn"
+              itemLabel="hóa đơn"
             />
           ) : null}
         </>

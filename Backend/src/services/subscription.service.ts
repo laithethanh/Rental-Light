@@ -1,6 +1,6 @@
 import { UniqueConstraintError, type Transaction } from 'sequelize';
 import Decimal from 'decimal.js';
-import { AppSetting, House, Room } from '../models';
+import { AppSetting, House, Room, User } from '../models';
 import type { LandlordSubscriptionAttributes } from '../models';
 import * as repository from '../repositories/subscription.repository';
 import { appError } from '../utils/AppError';
@@ -150,24 +150,55 @@ const serializeInvoice = (invoice: repository.SubscriptionInvoiceInstance) => ({
 const serializeSubscription = async (
   subscription: repository.SubscriptionInstance,
   withInvoices = false,
-) => ({
-  id: subscription.id,
-  houseId: subscription.houseId,
-  landlordId: subscription.landlordId,
-  pricePerRoom: subscription.pricePerRoom,
-  roomCount: subscription.roomCount,
-  monthlyAmount: subscription.monthlyAmount,
-  status: subscription.status,
-  currentPeriodStart: subscription.currentPeriodStart,
-  currentPeriodEnd: subscription.currentPeriodEnd,
-  nextDueDate: subscription.nextDueDate,
-  warnDaysBefore: subscription.warnDaysBefore,
-  graceDays: subscription.graceDays,
-  lockedAt: subscription.lockedAt,
-  invoices: withInvoices
-    ? (await repository.listInvoices(subscription.id)).map(serializeInvoice)
-    : undefined,
-});
+  withIdentity = false,
+) => {
+  const base = {
+    id: subscription.id,
+    houseId: subscription.houseId,
+    landlordId: subscription.landlordId,
+    pricePerRoom: subscription.pricePerRoom,
+    roomCount: subscription.roomCount,
+    monthlyAmount: subscription.monthlyAmount,
+    status: subscription.status,
+    currentPeriodStart: subscription.currentPeriodStart,
+    currentPeriodEnd: subscription.currentPeriodEnd,
+    nextDueDate: subscription.nextDueDate,
+    warnDaysBefore: subscription.warnDaysBefore,
+    graceDays: subscription.graceDays,
+    lockedAt: subscription.lockedAt,
+    invoices: withInvoices
+      ? (await repository.listInvoices(subscription.id)).map(serializeInvoice)
+      : undefined,
+  };
+
+  if (!withIdentity) return base;
+
+  const [house, landlord] = await Promise.all([
+    House.findByPk(subscription.houseId, { attributes: ['id', 'name'] }),
+    User.findByPk(subscription.landlordId, {
+      attributes: ['id', 'fullName', 'phone'],
+    }),
+  ]);
+
+  return {
+    ...base,
+    house:
+      house === null
+        ? null
+        : {
+            id: Number(house.getDataValue('id')),
+            name: house.getDataValue('name') as string,
+          },
+    landlord:
+      landlord === null
+        ? null
+        : {
+            id: Number(landlord.getDataValue('id')),
+            fullName: landlord.getDataValue('fullName') as string,
+            phone: (landlord.getDataValue('phone') as string | null) ?? null,
+          },
+  };
+};
 
 const notifySubscriptionEvent = async (
   subscription: repository.SubscriptionInstance,
@@ -815,13 +846,39 @@ export const listAdminSubscriptions = async (query: {
   page: number;
   limit: number;
   status?: string;
+  q?: string;
 }) => {
-  const { rows, count } = await repository.listSubscriptionsPage(query);
+  const { rows, total } = await repository.listAdminSubscriptionsPage(query);
+
   return {
-    items: await Promise.all(
-      rows.map((subscription) => serializeSubscription(subscription, false)),
-    ),
-    total: count,
+    items: rows.map((row) => ({
+      id: row.id,
+      houseId: row.houseId,
+      landlordId: row.landlordId,
+      pricePerRoom: row.pricePerRoom,
+      roomCount: row.roomCount,
+      monthlyAmount: row.monthlyAmount,
+      status: row.status,
+      currentPeriodStart: row.currentPeriodStart,
+      currentPeriodEnd: row.currentPeriodEnd,
+      nextDueDate: row.nextDueDate,
+      warnDaysBefore: row.warnDaysBefore,
+      graceDays: row.graceDays,
+      lockedAt: row.lockedAt,
+      house:
+        row.houseName === null
+          ? null
+          : { id: row.houseId, name: row.houseName },
+      landlord:
+        row.landlordName === null
+          ? null
+          : {
+              id: row.landlordId,
+              fullName: row.landlordName,
+              phone: row.landlordPhone,
+            },
+    })),
+    total,
   };
 };
 
@@ -832,7 +889,7 @@ export const getAdminSubscription = async (subscriptionId: number) => {
     throw appError('SUBSCRIPTION_NOT_FOUND');
   }
 
-  return serializeSubscription(subscription, true);
+  return serializeSubscription(subscription, true, true);
 };
 
 export const listAdminSubscriptionInvoices = async (query: {
@@ -841,6 +898,7 @@ export const listAdminSubscriptionInvoices = async (query: {
   status?: string;
   houseId?: number;
   landlordId?: number;
+  q?: string;
 }) => {
   const { rows, total } = await repository.listAdminInvoicesPage(query);
   return {

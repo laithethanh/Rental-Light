@@ -146,18 +146,18 @@ export function PeriodFilter({
             "border-admin-accent/60 bg-admin-accent-soft text-admin-accent-strong hover:bg-admin-accent-soft/80",
         )}
       >
-        Tuỳ chọn
+        Tùy chọn
       </Button>
 
       {open ? (
         <div
           id={dialogId}
           role="dialog"
-          aria-label="Chọn khoảng ngày tuỳ chọn"
+          aria-label="Chọn khoảng ngày tùy chọn"
           className="animate-console-scale-in absolute top-full left-0 z-40 mt-2 w-[min(22rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-card p-4 shadow-pop sm:right-0 sm:left-auto"
         >
           <p className="text-sm font-semibold text-foreground">
-            Khoảng ngày tuỳ chọn
+            Khoảng ngày tùy chọn
           </p>
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
             Chọn ngày bắt đầu và kết thúc để xem số liệu phát sinh.
@@ -201,7 +201,7 @@ export function PeriodFilter({
                   triggerRef.current?.focus();
                 }}
               >
-                Huỷ
+                Hủy
               </Button>
               <Button
                 type="submit"

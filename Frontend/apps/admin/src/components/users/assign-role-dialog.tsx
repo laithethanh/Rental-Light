@@ -147,7 +147,7 @@ export function AssignRoleDialog({
             disabled={mutation.isPending}
             onClick={() => handleOpenChange(false)}
           >
-            Huỷ
+            Hủy
           </Button>
           <Button
             type="submit"
@@ -213,19 +213,19 @@ export function AssignRoleDialog({
           >
             <option value="">Chọn vai trò…</option>
             {platformRoles.length > 0 ? (
-              <optgroup label="Phạm vi toàn hệ thống (platform)">
+              <optgroup label="Phạm vi toàn hệ thống">
                 {platformRoles.map((role) => (
                   <option key={role.id} value={String(role.id)}>
-                    {role.displayName} ({role.name})
+                    {role.displayName}
                   </option>
                 ))}
               </optgroup>
             ) : null}
             {selfRoles.length > 0 ? (
-              <optgroup label="Phạm vi tự quản lý (self)">
+              <optgroup label="Phạm vi dữ liệu tự quản lý">
                 {selfRoles.map((role) => (
                   <option key={role.id} value={String(role.id)}>
-                    {role.displayName} ({role.name})
+                    {role.displayName}
                   </option>
                 ))}
               </optgroup>

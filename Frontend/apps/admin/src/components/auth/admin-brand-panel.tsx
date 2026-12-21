@@ -15,8 +15,8 @@ const PILLARS = [
   },
   {
     icon: Receipt,
-    title: "Phí quản lý & hoá đơn",
-    description: "Theo dõi gói đăng tin, hoá đơn và dòng tiền của chủ trọ.",
+    title: "Phí quản lý & hóa đơn",
+    description: "Theo dõi gói đăng tin, hóa đơn và dòng tiền của chủ trọ.",
   },
   {
     icon: Flag,
@@ -84,7 +84,7 @@ export function AdminBrandPanel() {
           </h1>
 
           <p className="animate-auth-rise auth-delay-2 mt-4 max-w-sm text-[15px] leading-relaxed text-white/60">
-            Duyệt nhà và tin đăng, quản lý phí, hoá đơn cùng kiểm duyệt cộng
+            Duyệt nhà và tin đăng, quản lý phí, hóa đơn cùng kiểm duyệt cộng
             đồng trong một nơi.
           </p>
 

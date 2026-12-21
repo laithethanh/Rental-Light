@@ -60,23 +60,75 @@ export const listSubscriptionsByLandlord = async (
     order: [['houseId', 'ASC']],
   })) as SubscriptionInstance[];
 
-export const listSubscriptionsPage = async (query: {
+export interface AdminSubscriptionRow {
+  id: number;
+  houseId: number;
+  landlordId: number;
+  pricePerRoom: string;
+  roomCount: number;
+  monthlyAmount: string;
+  status: string;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  nextDueDate: string;
+  warnDaysBefore: number;
+  graceDays: number;
+  lockedAt: Date | string | null;
+  houseName: string | null;
+  landlordName: string | null;
+  landlordPhone: string | null;
+}
+
+export const listAdminSubscriptionsPage = async (query: {
   page: number;
   limit: number;
   status?: string;
-}): Promise<{ rows: SubscriptionInstance[]; count: number }> => {
-  const offset = (query.page - 1) * query.limit;
-  const result = await LandlordSubscription.findAndCountAll({
-    where: query.status === undefined ? {} : { status: query.status },
-    order: [['nextDueDate', 'ASC'], ['id', 'ASC']],
-    limit: query.limit,
-    offset,
-  });
+  q?: string;
+}): Promise<{ rows: AdminSubscriptionRow[]; total: number }> => {
+  const clauses: string[] = ['1 = 1'];
+  const replacements: Record<string, unknown> = {};
 
-  return {
-    rows: result.rows as SubscriptionInstance[],
-    count: result.count,
-  };
+  if (query.status !== undefined) {
+    clauses.push('s.status = :status');
+    replacements.status = query.status;
+  }
+  const search = query.q?.trim();
+  if (search !== undefined && search !== '') {
+    clauses.push(
+      '(h.name LIKE :q OR u.fullName LIKE :q OR u.phone LIKE :q OR u.email LIKE :q)',
+    );
+    replacements.q = `%${search}%`;
+  }
+
+  const from = `FROM landlord_subscriptions s
+    LEFT JOIN houses h ON h.id = s.houseId
+    LEFT JOIN users u ON u.id = s.landlordId
+    WHERE ${clauses.join(' AND ')}`;
+
+  const rows = await sequelize.query<AdminSubscriptionRow>(
+    `SELECT s.id, s.houseId, s.landlordId, s.pricePerRoom, s.roomCount,
+            s.monthlyAmount, s.status, s.currentPeriodStart, s.currentPeriodEnd,
+            s.nextDueDate, s.warnDaysBefore, s.graceDays, s.lockedAt,
+            h.name AS houseName, u.fullName AS landlordName, u.phone AS landlordPhone
+       ${from}
+      ORDER BY s.nextDueDate ASC, s.id ASC
+      LIMIT :limit OFFSET :offset`,
+    {
+      replacements: {
+        ...replacements,
+        limit: query.limit,
+        offset: (query.page - 1) * query.limit,
+      },
+      type: QueryTypes.SELECT,
+    },
+  );
+
+  const countRows = await sequelize.query<{ total: number | string }>(
+    `SELECT COUNT(*) AS total ${from}`,
+    { replacements, type: QueryTypes.SELECT },
+  );
+
+  return { rows, total: Number(countRows[0]?.total ?? 0) };
 };
 
 export const listAllSubscriptions = async (): Promise<SubscriptionInstance[]> =>
@@ -271,6 +323,7 @@ export const listAdminInvoicesPage = async (query: {
   status?: string;
   houseId?: number;
   landlordId?: number;
+  q?: string;
 }): Promise<{ rows: AdminInvoiceRow[]; total: number }> => {
   const clauses: string[] = ['1 = 1'];
   const replacements: Record<string, unknown> = {};
@@ -286,6 +339,13 @@ export const listAdminInvoicesPage = async (query: {
   if (query.landlordId !== undefined) {
     clauses.push('s.landlordId = :landlordId');
     replacements.landlordId = query.landlordId;
+  }
+  const search = query.q?.trim();
+  if (search !== undefined && search !== '') {
+    clauses.push(
+      '(h.name LIKE :q OR u.fullName LIKE :q OR u.phone LIKE :q OR u.email LIKE :q)',
+    );
+    replacements.q = `%${search}%`;
   }
 
   const where = clauses.join(' AND ');

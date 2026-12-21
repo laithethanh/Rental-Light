@@ -112,6 +112,10 @@ export {
   type SearchInputProps,
 } from "./components/search-input";
 export {
+  PositiveIdFilter,
+  type PositiveIdFilterProps,
+} from "./components/positive-id-filter";
+export {
   StatCard,
   type StatCardProps,
   type StatCardTone,

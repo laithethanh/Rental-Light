@@ -68,7 +68,7 @@ const STATUS_TABS: ReadonlyArray<{ value: OrderStatusTab; label: string }> = [
   { value: "pending", label: "Chờ thanh toán" },
   { value: "success", label: "Thành công" },
   { value: "failed", label: "Thất bại" },
-  { value: "canceled", label: "Đã huỷ" },
+  { value: "canceled", label: "Đã hủy" },
 ];
 
 const parseStatus = (value: string | null): OrderStatusTab =>
@@ -282,22 +282,41 @@ export function AdminOrdersPage() {
     {
       key: "buyer",
       header: "Người mua",
-      width: "96px",
-      cell: (order) =>
-        canViewUsers ? (
+      width: "180px",
+      cell: (order) => {
+        const buyerName = order.buyer?.fullName ?? `Người dùng #${order.userId}`;
+        const contact = order.buyer?.phone ?? order.buyer?.email ?? null;
+        const content = (
+          <div className="min-w-0 max-w-[180px]">
+            <p
+              className={
+                order.buyer !== null
+                  ? "truncate font-medium text-foreground"
+                  : "truncate font-medium text-muted-foreground"
+              }
+              title={buyerName}
+            >
+              {buyerName}
+            </p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {contact ?? `#${order.userId}`}
+            </p>
+          </div>
+        );
+
+        return canViewUsers ? (
           <Link
             to={`/users/${order.userId}`}
             onClick={stopRowActivation}
             onKeyDown={stopRowActivationOnKey}
-            className="rounded-sm font-mono text-xs text-foreground hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="block rounded-sm hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
-            #{order.userId}
+            {content}
           </Link>
         ) : (
-          <span className="font-mono text-xs text-muted-foreground">
-            #{order.userId}
-          </span>
-        ),
+          content
+        );
+      },
     },
     {
       key: "orderType",
@@ -418,14 +437,16 @@ export function AdminOrdersPage() {
           ),
       },
       {
-        label: "Listing ID",
-        value: `#${order.listingId}`,
-        mono: true,
+        label: "Mã tin đăng",
+        value: order.listing !== null
+          ? `${order.listing.title} (#${order.listingId})`
+          : `#${order.listingId}`,
       },
       {
-        label: "Package ID",
-        value: `#${order.packageId}`,
-        mono: true,
+        label: "Gói",
+        value: order.package !== null
+          ? `${order.package.name} (#${order.packageId})`
+          : `#${order.packageId}`,
       },
     ];
 

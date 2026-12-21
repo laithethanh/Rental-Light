@@ -32,13 +32,14 @@ import {
   UserMinus,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AssignRoleDialog } from "../components/users/assign-role-dialog";
 import { RevokeRoleDialog } from "../components/users/revoke-role-dialog";
 import { UserDetailSkeleton } from "../components/users/user-detail-skeleton";
 import { UserStatusDialog } from "../components/users/user-status-dialog";
 import { adminApi } from "../lib/admin-api";
 import { adminKeys } from "../lib/query-keys";
+import { getRoleScopeLabel } from "../lib/role-labels";
 import { getApiErrorCode } from "../lib/user-mutations";
 
 function DetailBreadcrumb() {
@@ -104,10 +105,23 @@ function UserDetailContent({ userId }: { userId: number }) {
   const navigate = useNavigate();
   const permissions = usePermissions();
   const session = useSession();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
-  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignOpen, setAssignOpen] = useState(
+    () => searchParams.get("assignRole") === "1",
+  );
   const [revokeTarget, setRevokeTarget] =
     useState<RoleAssignmentSummary | null>(null);
+
+  const handleAssignOpenChange = (open: boolean) => {
+    setAssignOpen(open);
+
+    if (!open && searchParams.get("assignRole") === "1") {
+      const next = new URLSearchParams(searchParams);
+      next.delete("assignRole");
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   const query = useQuery({
     queryKey: adminKeys.user(userId),
@@ -184,12 +198,12 @@ function UserDetailContent({ userId }: { userId: number }) {
 
   const lockSelfBlocked = isSelf && !isLocked;
   const lockBlockedReason = lockSelfBlocked
-    ? "Bạn không thể tự khoá tài khoản của mình."
+    ? "Bạn không thể tự khóa tài khoản của mình."
     : undefined;
   const assignBlockedReason = isSelf
     ? "Bạn không thể tự thay đổi vai trò của mình."
     : isLocked
-      ? "Không thể gán vai trò cho tài khoản đang bị khoá."
+      ? "Không thể gán vai trò cho tài khoản đang bị khóa."
       : undefined;
   const assignDisabled = assignBlockedReason !== undefined;
   const revokeBlockedReason = isSelf
@@ -335,11 +349,17 @@ function UserDetailContent({ userId }: { userId: number }) {
         }
         actions={
           canManageStatus ? (
-            <span className="inline-flex" title={lockBlockedReason}>
+            <span className="inline-flex flex-col items-end gap-1">
               <Button
                 variant="outline"
                 size="md"
                 disabled={lockSelfBlocked}
+                title={lockBlockedReason}
+                aria-describedby={
+                  lockBlockedReason !== undefined
+                    ? "user-lock-blocked-reason"
+                    : undefined
+                }
                 className={
                   isLocked
                     ? undefined
@@ -354,8 +374,16 @@ function UserDetailContent({ userId }: { userId: number }) {
                 }
                 onClick={() => setStatusDialogOpen(true)}
               >
-                {isLocked ? "Mở khoá tài khoản" : "Khoá tài khoản"}
+                {isLocked ? "Mở khóa tài khoản" : "Khóa tài khoản"}
               </Button>
+              {lockBlockedReason !== undefined ? (
+                <span
+                  id="user-lock-blocked-reason"
+                  className="max-w-[240px] text-right text-[11px] leading-snug text-muted-foreground"
+                >
+                  {lockBlockedReason}
+                </span>
+              ) : null}
             </span>
           ) : undefined
         }
@@ -384,16 +412,30 @@ function UserDetailContent({ userId }: { userId: number }) {
           description="Mỗi tài khoản chỉ giữ một vai trò đang hoạt động."
           actions={
             canGrantRole ? (
-              <span className="inline-flex" title={assignBlockedReason}>
+              <span className="inline-flex flex-col items-end gap-1">
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={assignDisabled}
+                  title={assignBlockedReason}
+                  aria-describedby={
+                    assignBlockedReason !== undefined
+                      ? "user-assign-blocked-reason"
+                      : undefined
+                  }
                   leftIcon={<Plus className="size-4" aria-hidden />}
-                  onClick={() => setAssignOpen(true)}
+                  onClick={() => handleAssignOpenChange(true)}
                 >
                   Gán vai trò
                 </Button>
+                {assignBlockedReason !== undefined ? (
+                  <span
+                    id="user-assign-blocked-reason"
+                    className="max-w-[220px] text-right text-[11px] leading-snug text-muted-foreground"
+                  >
+                    {assignBlockedReason}
+                  </span>
+                ) : null}
               </span>
             ) : undefined
           }
@@ -416,16 +458,22 @@ function UserDetailContent({ userId }: { userId: number }) {
                 >
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-semibold text-foreground">
+                      <p
+                        className="text-sm font-semibold text-foreground"
+                        title={role.roleName}
+                      >
                         {role.roleDisplayName}
                       </p>
-                      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                        {role.roleName}
-                      </code>
-                      <span className="inline-flex items-center rounded-md border border-border bg-secondary/60 px-1.5 py-0.5 font-mono text-[10px] text-secondary-foreground">
-                        {role.scopeType}
+                      <span
+                        className="inline-flex items-center rounded-md border border-border bg-secondary/60 px-1.5 py-0.5 text-[10px] text-secondary-foreground"
+                        title={role.scopeType}
+                      >
+                        {getRoleScopeLabel(role.scopeType)}
                       </span>
                     </div>
+                    <p className="font-mono text-[10px] text-muted-foreground">
+                      Mã vai trò: {role.roleName}
+                    </p>
                     <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       <div className="flex gap-1">
                         <dt>Gán lúc:</dt>
@@ -449,24 +497,44 @@ function UserDetailContent({ userId }: { userId: number }) {
                           {role.grantedBy === null ? (
                             "Hệ thống"
                           ) : (
-                            <span className="font-mono">#{role.grantedBy}</span>
+                            <Link
+                              to={`/users/${role.grantedBy}`}
+                              title={role.grantedByName ?? `Người dùng #${role.grantedBy}`}
+                              className="rounded-sm font-medium text-foreground hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            >
+                              {role.grantedByName ?? `Người dùng #${role.grantedBy}`}
+                            </Link>
                           )}
                         </dd>
                       </div>
                     </dl>
                   </div>
                   {canAssignRole ? (
-                    <span className="inline-flex" title={revokeBlockedReason}>
+                    <div className="flex flex-col items-start gap-1 sm:items-end">
                       <Button
                         variant="outline"
                         size="sm"
                         disabled={isSelf}
+                        title={revokeBlockedReason}
+                        aria-describedby={
+                          revokeBlockedReason !== undefined
+                            ? "user-revoke-blocked-reason"
+                            : undefined
+                        }
                         leftIcon={<UserMinus className="size-4" aria-hidden />}
                         onClick={() => setRevokeTarget(role)}
                       >
                         Thu hồi
                       </Button>
-                    </span>
+                      {revokeBlockedReason !== undefined ? (
+                        <span
+                          id="user-revoke-blocked-reason"
+                          className="max-w-[220px] text-[11px] leading-snug text-muted-foreground sm:text-right"
+                        >
+                          {revokeBlockedReason}
+                        </span>
+                      ) : null}
+                    </div>
                   ) : null}
                 </li>
               ))}
@@ -481,7 +549,10 @@ function UserDetailContent({ userId }: { userId: number }) {
       >
         <div className="mb-3 flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
           <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          <span>Chưa hỗ trợ thu hồi phiên từ admin (future)</span>
+          <span>
+            Quản trị viên có thể xem các phiên đang hoạt động. Tính năng thu hồi
+            phiên sẽ được bổ sung ở phiên bản sau.
+          </span>
         </div>
         <DataTable
           columns={sessionColumns}
@@ -510,8 +581,8 @@ function UserDetailContent({ userId }: { userId: number }) {
 
       {canGrantRole ? (
         <AssignRoleDialog
-          open={assignOpen}
-          onOpenChange={setAssignOpen}
+          open={assignOpen && !assignDisabled}
+          onOpenChange={handleAssignOpenChange}
           userId={user.id}
           userName={user.fullName}
         />

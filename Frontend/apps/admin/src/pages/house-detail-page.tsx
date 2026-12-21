@@ -180,7 +180,7 @@ function HouseDetailContent({ houseId }: { houseId: number }) {
     return <HouseDetailSkeleton />;
   }
 
-  const { house, images, summary } = query.data;
+  const { house, images, summary, landlord, reviewer } = query.data;
   const canReview = permissions.has(PERMISSION_CODES.HOUSE_REVIEW);
   const isPendingReview = house.listingStatus === "pending_review";
   const isPublished = house.listingStatus === "published";
@@ -248,10 +248,19 @@ function HouseDetailContent({ houseId }: { houseId: number }) {
   ];
 
   if (house.reviewedBy !== null) {
+    const reviewerName = reviewer?.fullName ?? `Người dùng #${house.reviewedBy}`;
+
     reviewItems.push({
       label: "Duyệt bởi",
-      value: `#${house.reviewedBy}`,
-      mono: true,
+      value: (
+        <Link
+          to={`/users/${house.reviewedBy}`}
+          title={reviewerName}
+          className="rounded-sm font-medium text-foreground hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          {reviewerName}
+        </Link>
+      ),
     });
   }
   if (house.reviewedAt !== null) {
@@ -337,9 +346,13 @@ function HouseDetailContent({ houseId }: { houseId: number }) {
             <StatusBadge domain="listing" status={house.listingStatus} />
             <span>
               Chủ trọ{" "}
-              <span className="font-mono text-xs">
-                #{house.landlordId}
-              </span>
+              <Link
+                to={`/users/${house.landlordId}`}
+                title={landlord?.fullName ?? `Người dùng #${house.landlordId}`}
+                className="rounded-sm font-medium text-foreground hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                {landlord?.fullName ?? `Người dùng #${house.landlordId}`}
+              </Link>
             </span>
             <span>
               Gửi lúc <DateTimeText value={house.createdAt} />

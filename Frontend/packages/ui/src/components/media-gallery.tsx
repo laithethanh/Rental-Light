@@ -30,6 +30,7 @@ export interface MediaGalleryProps {
   reloadLabel?: string;
   onReload?: () => void;
   reloading?: boolean;
+  onImageError?: (image: MediaGalleryImage) => void;
   className?: string;
 }
 
@@ -54,6 +55,7 @@ interface GalleryTileProps {
   altPrefix: string;
   primaryBadgeLabel: string;
   onOpen: (index: number) => void;
+  onError?: (image: MediaGalleryImage) => void;
 }
 
 function GalleryTile({
@@ -64,6 +66,7 @@ function GalleryTile({
   altPrefix,
   primaryBadgeLabel,
   onOpen,
+  onError,
 }: GalleryTileProps) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -74,21 +77,33 @@ function GalleryTile({
       : "aspect-[4/3]",
   );
   const alt = `${altPrefix} ${index + 1}`;
+  const label = `Ảnh ${index + 1}`;
+  const missingUrl = image.url === null;
 
-  if (image.url === null || failed) {
+  if (missingUrl || failed) {
     return (
       <div
+        role="img"
+        aria-label={`${label} ${missingUrl ? "bị thiếu" : "không tải được"}`}
         className={cn(
           frameClass,
-          "flex flex-col items-center justify-center gap-1.5 px-3 text-center",
+          "flex flex-col items-center justify-center gap-1.5 border-dashed px-3 text-center",
+          "bg-status-yellow-bg/40",
         )}
       >
         <ImageOff
-          className="size-5 text-muted-foreground"
+          className="size-5 text-status-yellow-fg"
           strokeWidth={1.8}
           aria-hidden
         />
-        <p className="text-xs text-muted-foreground">Không tải được ảnh</p>
+        <p className="text-xs font-medium text-foreground">
+          {missingUrl ? `${label} bị thiếu` : `Không tải được ${label.toLowerCase()}`}
+        </p>
+        <p className="text-[11px] leading-snug text-muted-foreground">
+          {missingUrl
+            ? "Chưa có liên kết ảnh trong dữ liệu tin."
+            : "Liên kết ảnh lỗi hoặc đã hết hạn."}
+        </p>
       </div>
     );
   }
@@ -105,12 +120,15 @@ function GalleryTile({
     >
       {!loaded ? <Skeleton className="absolute inset-0 rounded-none" /> : null}
       <img
-        src={image.url}
+        src={image.url ?? ""}
         alt={alt}
         loading="lazy"
         decoding="async"
         onLoad={() => setLoaded(true)}
-        onError={() => setFailed(true)}
+        onError={() => {
+          setFailed(true);
+          onError?.(image);
+        }}
         className={cn(
           "absolute inset-0 h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]",
           !loaded && "opacity-0",
@@ -122,6 +140,10 @@ function GalleryTile({
           {primaryBadgeLabel}
         </span>
       ) : null}
+
+      <span className="absolute top-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white tabular-nums backdrop-blur-sm">
+        {label}
+      </span>
 
       {extraCount > 0 ? (
         <span className="absolute inset-0 flex flex-col items-center justify-center bg-black/55 text-white">
@@ -140,7 +162,15 @@ function GalleryTile({
   );
 }
 
-function LightboxImage({ url, alt }: { url: string; alt: string }) {
+function LightboxImage({
+  url,
+  alt,
+  label,
+}: {
+  url: string;
+  alt: string;
+  label: string;
+}) {
   const [failed, setFailed] = useState(false);
 
   if (failed) {
@@ -152,7 +182,7 @@ function LightboxImage({ url, alt }: { url: string; alt: string }) {
           aria-hidden
         />
         <p className="text-sm font-medium text-muted-foreground">
-          Không tải được ảnh
+          Không tải được {label.toLowerCase()}
         </p>
       </div>
     );
@@ -179,6 +209,7 @@ export function MediaGallery({
   reloadLabel = "Tải lại ảnh",
   onReload,
   reloading = false,
+  onImageError,
   className,
 }: MediaGalleryProps) {
   const sortedImages = useMemo(() => sortImages(images), [images]);
@@ -253,9 +284,12 @@ export function MediaGallery({
           <h2 className="text-sm font-semibold tracking-tight text-foreground">
             {title}
             {imageCount > 0 ? (
-              <span className="ml-1 font-normal text-muted-foreground tabular-nums">
-                ({imageCount})
-              </span>
+              <>
+                {" "}
+                <span className="font-normal text-muted-foreground tabular-nums">
+                  ({imageCount})
+                </span>
+              </>
             ) : null}
           </h2>
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
@@ -298,6 +332,7 @@ export function MediaGallery({
                 altPrefix={altPrefix}
                 primaryBadgeLabel={primaryBadgeLabel}
                 onOpen={openAt}
+                onError={onImageError}
               />
             ))}
           </div>
@@ -311,7 +346,7 @@ export function MediaGallery({
             if (!open) setLightboxIndex(null);
           }}
           title={`${title} (${activeIndex + 1}/${imageCount})`}
-          description="Dùng ← → để chuyển ảnh. Bấm Esc hoặc nút đóng để thoát."
+          description="Dùng ← → để chuyển ảnh. Bấm Esc hoặc nút đóng để thóat."
           size="2xl"
           className="sm:max-w-5xl"
           footer={
@@ -349,7 +384,7 @@ export function MediaGallery({
                     aria-hidden
                   />
                   <p className="text-sm font-medium text-muted-foreground">
-                    Không tải được ảnh
+                    {`Ảnh ${activeIndex + 1} bị thiếu liên kết ảnh`}
                   </p>
                 </div>
               ) : (
@@ -357,6 +392,7 @@ export function MediaGallery({
                   key={`${activeImage.id}:${activeImage.url}`}
                   url={activeImage.url}
                   alt={`${altPrefix} ${activeIndex + 1}`}
+                  label={`ảnh ${activeIndex + 1}`}
                 />
               )}
 
@@ -385,7 +421,11 @@ export function MediaGallery({
                   <button
                     key={image.id}
                     type="button"
-                    aria-label={`Xem ảnh ${index + 1}`}
+                    aria-label={
+                      image.url === null
+                        ? `Ảnh ${index + 1} bị thiếu liên kết`
+                        : `Xem ảnh ${index + 1}`
+                    }
                     aria-current={index === activeIndex ? "true" : undefined}
                     onClick={() => setLightboxIndex(index)}
                     className={cn(

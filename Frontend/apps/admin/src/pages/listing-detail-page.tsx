@@ -129,6 +129,9 @@ function ListingDetailContent({ listingId }: { listingId: number }) {
   const [confirmKind, setConfirmKind] = useState<"approve" | "restore" | null>(
     null,
   );
+  const [brokenImageIds, setBrokenImageIds] = useState<ReadonlySet<number>>(
+    () => new Set(),
+  );
 
   const query = useQuery({
     queryKey: adminKeys.listing(listingId),
@@ -195,6 +198,32 @@ function ListingDetailContent({ listingId }: { listingId: number }) {
 
   const listing = query.data;
   const CategoryIcon = LISTING_CATEGORY_ICONS[listing.category];
+
+  const orderedImages = [...listing.images].sort((a, b) => {
+    if (Boolean(a.isPrimary) !== Boolean(b.isPrimary)) {
+      return a.isPrimary ? -1 : 1;
+    }
+    const orderDiff = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+    if (orderDiff !== 0) return orderDiff;
+    return a.id - b.id;
+  });
+  const brokenImageIndexes = orderedImages
+    .map((image, index) =>
+      image.url === null || brokenImageIds.has(image.id) ? index + 1 : null,
+    )
+    .filter((index): index is number => index !== null);
+  const imageWarning =
+    brokenImageIndexes.length === 0
+      ? null
+      : `Có ${brokenImageIndexes.length}/${orderedImages.length} ảnh không hiển thị được (${brokenImageIndexes.map((index) => `Ảnh ${index}`).join(", ")}). Kiểm tra lại nội dung ảnh trước khi duyệt.`;
+  const handleImageError = (image: { id: number }) => {
+    setBrokenImageIds((current) => {
+      if (current.has(image.id)) return current;
+      const next = new Set(current);
+      next.add(image.id);
+      return next;
+    });
+  };
 
   const canModerate = permissions.has(PERMISSION_CODES.LISTING_MODERATE);
   const canViewAccounts = permissions.has(PERMISSION_CODES.ACCOUNTS_VIEW);
@@ -280,22 +309,62 @@ function ListingDetailContent({ listingId }: { listingId: number }) {
       ) : undefined,
   });
 
+  const posterName = listing.poster?.fullName ?? `Người dùng #${listing.userId}`;
+  const houseName =
+    listing.house?.name ??
+    (listing.houseId !== null ? `Nhà #${listing.houseId}` : null);
+  const roomName =
+    listing.room !== null
+      ? `Phòng ${listing.room.roomNumber}`
+      : listing.roomId !== null
+        ? `Phòng #${listing.roomId}`
+        : null;
+  const reviewerName =
+    listing.reviewer?.fullName ??
+    (listing.reviewedBy !== null ? `Người dùng #${listing.reviewedBy}` : null);
+
   const posterItems: KeyValueItem[] = [
-    { label: "Người đăng", value: `#${listing.userId}`, mono: true },
+    {
+      label: "Người đăng",
+      value: canViewAccounts ? (
+        <Link
+          to={`/users/${listing.userId}`}
+          title={posterName}
+          className="rounded-sm font-medium text-foreground hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          {posterName}
+        </Link>
+      ) : (
+        posterName
+      ),
+    },
     {
       label: "Nhà",
-      value: listing.houseId !== null ? `#${listing.houseId}` : undefined,
-      mono: true,
+      value:
+        houseName === null
+          ? undefined
+          : canViewHouse && listing.houseId !== null ? (
+              <Link
+                to={`/houses/${listing.houseId}`}
+                title={houseName}
+                className="rounded-sm font-medium text-foreground hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                {houseName}
+              </Link>
+            ) : (
+              houseName
+            ),
     },
     {
       label: "Phòng",
-      value: listing.roomId !== null ? `#${listing.roomId}` : undefined,
-      mono: true,
+      value: roomName ?? undefined,
     },
     {
       label: "Gói",
       value: `${tierLabel(listing.tier)}${
-        listing.packageId !== null ? ` · #${listing.packageId}` : ""
+        listing.packageId === null
+          ? ""
+          : ` · ${listing.package?.name ?? `Gói #${listing.packageId}`} (#${listing.packageId})`
       }`,
     },
     { label: "Lượt xem", value: String(listing.viewCount) },
@@ -306,8 +375,15 @@ function ListingDetailContent({ listingId }: { listingId: number }) {
     {
       label: "Duyệt bởi",
       value:
-        listing.reviewedBy !== null ? `#${listing.reviewedBy}` : undefined,
-      mono: true,
+        listing.reviewedBy === null || reviewerName === null ? undefined : (
+          <Link
+            to={`/users/${listing.reviewedBy}`}
+            title={reviewerName}
+            className="rounded-sm font-medium text-foreground hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            {reviewerName}
+          </Link>
+        ),
     },
     {
       label: "Duyệt lúc",
@@ -568,6 +644,16 @@ function ListingDetailContent({ listingId }: { listingId: number }) {
         </div>
       ) : null}
 
+      {imageWarning !== null ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-xl border border-border bg-status-yellow-bg px-4 py-3 text-xs leading-relaxed text-status-yellow-fg"
+        >
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>{imageWarning}</span>
+        </div>
+      ) : null}
+
       <MediaGallery
         images={listing.images}
         title="Ảnh tin"
@@ -579,6 +665,7 @@ function ListingDetailContent({ listingId }: { listingId: number }) {
         reloadLabel="Tải lại ảnh"
         onReload={() => void query.refetch()}
         reloading={query.isFetching}
+        onImageError={handleImageError}
       />
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -627,7 +714,8 @@ function ListingDetailContent({ listingId }: { listingId: number }) {
         <div className="mb-3">
           <h2 className="text-sm font-semibold tracking-tight text-foreground">
             Đơn đăng tin
-            <span className="ml-1 font-normal text-muted-foreground tabular-nums">
+            <span className="font-normal text-muted-foreground tabular-nums">
+              {" "}
               ({listing.orders.length})
             </span>
           </h2>
@@ -675,6 +763,7 @@ function ListingDetailContent({ listingId }: { listingId: number }) {
           kind={confirmKind}
           packageId={listing.packageId}
           category={listing.category}
+          imageWarning={confirmKind === "approve" ? imageWarning : null}
         />
       ) : null}
     </div>

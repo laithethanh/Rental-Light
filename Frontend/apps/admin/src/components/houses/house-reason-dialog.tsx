@@ -136,7 +136,7 @@ export function HouseReasonDialog({
             disabled={mutation.isPending}
             onClick={() => handleOpenChange(false)}
           >
-            Huỷ
+            Hủy
           </Button>
           <Button
             type="submit"

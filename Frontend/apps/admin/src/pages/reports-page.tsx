@@ -43,7 +43,7 @@ import { supportApi } from "../lib/support-api";
 
 const NO_MATCH_COPY = {
   title: "Không tìm thấy báo cáo phù hợp",
-  description: "Không có báo cáo nào khớp với từ khoá và bộ lọc hiện tại.",
+  description: "Không có báo cáo nào khớp với từ khóa và bộ lọc hiện tại.",
 } as const;
 
 const parsePage = (value: string | null): number => {

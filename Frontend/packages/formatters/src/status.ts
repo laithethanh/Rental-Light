@@ -130,9 +130,9 @@ const SUBSCRIPTION_INVOICE: Record<string, StatusMeta> = {
 
 const LANDLORD_KYC: Record<string, StatusMeta> = {
   pending: { label: "Chờ duyệt", variant: "yellow" },
-  approved: { label: "Đã xác minh", variant: "green" },
+  approved: { label: "Đã duyệt", variant: "green" },
   rejected: { label: "Bị từ chối", variant: "red" },
-  suspended: { label: "Tạm ngưng", variant: "gray" },
+  suspended: { label: "Tạm khóa", variant: "gray" },
 };
 
 const USER: Record<string, StatusMeta> = {

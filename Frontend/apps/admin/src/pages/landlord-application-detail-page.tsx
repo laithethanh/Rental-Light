@@ -303,7 +303,13 @@ function LandlordApplicationDetailContent({ userId }: { userId: number }) {
         profile.reviewedBy === null ? (
           <span className="text-muted-foreground">—</span>
         ) : (
-          <span className="font-mono text-xs">#{profile.reviewedBy}</span>
+          <Link
+            to={`/users/${profile.reviewedBy}`}
+            title={profile.reviewer?.fullName ?? `Người dùng #${profile.reviewedBy}`}
+            className="rounded-sm font-medium text-foreground hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            {profile.reviewer?.fullName ?? `Người dùng #${profile.reviewedBy}`}
+          </Link>
         ),
     },
     {
@@ -337,38 +343,48 @@ function LandlordApplicationDetailContent({ userId }: { userId: number }) {
   ];
 
   if (profile.reviewedAt !== null) {
-    const reviewerText =
+    const reviewerName =
       profile.reviewedBy === null
-        ? undefined
-        : `Người xử lý: #${profile.reviewedBy}.`;
+        ? null
+        : profile.reviewer?.fullName ?? `Người dùng #${profile.reviewedBy}`;
+    const withReviewer = (base?: string): string | undefined => {
+      const parts = [
+        base,
+        reviewerName === null ? undefined : `Người xử lý: ${reviewerName}.`,
+      ].filter((part): part is string => part !== undefined && part !== "");
+
+      return parts.length === 0 ? undefined : parts.join(" ");
+    };
 
     if (profile.kycStatus === "approved") {
       timelineItems.push({
         title: "Đã duyệt hồ sơ",
         time: <DateTimeText value={profile.reviewedAt} />,
-        description: reviewerText,
+        description: withReviewer(),
         tone: "success",
       });
     } else if (profile.kycStatus === "rejected") {
       timelineItems.push({
         title: "Từ chối hồ sơ",
         time: <DateTimeText value={profile.reviewedAt} />,
-        description:
+        description: withReviewer(
           profile.rejectReason !== null &&
-          profile.rejectReason.trim() !== ""
+            profile.rejectReason.trim() !== ""
             ? profile.rejectReason
             : "Hồ sơ đã bị từ chối.",
+        ),
         tone: "danger",
       });
     } else if (profile.kycStatus === "suspended") {
       timelineItems.push({
-        title: "Đình chỉ tài khoản",
+        title: "Tạm khóa tài khoản",
         time: <DateTimeText value={profile.reviewedAt} />,
-        description:
+        description: withReviewer(
           profile.rejectReason !== null &&
-          profile.rejectReason.trim() !== ""
+            profile.rejectReason.trim() !== ""
             ? profile.rejectReason
-            : "Tài khoản chủ trọ đã bị đình chỉ.",
+            : "Tài khoản chủ trọ đã bị tạm khóa.",
+        ),
         tone: "warning",
       });
     }

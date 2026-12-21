@@ -17,6 +17,7 @@ export type ReportStatusUpdate = "reviewing" | "resolved" | "dismissed";
 export interface UpdateReportStatusVariables {
   reportId: number;
   status: ReportStatusUpdate;
+  note?: string;
 }
 
 const REPORT_MUTATION_ERROR_MESSAGES: Record<string, string> = {
@@ -92,8 +93,8 @@ export function useUpdateReportStatusMutation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ reportId, status }: UpdateReportStatusVariables) =>
-      supportApi.updateReportStatus(reportId, status),
+    mutationFn: ({ reportId, status, note }: UpdateReportStatusVariables) =>
+      supportApi.updateReportStatus(reportId, status, note),
     onSuccess: (report, variables) => {
       queryClient.setQueryData<AdminReport>(
         adminKeys.report(variables.reportId),

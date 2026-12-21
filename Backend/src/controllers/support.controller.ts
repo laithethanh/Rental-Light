@@ -1,4 +1,4 @@
-import type { Request, Response } from 'express';
+﻿import type { Request, Response } from 'express';
 import * as reportService from '../services/report.service';
 import * as reviewService from '../services/review.service';
 import * as systemService from '../services/system.service';
@@ -31,14 +31,14 @@ export const listReports = async (req: Request, res: Response): Promise<void> =>
     query.page,
     query.limit,
     result.total,
-    'Lay danh sach bao cao thanh cong.',
+    'Lấy danh sách báo cáo thành công.',
   );
 };
 
 export const getReport = async (req: Request, res: Response): Promise<void> => {
   const { reportId } = param<{ reportId: number }>(req);
   const report = await reportService.getReport(reportId);
-  ApiResponse.success(res, { report }, 'Lay thong tin bao cao thanh cong.', 200);
+  ApiResponse.success(res, { report }, 'Lấy thông tin báo cáo thành công.', 200);
 };
 
 export const updateReportStatus = async (req: Request, res: Response): Promise<void> => {
@@ -50,7 +50,7 @@ export const updateReportStatus = async (req: Request, res: Response): Promise<v
     req.body as UpdateReportStatusInput,
     getRequestContext(req),
   );
-  ApiResponse.success(res, { report }, 'Cap nhat trang thai bao cao thanh cong.', 200);
+  ApiResponse.success(res, { report }, 'Cập nhật trạng thái báo cáo thành công.', 200);
 };
 
 export const listReviews = async (req: Request, res: Response): Promise<void> => {
@@ -62,7 +62,7 @@ export const listReviews = async (req: Request, res: Response): Promise<void> =>
     query.page,
     query.limit,
     result.total,
-    'Lay danh sach danh gia thanh cong.',
+    'Lấy danh sách đánh giá thành công.',
   );
 };
 
@@ -75,7 +75,7 @@ export const moderateReview = async (req: Request, res: Response): Promise<void>
     req.body as ModerateReviewInput,
     getRequestContext(req),
   );
-  ApiResponse.success(res, { review }, 'Cap nhat trang thai danh gia thanh cong.', 200);
+  ApiResponse.success(res, { review }, 'Cập nhật trạng thái đánh giá thành công.', 200);
 };
 
 export const listActivityLogs = async (req: Request, res: Response): Promise<void> => {
@@ -87,12 +87,12 @@ export const listActivityLogs = async (req: Request, res: Response): Promise<voi
     query.page,
     query.limit,
     result.total,
-    'Lay nhat ky hoat dong thanh cong.',
+    'Lấy nhật ký hoạt động thành công.',
   );
 };
 
 export const getSystemReport = async (req: Request, res: Response): Promise<void> => {
   const query = req.validatedQuery as SystemReportQuery;
   const report = await systemService.getSystemReport(query);
-  ApiResponse.success(res, { report }, 'Lay bao cao he thong thanh cong.', 200);
+  ApiResponse.success(res, { report }, 'Lấy báo cáo hệ thống thành công.', 200);
 };

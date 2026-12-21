@@ -1,4 +1,3 @@
-import { ToastProvider } from "@repo/ui";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { RegisterFlowProvider } from "./components/auth/register-flow-context";
 import { LandlordLayout } from "./components/landlord-layout";
@@ -45,8 +44,7 @@ function RegisterFlowLayout() {
 
 export default function App() {
   return (
-    <ToastProvider>
-      <Routes>
+    <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<RegisterFlowLayout />}>
           <Route path="/register" element={<RegisterPage />} />
@@ -165,6 +163,5 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </ToastProvider>
   );
 }

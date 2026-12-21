@@ -17,6 +17,7 @@ import {
   RoomService,
   Service,
   ServicePriceHistory,
+  User,
 } from '../models';
 import type {
   HouseAttributes,
@@ -29,6 +30,7 @@ import type {
   RoomImageCreationAttributes,
   ServiceAttributes,
   ServiceCreationAttributes,
+  UserAttributes,
 } from '../models';
 import type { ModelInstance } from '../models/types';
 import * as repository from '../repositories/property.repository';
@@ -221,16 +223,43 @@ export const createHouse = async (userId: number, input: CreateHouseInput, conte
   }
 };
 
+export type HouseInstance = ModelInstance<HouseAttributes, HouseCreationAttributes>;
+
 export const getHouseDetail = async (houseId: number) => {
   const house = await repository.getHouse(houseId);
   if (house === null) throw appError('HOUSE_NOT_FOUND');
-  const images = await repository.listHouseImages(houseId);
-  const roomsCount = await Room.count({ where: { houseId } });
-  const servicesCount = await Service.count({ where: { houseId } });
+  const userAttributes = ['id', 'fullName', 'phone', 'email'] as const;
+  const [images, roomsCount, servicesCount, landlord, reviewer] = await Promise.all([
+    repository.listHouseImages(houseId),
+    Room.count({ where: { houseId } }),
+    Service.count({ where: { houseId } }),
+    User.findByPk(house.landlordId, { attributes: [...userAttributes] }),
+    house.reviewedBy === null
+      ? Promise.resolve(null)
+      : User.findByPk(house.reviewedBy, { attributes: [...userAttributes] }),
+  ] as const);
+  const landlordRow = landlord as unknown as Pick<UserAttributes, 'id' | 'fullName' | 'phone' | 'email'> | null;
+  const reviewerRow = reviewer as unknown as Pick<UserAttributes, 'id' | 'fullName' | 'phone' | 'email'> | null;
   return {
     house: plain<Record<string, unknown>>(house),
     images: await toImages(plain<Array<{ id: number; mediaId: number; isPrimary: boolean; sortOrder: number }>>(images)),
     summary: { roomsCount, servicesCount },
+    landlord: landlordRow === null
+      ? null
+      : {
+          id: landlordRow.id,
+          fullName: landlordRow.fullName,
+          phone: landlordRow.phone,
+          email: landlordRow.email,
+        },
+    reviewer: reviewerRow === null
+      ? null
+      : {
+          id: reviewerRow.id,
+          fullName: reviewerRow.fullName,
+          phone: reviewerRow.phone,
+          email: reviewerRow.email,
+        },
   };
 };
 
@@ -473,14 +502,39 @@ export const setHouseVisibility = async (
   return plain<Record<string, unknown>>(house);
 };
 
+const attachLandlordSummaries = async (rows: HouseInstance[]) => {
+  const landlordIds = [...new Set(rows.map((row) => row.landlordId))];
+  const landlords =
+    landlordIds.length === 0
+      ? []
+      : ((await User.findAll({
+          where: { id: { [Op.in]: landlordIds } },
+          attributes: ['id', 'fullName', 'phone'],
+        })) as unknown as { id: number; fullName: string; phone: string }[]);
+  const landlordById = new Map(landlords.map((landlord) => [landlord.id, landlord]));
+
+  return rows.map((row) => {
+    const landlord = landlordById.get(row.landlordId);
+
+    return {
+      id: row.id,
+      ...plain<Record<string, unknown>>(row),
+      landlord:
+        landlord === undefined
+          ? null
+          : { id: landlord.id, fullName: landlord.fullName, phone: landlord.phone },
+    };
+  });
+};
+
 export const listPendingHousesForReview = async (query: ListHousesQuery) => {
   const result = await repository.listPendingHouses(query);
-  return { houses: result.rows.map((row) => plain<Record<string, unknown>>(row)), total: result.total };
+  return { houses: await attachLandlordSummaries(result.rows), total: result.total };
 };
 
 export const listAllHousesForAdmin = async (query: ListHousesQuery) => {
   const result = await repository.listAllHouses(query);
-  return { houses: result.rows.map((row) => plain<Record<string, unknown>>(row)), total: result.total };
+  return { houses: await attachLandlordSummaries(result.rows), total: result.total };
 };
 
 export const reviewHouse = async (

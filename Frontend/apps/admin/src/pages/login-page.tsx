@@ -73,7 +73,7 @@ function describeLoginError(error: unknown): string {
     }
 
     if (error.code === "AUTH_ACCOUNT_LOCKED") {
-      return "Tài khoản đang bị khoá. Vui lòng liên hệ bộ phận hỗ trợ để mở lại.";
+      return "Tài khoản đang bị khóa. Vui lòng liên hệ bộ phận hỗ trợ để mở lại.";
     }
 
     if (error.code === "AUTH_INVALID_CREDENTIALS") {

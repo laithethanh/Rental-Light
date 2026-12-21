@@ -1,5 +1,6 @@
-import { ConfirmDialog, toast } from "@repo/ui";
+import { ConfirmDialog, Textarea, toast } from "@repo/ui";
 import { Info } from "lucide-react";
+import { useState } from "react";
 import {
   getReportMutationErrorMessage,
   shouldRefetchReportOnError,
@@ -57,11 +58,25 @@ export function ReportStatusDialog({
   kind,
 }: ReportStatusDialogProps) {
   const mutation = useUpdateReportStatusMutation();
+  const [note, setNote] = useState("");
   const copy = DIALOG_COPY[kind];
 
+  const handleOpenChange = (next: boolean) => {
+    if (mutation.isPending) return;
+
+    if (!next) setNote("");
+    onOpenChange(next);
+  };
+
   const handleConfirm = async () => {
+    const trimmedNote = note.trim();
+
     try {
-      await mutation.mutateAsync({ reportId, status: kind });
+      await mutation.mutateAsync({
+        reportId,
+        status: kind,
+        note: trimmedNote === "" ? undefined : trimmedNote,
+      });
       toast.success(
         kind === "reviewing"
           ? `Đã nhận xử lý báo cáo #${reportId}.`
@@ -84,9 +99,7 @@ export function ReportStatusDialog({
   return (
     <ConfirmDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!mutation.isPending) onOpenChange(next);
-      }}
+      onOpenChange={handleOpenChange}
       title={copy.title}
       description={`Báo cáo #${reportId}: ${copy.description}`}
       confirmLabel={copy.confirmLabel}
@@ -98,6 +111,18 @@ export function ReportStatusDialog({
         <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         <span>{copy.note}</span>
       </div>
+      <Textarea
+        id="report-status-note"
+        label="Ghi chú xử lý"
+        hint="Không bắt buộc. Ghi chú được lưu vào nhật ký hoạt động."
+        rows={3}
+        maxLength={500}
+        value={note}
+        disabled={mutation.isPending}
+        placeholder="Ví dụ: Đã liên hệ chủ trọ và yêu cầu gỡ nội dung…"
+        onChange={(event) => setNote(event.target.value)}
+        className="mt-3 text-sm"
+      />
     </ConfirmDialog>
   );
 }

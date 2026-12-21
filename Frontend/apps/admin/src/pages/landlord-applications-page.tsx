@@ -37,7 +37,7 @@ const STATUS_TABS: ReadonlyArray<{ value: KycFilter; label: string }> = [
   { value: "pending", label: "Chờ duyệt" },
   { value: "approved", label: "Đã duyệt" },
   { value: "rejected", label: "Bị từ chối" },
-  { value: "suspended", label: "Tạm ngưng" },
+  { value: "suspended", label: "Tạm khóa" },
 ];
 
 const EMPTY_COPY: Record<KycFilter, { title: string; description: string }> = {
@@ -58,8 +58,8 @@ const EMPTY_COPY: Record<KycFilter, { title: string; description: string }> = {
     description: "Chưa có hồ sơ chủ trọ nào bị từ chối.",
   },
   suspended: {
-    title: "Không có hồ sơ tạm ngưng",
-    description: "Chưa có hồ sơ chủ trọ nào bị tạm ngưng.",
+    title: "Không có hồ sơ tạm khóa",
+    description: "Chưa có hồ sơ chủ trọ nào bị tạm khóa.",
   },
 };
 
@@ -162,7 +162,7 @@ export function LandlordApplicationsPage() {
       ? {
           title: "Không tìm thấy hồ sơ phù hợp",
           description:
-            "Không có hồ sơ chủ trọ nào khớp với từ khoá và bộ lọc hiện tại.",
+            "Không có hồ sơ chủ trọ nào khớp với từ khóa và bộ lọc hiện tại.",
         }
       : EMPTY_COPY[status];
 

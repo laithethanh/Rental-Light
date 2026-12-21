@@ -240,7 +240,7 @@ export function IdentityMediaPanel({
         title={
           lightbox === null ? undefined : `Ảnh CCCD — ${lightbox.label}`
         }
-        description="Bấm Esc hoặc nút đóng để thoát."
+        description="Bấm Esc hoặc nút đóng để thóat."
         size="2xl"
         className="sm:max-w-4xl"
         footer={

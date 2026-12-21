@@ -1,4 +1,5 @@
 import type {
+  AdminSubscription,
   AdminSubscriptionInvoice,
   LandlordSubscription,
   SubscriptionInvoiceStatus,
@@ -12,6 +13,7 @@ export interface ListAdminSubscriptionsQuery {
   page?: number;
   limit?: number;
   status?: SubscriptionStatus;
+  q?: string;
 }
 
 export interface ListAdminSubscriptionInvoicesQuery {
@@ -20,6 +22,7 @@ export interface ListAdminSubscriptionInvoicesQuery {
   status?: SubscriptionInvoiceStatus;
   houseId?: number;
   landlordId?: number;
+  q?: string;
 }
 
 export const createSubscriptionApi = (api: ApiClient) => ({
@@ -45,7 +48,7 @@ export const createSubscriptionApi = (api: ApiClient) => ({
     return response.subscription;
   },
   listAdmin: (query: ListAdminSubscriptionsQuery = {}) =>
-    api.paginated<LandlordSubscription>({
+    api.paginated<AdminSubscription>({
       method: "GET",
       url: "/admin/subscriptions",
       params: query,
@@ -56,8 +59,8 @@ export const createSubscriptionApi = (api: ApiClient) => ({
       url: "/admin/subscription-invoices",
       params: query,
     }),
-  getAdmin: async (subscriptionId: number): Promise<LandlordSubscription> => {
-    const response = await api.get<{ subscription: LandlordSubscription }>(
+  getAdmin: async (subscriptionId: number): Promise<AdminSubscription> => {
+    const response = await api.get<{ subscription: AdminSubscription }>(
       `/admin/subscriptions/${subscriptionId}`,
     );
 

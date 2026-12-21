@@ -240,6 +240,12 @@ export interface MyListing {
   viewCount: number;
   createdAt: string;
   updatedAt: string;
+  poster?: {
+    id: number;
+    fullName: string;
+    phone: string | null;
+    email: string | null;
+  } | null;
 }
 
 export interface ListingSourceRoom {

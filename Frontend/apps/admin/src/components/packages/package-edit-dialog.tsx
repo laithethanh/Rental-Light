@@ -141,7 +141,7 @@ export function PackageEditDialog({
             disabled={saving}
             onClick={() => handleOpenChange(false)}
           >
-            Huỷ
+            Hủy
           </Button>
           <Button
             type="submit"

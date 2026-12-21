@@ -9,6 +9,7 @@ import {
   UserIdentity,
   type LandlordKycStatus,
   type MediaAssetAttributes,
+  type UserAttributes,
   type UserIdentityAttributes,
 } from '../models';
 import { appError } from '../utils/AppError';
@@ -32,6 +33,7 @@ interface AdminLandlordProfileRow {
   reviewedBy: number | null;
   reviewedAt: Date | null;
   commissionPercent: string | null;
+  reviewer?: { id: number; fullName: string } | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -307,6 +309,13 @@ export const getLandlordApplicationDetail = async (
     backMediaId === null ? undefined : mediaById.get(backMediaId),
   );
 
+  const reviewer =
+    row.reviewedBy === null
+      ? null
+      : ((await User.findByPk(row.reviewedBy, {
+          attributes: ['id', 'fullName'],
+        })) as unknown as Pick<UserAttributes, 'id' | 'fullName'> | null);
+
   return {
     profile: {
       userId: row.userId,
@@ -319,6 +328,10 @@ export const getLandlordApplicationDetail = async (
       commissionPercent: row.commissionPercent,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      reviewer:
+        reviewer === null
+          ? null
+          : { id: reviewer.id, fullName: reviewer.fullName },
     },
     user: {
       id: row.user.id,

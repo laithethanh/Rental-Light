@@ -122,7 +122,7 @@ export const moderateReview = async (
         actionType: input.status === 'hidden' ? 'review.hide' : 'review.show',
         entityType: 'review',
         entityId: reviewId,
-        description: `Cap nhat danh gia #${reviewId} sang trang thai ${input.status}.`,
+        description: `Cập nhật đánh giá #${reviewId} sang trạng thái ${input.status === 'hidden' ? 'đã ẩn' : 'hiển thị'}.`,
         oldData: { status: current },
         newData: { status: input.status },
         context,
@@ -133,11 +133,11 @@ export const moderateReview = async (
     await createNotification(
       {
         userId: review.getDataValue('userId') as number,
-        title: input.status === 'hidden' ? 'Danh gia da bi an' : 'Danh gia da duoc hien thi lai',
-        message:
-          input.status === 'hidden'
-            ? 'Danh gia cua ban da bi quan tri vien an.'
-            : 'Danh gia cua ban da duoc quan tri vien hien thi lai.',
+          title: input.status === 'hidden' ? 'Đánh giá đã bị ẩn' : 'Đánh giá đã được hiển thị lại',
+          message:
+            input.status === 'hidden'
+              ? 'Đánh giá của bạn đã bị quản trị viên ẩn.'
+              : 'Đánh giá của bạn đã được quản trị viên hiển thị lại.',
         type: 'system',
         relatedType: 'review',
         relatedId: reviewId,

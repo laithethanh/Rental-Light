@@ -1,151 +1,63 @@
 import {
   Button,
+  PositiveIdFilter,
   SearchInput,
   SegmentedControl,
+  Select,
   TextField,
   cn,
 } from "@repo/ui";
 import { ChevronDown, RefreshCw, RotateCcw } from "lucide-react";
-import { useId, useState } from "react";
+import { EntitySearchSelect } from "../entity-search-select";
 import {
-  ACTIVITY_LOG_ACTION_SUGGESTIONS,
-  ACTIVITY_LOG_ENTITY_SUGGESTIONS,
-  ACTIVITY_LOG_FILTER_MAX_LENGTH,
+  ACTIVITY_LOG_ACTION_OPTIONS,
+  ACTIVITY_LOG_ENTITY_OPTIONS,
   ACTIVITY_LOG_RANGE_OPTIONS,
   ACTIVITY_LOG_SEARCH_MAX_LENGTH,
   parseActivityLogRange,
-  parsePositiveIntInput,
-  parseTextFilter,
   type ActivityLogRange,
 } from "../../lib/activity-log-filter";
+import {
+  getAdminUserOption,
+  searchAdminUsers,
+} from "../../lib/entity-picker";
+import { adminKeys } from "../../lib/query-keys";
 
-interface PositiveIntFilterProps {
+interface CodeSelectFilterProps {
   id: string;
   label: string;
-  placeholder: string;
-  value: number | undefined;
-  widthClassName: string;
-  onCommit: (value: number | undefined) => void;
-}
-
-function PositiveIntFilter({
-  id,
-  label,
-  placeholder,
-  value,
-  widthClassName,
-  onCommit,
-}: PositiveIntFilterProps) {
-  const [draft, setDraft] = useState(value === undefined ? "" : String(value));
-  const [error, setError] = useState<string | null>(null);
-
-  const commit = () => {
-    const parsed = parsePositiveIntInput(draft);
-
-    if (parsed.error !== null) {
-      setError(parsed.error);
-      return;
-    }
-
-    setError(null);
-    setDraft(parsed.value === undefined ? "" : String(parsed.value));
-    onCommit(parsed.value);
-  };
-
-  return (
-    <div className={cn("w-full", widthClassName)}>
-      <TextField
-        id={id}
-        type="number"
-        min={1}
-        step={1}
-        inputMode="numeric"
-        aria-label={label}
-        placeholder={placeholder}
-        value={draft}
-        error={error ?? undefined}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          if (error !== null) setError(null);
-        }}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            event.currentTarget.blur();
-          }
-        }}
-        className="h-9 w-full text-sm tabular-nums"
-      />
-      {error !== null ? (
-        <p
-          id={`${id}-error`}
-          role="alert"
-          className="mt-1 text-xs font-medium text-destructive"
-        >
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-interface SuggestionTextFilterProps {
-  id: string;
-  label: string;
-  placeholder: string;
+  allLabel: string;
   value: string;
-  suggestions: readonly string[];
+  options: readonly { value: string; label: string }[];
   widthClassName: string;
   onCommit: (value: string) => void;
 }
 
-function SuggestionTextFilter({
+function CodeSelectFilter({
   id,
   label,
-  placeholder,
+  allLabel,
   value,
-  suggestions,
+  options,
   widthClassName,
   onCommit,
-}: SuggestionTextFilterProps) {
-  const [draft, setDraft] = useState(value);
-  const listId = useId();
-
-  const commit = () => {
-    const next = parseTextFilter(draft, ACTIVITY_LOG_FILTER_MAX_LENGTH);
-
-    setDraft(next);
-    onCommit(next);
-  };
-
+}: CodeSelectFilterProps) {
   return (
     <div className={cn("w-full", widthClassName)}>
-      <TextField
+      <Select
         id={id}
-        type="text"
-        list={listId}
-        autoComplete="off"
-        spellCheck={false}
-        maxLength={ACTIVITY_LOG_FILTER_MAX_LENGTH}
         aria-label={label}
-        placeholder={placeholder}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            event.currentTarget.blur();
-          }
-        }}
-        className="h-9 w-full font-mono text-sm"
-      />
-      <datalist id={listId}>
-        {suggestions.map((suggestion) => (
-          <option key={suggestion} value={suggestion} />
+        value={value}
+        onChange={(event) => onCommit(event.target.value)}
+        className="h-9 w-full text-sm"
+      >
+        <option value="">{allLabel}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
         ))}
-      </datalist>
+      </Select>
     </div>
   );
 }
@@ -285,42 +197,45 @@ export function ActivityLogFilters({
           maxLength={ACTIVITY_LOG_SEARCH_MAX_LENGTH}
           className="min-w-[220px] flex-1 sm:max-w-xs"
         />
-        <PositiveIntFilter
-          key={userId === undefined ? "user:" : `user:${userId}`}
+        <EntitySearchSelect
           id="activity-log-filter-user-id"
-          label="Lọc theo ID người dùng"
-          placeholder="ID người dùng"
+          label="Lọc theo người dùng"
+          placeholder="Chọn người dùng"
+          searchPlaceholder="Tìm theo tên, SĐT hoặc email…"
+          clearLabel="Tất cả người dùng"
           value={userId}
-          widthClassName="sm:w-36"
-          onCommit={onUserIdChange}
+          className="sm:w-48"
+          onChange={onUserIdChange}
+          queryKey={(search) =>
+            adminKeys.users({ picker: true, page: 1, limit: 20, search })
+          }
+          loadOptions={searchAdminUsers}
+          resolveSelected={getAdminUserOption}
         />
-        <SuggestionTextFilter
-          key={actionType === "" ? "action:" : `action:${actionType}`}
+        <CodeSelectFilter
           id="activity-log-filter-action-type"
           label="Lọc theo hành động"
-          placeholder="Hành động"
+          allLabel="Tất cả hành động"
           value={actionType}
-          suggestions={ACTIVITY_LOG_ACTION_SUGGESTIONS}
-          widthClassName="sm:w-40"
+          options={ACTIVITY_LOG_ACTION_OPTIONS}
+          widthClassName="sm:w-56"
           onCommit={onActionTypeChange}
         />
-        <SuggestionTextFilter
-          key={entityType === "" ? "entity:" : `entity:${entityType}`}
+        <CodeSelectFilter
           id="activity-log-filter-entity-type"
           label="Lọc theo loại thực thể"
-          placeholder="Thực thể"
+          allLabel="Tất cả thực thể"
           value={entityType}
-          suggestions={ACTIVITY_LOG_ENTITY_SUGGESTIONS}
-          widthClassName="sm:w-40"
+          options={ACTIVITY_LOG_ENTITY_OPTIONS}
+          widthClassName="sm:w-52"
           onCommit={onEntityTypeChange}
         />
-        <PositiveIntFilter
-          key={entityId === undefined ? "entity-id:" : `entity-id:${entityId}`}
+        <PositiveIdFilter
           id="activity-log-filter-entity-id"
-          label="Lọc theo ID thực thể"
-          placeholder="ID thực thể"
+          label="Lọc theo ID thực thể (nâng cao)"
+          placeholder="ID thực thể (nếu biết)"
           value={entityId}
-          widthClassName="sm:w-28"
+          className="sm:w-28"
           onCommit={onEntityIdChange}
         />
         {hasActiveFilters ? (

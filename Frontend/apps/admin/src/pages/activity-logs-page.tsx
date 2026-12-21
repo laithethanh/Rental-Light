@@ -32,6 +32,8 @@ import {
   ACTIVITY_LOG_SEARCH_MAX_LENGTH,
   DEFAULT_ACTIVITY_LOG_RANGE,
   formatActivityLogDateTime,
+  getActivityLogActionLabel,
+  getActivityLogEntityLabel,
   getActivityLogEntityTarget,
   getActivityLogFromFieldError,
   normalizeDateTimeLocalValue,
@@ -385,15 +387,19 @@ export function ActivityLogsPage() {
     {
       key: "actionType",
       header: "Hành động",
-      width: "176px",
-      cell: (log) => (
-        <span
-          title={log.actionType}
-          className="inline-block max-w-full truncate rounded-md bg-muted px-2 py-1 align-middle font-mono text-xs font-medium text-foreground"
-        >
-          {log.actionType}
-        </span>
-      ),
+      width: "208px",
+      cell: (log) => {
+        const actionLabel = getActivityLogActionLabel(log.actionType);
+
+        return (
+          <span
+            title={`${actionLabel} (${log.actionType})`}
+            className="inline-block max-w-full truncate rounded-md bg-muted px-2 py-1 align-middle text-xs font-medium text-foreground"
+          >
+            {actionLabel}
+          </span>
+        );
+      },
     },
     {
       key: "entity",
@@ -414,13 +420,17 @@ export function ActivityLogsPage() {
 
         if (log.entityId === null) {
           return (
-            <span className="inline-block max-w-full truncate align-middle font-mono text-xs text-muted-foreground">
-              {log.entityType}
+            <span
+              title={log.entityType}
+              className="inline-block max-w-full truncate align-middle text-xs text-muted-foreground"
+            >
+              {getActivityLogEntityLabel(log.entityType)}
             </span>
           );
         }
 
-        const label = `${log.entityType}#${log.entityId}`;
+        const entityLabel = getActivityLogEntityLabel(log.entityType);
+        const label = `${entityLabel} #${log.entityId}`;
         const target = getActivityLogEntityTarget(
           log.entityType,
           log.entityId,
@@ -432,11 +442,13 @@ export function ActivityLogsPage() {
           <EntityLink
             to={target?.to ?? ""}
             enabled={linkEnabled}
-            ariaLabel={`Xem ${label}`}
+            ariaLabel={`Xem ${entityLabel} #${log.entityId}`}
             stopRowActivation
             className="min-w-0 max-w-full"
           >
-            <span className="truncate">{label}</span>
+            <span className="truncate" title={`${log.entityType}#${log.entityId}`}>
+              {label}
+            </span>
           </EntityLink>
         );
       },

@@ -2,21 +2,23 @@ import { ApiError, formatRetryAfter } from "@repo/api-client";
 import {
   Button,
   Modal,
-  TextField,
+  SearchInput,
+  Select,
   cn,
   toast,
   useCountdown,
 } from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
+import { adminPropertyApi } from "../../lib/admin-property-api";
+import { adminKeys } from "../../lib/query-keys";
 import {
   getSubscriptionSyncErrorMessage,
   useSyncSubscriptionsMutation,
 } from "../../lib/subscription-mutations";
 
 type SyncScope = "all" | "house";
-
-const HOUSE_ID_PATTERN = /^[1-9]\d*$/;
 
 export interface SyncSubscriptionsDialogProps {
   open: boolean;
@@ -28,6 +30,7 @@ export function SyncSubscriptionsDialog({
   onOpenChange,
 }: SyncSubscriptionsDialogProps) {
   const formId = useId();
+  const houseSelectId = useId();
   const mutation = useSyncSubscriptionsMutation();
   const {
     secondsLeft,
@@ -35,12 +38,37 @@ export function SyncSubscriptionsDialog({
     restart: restartCooldown,
   } = useCountdown(0);
   const [scope, setScope] = useState<SyncScope>("all");
-  const [houseId, setHouseId] = useState("");
+  const [houseQuery, setHouseQuery] = useState("");
+  const [houseId, setHouseId] = useState<number | null>(null);
   const [houseIdError, setHouseIdError] = useState<string | undefined>(
     undefined,
   );
   const [requestError, setRequestError] = useState<string | null>(null);
   const submitting = mutation.isPending;
+  const houseSearch = houseQuery.trim();
+  const housesQuery = useQuery({
+    queryKey: adminKeys.houses({
+      picker: true,
+      page: 1,
+      limit: 50,
+      search: houseSearch,
+    }),
+    queryFn: () =>
+      adminPropertyApi.listHouses({
+        page: 1,
+        limit: 50,
+        search: houseSearch === "" ? undefined : houseSearch,
+      }),
+    enabled: open && scope === "house",
+    placeholderData: (previous) => previous,
+  });
+  const houseCountQuery = useQuery({
+    queryKey: adminKeys.houses({ syncCount: true, page: 1, limit: 1 }),
+    queryFn: () => adminPropertyApi.listHouses({ page: 1, limit: 1 }),
+    enabled: open,
+  });
+  const houseOptions = housesQuery.data?.data ?? [];
+  const allHousesTotal = houseCountQuery.data?.pagination?.total;
 
   const handleOpenChange = (next: boolean) => {
     if (!next && submitting) return;
@@ -60,15 +88,12 @@ export function SyncSubscriptionsDialog({
     let parsedHouseId: number | undefined;
 
     if (scope === "house") {
-      const trimmed = houseId.trim();
-      const numeric = Number(trimmed);
-
-      if (!HOUSE_ID_PATTERN.test(trimmed) || !Number.isSafeInteger(numeric)) {
-        setHouseIdError("ID nhà phải là số nguyên dương.");
+      if (houseId === null) {
+        setHouseIdError("Vui lòng chọn nhà cần đồng bộ.");
         return;
       }
 
-      parsedHouseId = numeric;
+      parsedHouseId = houseId;
     }
 
     setHouseIdError(undefined);
@@ -77,6 +102,8 @@ export function SyncSubscriptionsDialog({
     try {
       const result = await mutation.mutateAsync(parsedHouseId);
       toast.success(`Đã đồng bộ ${result.synced} nhà.`);
+      setHouseQuery("");
+      setHouseId(null);
       onOpenChange(false);
     } catch (error) {
       setRequestError(getSubscriptionSyncErrorMessage(error));
@@ -107,7 +134,7 @@ export function SyncSubscriptionsDialog({
             disabled={submitting}
             onClick={() => handleOpenChange(false)}
           >
-            Huỷ
+            Hủy
           </Button>
           <Button
             type="submit"
@@ -150,7 +177,9 @@ export function SyncSubscriptionsDialog({
                   Tất cả nhà
                 </span>
                 <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-                  Đồng bộ mọi nhà theo cấu hình phí quản lý hiện tại.
+                  {allHousesTotal === undefined
+                    ? "Đồng bộ mọi nhà theo cấu hình phí quản lý hiện tại."
+                    : `Đồng bộ ${allHousesTotal} nhà theo cấu hình phí quản lý hiện tại.`}
                 </span>
               </span>
             </label>
@@ -176,7 +205,7 @@ export function SyncSubscriptionsDialog({
                   Một nhà
                 </span>
                 <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-                  Chỉ đồng bộ kỳ phí cho một nhà theo ID.
+                  Chỉ đồng bộ kỳ phí cho một nhà đã chọn.
                 </span>
               </span>
             </label>
@@ -184,23 +213,72 @@ export function SyncSubscriptionsDialog({
         </fieldset>
 
         {scope === "house" ? (
-          <TextField
-            label="ID nhà"
-            required
-            type="number"
-            min={1}
-            step={1}
-            inputMode="numeric"
-            placeholder="Ví dụ: 88"
-            value={houseId}
-            error={houseIdError}
-            hint="ID nhà là số nguyên dương trong hệ thống."
-            disabled={submitting}
-            onChange={(event) => {
-              setHouseId(event.target.value);
-              if (houseIdError !== undefined) setHouseIdError(undefined);
-            }}
-          />
+          <div className="space-y-2">
+            <label
+              htmlFor={houseSelectId}
+              className="block text-sm font-medium text-foreground"
+            >
+              Nhà cần đồng bộ <span className="text-destructive">*</span>
+            </label>
+            <SearchInput
+              value={houseQuery}
+              onChange={setHouseQuery}
+              placeholder="Tìm nhà theo tên hoặc địa chỉ…"
+              ariaLabel="Tìm nhà theo tên hoặc địa chỉ"
+              debounceMs={250}
+            />
+            <Select
+              id={houseSelectId}
+              aria-label="Chọn nhà cần đồng bộ"
+              value={houseId === null ? "" : String(houseId)}
+              disabled={submitting || housesQuery.isPending}
+              aria-invalid={houseIdError !== undefined}
+              onChange={(event) => {
+                const nextValue = event.target.value;
+                setHouseId(nextValue === "" ? null : Number(nextValue));
+                if (houseIdError !== undefined) setHouseIdError(undefined);
+              }}
+              className={cn(
+                "h-9 w-full text-sm",
+                houseIdError !== undefined && "border-destructive",
+              )}
+            >
+              <option value="">
+                {housesQuery.isPending ? "Đang tải danh sách nhà…" : "Chọn nhà…"}
+              </option>
+              {houseOptions.map((house) => (
+                <option key={house.id} value={house.id}>
+                  {house.name} · #{house.id}
+                </option>
+              ))}
+            </Select>
+            {!housesQuery.isPending &&
+            !housesQuery.isError &&
+            houseOptions.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Không tìm thấy nhà phù hợp với “{houseSearch}”.
+              </p>
+            ) : null}
+            {housesQuery.isError ? (
+              <p role="alert" className="text-xs text-destructive">
+                Không thể tải danh sách nhà. Vui lòng thử lại.
+              </p>
+            ) : null}
+            {houseIdError !== undefined ? (
+              <p role="alert" className="text-xs font-medium text-destructive">
+                {houseIdError}
+              </p>
+            ) : null}
+            {houseId !== null ? (
+              <p className="text-xs text-muted-foreground">
+                Đã chọn:{" "}
+                <span className="font-medium text-foreground">
+                  {houseOptions.find((house) => house.id === houseId)?.name ??
+                    `Nhà #${houseId}`}
+                </span>
+              </p>
+            ) : null}
+          </div>
         ) : null}
 
         <div className="flex items-start gap-2 rounded-xl border border-status-yellow-fg/25 bg-status-yellow-bg/60 px-3 py-2.5 text-xs leading-relaxed text-status-yellow-fg">
@@ -210,8 +288,11 @@ export function SyncSubscriptionsDialog({
             aria-hidden
           />
           <span>
-            Đồng bộ có thể tạo hoá đơn mới cho kỳ hiện tại theo cấu hình phí quản
-            lý.
+            {scope === "all"
+              ? allHousesTotal === undefined
+                ? "Đồng bộ có thể tạo hóa đơn mới cho kỳ hiện tại của tất cả nhà theo cấu hình phí quản lý."
+                : `Đồng bộ có thể tạo hóa đơn mới cho kỳ hiện tại của ${allHousesTotal} nhà theo cấu hình phí quản lý.`
+              : "Đồng bộ có thể tạo hóa đơn mới cho kỳ hiện tại của nhà đã chọn theo cấu hình phí quản lý."}
           </span>
         </div>
 

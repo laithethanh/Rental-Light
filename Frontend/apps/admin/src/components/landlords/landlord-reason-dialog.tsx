@@ -131,7 +131,7 @@ export function LandlordReasonDialog({
             disabled={mutation.isPending}
             onClick={() => handleOpenChange(false)}
           >
-            Huỷ
+            Hủy
           </Button>
           <Button
             type="submit"
@@ -167,7 +167,8 @@ export function LandlordReasonDialog({
               aria-hidden
             />
             <span>
-              Toàn bộ nhà đang published sẽ bị ẩn và phiên đăng nhập bị thu hồi.
+              Toàn bộ nhà đang được đăng công khai sẽ bị ẩn và phiên đăng nhập
+              bị thu hồi.
             </span>
           </div>
         )}

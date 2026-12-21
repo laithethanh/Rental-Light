@@ -45,7 +45,7 @@ export function DashboardKpis({ overview }: DashboardKpisProps) {
         footer={
           <div className="space-y-2">
             <CompositionBar
-              label={`${formatCount(users.active)} đang hoạt động, ${formatCount(users.locked)} bị khoá trên ${formatCount(users.total)} tài khoản`}
+              label={`${formatCount(users.active)} đang hoạt động, ${formatCount(users.locked)} bị khóa trên ${formatCount(users.total)} tài khoản`}
               segments={[
                 { value: users.active, className: "bg-finance-received" },
                 { value: users.locked, className: "bg-finance-overdue" },
@@ -60,7 +60,7 @@ export function DashboardKpis({ overview }: DashboardKpisProps) {
                   dotClassName: "bg-finance-received",
                 },
                 {
-                  label: "Bị khoá",
+                  label: "Bị khóa",
                   value: users.locked,
                   dotClassName: "bg-finance-overdue",
                 },
@@ -79,7 +79,7 @@ export function DashboardKpis({ overview }: DashboardKpisProps) {
         footer={
           <div className="space-y-2">
             <CompositionBar
-              label={`${formatCount(landlords.approved)} chủ trọ đã duyệt, ${formatCount(landlords.suspended)} tạm khoá`}
+              label={`${formatCount(landlords.approved)} chủ trọ đã duyệt, ${formatCount(landlords.suspended)} tạm khóa`}
               segments={[
                 { value: landlords.approved, className: "bg-finance-received" },
                 { value: landlords.suspended, className: "bg-finance-overdue" },
@@ -93,7 +93,7 @@ export function DashboardKpis({ overview }: DashboardKpisProps) {
                   dotClassName: "bg-finance-received",
                 },
                 {
-                  label: "Tạm khoá",
+                  label: "Tạm khóa",
                   value: landlords.suspended,
                   dotClassName: "bg-finance-overdue",
                 },
@@ -105,8 +105,8 @@ export function DashboardKpis({ overview }: DashboardKpisProps) {
 
       <StatCard
         label="Nhà"
-        value={formatCount(houses.pendingReview)}
-        hint={`Trên tổng ${formatCount(houses.total)} nhà`}
+        value={formatCount(houses.total)}
+        hint="Tổng số nhà trên hệ thống"
         icon={<Building2 />}
         tone={houses.pendingReview > 0 ? "warning" : "accent"}
         footer={
@@ -182,9 +182,9 @@ export function DashboardKpis({ overview }: DashboardKpisProps) {
       />
 
       <StatCard
-        label="Hoá đơn"
+        label="Hóa đơn"
         value={formatCount(bills.outstanding)}
-        hint="Hoá đơn còn tồn"
+        hint="Hóa đơn còn tồn"
         icon={<ReceiptText />}
         tone={
           bills.overdue > 0
@@ -196,7 +196,7 @@ export function DashboardKpis({ overview }: DashboardKpisProps) {
         footer={
           <div className="space-y-2">
             <CompositionBar
-              label={`${formatCount(bills.overdue)} hoá đơn quá hạn, ${formatCount(withinTermBills)} hoá đơn trong hạn trên ${formatCount(bills.outstanding)} hoá đơn còn tồn`}
+              label={`${formatCount(bills.overdue)} hóa đơn quá hạn, ${formatCount(withinTermBills)} hóa đơn trong hạn trên ${formatCount(bills.outstanding)} hóa đơn còn tồn`}
               segments={[
                 { value: bills.overdue, className: "bg-finance-overdue" },
                 {
@@ -252,7 +252,7 @@ export function DashboardKpis({ overview }: DashboardKpisProps) {
       <StatCard
         label="Phí quản lý"
         value={formatCount(subscriptionInvoices.outstanding)}
-        hint="Hoá đơn phí còn tồn"
+        hint="Hóa đơn phí còn tồn"
         icon={<Wallet />}
         tone={subscriptionInvoices.outstanding > 0 ? "warning" : "default"}
         footer={

@@ -1,6 +1,6 @@
 import type { AdminUserListItem } from "@repo/types";
 import { IconButton } from "@repo/ui";
-import { Eye, Lock, MoreHorizontal, Unlock } from "lucide-react";
+import { Eye, Lock, MoreHorizontal, ShieldCheck, Unlock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
@@ -13,17 +13,21 @@ const ITEM_HEIGHT = 38;
 export interface UserActionsMenuProps {
   user: AdminUserListItem;
   canManageStatus: boolean;
+  canAssignRole: boolean;
   isSelf: boolean;
   onView: () => void;
   onToggleStatus: () => void;
+  onAssignRole: () => void;
 }
 
 export function UserActionsMenu({
   user,
   canManageStatus,
+  canAssignRole,
   isSelf,
   onView,
   onToggleStatus,
+  onAssignRole,
 }: UserActionsMenuProps) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(
@@ -34,13 +38,16 @@ export function UserActionsMenu({
 
   const isLocked = user.status === "locked";
   const selfLocked = isSelf && !isLocked;
+  const showAssignRole = canAssignRole && !isSelf && !isLocked;
 
   const placeMenu = () => {
     const trigger = triggerRef.current;
     if (trigger === null) return;
 
     const rect = trigger.getBoundingClientRect();
-    const estimatedHeight = (canManageStatus ? 2 : 1) * ITEM_HEIGHT + 12;
+    const itemCount =
+      1 + (canManageStatus ? 1 : 0) + (showAssignRole ? 1 : 0);
+    const estimatedHeight = itemCount * ITEM_HEIGHT + 12;
     const maxLeft = Math.max(EDGE, window.innerWidth - MENU_WIDTH - EDGE);
     const left = Math.min(Math.max(EDGE, rect.right - MENU_WIDTH), maxLeft);
     const fitsBelow =
@@ -146,6 +153,24 @@ export function UserActionsMenu({
                 Xem chi tiết
               </button>
 
+              {showAssignRole ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-foreground transition-colors outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => {
+                    setOpen(false);
+                    onAssignRole();
+                  }}
+                >
+                  <ShieldCheck
+                    className="size-4 text-muted-foreground"
+                    aria-hidden
+                  />
+                  Gán vai trò
+                </button>
+              ) : null}
+
               {canManageStatus ? (
                 <button
                   type="button"
@@ -153,7 +178,7 @@ export function UserActionsMenu({
                   aria-disabled={selfLocked || undefined}
                   title={
                     selfLocked
-                      ? "Bạn không thể tự khoá tài khoản của mình."
+                      ? "Bạn không thể tự khóa tài khoản của mình."
                       : undefined
                   }
                   className={cn(
@@ -178,7 +203,7 @@ export function UserActionsMenu({
                   ) : (
                     <Lock className="size-4" aria-hidden />
                   )}
-                  {isLocked ? "Mở khoá tài khoản" : "Khoá tài khoản"}
+                  {isLocked ? "Mở khóa tài khoản" : "Khóa tài khoản"}
                 </button>
               ) : null}
             </div>,

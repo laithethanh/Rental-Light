@@ -129,6 +129,13 @@ export interface RoomServiceAssignment {
   service: Service | null;
 }
 
+export interface HousePartySummary {
+  id: number;
+  fullName: string;
+  phone: string | null;
+  email: string | null;
+}
+
 export interface HouseDetail {
   house: House;
   images: HouseImage[];
@@ -136,6 +143,8 @@ export interface HouseDetail {
     roomsCount: number;
     servicesCount: number;
   };
+  landlord?: HousePartySummary | null;
+  reviewer?: HousePartySummary | null;
 }
 
 export interface RoomDetail {

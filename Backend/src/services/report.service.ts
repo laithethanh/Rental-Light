@@ -129,15 +129,27 @@ export const updateReportStatus = async (
           ? 'report.resolve'
           : 'report.dismiss';
 
+    const statusLabel =
+      input.status === 'reviewing'
+        ? 'đang xử lý'
+        : input.status === 'resolved'
+          ? 'đã giải quyết'
+          : 'đã bỏ qua';
+    const note = input.note?.trim() ?? '';
+    const description =
+      note === ''
+        ? `Cập nhật báo cáo #${reportId} sang trạng thái ${statusLabel}.`
+        : `Cập nhật báo cáo #${reportId} sang trạng thái ${statusLabel}. Ghi chú: ${note}`;
+
     await recordActivity(
       {
         userId: adminId,
         actionType,
         entityType: 'report',
         entityId: reportId,
-        description: `Cap nhat bao cao #${reportId} sang trang thai ${input.status}.`,
+        description,
         oldData: { status: current },
-        newData: { status: input.status },
+        newData: note === '' ? { status: input.status } : { status: input.status, note },
         context,
       },
       { transaction },

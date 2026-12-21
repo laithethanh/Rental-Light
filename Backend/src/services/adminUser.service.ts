@@ -225,9 +225,36 @@ export const getAdminUserDetail = async (userId: number): Promise<AdminUserDetai
     throw appError('USER_NOT_FOUND');
   }
 
-  return {
+  const detail: AdminUserDetail = {
     user: toListItem(user, await resolveMediaUrl(user.avatarMediaId)),
     sessions: await listActiveSessions(userId, 0),
+  };
+  const grantorIds = [
+    ...new Set(
+      detail.user.roles
+        .map((role) => role.grantedBy)
+        .filter((id): id is number => id !== null),
+    ),
+  ];
+  const grantors =
+    grantorIds.length === 0
+      ? []
+      : ((await User.findAll({
+          where: { id: { [Op.in]: grantorIds } },
+          attributes: ['id', 'fullName'],
+        })) as unknown as { id: number; fullName: string }[]);
+  const grantorNames = new Map(grantors.map((grantor) => [grantor.id, grantor.fullName]));
+
+  return {
+    ...detail,
+    user: {
+      ...detail.user,
+      roles: detail.user.roles.map((role) => ({
+        ...role,
+        grantedByName:
+          role.grantedBy === null ? null : grantorNames.get(role.grantedBy) ?? null,
+      })),
+    },
   };
 };
 

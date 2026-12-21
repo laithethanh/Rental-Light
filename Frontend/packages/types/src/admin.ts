@@ -8,6 +8,7 @@ export interface RoleAssignmentSummary {
   roleDisplayName: string;
   scopeType: "platform" | "self";
   grantedBy: number | null;
+  grantedByName?: string | null;
   grantedAt: string;
   expiresAt: string | null;
 }
@@ -87,6 +88,7 @@ export interface AdminLandlordDetail {
     commissionPercent: string | null;
     createdAt: string;
     updatedAt: string;
+    reviewer?: { id: number; fullName: string } | null;
   };
   user: {
     id: number;
@@ -114,7 +116,14 @@ export interface AdminLandlordDetail {
   };
 }
 
-export type AdminHouseListItem = House;
+export interface AdminHouseListItem extends House {
+  landlord?: {
+    id: number;
+    fullName: string;
+    phone: string | null;
+  } | null;
+}
+
 export type AdminHouseDetail = HouseDetail;
 
 export interface AdminReport {

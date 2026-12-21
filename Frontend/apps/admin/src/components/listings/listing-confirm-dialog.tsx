@@ -21,6 +21,7 @@ export interface ListingConfirmDialogProps {
   kind: ListingConfirmKind;
   packageId?: number | null;
   category?: ListingCategory;
+  imageWarning?: string | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -33,6 +34,7 @@ export function ListingConfirmDialog({
   kind,
   packageId = null,
   category,
+  imageWarning = null,
 }: ListingConfirmDialogProps) {
   const approveMutation = useApproveListingMutation();
   const restoreMutation = useRestoreListingMutation();
@@ -102,6 +104,15 @@ export function ListingConfirmDialog({
       <div className="mt-3 space-y-2">
         {isApprove ? (
           <>
+            {imageWarning !== null ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-border bg-status-yellow-bg px-3 py-2 text-xs leading-relaxed text-status-yellow-fg"
+              >
+                <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                <span>{imageWarning}</span>
+              </div>
+            ) : null}
             <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
               <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span>

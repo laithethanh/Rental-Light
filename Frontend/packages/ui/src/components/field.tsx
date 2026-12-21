@@ -70,7 +70,7 @@ function FieldChrome({
           ) : null}
           {optional ? (
             <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-              (không bắt buộc)
+              {" (không bắt buộc)"}
             </span>
           ) : null}
         </label>

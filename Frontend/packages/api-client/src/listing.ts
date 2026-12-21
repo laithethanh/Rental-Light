@@ -77,12 +77,28 @@ export interface AdminListingDetail extends MyListing {
   }>;
   amenities: AmenitySummary[];
   orders: ListingOrder[];
+  poster: {
+    id: number;
+    fullName: string;
+    phone: string | null;
+    email: string | null;
+  } | null;
+  house: { id: number; name: string; slug: string } | null;
+  room: { id: number; roomNumber: string } | null;
+  reviewer: { id: number; fullName: string } | null;
+  package: { id: number; code: string; name: string; tier: string } | null;
 }
 
 export interface AdminListingOrder extends ListingOrder {
   userId: number;
   listing: { id: number; title: string; slug: string; status: string } | null;
   package: { id: number; code: string; name: string; tier: string } | null;
+  buyer: {
+    id: number;
+    fullName: string;
+    phone: string | null;
+    email: string | null;
+  } | null;
 }
 
 export interface AdminListingOrderQuery {

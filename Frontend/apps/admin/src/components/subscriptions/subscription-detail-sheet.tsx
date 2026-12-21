@@ -1,5 +1,5 @@
 import type {
-  LandlordSubscription,
+  AdminSubscription,
   SubscriptionInvoice,
 } from "@repo/types";
 import {
@@ -104,7 +104,7 @@ const INVOICE_COLUMNS: DataTableColumn<SubscriptionInvoice>[] = [
 
 export interface SubscriptionDetailSheetProps {
   subscriptionId: number;
-  preview?: LandlordSubscription;
+  preview?: AdminSubscription;
   canReviewHouses: boolean;
   canViewUsers: boolean;
   onClose: () => void;
@@ -161,8 +161,8 @@ export function SubscriptionDetailSheet({
       }
       description={
         subscription === undefined
-          ? "Tổng quan và hoá đơn phí quản lý của nhà."
-          : `Nhà #${subscription.houseId} · Chủ trọ #${subscription.landlordId}`
+          ? "Tổng quan và hóa đơn phí quản lý của nhà."
+          : `${subscription.house?.name ?? `Nhà #${subscription.houseId}`} · ${subscription.landlord?.fullName ?? `Chủ trọ #${subscription.landlordId}`}`
       }
       footer={
         <>
@@ -172,7 +172,7 @@ export function SubscriptionDetailSheet({
               onClick={onClose}
               className="mr-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
-              Xem tất cả hoá đơn của nhà
+              Xem tất cả hóa đơn của nhà
               <ArrowUpRight
                 className="size-4 shrink-0"
                 strokeWidth={1.9}
@@ -202,9 +202,9 @@ export function SubscriptionDetailSheet({
             canViewUsers={canViewUsers}
           />
 
-          <section aria-label="Hoá đơn phí quản lý" className="space-y-2.5">
+          <section aria-label="Hóa đơn phí quản lý" className="space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold text-foreground">Hoá đơn</h3>
+              <h3 className="text-sm font-semibold text-foreground">Hóa đơn</h3>
               {query.data !== undefined ? (
                 <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
                   {invoices.length}
@@ -224,15 +224,15 @@ export function SubscriptionDetailSheet({
                     aria-hidden
                   />
                 }
-                title="Chưa có hoá đơn nào"
-                description="Hoá đơn phí quản lý của nhà sẽ xuất hiện ở đây theo từng kỳ."
+                title="Chưa có hóa đơn nào"
+                description="Hóa đơn phí quản lý của nhà sẽ xuất hiện ở đây theo từng kỳ."
               />
             ) : (
               <DataTable
                 columns={INVOICE_COLUMNS}
                 rows={invoices}
                 rowKey={(invoice) => invoice.id}
-                ariaLabel="Danh sách hoá đơn phí quản lý của nhà"
+                ariaLabel="Danh sách hóa đơn phí quản lý của nhà"
               />
             )}
           </section>
@@ -247,7 +247,7 @@ function SubscriptionOverview({
   canReviewHouses,
   canViewUsers,
 }: {
-  subscription: LandlordSubscription;
+  subscription: AdminSubscription;
   canReviewHouses: boolean;
   canViewUsers: boolean;
 }) {
@@ -263,7 +263,7 @@ function SubscriptionOverview({
       ),
     },
     {
-      label: "Hạn kế tiếp",
+      label: "Hạn thanh toán kỳ",
       value: <DateTimeText value={subscription.nextDueDate} mode="date" />,
     },
     {
@@ -275,7 +275,7 @@ function SubscriptionOverview({
       value: `${subscription.graceDays} ngày`,
     },
     {
-      label: "Khoá lúc",
+      label: "Khóa lúc",
       value:
         subscription.lockedAt === null ? null : (
           <DateTimeText value={subscription.lockedAt} />
@@ -291,8 +291,8 @@ function SubscriptionOverview({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <StatusBadge domain="subscription" status={subscription.status} />
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            Nhà
+          <span className="inline-flex items-center gap-1 font-medium text-foreground">
+            {subscription.house?.name ?? "Nhà"}
             <EntityLink
               to={`/houses/${subscription.houseId}`}
               enabled={canReviewHouses}
@@ -302,8 +302,8 @@ function SubscriptionOverview({
             </EntityLink>
           </span>
           <span aria-hidden>·</span>
-          <span className="inline-flex items-center gap-1">
-            Chủ trọ
+          <span className="inline-flex items-center gap-1 font-medium text-foreground">
+            {subscription.landlord?.fullName ?? "Chủ trọ"}
             <EntityLink
               to={`/users/${subscription.landlordId}`}
               enabled={canViewUsers}

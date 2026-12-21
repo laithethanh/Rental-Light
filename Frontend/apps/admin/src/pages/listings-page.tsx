@@ -24,7 +24,6 @@ import {
   Select,
   StatusBadge,
   Tabs,
-  TextField,
   cn,
   type DataTableColumn,
   type TabItem,
@@ -45,9 +44,14 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { EntitySearchSelect } from "../components/entity-search-select";
 import { ListingConfirmDialog } from "../components/listings/listing-confirm-dialog";
 import { ListingReasonDialog } from "../components/listings/listing-reason-dialog";
+import {
+  getAdminUserOption,
+  searchAdminUsers,
+} from "../lib/entity-picker";
 import { LISTING_CATEGORY_ICONS } from "../lib/listing-category-icons";
 import { listingApi } from "../lib/listing-api";
 import { adminKeys } from "../lib/query-keys";
@@ -109,8 +113,8 @@ const EMPTY_COPY: Record<ListingTab, { title: string; description: string }> = {
     description: "Chưa có tin nào hết hạn đăng.",
   },
   canceled: {
-    title: "Không có tin đã huỷ",
-    description: "Chưa có tin nào bị huỷ.",
+    title: "Không có tin đã hủy",
+    description: "Chưa có tin nào bị hủy.",
   },
 };
 
@@ -176,13 +180,11 @@ export function ListingsPage() {
   const page = parsePage(searchParams.get("page"));
   const searchTerm = q.trim().slice(0, 200);
   const canModerate = permissions.has(PERMISSION_CODES.LISTING_MODERATE);
+  const canViewUsers = permissions.has(PERMISSION_CODES.ACCOUNTS_VIEW);
 
-  const [userIdDraft, setUserIdDraft] = useState<string | null>(null);
   const [dialogState, setDialogState] = useState<ListingDialogState | null>(
     null,
   );
-  const userIdInput =
-    userIdDraft ?? (userId === undefined ? "" : String(userId));
 
   const writeParams = (next: {
     q: string;
@@ -233,7 +235,6 @@ export function ListingsPage() {
   const hasActiveFilters = hasFilterInputs || status !== DEFAULT_TAB;
 
   const clearFilters = () => {
-    setUserIdDraft(null);
     writeParams({
       q: "",
       status: DEFAULT_TAB,
@@ -257,37 +258,10 @@ export function ListingsPage() {
     writeParams({ ...currentParams, category: nextCategory, page: 1 });
   };
 
-  const commitUserId = () => {
-    const trimmed = userIdInput.trim();
+  const handleUserIdCommit = (nextUserId: number | undefined) => {
+    if ((nextUserId ?? null) === (userId ?? null)) return;
 
-    if (trimmed === "") {
-      if (userId !== undefined) {
-        writeParams({ ...currentParams, userId: null, page: 1 });
-      }
-
-      setUserIdDraft(null);
-      return;
-    }
-
-    if (!/^[1-9]\d*$/.test(trimmed)) {
-      setUserIdDraft(null);
-      return;
-    }
-
-    const parsed = Number(trimmed);
-
-    if (!Number.isSafeInteger(parsed)) {
-      setUserIdDraft(null);
-      return;
-    }
-
-    if (parsed === userId) {
-      setUserIdDraft(null);
-      return;
-    }
-
-    writeParams({ ...currentParams, userId: parsed, page: 1 });
-    setUserIdDraft(null);
+    writeParams({ ...currentParams, userId: nextUserId ?? null, page: 1 });
   };
 
   const handleStatusChange = (value: string) => {
@@ -454,12 +428,38 @@ export function ListingsPage() {
     {
       key: "poster",
       header: "Người đăng",
-      width: "92px",
-      cell: (listing) => (
-        <span className="font-mono text-xs text-foreground">
-          #{listing.userId}
-        </span>
-      ),
+      width: "170px",
+      cell: (listing) => {
+        const posterName =
+          listing.poster?.fullName ?? `Người dùng #${listing.userId}`;
+        const content = (
+          <>
+            <span className="block truncate font-medium text-foreground">
+              {posterName}
+            </span>
+            <span className="block font-mono text-[11px] text-muted-foreground">
+              #{listing.userId}
+              {listing.poster?.phone !== undefined &&
+              listing.poster?.phone !== null
+                ? ` · ${listing.poster.phone}`
+                : ""}
+            </span>
+          </>
+        );
+
+        return canViewUsers ? (
+          <Link
+            to={`/users/${listing.userId}`}
+            title={posterName}
+            onClick={(event) => event.stopPropagation()}
+            className="block max-w-[170px] rounded-sm hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            {content}
+          </Link>
+        ) : (
+          <span className="block max-w-[170px]">{content}</span>
+        );
+      },
     },
     {
       key: "price",
@@ -543,7 +543,7 @@ export function ListingsPage() {
     ? {
         title: "Không tìm thấy tin đăng phù hợp",
         description:
-          "Không có tin đăng nào khớp với từ khoá và bộ lọc hiện tại.",
+          "Không có tin đăng nào khớp với từ khóa và bộ lọc hiện tại.",
       }
     : EMPTY_COPY[status];
 
@@ -597,31 +597,21 @@ export function ListingsPage() {
             </option>
           ))}
         </Select>
-        <div className="w-full sm:w-36">
-          <TextField
-            value={userIdInput}
-            onChange={(event) => {
-              setUserIdDraft(
-                event.target.value.replace(/\D/g, "").slice(0, 15),
-              );
-            }}
-            onBlur={commitUserId}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                commitUserId();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                setUserIdDraft(null);
-              }
-            }}
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="Người đăng ID"
-            aria-label="Lọc theo ID người đăng"
-            className="h-9 w-full text-sm"
-          />
-        </div>
+        <EntitySearchSelect
+          id="listing-filter-user-id"
+          label="Lọc theo người đăng"
+          placeholder="Chọn người đăng"
+          searchPlaceholder="Tìm theo tên, SĐT hoặc email…"
+          clearLabel="Tất cả người đăng"
+          value={userId}
+          className="sm:w-56"
+          onChange={handleUserIdCommit}
+          queryKey={(search) =>
+            adminKeys.users({ picker: true, page: 1, limit: 20, search })
+          }
+          loadOptions={searchAdminUsers}
+          resolveSelected={getAdminUserOption}
+        />
       </FilterBar>
 
       {query.isError ? (

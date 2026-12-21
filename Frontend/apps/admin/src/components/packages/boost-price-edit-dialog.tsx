@@ -124,7 +124,7 @@ export function BoostPriceEditDialog({
             disabled={saving}
             onClick={() => handleOpenChange(false)}
           >
-            Huỷ
+            Hủy
           </Button>
           <Button
             type="submit"

@@ -15,7 +15,6 @@ import {
   Select,
   StatusBadge,
   Tabs,
-  TextField,
   cn,
   type DataTableColumn,
   type TabItem,
@@ -36,7 +35,12 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { EntitySearchSelect } from "../components/entity-search-select";
 import { ReviewModerationDialog } from "../components/reviews/review-moderation-dialog";
+import {
+  getAdminHouseOption,
+  searchAdminHouses,
+} from "../lib/entity-picker";
 import { adminKeys } from "../lib/query-keys";
 import {
   DEFAULT_REVIEW_TAB,
@@ -74,23 +78,6 @@ const parsePositiveInt = (value: string | null): number | undefined => {
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 };
 
-const parseIdInput = (
-  raw: string,
-): { value: number | undefined; error: string | null } => {
-  const trimmed = raw.trim();
-
-  if (trimmed === "") return { value: undefined, error: null };
-  if (!HOUSE_ID_PATTERN.test(trimmed)) {
-    return { value: undefined, error: "ID phải là số nguyên dương." };
-  }
-
-  const parsed = Number(trimmed);
-
-  return Number.isSafeInteger(parsed)
-    ? { value: parsed, error: null }
-    : { value: undefined, error: "ID phải là số nguyên dương." };
-};
-
 const stopRowActivation = (event: ReactMouseEvent<HTMLElement>) => {
   event.stopPropagation();
 };
@@ -100,65 +87,6 @@ const stopRowActivationOnKey = (event: ReactKeyboardEvent<HTMLElement>) => {
     event.stopPropagation();
   }
 };
-
-interface ReviewHouseIdFilterProps {
-  value: number | undefined;
-  onCommit: (value: number | undefined) => void;
-}
-
-function ReviewHouseIdFilter({ value, onCommit }: ReviewHouseIdFilterProps) {
-  const [draft, setDraft] = useState(value === undefined ? "" : String(value));
-  const [error, setError] = useState<string | null>(null);
-
-  const commit = () => {
-    const parsed = parseIdInput(draft);
-
-    if (parsed.error !== null) {
-      setError(parsed.error);
-      return;
-    }
-
-    setError(null);
-    onCommit(parsed.value);
-  };
-
-  return (
-    <div className="w-full sm:w-40">
-      <TextField
-        id="review-filter-house-id"
-        type="number"
-        min={1}
-        step={1}
-        inputMode="numeric"
-        aria-label="Lọc theo ID nhà"
-        placeholder="ID nhà"
-        value={draft}
-        error={error ?? undefined}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          if (error !== null) setError(null);
-        }}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            event.currentTarget.blur();
-          }
-        }}
-        className="h-9 w-full text-sm"
-      />
-      {error !== null ? (
-        <p
-          id="review-filter-house-id-error"
-          role="alert"
-          className="mt-1 text-xs font-medium text-destructive"
-        >
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
 
 interface ModerationDialogState {
   reviewId: number;
@@ -628,10 +556,20 @@ export function AdminReviewsPage() {
               debounceMs={300}
               className="sm:ml-auto"
             />
-            <ReviewHouseIdFilter
-              key={houseId === undefined ? "house:" : `house:${houseId}`}
+            <EntitySearchSelect
+              id="review-filter-house-id"
+              label="Lọc theo nhà"
+              placeholder="Chọn nhà"
+              searchPlaceholder="Tìm theo tên hoặc địa chỉ nhà…"
+              clearLabel="Tất cả nhà"
               value={houseId}
-              onCommit={handleHouseIdCommit}
+              className="sm:w-52"
+              onChange={handleHouseIdCommit}
+              queryKey={(search) =>
+                adminKeys.houses({ picker: true, page: 1, limit: 20, search })
+              }
+              loadOptions={searchAdminHouses}
+              resolveSelected={getAdminHouseOption}
             />
             <Select
               aria-label="Lọc theo số sao"

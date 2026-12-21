@@ -20,6 +20,7 @@ export const listAdminSubscriptionsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   status: z.enum(SUBSCRIPTION_STATUSES).optional(),
+  q: z.string().trim().max(100).optional(),
 });
 
 export const syncSubscriptionsQuerySchema = z.object({
@@ -32,6 +33,7 @@ export const listAdminSubscriptionInvoicesQuerySchema = z.object({
   status: z.enum(SUBSCRIPTION_INVOICE_STATUSES).optional(),
   houseId: z.coerce.number().int().positive().optional(),
   landlordId: z.coerce.number().int().positive().optional(),
+  q: z.string().trim().max(100).optional(),
 });
 
 export type ListAdminSubscriptionsQuery = z.infer<

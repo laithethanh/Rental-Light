@@ -381,7 +381,7 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
         <SettingsSection
           icon={<Percent className="size-4" strokeWidth={1.9} aria-hidden />}
           title="Thuế giá trị gia tăng"
-          description="VAT trên đơn đăng tin và hoá đơn phí quản lý."
+          description="VAT trên đơn đăng tin và hóa đơn phí quản lý."
           error={sectionErrors.vat}
         >
           <div className="max-w-sm">

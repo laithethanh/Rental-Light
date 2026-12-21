@@ -44,6 +44,11 @@ export interface LandlordSubscription {
   invoices?: SubscriptionInvoice[];
 }
 
+export interface AdminSubscription extends LandlordSubscription {
+  house: { id: number; name: string } | null;
+  landlord: { id: number; fullName: string; phone: string | null } | null;
+}
+
 export interface SubscriptionPricing {
   pricePerRoom: string;
   vatPercent: string;

@@ -30,10 +30,11 @@ export const createSupportApi = (api: ApiClient) => ({
   updateReportStatus: async (
     reportId: number,
     status: "reviewing" | "resolved" | "dismissed",
+    note?: string,
   ): Promise<AdminReport> => {
     const response = await api.patch<{ report: AdminReport }>(
       `/admin/reports/${reportId}/status`,
-      { status },
+      note === undefined ? { status } : { status, note },
     );
 
     return response.report;

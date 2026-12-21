@@ -48,7 +48,7 @@ export const REVIEW_EMPTY_COPY: Record<
 
 export const REVIEW_NO_MATCH_COPY = {
   title: "Không tìm thấy đánh giá phù hợp",
-  description: "Không có đánh giá nào khớp với từ khoá và bộ lọc hiện tại.",
+  description: "Không có đánh giá nào khớp với từ khóa và bộ lọc hiện tại.",
 } as const;
 
 const isReviewStatus = (value: string): value is ReviewStatus =>

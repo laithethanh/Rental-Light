@@ -28,8 +28,8 @@ export function UserStatusDialog({
       await mutation.mutateAsync({ userId, status: targetStatus });
       toast.success(
         locking
-          ? `Đã khoá tài khoản ${userName}.`
-          : `Đã mở khoá tài khoản ${userName}.`,
+          ? `Đã khóa tài khoản ${userName}.`
+          : `Đã mở khóa tài khoản ${userName}.`,
       );
     } catch (error) {
       toast.error(getUserMutationErrorMessage(error, "updateStatus"));
@@ -41,13 +41,13 @@ export function UserStatusDialog({
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={locking ? "Khoá tài khoản?" : "Mở khoá tài khoản?"}
+      title={locking ? "Khóa tài khoản?" : "Mở khóa tài khoản?"}
       description={
         locking
-          ? `Phiên đăng nhập hiện tại của ${userName} sẽ bị thu hồi. Bạn có chắc muốn khoá tài khoản này?`
-          : `${userName} sẽ có thể đăng nhập và tiếp tục sử dụng tài khoản. Bạn có chắc muốn mở khoá?`
+          ? `Phiên đăng nhập hiện tại của ${userName} sẽ bị thu hồi. Bạn có chắc muốn khóa tài khoản này?`
+          : `${userName} sẽ có thể đăng nhập và tiếp tục sử dụng tài khoản. Bạn có chắc muốn mở khóa?`
       }
-      confirmLabel={locking ? "Khoá tài khoản" : "Mở khoá tài khoản"}
+      confirmLabel={locking ? "Khóa tài khoản" : "Mở khóa tài khoản"}
       variant={locking ? "destructive" : "primary"}
       loading={mutation.isPending}
       onConfirm={handleConfirm}

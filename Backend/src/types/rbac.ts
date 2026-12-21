@@ -45,6 +45,7 @@ export interface RoleAssignmentSummary {
   roleDisplayName: string;
   scopeType: RoleScopeType;
   grantedBy: number | null;
+  grantedByName?: string | null;
   grantedAt: Date;
   expiresAt: Date | null;
 }

@@ -7,14 +7,18 @@ import { PERMISSION_CODES } from '../constants/rbac';
 import { matchingPermissionGrants } from '../middleware/permissionPolicy';
 import {
   AppSetting,
+  House,
+  ListingPackage,
   MediaAsset,
   Room,
+  User,
   type AppSettingAttributes,
   type HouseAttributes,
   type ListingAttributes,
   type ListingPackageAttributes,
   type ListingStatus,
   type RoomAttributes,
+  type UserAttributes,
 } from '../models';
 import * as repository from '../repositories/listing.repository';
 import type {
@@ -266,12 +270,31 @@ const serializeOrder = (order: ListingOrderInstance) => ({
 });
 
 const detailOf = async (listing: ListingInstance) => {
-  const [images, amenities, orders] = await Promise.all([
+  const userAttributes = ['id', 'fullName', 'phone', 'email'] as const;
+  const [images, amenities, orders, poster, house, room, reviewer, pkg] = await Promise.all([
     repository.listListingImages(listing.id),
     repository.listListingAmenities(listing.id),
     repository.listOrdersByListing(listing.id),
-  ]);
+    User.findByPk(listing.userId, { attributes: [...userAttributes] }),
+    listing.houseId === null
+      ? Promise.resolve(null)
+      : House.findByPk(listing.houseId, { attributes: ['id', 'name', 'slug'] }),
+    listing.roomId === null
+      ? Promise.resolve(null)
+      : Room.findByPk(listing.roomId, { attributes: ['id', 'roomNumber'] }),
+    listing.reviewedBy === null
+      ? Promise.resolve(null)
+      : User.findByPk(listing.reviewedBy, { attributes: ['id', 'fullName'] }),
+    listing.packageId === null
+      ? Promise.resolve(null)
+      : ListingPackage.findByPk(listing.packageId, { attributes: ['id', 'code', 'name', 'tier'] }),
+  ] as const);
 
+  const posterRow = poster as unknown as Pick<UserAttributes, 'id' | 'fullName' | 'phone' | 'email'> | null;
+  const houseRow = house as unknown as Pick<HouseAttributes, 'id' | 'name' | 'slug'> | null;
+  const roomRow = room as unknown as Pick<RoomAttributes, 'id' | 'roomNumber'> | null;
+  const reviewerRow = reviewer as unknown as Pick<UserAttributes, 'id' | 'fullName'> | null;
+  const pkgRow = pkg as unknown as Pick<ListingPackageAttributes, 'id' | 'code' | 'name' | 'tier'> | null;
   const urls = await resolveMediaUrls(images.map((image) => image.mediaId));
 
   return {
@@ -289,6 +312,22 @@ const detailOf = async (listing: ListingInstance) => {
       icon: amenity.icon,
     })),
     orders: orders.map((order) => serializeOrder(order as unknown as ListingOrderInstance)),
+    poster: posterRow === null
+      ? null
+      : {
+          id: posterRow.id,
+          fullName: posterRow.fullName,
+          phone: posterRow.phone,
+          email: posterRow.email,
+        },
+    house: houseRow === null ? null : { id: houseRow.id, name: houseRow.name, slug: houseRow.slug },
+    room: roomRow === null ? null : { id: roomRow.id, roomNumber: roomRow.roomNumber },
+    reviewer: reviewerRow === null
+      ? null
+      : { id: reviewerRow.id, fullName: reviewerRow.fullName },
+    package: pkgRow === null
+      ? null
+      : { id: pkgRow.id, code: pkgRow.code, name: pkgRow.name, tier: pkgRow.tier },
   };
 };
 
@@ -420,8 +459,31 @@ export const listMyListings = async (userId: number, query: ListMyListingsQuery)
 
 export const listAdminListings = async (query: ListAdminListingsQuery) => {
   const result = await repository.listAdminListings(query);
+  const posterIds = [...new Set(result.rows.map((row) => row.userId))];
+  const posters =
+    posterIds.length === 0
+      ? []
+      : ((await User.findAll({
+          where: { id: { [Op.in]: posterIds } },
+          attributes: ['id', 'fullName', 'phone', 'email'],
+        })) as unknown as Pick<UserAttributes, 'id' | 'fullName' | 'phone' | 'email'>[]);
+  const posterById = new Map(posters.map((poster) => [poster.id, poster]));
   return {
-    items: result.rows.map(serializeListing),
+    items: result.rows.map((row) => {
+      const poster = posterById.get(row.userId);
+      return {
+        ...serializeListing(row),
+        poster:
+          poster === undefined
+            ? null
+            : {
+                id: poster.id,
+                fullName: poster.fullName,
+                phone: poster.phone,
+                email: poster.email,
+              },
+      };
+    }),
     pagination: {
       page: query.page,
       limit: query.limit,
@@ -1693,12 +1755,14 @@ export const adminRestoreListing = async (
 type AdminOrderRow = ListingOrderInstance & {
   listing?: { id: number; title: string; slug: string; status: string } | null;
   package?: { id: number; code: string; name: string; tier: string } | null;
+  buyer?: { id: number; fullName: string; phone: string | null; email: string | null } | null;
 };
 
 const serializeAdminOrder = (order: AdminOrderRow) => {
   const included = order as unknown as {
     listing?: { id: number; title: string; slug: string; status: string } | null;
     package?: { id: number; code: string; name: string; tier: string } | null;
+    buyer?: { id: number; fullName: string; phone: string | null; email: string | null } | null;
   };
 
   return {
@@ -1706,6 +1770,7 @@ const serializeAdminOrder = (order: AdminOrderRow) => {
     userId: order.userId,
     listing: included.listing ?? null,
     package: included.package ?? null,
+    buyer: included.buyer ?? null,
   };
 };
 

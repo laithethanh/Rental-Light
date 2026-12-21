@@ -25,6 +25,7 @@ export const listAdminReportsQuerySchema = z.object({
 
 export const updateReportStatusSchema = z.object({
   status: z.enum(['reviewing', 'resolved', 'dismissed']),
+  note: z.string().trim().max(500).optional(),
 });
 
 export const listAdminReviewsQuerySchema = z.object({
@@ -53,7 +54,7 @@ export const listActivityLogsQuerySchema = z.object({
     context.addIssue({
       code: 'custom',
       path: ['from'],
-      message: 'Thoi gian bat dau phai nho hon hoac bang thoi gian ket thuc.',
+      message: 'Thời gian bắt đầu phải nhỏ hơn hoặc bằng thời gian kết thúc.',
     });
   }
 });
@@ -66,7 +67,7 @@ export const systemReportQuerySchema = z.object({
     context.addIssue({
       code: 'custom',
       path: ['from'],
-      message: 'Thoi gian bat dau phai nho hon hoac bang thoi gian ket thuc.',
+      message: 'Thời gian bắt đầu phải nhỏ hơn hoặc bằng thời gian kết thúc.',
     });
   }
 });

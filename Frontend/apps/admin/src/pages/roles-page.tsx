@@ -27,6 +27,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { adminApi } from "../lib/admin-api";
 import { cn } from "../lib/cn";
 import { adminKeys } from "../lib/query-keys";
+import { getRoleScopeLabel } from "../lib/role-labels";
 
 type RolePermission = RoleWithPermissions["permissions"][number];
 type RoleScopeType = RoleWithPermissions["scopeType"];
@@ -68,7 +69,7 @@ const MODULE_LABELS: Record<string, string> = {
   contract: "Hợp đồng",
   move_out: "Trả phòng",
   settlement: "Quyết toán",
-  bill: "Hoá đơn",
+  bill: "Hóa đơn",
   payment: "Thanh toán",
   maintenance: "Sự cố",
   review: "Đánh giá",
@@ -138,18 +139,19 @@ function ScopeBadge({
   className?: string;
 }) {
   const meta = SCOPE_META[scope];
+  const label = getRoleScopeLabel(scope);
 
   return (
     <span
-      title={meta.label}
-      aria-label={`${scope} (${meta.label})`}
+      title={`${scope} (${meta.label})`}
+      aria-label={`${label} (${meta.label})`}
       className={cn(
-        "inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[10px] leading-none font-medium",
+        "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] leading-none font-medium",
         meta.className,
         className,
       )}
     >
-      {scope}
+      {label}
     </span>
   );
 }
@@ -456,7 +458,7 @@ function RoleDetailContent({ role }: { role: RoleWithPermissions }) {
             compact
             icon={<SearchX className="size-4" strokeWidth={1.8} />}
             title="Không tìm thấy quyền"
-            description="Không có quyền nào khớp với từ khoá hoặc module đã chọn."
+            description="Không có quyền nào khớp với từ khóa hoặc module đã chọn."
             action={
               <Button variant="outline" size="sm" onClick={clearFilters}>
                 Xoá lọc
@@ -604,17 +606,17 @@ export function RolesPage() {
     <div>
       <PageHeader
         title="Vai trò & quyền"
-        description="Các vai trò đang được cấu hình trên nền tảng."
+        description="Các vai trò đang được cấu hình trên nền tảng. Việc gán hoặc thu hồi vai trò được thực hiện tại trang Người dùng."
         actions={
           canAssignRole ? (
             <Button
               variant="outline"
               size="sm"
               leftIcon={<Users aria-hidden />}
-              title="Mở trang người dùng để gán vai trò"
+              title="Mở trang Người dùng để chọn người cần gán vai trò"
               onClick={() => navigate("/users")}
             >
-              Gán vai trò
+              Chọn người dùng để gán vai trò
             </Button>
           ) : undefined
         }

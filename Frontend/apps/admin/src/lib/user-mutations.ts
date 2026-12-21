@@ -47,7 +47,7 @@ const USER_MUTATION_COPY: Record<
     conflictFallback:
       "Không thể cập nhật trạng thái tài khoản vì dữ liệu người dùng vừa thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
     selfMessage: "Bạn không thể tự thay đổi trạng thái tài khoản của mình.",
-    lastAdminMessage: "Không thể khoá quản trị viên cuối cùng.",
+    lastAdminMessage: "Không thể khóa quản trị viên cuối cùng.",
   },
   assignRole: {
     fallback: "Không thể gán vai trò cho người dùng. Vui lòng thử lại.",

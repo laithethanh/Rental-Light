@@ -12,6 +12,7 @@ import {
   ListingPackage,
   PaymentWebhookEvent,
   Room,
+  User,
 } from '../models';
 import type {
   AmenityAttributes,
@@ -909,6 +910,7 @@ export const listAdminOrders = async (query: ListAdminOrdersQuery) => {
     include: [
       { model: Listing, as: 'listing', attributes: ['id', 'title', 'slug', 'status'] },
       { model: ListingPackage, as: 'package', attributes: ['id', 'code', 'name', 'tier'] },
+      { model: User, as: 'buyer', attributes: ['id', 'fullName', 'phone', 'email'] },
     ],
     order: [
       ['createdAt', 'DESC'],

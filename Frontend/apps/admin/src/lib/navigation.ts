@@ -89,7 +89,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
       },
       {
         to: "/subscription-invoices",
-        label: "Hoá đơn phí",
+        label: "Hóa đơn phí",
         icon: FileText,
         permission: PERMISSION_CODES.SUBSCRIPTION_MANAGE,
       },
