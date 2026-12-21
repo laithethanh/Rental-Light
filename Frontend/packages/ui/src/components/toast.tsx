@@ -57,6 +57,14 @@ const pushToast = (
   description: string,
   options: ToastOptions = {},
 ) => {
+  const duplicate = toasts.find(
+    (item) =>
+      item.variant === variant &&
+      item.description === description &&
+      item.title === options.title,
+  );
+  if (duplicate !== undefined) return duplicate.id;
+
   counter += 1;
   const id = `toast-${Date.now()}-${counter}`;
   const durationMs = options.durationMs ?? 4500;

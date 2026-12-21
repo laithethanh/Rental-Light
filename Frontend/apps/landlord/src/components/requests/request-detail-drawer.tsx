@@ -19,6 +19,7 @@ import { Link } from "react-router-dom";
 import { cn } from "../../lib/cn";
 import {
   displayOrDash,
+  formatDateValue,
   formatDateTimeValue,
   formatRelative,
 } from "../../lib/format";
@@ -328,7 +329,7 @@ export function RequestDetailDrawer({
               value={
                 request.expectedMoveInDate === null
                   ? "-"
-                  : formatDateTimeValue(request.expectedMoveInDate)
+                  : formatDateValue(request.expectedMoveInDate)
               }
             />
             <InfoItem

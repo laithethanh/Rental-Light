@@ -1,5 +1,5 @@
 import type { ContractOccupant } from "@repo/types";
-import { Button, Modal, TextField, toast } from "@repo/ui";
+import { Button, DateField, Modal, toast } from "@repo/ui";
 import { Select } from "../ui/select";
 import {
   BadgeCheck,
@@ -315,7 +315,7 @@ export function OccupantCard({
               onClick={() => setResidenceOpen(false)}
               disabled={actions.updateResidence.isPending}
             >
-              Huỷ
+              Hủy
             </Button>
             <Button
               onClick={() => void saveResidence()}
@@ -336,11 +336,10 @@ export function OccupantCard({
             <option value="registered">Đã đăng ký</option>
             <option value="expired">Đã hết hạn</option>
           </Select>
-          <TextField
+          <DateField
             label="Ngày đăng ký"
-            type="date"
             value={registeredAt}
-            onChange={(event) => setRegisteredAt(event.target.value)}
+            onChange={setRegisteredAt}
             disabled={residenceStatus === "not_registered"}
             optional
           />
@@ -360,7 +359,7 @@ export function OccupantCard({
               onClick={() => setMoveOutOpen(false)}
               disabled={actions.moveOutOccupant.isPending}
             >
-              Huỷ
+              Hủy
             </Button>
             <Button
               variant="destructive"
@@ -373,11 +372,10 @@ export function OccupantCard({
         }
       >
         <div className="space-y-4">
-          <TextField
+          <DateField
             label="Ngày trả phòng"
-            type="date"
             value={moveOutDate}
-            onChange={(event) => setMoveOutDate(event.target.value)}
+            onChange={setMoveOutDate}
             required
           />
           {occupant.isRepresentative && otherActiveOccupants.length > 0 ? (

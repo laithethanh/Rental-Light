@@ -68,6 +68,12 @@ export const listHouseDeposits = async (req: Request, res: Response): Promise<vo
   ApiResponse.success(res, result, 'Lấy danh sách cọc thành công.', 200);
 };
 
+export const getHouseDepositCounts = async (req: Request, res: Response): Promise<void> => {
+  const counts = await depositService.getHouseDepositCounts(numberParam(req, 'houseId'));
+
+  ApiResponse.success(res, { counts }, 'Lấy số lượng cọc theo trạng thái thành công.', 200);
+};
+
 export const getDeposit = async (req: Request, res: Response): Promise<void> => {
   const deposit = await depositService.getDepositDetail(numberParam(req, 'depositId'));
 

@@ -109,7 +109,7 @@ function ReceivablesContent({
       <PageHeader
         breadcrumbs={[
           { label: "Nhà trọ", to: "/houses" },
-          { label: houseName, to: `/houses/${houseId}?tab=overview` },
+          { label: houseName, to: `/houses/${houseId}` },
           { label: "Công nợ" },
         ]}
         title="Công nợ & phải thu"

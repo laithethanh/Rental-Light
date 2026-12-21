@@ -21,6 +21,7 @@ const PAGE_SIZE = 20;
 
 export interface BillListFilters {
   status?: BillStatus;
+  contractId?: number;
   month?: number;
   year?: number;
 }
@@ -40,6 +41,7 @@ export function useHouseBills(
   return useInfiniteQuery({
     queryKey: queryKeys.houseBills(houseId ?? 0, {
       status: filters.status ?? null,
+      contractId: filters.contractId ?? null,
       month: filters.month ?? null,
       year: filters.year ?? null,
     }),
@@ -48,6 +50,9 @@ export function useHouseBills(
         page: pageParam,
         limit: PAGE_SIZE,
         ...(filters.status === undefined ? {} : { status: filters.status }),
+        ...(filters.contractId === undefined
+          ? {}
+          : { contractId: filters.contractId }),
         ...(filters.month === undefined ? {} : { month: filters.month }),
         ...(filters.year === undefined ? {} : { year: filters.year }),
       }),

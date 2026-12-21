@@ -21,6 +21,7 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { cn } from "../../lib/cn";
 import { getActionErrorMessage, refreshOnConflict } from "../../lib/errors";
 import { formatCount } from "../../lib/format";
@@ -55,6 +56,7 @@ export function RoomsTab({
   locked,
 }: RoomsTabProps) {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canCreate = canManage;
   const canDelete = canManage;
   const canEdit = canManage;
@@ -159,6 +161,17 @@ export function RoomsTab({
     setEditingRoom(null);
     setFormOpen(true);
   };
+
+  useEffect(() => {
+    if (searchParams.get("action") !== "create") return;
+    if (!writeBlocked) {
+      setEditingRoom(null);
+      setFormOpen(true);
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("action");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, writeBlocked]);
 
   return (
     <div className="space-y-4">

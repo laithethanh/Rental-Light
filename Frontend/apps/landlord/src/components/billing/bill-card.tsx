@@ -15,6 +15,7 @@ export interface BillCardProps {
   bill: BillListItem;
   detailHref: string;
   showHouse?: boolean;
+  highlighted?: boolean;
   selected?: boolean;
   onSelectChange?: (billId: number, selected: boolean) => void;
   onIssue?: (bill: BillListItem) => void;
@@ -28,6 +29,7 @@ export function BillCard({
   bill,
   detailHref,
   showHouse = false,
+  highlighted = false,
   selected = false,
   onSelectChange,
   onIssue,
@@ -46,23 +48,27 @@ export function BillCard({
   const daysUntilDue = dayjs(bill.dueDate)
     .startOf("day")
     .diff(dayjs().startOf("day"), "day");
-  const isOverdue = bill.status === "overdue" || (!isSettled && daysUntilDue < 0);
+  const isOverdue =
+    bill.status === "overdue" ||
+    (!isSettled && !isDraft && daysUntilDue < 0);
   const dueSoon =
     !isSettled &&
+    !isDraft &&
     !isOverdue &&
     daysUntilDue >= 0 &&
     daysUntilDue <= DUE_SOON_DAYS;
+  const showPrint = onPrint !== undefined && bill.status !== "canceled";
   const hasActions =
     (isDraft && onIssue !== undefined) ||
     (isDraft && onEdit !== undefined) ||
     (canCancel && onCancel !== undefined) ||
-    onPrint !== undefined;
+    showPrint;
 
   return (
     <div
       className={cn(
         "surface-panel p-3.5 transition-shadow",
-        selected ? "ring-2 ring-primary/40" : undefined,
+        selected || highlighted ? "ring-2 ring-primary/40" : undefined,
       )}
     >
       <div className="flex items-start gap-3">
@@ -177,7 +183,7 @@ export function BillCard({
               Hủy
             </Button>
           ) : null}
-          {onPrint !== undefined ? (
+          {showPrint ? (
             <Button
               size="sm"
               variant="ghost"

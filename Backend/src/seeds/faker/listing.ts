@@ -255,7 +255,7 @@ const seedListingMedia = async (auth: AuthSeedResult): Promise<number[]> => {
       height: faker.number.int({ min: 480, max: 1800 }),
       sha256: null,
       purpose: 'listing',
-      status: 'pending',
+      status: 'attached',
       uploadedBy: uploaders.length === 0 ? null : pick(uploaders).id,
       errorMessage: null,
       attachedAt: null,

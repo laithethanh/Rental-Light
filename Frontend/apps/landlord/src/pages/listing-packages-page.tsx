@@ -113,7 +113,7 @@ export function ListingPackagesPage() {
       <PageHeader
         title="Gói đăng tin"
         eyebrow="Tiếp thị"
-        breadcrumbs={[{ label: "Gói tin đăng" }]}
+        breadcrumbs={[{ label: "Gói đăng tin" }]}
         description="Tham khảo các gói hiển thị tin đăng và giá đẩy tin đang áp dụng. Gói được mua khi tạo, gia hạn hoặc đẩy tin."
         actions={
           <>

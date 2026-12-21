@@ -1,4 +1,5 @@
 import type {
+  BillDetailRow,
   BillItemType,
   BillStatus,
   BillType,
@@ -7,7 +8,7 @@ import type {
 } from "@repo/types";
 import type { MoneyTone } from "../components/ui/money-text";
 import { formatDecimal } from "@repo/formatters";
-import { compareMoney, subMoney } from "./money";
+import { absoluteMoney, compareMoney, subMoney, sumMoney } from "./money";
 
 export const READING_TYPE_LABEL: Record<ReadingType, string> = {
   monthly: "Ghi tháng",
@@ -114,4 +115,44 @@ export const billItemSortOrder: Record<string, number> = {
   other: 3,
   penalty: 4,
   discount: 5,
+};
+
+export interface BillAmountSummary {
+  roomAmount: string;
+  serviceAmount: string;
+  otherAmount: string;
+  discountAmount: string;
+  lateFee: string;
+  totalAmount: string;
+}
+
+export const summarizeBillDetails = (
+  details: readonly BillDetailRow[],
+): BillAmountSummary | null => {
+  if (details.length === 0) return null;
+  const byType = (type: BillItemType): string =>
+    sumMoney(
+      details
+        .filter((item) => item.itemType === type)
+        .map((item) => item.subTotal),
+    );
+  const roomAmount = sumMoney([byType("room"), byType("prorate")]);
+  const serviceAmount = byType("service");
+  const otherAmount = absoluteMoney(byType("other"));
+  const discountAmount = absoluteMoney(byType("discount"));
+  const lateFee = absoluteMoney(byType("penalty"));
+  return {
+    roomAmount,
+    serviceAmount,
+    otherAmount,
+    discountAmount,
+    lateFee,
+    totalAmount: sumMoney([
+      roomAmount,
+      serviceAmount,
+      otherAmount,
+      lateFee,
+      `-${discountAmount}`,
+    ]),
+  };
 };

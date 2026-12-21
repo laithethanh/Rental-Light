@@ -3,6 +3,7 @@ import type {
   CursorPage,
   HouseRentalRequest,
   RentalRequest,
+  RentalRequestStatusCounts,
 } from "@repo/types";
 import type { ApiClient } from "./client";
 import type { ListHouseRentalRequestsQuery } from "./landlordConsole";
@@ -25,6 +26,17 @@ export const createLandlordRentalRequestApi = (api: ApiClient) => ({
       `/houses/${houseId}/rental-requests`,
       { params: query },
     ),
+
+  counts: (
+    houseId: number,
+    query: Pick<ListHouseRentalRequestsQuery, "from" | "to"> = {},
+  ) =>
+    api
+      .get<{ counts: RentalRequestStatusCounts }>(
+        `/houses/${houseId}/rental-requests/counts`,
+        { params: query },
+      )
+      .then((data) => data.counts),
 
   confirm: (requestId: number) =>
     api

@@ -239,7 +239,7 @@ export function useContractActions(contractId?: number | null) {
       reason?: string;
     }) => contractApi.cancel(vars.contractId, { reason: vars.reason }),
     onSuccess: async (_contract, vars) => {
-      toast.success("Đã huỷ hợp đồng.");
+      toast.success("Đã hủy hợp đồng.");
       await invalidate(vars.houseId, vars.contractId);
     },
     onError: (error, vars) =>

@@ -124,6 +124,8 @@ export function HouseProvider({ children }: { children: ReactNode }) {
       if (match !== null) {
         const rest = match[2] ?? "";
         navigate(`/houses/${houseId}${rest}`, { replace: true });
+      } else if (location.pathname === "/dashboard") {
+        navigate(`/houses/${houseId}`);
       }
     },
     [houses, location.pathname, navigate],

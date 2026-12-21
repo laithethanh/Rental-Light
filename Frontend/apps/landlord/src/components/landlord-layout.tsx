@@ -1,4 +1,4 @@
-import { Button, Sheet } from "@repo/ui";
+import { Button, ErrorBoundary, Sheet } from "@repo/ui";
 import { LogoutConfirmDialog, useSession } from "@repo/ui/vite";
 import { ExternalLink, LogOut, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -213,7 +213,9 @@ export function LandlordLayout() {
           />
 
           <main className="mx-auto w-full max-w-[var(--content-max)] flex-1 px-3 py-4 sm:px-5 sm:py-6 lg:px-8">
-            <Outlet />
+            <ErrorBoundary key={location.pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </main>
         </div>
 

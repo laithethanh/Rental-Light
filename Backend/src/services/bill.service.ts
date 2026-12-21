@@ -22,7 +22,7 @@ import { bankAccountCipher } from '../config/fieldEncryption';
 import { appError, AppError } from '../utils/AppError';
 import { generateBusinessCode } from '../utils/businessCode';
 import { getVietnamTimeParts, isFutureVietnamPeriod } from '../utils/dateTime';
-import { formatMoney, toMoney } from '../utils/money';
+import { formatMoney, formatVnd, toMoney } from '../utils/money';
 import { buildVietQrImageUrl } from '../utils/vietqr';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { withTransactionRetry } from '../utils/transaction';
@@ -824,10 +824,18 @@ const mapUsage = (row: repository.BillUsageRow): repository.BillUsageRow => ({
 
 export const listHouseBills = async (
   houseId: number,
-  query: { status?: repository.BillRow['status']; month?: number; year?: number; page: number; limit: number },
+  query: {
+    status?: repository.BillRow['status'];
+    contractId?: number;
+    month?: number;
+    year?: number;
+    page: number;
+    limit: number;
+  },
 ): Promise<{ items: repository.BillRow[]; page: number; limit: number; total: number }> => {
   const { rows, total } = await repository.listBillsForHouse(houseId, {
     status: query.status,
+    contractId: query.contractId,
     month: query.month,
     year: query.year,
     limit: query.limit,
@@ -1118,7 +1126,7 @@ export const issueBill = async (
         contract.tenantId,
         'bill',
         'Hóa đơn mới',
-        `Hóa đơn ${bill.billCode} với tổng tiền ${formatMoney(bill.totalAmount)} đã được phát hành.`,
+        `Hóa đơn ${bill.billCode} với tổng tiền ${formatVnd(bill.totalAmount)} đã được phát hành.`,
         'bill',
         billId,
         ['in_app', 'push'],
@@ -1489,7 +1497,7 @@ export const createAdhocBill = async (
         contract.tenantId,
         'bill',
         'Hóa đơn mới',
-        `Hóa đơn ${billCode} với tổng tiền ${formatMoney(totalAmount)} đã được phát hành.`,
+        `Hóa đơn ${billCode} với tổng tiền ${formatVnd(totalAmount)} đã được phát hành.`,
         'bill',
         createdId,
         ['in_app', 'push'],

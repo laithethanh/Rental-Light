@@ -6,6 +6,7 @@ import {
   Contract,
   Deposit,
   DepositRefundTransfer,
+  DEPOSIT_STATUSES,
   House,
   RentalRequest,
   Room,
@@ -31,7 +32,7 @@ import * as publicRepository from '../repositories/public.repository';
 import type { ModelInstance } from '../models/types';
 import { appError } from '../utils/AppError';
 import { generateBusinessCode } from '../utils/businessCode';
-import { formatMoney, isPositiveMoneyString, toMoney } from '../utils/money';
+import { formatMoney, formatVnd, isPositiveMoneyString, toMoney } from '../utils/money';
 import { normalizeVietnamesePhone } from '../utils/phone';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { withTransactionRetry } from '../utils/transaction';
@@ -671,6 +672,29 @@ export const listMyDeposits = async (
   };
 };
 
+const buildHouseDepositCounts = async (houseId: number) => {
+  const [rows, expiring] = await Promise.all([
+    repository.countDepositsByStatusForHouse(houseId),
+    repository.countExpiringDepositsForHouse(houseId),
+  ]);
+  const counts: Record<string, number> = { all: 0, expiring };
+
+  for (const status of DEPOSIT_STATUSES) {
+    counts[status] = 0;
+  }
+
+  for (const row of rows) {
+    const count = Number(row.count);
+    counts[row.status] = count;
+    counts.all = (counts.all ?? 0) + count;
+  }
+
+  return counts;
+};
+
+export const getHouseDepositCounts = (houseId: number): Promise<Record<string, number>> =>
+  buildHouseDepositCounts(houseId);
+
 export const listHouseDeposits = async (
   houseId: number,
   filter: { cursor?: string; status?: DepositStatus; limit: number },
@@ -1069,8 +1093,8 @@ export const updateRefundTransfer = async (
       'deposit',
       input.status === 'success' ? 'Đã hoàn cọc' : 'Hoàn cọc thất bại',
       input.status === 'success'
-        ? `Chủ trọ đã hoàn ${formatMoney(transfer.amount)} cọc tại ${house.name}.`
-        : `Lệnh hoàn ${formatMoney(transfer.amount)} cọc tại ${house.name} thất bại.`,
+        ? `Chủ trọ đã hoàn ${formatVnd(transfer.amount)} cọc tại ${house.name}.`
+        : `Lệnh hoàn ${formatVnd(transfer.amount)} cọc tại ${house.name} thất bại.`,
       'deposit',
       deposit.id,
       ['in_app', 'push'],

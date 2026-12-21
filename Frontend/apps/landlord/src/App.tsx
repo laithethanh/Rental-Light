@@ -147,6 +147,10 @@ export default function App() {
             element={<ListingWizardPage />}
           />
           <Route
+            path="listings/:listingId"
+            element={<ListingWizardPage />}
+          />
+          <Route
             path="listing-orders"
             element={<Navigate to="/listings" replace />}
           />

@@ -38,6 +38,7 @@ export interface ListHouseBillsQuery {
   page?: number;
   limit?: number;
   status?: BillStatus;
+  contractId?: number;
   month?: number;
   year?: number;
 }

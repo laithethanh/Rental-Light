@@ -169,3 +169,30 @@ export const listRentalRequestsForHouse = async (
       type: QueryTypes.SELECT,
     },
   );
+
+export const countRentalRequestsForHouse = async (
+  houseId: number,
+  filter: Pick<RentalRequestListFilter, 'appointmentFrom' | 'appointmentTo'>,
+): Promise<Array<{ status: RentalRequestStatus; count: number }>> => {
+  const conditions: string[] = ['r.houseId = :houseId'];
+  const replacements: Record<string, string | number> = { houseId };
+
+  if (filter.appointmentFrom !== undefined) {
+    conditions.push('rr.appointmentDate >= :appointmentFrom');
+    replacements.appointmentFrom = toDbDateTime(filter.appointmentFrom);
+  }
+  if (filter.appointmentTo !== undefined) {
+    conditions.push('rr.appointmentDate < :appointmentTo');
+    replacements.appointmentTo = toDbDateTime(filter.appointmentTo);
+  }
+
+  return sequelize.query<{ status: RentalRequestStatus; count: number }>(
+    `SELECT rr.status AS status, COUNT(*) AS count
+       FROM rental_requests rr
+       JOIN rooms r ON r.id = rr.roomId AND r.deletedAt IS NULL
+       JOIN houses h ON h.id = r.houseId AND h.deletedAt IS NULL
+      WHERE ${conditions.join(' AND ')}
+      GROUP BY rr.status`,
+    { replacements, type: QueryTypes.SELECT },
+  );
+};

@@ -142,7 +142,7 @@ export function BillItemsTable({ items, usage }: BillItemsTableProps) {
                 <span>{formatMoney(item.unitPrice)}</span>
               </div>
               {row !== null ? (
-                <p className="mt-1 text-xs text-muted-foreground">
+                <div className="mt-1 text-xs text-muted-foreground">
                   Chỉ số: {formatMeterValue(row.oldValue)} →{" "}
                   {formatMeterValue(row.newValue)} {row.unit}
                   {row.isMeterReset ? " (reset)" : ""}
@@ -155,7 +155,7 @@ export function BillItemsTable({ items, usage }: BillItemsTableProps) {
                       />
                     </span>
                   ) : null}
-                </p>
+                </div>
               ) : null}
             </li>
           );

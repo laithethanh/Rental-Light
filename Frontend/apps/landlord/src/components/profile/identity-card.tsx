@@ -6,11 +6,11 @@ import {
   normalizeIdCardNumber,
 } from "@repo/contracts";
 import type { IdentityInfo } from "@repo/types";
-import { Button, Textarea, TextField } from "@repo/ui";
+import { Button, DateField, Textarea, TextField } from "@repo/ui";
 import { Select } from "../ui/select";
 import { CreditCard, Lock, Pencil, Save, ShieldCheck, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { displayOrDash, formatDateValue } from "../../lib/format";
 import { IdentityImageSlot, SignedMediaImage } from "./identity-image-slot";
@@ -296,13 +296,20 @@ export function IdentityCard({
               error={errors.idCardNumber?.message}
               {...form.register("idCardNumber")}
             />
-            <TextField
-              label="Ngày cấp"
-              type="date"
-              max={today()}
-              disabled={saving}
-              error={errors.idCardIssuedDate?.message}
-              {...form.register("idCardIssuedDate")}
+            <Controller
+              control={form.control}
+              name="idCardIssuedDate"
+              render={({ field }) => (
+                <DateField
+                  label="Ngày cấp"
+                  value={field.value ?? ""}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  max={today()}
+                  disabled={saving}
+                  error={errors.idCardIssuedDate?.message}
+                />
+              )}
             />
             <TextField
               label="Nơi cấp"
@@ -311,13 +318,20 @@ export function IdentityCard({
               error={errors.idCardIssuedPlace?.message}
               {...form.register("idCardIssuedPlace")}
             />
-            <TextField
-              label="Ngày sinh"
-              type="date"
-              max={today()}
-              disabled={saving}
-              error={errors.dateOfBirth?.message}
-              {...form.register("dateOfBirth")}
+            <Controller
+              control={form.control}
+              name="dateOfBirth"
+              render={({ field }) => (
+                <DateField
+                  label="Ngày sinh"
+                  value={field.value ?? ""}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  max={today()}
+                  disabled={saving}
+                  error={errors.dateOfBirth?.message}
+                />
+              )}
             />
             <Select
               label="Giới tính"

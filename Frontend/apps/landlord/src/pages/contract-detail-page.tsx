@@ -21,9 +21,12 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ContractActions } from "../components/contracts/contract-actions";
+import {
+  ContractActions,
+  type ContractDialogAction,
+} from "../components/contracts/contract-actions";
 import { ContractPdfCard } from "../components/contracts/contract-pdf-card";
 import { MoveOutRequestList } from "../components/move-outs/move-out-request-list";
 import { SettlementWorkspace } from "../components/settlements/settlement-workspace";
@@ -61,14 +64,48 @@ const TABS = [
   { value: "handovers", label: "Bàn giao", icon: <KeyRound /> },
   { value: "rent", label: "Điều chỉnh giá", icon: <Coins /> },
   { value: "finance", label: "Tài chính", icon: <ReceiptText /> },
-  { value: "move-out", label: "Trả phòng", icon: <DoorOpen /> },
-  { value: "settlement", label: "Quyết toán", icon: <Scale /> },
+  { value: "move-out", label: "Trả phòng HĐ", icon: <DoorOpen /> },
+  { value: "settlement", label: "Quyết toán HĐ", icon: <Scale /> },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
 
 const resolveTab = (raw: string | null): TabValue =>
   TABS.some((tab) => tab.value === raw) ? (raw as TabValue) : "overview";
+
+const CONTRACT_ACTIONS = [
+  "rent-change",
+  "add-occupant",
+  "handover",
+  "handover-move-in",
+  "handover-move-out",
+  "activate",
+  "cancel",
+  "extend",
+  "finish",
+  "terminate",
+  "liquidate",
+  "upload-signed",
+  "send-for-signature",
+] as const;
+
+type ContractRouteAction = (typeof CONTRACT_ACTIONS)[number];
+
+const resolveAction = (raw: string | null): ContractRouteAction | null =>
+  raw !== null && (CONTRACT_ACTIONS as readonly string[]).includes(raw)
+    ? (raw as ContractRouteAction)
+    : null;
+
+const CONTRACT_DIALOG_ACTIONS: ReadonlySet<string> = new Set<ContractDialogAction>([
+  "activate",
+  "cancel",
+  "extend",
+  "finish",
+  "terminate",
+  "liquidate",
+  "upload-signed",
+  "send-for-signature",
+]);
 
 const resolveEffectiveRent = (contract: ContractDetail): string => {
   const now = new Date();
@@ -105,9 +142,19 @@ export function ContractDetailPage() {
     contract !== null && TERMINAL.has(contract.status);
   const tab: TabValue =
     requestedTab === "rent" && terminalStatus ? "overview" : requestedTab;
-  const [occupantModalOpen, setOccupantModalOpen] = useState(false);
-  const [handoverType, setHandoverType] = useState<HandoverType | null>(null);
-  const [rentOpen, setRentOpen] = useState(false);
+  const action = resolveAction(searchParams.get("action"));
+  const handoverType: HandoverType | null =
+    action === "handover" || action === "handover-move-out"
+      ? "move_out"
+      : action === "handover-move-in"
+        ? "move_in"
+        : null;
+  const rentOpen = action === "rent-change";
+  const occupantModalOpen = action === "add-occupant";
+  const contractAction: ContractDialogAction | null =
+    action !== null && CONTRACT_DIALOG_ACTIONS.has(action)
+      ? (action as ContractDialogAction)
+      : null;
 
   const houseId = routeHouseId ?? contract?.room.house.id ?? null;
   const basePath = routeHouseId === null ? "" : `/houses/${routeHouseId}`;
@@ -124,7 +171,14 @@ export function ContractDetailPage() {
     const updated = new URLSearchParams(searchParams);
     if (next === "overview") updated.delete("tab");
     else updated.set("tab", next);
-    setSearchParams(updated, { replace: true });
+    setSearchParams(updated);
+  };
+
+  const setAction = (next: ContractRouteAction | null) => {
+    const updated = new URLSearchParams(searchParams);
+    if (next === null) updated.delete("action");
+    else updated.set("action", next);
+    setSearchParams(updated, { replace: next === null });
   };
 
   if (permissions.isLoading) {
@@ -256,7 +310,8 @@ export function ContractDetailPage() {
                 contract={contract}
                 houseId={houseId}
                 canManage={canManage}
-                onOpenRentChange={() => setRentOpen(true)}
+                action={contractAction}
+                onActionChange={setAction}
               />
             )}
           </>
@@ -491,7 +546,7 @@ export function ContractDetailPage() {
                 size="sm"
                 variant="outline"
                 leftIcon={<Plus />}
-                onClick={() => setOccupantModalOpen(true)}
+                onClick={() => setAction("add-occupant")}
               >
                 Thêm người ở
               </Button>
@@ -508,7 +563,7 @@ export function ContractDetailPage() {
                   <Button
                     size="sm"
                     leftIcon={<Plus />}
-                    onClick={() => setOccupantModalOpen(true)}
+                    onClick={() => setAction("add-occupant")}
                   >
                     Thêm người ở
                   </Button>
@@ -533,17 +588,6 @@ export function ContractDetailPage() {
               ))}
             </ul>
           )}
-
-          {houseId !== null ? (
-            <OccupantFormModal
-              contractId={contract.id}
-              houseId={houseId}
-              occupant={null}
-              defaultMoveInDate={contract.startDate.slice(0, 10)}
-              open={occupantModalOpen}
-              onOpenChange={setOccupantModalOpen}
-            />
-          ) : null}
         </div>
       ) : null}
 
@@ -560,7 +604,7 @@ export function ContractDetailPage() {
                     size="sm"
                     variant="outline"
                     leftIcon={<KeyRound />}
-                    onClick={() => setHandoverType("move_in")}
+                    onClick={() => setAction("handover-move-in")}
                   >
                     Bàn giao nhận phòng
                   </Button>
@@ -570,7 +614,7 @@ export function ContractDetailPage() {
                     size="sm"
                     variant="outline"
                     leftIcon={<KeyRound />}
-                    onClick={() => setHandoverType("move_out")}
+                    onClick={() => setAction("handover-move-out")}
                   >
                     Bàn giao trả phòng
                   </Button>
@@ -589,7 +633,7 @@ export function ContractDetailPage() {
                   <Button
                     size="sm"
                     leftIcon={<KeyRound />}
-                    onClick={() => setHandoverType("move_in")}
+                    onClick={() => setAction("handover-move-in")}
                   >
                     Tạo biên bản nhận phòng
                   </Button>
@@ -597,7 +641,7 @@ export function ContractDetailPage() {
                   <Button
                     size="sm"
                     leftIcon={<KeyRound />}
-                    onClick={() => setHandoverType("move_out")}
+                    onClick={() => setAction("handover-move-out")}
                   >
                     Tạo biên bản trả phòng
                   </Button>
@@ -617,19 +661,6 @@ export function ContractDetailPage() {
               ))}
             </div>
           )}
-
-          {houseId !== null && handoverType !== null ? (
-            <HandoverFormSheet
-              contractId={contract.id}
-              houseId={houseId}
-              roomId={contract.room.id}
-              defaultType={handoverType}
-              open={handoverType !== null}
-              onOpenChange={(open) => {
-                if (!open) setHandoverType(null);
-              }}
-            />
-          ) : null}
         </div>
       ) : null}
 
@@ -644,7 +675,7 @@ export function ContractDetailPage() {
                 size="sm"
                 variant="outline"
                 leftIcon={<Plus />}
-                onClick={() => setRentOpen(true)}
+                onClick={() => setAction("rent-change")}
               >
                 Thêm điều chỉnh
               </Button>
@@ -659,14 +690,6 @@ export function ContractDetailPage() {
               Chỉ hợp đồng đang hiệu lực mới có thể điều chỉnh giá thuê.
             </p>
           ) : null}
-          {houseId !== null ? (
-            <RentChangeDialog
-              contract={contract}
-              houseId={houseId}
-              open={rentOpen}
-              onOpenChange={setRentOpen}
-            />
-          ) : null}
         </div>
       ) : null}
 
@@ -679,7 +702,7 @@ export function ContractDetailPage() {
           contractId={contract.id}
           houseId={houseId ?? contract.room.house.id}
           canHandle={permissions.has(PERMISSION_CODES.MOVE_OUT_HANDLE)}
-          handoversHref={`${basePath}/contracts/${contract.id}?tab=handovers`}
+          handoversHref={`${basePath}/contracts/${contract.id}?tab=handovers&action=handover`}
           settlementHref={`${basePath}/contracts/${contract.id}/settlement`}
         />
       ) : null}
@@ -689,6 +712,41 @@ export function ContractDetailPage() {
           contractId={contract.id}
           houseId={houseId ?? contract.room.house.id}
         />
+      ) : null}
+
+      {houseId !== null ? (
+        <>
+          <OccupantFormModal
+            contractId={contract.id}
+            houseId={houseId}
+            occupant={null}
+            defaultMoveInDate={contract.startDate.slice(0, 10)}
+            open={occupantModalOpen}
+            onOpenChange={(open) => {
+              if (!open) setAction(null);
+            }}
+          />
+          {handoverType !== null ? (
+            <HandoverFormSheet
+              contractId={contract.id}
+              houseId={houseId}
+              roomId={contract.room.id}
+              defaultType={handoverType}
+              open={handoverType !== null}
+              onOpenChange={(open) => {
+                if (!open) setAction(null);
+              }}
+            />
+          ) : null}
+          <RentChangeDialog
+            contract={contract}
+            houseId={houseId}
+            open={rentOpen}
+            onOpenChange={(open) => {
+              if (!open) setAction(null);
+            }}
+          />
+        </>
       ) : null}
 
       <div className="flex justify-center pt-1">

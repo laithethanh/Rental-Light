@@ -4,6 +4,7 @@ import type { BillStatus, MeterReadingType, ServiceCalcType } from '../models';
 
 export interface BillListFilter {
   status?: BillStatus;
+  contractId?: number;
   month?: number;
   year?: number;
   limit: number;
@@ -147,6 +148,7 @@ const billFilterSql = (filter: BillListFilter): string => {
   const conditions: string[] = [];
 
   if (filter.status !== undefined) conditions.push('b.status = :status');
+  if (filter.contractId !== undefined) conditions.push('b.contractId = :contractId');
   if (filter.month !== undefined) conditions.push('b.month = :month');
   if (filter.year !== undefined) conditions.push('b.year = :year');
 
@@ -160,6 +162,7 @@ const billFilterReplacements = (
   const replacements: Record<string, string | number> = { ...extra };
 
   if (filter.status !== undefined) replacements.status = filter.status;
+  if (filter.contractId !== undefined) replacements.contractId = filter.contractId;
   if (filter.month !== undefined) replacements.month = filter.month;
   if (filter.year !== undefined) replacements.year = filter.year;
 

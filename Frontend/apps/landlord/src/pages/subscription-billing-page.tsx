@@ -116,7 +116,7 @@ export function SubscriptionBillingPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Phí quản lý"
+        title="Gói quản lý"
         description="Phí quản lý được tính theo số phòng đang quản lý của mỗi nhà và thanh toán theo tháng."
         actions={
           <Button
@@ -221,7 +221,9 @@ export function SubscriptionBillingPage() {
             houses={houses}
             showActiveNote
             onAction={(houseId) => {
-              if (houseId !== null) setFocusedHouseId(houseId);
+              if (houseId === null) return;
+              setFocusedHouseId(houseId);
+              openInvoices(houseId);
             }}
           />
 

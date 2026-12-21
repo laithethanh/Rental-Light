@@ -146,6 +146,16 @@ router.get(
 );
 
 router.get(
+  '/houses/:houseId/deposits/counts',
+  authenticate,
+  requireActiveUser,
+  depositReadRateLimiter,
+  validateParams(houseDepositParamSchema),
+  requireViewHouse,
+  controller.getHouseDepositCounts,
+);
+
+router.get(
   '/deposits/:depositId',
   authenticate,
   requireActiveUser,

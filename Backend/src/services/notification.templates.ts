@@ -1,5 +1,6 @@
 import type { NotificationChannel, NotificationType } from '../models';
 import { formatVietnamDateTime } from '../utils/dateTime';
+import { formatVnd } from '../utils/money';
 
 export interface RentalRequestNotificationPayload {
   roomNumber: string;
@@ -205,7 +206,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     title: 'Đã giữ chỗ phòng',
     message:
       `Phòng ${payload.roomNumber} tại ${payload.houseName} đã được giữ chỗ ` +
-      `với tiền cọc ${payload.amount} đ.`,
+      `với tiền cọc ${formatVnd(payload.amount)}.`,
     channels: ['in_app', 'push'],
   }),
 
@@ -213,7 +214,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     type: 'deposit',
     title: 'Đã hoàn tiền cọc',
     message:
-      `Đã hoàn ${payload.amount} đ tiền cọc cho phòng ${payload.roomNumber} ` +
+      `Đã hoàn ${formatVnd(payload.amount)} tiền cọc cho phòng ${payload.roomNumber} ` +
       `tại ${payload.houseName}.`,
     channels: ['in_app', 'push'],
   }),
@@ -222,7 +223,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     type: 'deposit',
     title: 'Tiền cọc bị khấu trừ',
     message:
-      `${payload.amount} đ tiền cọc của phòng ${payload.roomNumber} tại ${payload.houseName} ` +
+      `${formatVnd(payload.amount)} tiền cọc của phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       `đã bị khấu trừ.` +
       reasonSuffix(payload.reason),
     channels: ['in_app', 'push'],
@@ -241,7 +242,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     type: 'payment',
     title: 'Đã ghi nhận thanh toán',
     message:
-      `Đã ghi nhận thanh toán ${payload.amount} đ cho phòng ${payload.roomNumber} ` +
+      `Đã ghi nhận thanh toán ${formatVnd(payload.amount)} cho phòng ${payload.roomNumber} ` +
       `tại ${payload.houseName} và đang chờ xác nhận.`,
     channels: ['in_app', 'push'],
   }),
@@ -250,7 +251,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     type: 'payment',
     title: 'Thanh toán đã được xác nhận',
     message:
-      `Thanh toán ${payload.amount} đ cho phòng ${payload.roomNumber} ` +
+      `Thanh toán ${formatVnd(payload.amount)} cho phòng ${payload.roomNumber} ` +
       `tại ${payload.houseName} đã được xác nhận.`,
     channels: ['in_app', 'push'],
   }),
@@ -259,7 +260,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     type: 'payment',
     title: 'Thanh toán bị từ chối',
     message:
-      `Thanh toán ${payload.amount} đ cho phòng ${payload.roomNumber} ` +
+      `Thanh toán ${formatVnd(payload.amount)} cho phòng ${payload.roomNumber} ` +
       `tại ${payload.houseName} đã bị từ chối.` +
       reasonSuffix(payload.reason),
     channels: ['in_app', 'push', 'sms'],
@@ -270,7 +271,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     title: `Hóa đơn tháng ${pad(payload.month)}/${payload.year}`,
     message:
       `Hóa đơn phòng ${payload.roomNumber} tại ${payload.houseName}: ` +
-      `${payload.amount} đ, hạn thanh toán ${payload.dueDate}.`,
+      `${formatVnd(payload.amount)}, hạn thanh toán ${payload.dueDate}.`,
     channels: ['in_app', 'push'],
   }),
 
@@ -279,7 +280,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     title: 'Nhắc thanh toán hóa đơn',
     message:
       `Hóa đơn tháng ${pad(payload.month)}/${payload.year} của phòng ${payload.roomNumber} ` +
-      `tại ${payload.houseName} (${payload.amount} đ) đến hạn ngày ${payload.dueDate}.`,
+      `tại ${payload.houseName} (${formatVnd(payload.amount)}) đến hạn ngày ${payload.dueDate}.`,
     channels: ['in_app', 'push', 'sms'],
   }),
 
@@ -288,7 +289,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     title: 'Hóa đơn đã quá hạn',
     message:
       `Hóa đơn tháng ${pad(payload.month)}/${payload.year} của phòng ${payload.roomNumber} ` +
-      `tại ${payload.houseName} (${payload.amount} đ) đã quá hạn từ ${payload.dueDate}.`,
+      `tại ${payload.houseName} (${formatVnd(payload.amount)}) đã quá hạn từ ${payload.dueDate}.`,
     channels: ['in_app', 'push', 'sms'],
   }),
 
@@ -297,7 +298,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     title: 'Hóa đơn đã được thanh toán',
     message:
       `Hóa đơn tháng ${pad(payload.month)}/${payload.year} của phòng ${payload.roomNumber} ` +
-      `tại ${payload.houseName} (${payload.amount} đ) đã được thanh toán đầy đủ.`,
+      `tại ${payload.houseName} (${formatVnd(payload.amount)}) đã được thanh toán đầy đủ.`,
     channels: ['in_app', 'push'],
   }),
 
@@ -449,7 +450,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     title: 'Đã lập quyết toán hợp đồng',
     message:
       `Bản quyết toán cho phòng ${payload.roomNumber} tại ${payload.houseName} đã được lập, ` +
-      `số tiền quyết toán ${payload.amount} đ.`,
+      `số tiền quyết toán ${formatVnd(payload.amount)}.`,
     channels: ['in_app', 'push'],
   }),
 
@@ -458,7 +459,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     title: 'Quyết toán đã được xác nhận',
     message:
       `Bản quyết toán cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
-      `(${payload.amount} đ) đã được xác nhận.`,
+      `(${formatVnd(payload.amount)}) đã được xác nhận.`,
     channels: ['in_app', 'push'],
   }),
 
@@ -467,7 +468,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     title: 'Quyết toán đã hoàn tất',
     message:
       `Bản quyết toán cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
-      `(${payload.amount} đ) đã hoàn tất.`,
+      `(${formatVnd(payload.amount)}) đã hoàn tất.`,
     channels: ['in_app', 'push'],
   }),
 
@@ -476,7 +477,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     title: `Hóa đơn phí quản lý tháng ${payload.monthLabel}`,
     message:
       `Hóa đơn phí quản lý tháng ${payload.monthLabel} của ${payload.houseName}: ` +
-      `${payload.amount} đ, hạn thanh toán ${payload.dueDate}.`,
+      `${formatVnd(payload.amount)}, hạn thanh toán ${payload.dueDate}.`,
     channels: ['in_app', 'push'],
   }),
 
@@ -484,7 +485,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     type: 'payment',
     title: 'Đã thanh toán phí quản lý',
     message:
-      `Đã ghi nhận thanh toán ${payload.amount} đ cho hóa đơn tháng ${payload.monthLabel} ` +
+      `Đã ghi nhận thanh toán ${formatVnd(payload.amount)} cho hóa đơn tháng ${payload.monthLabel} ` +
       `của ${payload.houseName}.`,
     channels: ['in_app', 'push'],
   }),
@@ -493,7 +494,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     type: 'payment',
     title: 'Phí quản lý sắp đến hạn thanh toán',
     message:
-      `Hóa đơn phí quản lý tháng ${payload.monthLabel} (${payload.amount} đ) của ` +
+      `Hóa đơn phí quản lý tháng ${payload.monthLabel} (${formatVnd(payload.amount)}) của ` +
       `${payload.houseName} sẽ đến hạn ngày ${payload.dueDate}.`,
     channels: ['in_app', 'push'],
   }),
@@ -502,7 +503,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     type: 'payment',
     title: 'Phí quản lý quá hạn - tạm khóa nhà',
     message:
-      `Hóa đơn phí quản lý tháng ${payload.monthLabel} (${payload.amount} đ) của ` +
+      `Hóa đơn phí quản lý tháng ${payload.monthLabel} (${formatVnd(payload.amount)}) của ` +
       `${payload.houseName} đã quá hạn ngày ${payload.dueDate}.`,
     channels: ['in_app', 'push'],
   }),

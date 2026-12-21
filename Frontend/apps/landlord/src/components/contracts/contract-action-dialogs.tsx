@@ -1,5 +1,5 @@
 import type { ContractDetail } from "@repo/types";
-import { Button, Modal, Textarea, TextField, toast } from "@repo/ui";
+import { Button, DateField, Modal, Textarea, TextField, toast } from "@repo/ui";
 import { AlertTriangle, CalendarPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getActionErrorMessage } from "../../lib/errors";
@@ -21,16 +21,16 @@ const META: Record<
   { title: string; description: string; confirm: string; destructive: boolean }
 > = {
   cancel: {
-    title: "Huỷ hợp đồng",
+    title: "Hủy hợp đồng",
     description:
       "Hợp đồng sẽ không thể tiếp tục. Phòng được giải phóng nếu không còn ràng buộc nào khác.",
-    confirm: "Huỷ hợp đồng",
+    confirm: "Hủy hợp đồng",
     destructive: true,
   },
   finish: {
-    title: "Ghi nhận kết thúc hợp đồng",
+    title: "Kết thúc hợp đồng theo thỏa thuận",
     description:
-      "Dùng khi hợp đồng đã hết hạn và hai bên đã hoàn tất bàn giao. Hợp đồng chuyển sang trạng thái Kết thúc.",
+      "Dùng khi hợp đồng đã hết hạn và hai bên đã hoàn tất bàn giao. Hợp đồng chuyển sang trạng thái Kết thúc. Nếu muốn dừng hợp đồng khi chưa hết hạn, hãy chọn Chấm dứt trước hạn.",
     confirm: "Xác nhận kết thúc",
     destructive: false,
   },
@@ -235,7 +235,7 @@ export function ContractActionDialog({
         footer={
           <>
             <Button variant="ghost" onClick={close} disabled={busy}>
-              Huỷ
+              Hủy
             </Button>
             <Button
               onClick={() => void submit()}
@@ -254,14 +254,13 @@ export function ContractActionDialog({
               {formatContractEndDate(contract.endDate)}
             </strong>
           </div>
-          <TextField
+          <DateField
             label="Ngày kết thúc mới"
-            type="date"
             value={endDate}
             min={
               contract.endDate === null ? undefined : contract.endDate.slice(0, 10)
             }
-            onChange={(event) => setEndDate(event.target.value)}
+            onChange={setEndDate}
             required
           />
           <div className="grid gap-4 sm:grid-cols-2">
@@ -275,11 +274,10 @@ export function ContractActionDialog({
               placeholder={contract.monthlyRent}
               optional
             />
-            <TextField
+            <DateField
               label="Áp dụng từ ngày"
-              type="date"
               value={effectiveFrom}
-              onChange={(event) => setEffectiveFrom(event.target.value)}
+              onChange={setEffectiveFrom}
               disabled={newRent.trim() === ""}
               optional
             />

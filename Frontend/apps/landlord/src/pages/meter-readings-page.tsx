@@ -13,6 +13,7 @@ import {
   type ReadingDraft,
   type ReadingDraftPatch,
   isReadingDraftDirty,
+  readingDraftLiveError,
   validateReadingDraft,
 } from "../components/billing/reading-draft";
 import { sanitizeMeterInput } from "../lib/billing";
@@ -210,16 +211,15 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
         serviceId,
         "monthly",
       );
-
-      return {
+      const oldValueLocked = saved !== null || previous !== null;
+      const draft: ReadingDraft = {
         roomId: room.id,
         roomNumber: room.roomNumber,
         saved,
-        oldValue:
-          edit.oldValue ??
-          saved?.oldValue ??
-          previous?.newValue ??
-          "",
+        oldValue: oldValueLocked
+          ? (saved?.oldValue ?? previous?.newValue ?? "")
+          : (edit.oldValue ?? ""),
+        oldValueLocked,
         newValue: edit.newValue ?? saved?.newValue ?? "",
         readingType: edit.readingType ?? saved?.readingType ?? "monthly",
         isMeterReset: edit.isMeterReset ?? saved?.isMeterReset ?? false,
@@ -229,6 +229,10 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
             : (saved?.imageProofMediaId ?? null),
         error: errors[room.id] ?? null,
       };
+      const liveError = readingDraftLiveError(draft);
+      return liveError === null
+        ? draft
+        : { ...draft, error: draft.error ?? liveError };
     });
   }, [eligibleRooms, edits, errors, prevReadings, readings, serviceId]);
 
@@ -350,7 +354,7 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
           { label: "Nhà trọ", to: "/houses" },
           {
             label: houseName,
-            to: `/houses/${houseId}?tab=overview`,
+            to: `/houses/${houseId}`,
           },
           { label: "Chỉ số" },
         ]}

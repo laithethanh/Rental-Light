@@ -86,7 +86,7 @@ function SettlementsContent({
           isHouseScoped
             ? [
                 { label: "Nhà trọ", to: "/houses" },
-                { label: houseName, to: `/houses/${houseId}?tab=overview` },
+                { label: houseName, to: `/houses/${houseId}` },
                 { label: "Quyết toán" },
               ]
             : [

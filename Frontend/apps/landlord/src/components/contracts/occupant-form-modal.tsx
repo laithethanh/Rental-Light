@@ -1,6 +1,6 @@
 import type { UploadResult } from "@repo/api-client";
 import type { ContractOccupant, Gender, ResidenceStatus } from "@repo/types";
-import { Button, Modal, TextField, toast } from "@repo/ui";
+import { Button, DateField, Modal, TextField, toast } from "@repo/ui";
 import { Select } from "../ui/select";
 import { useEffect, useState } from "react";
 import { getActionErrorMessage } from "../../lib/errors";
@@ -171,7 +171,7 @@ export function OccupantFormModal({
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
-            Huỷ
+            Hủy
           </Button>
           <Button onClick={() => void submit()} loading={busy}>
             {isEdit ? "Lưu thay đổi" : "Thêm người ở"}
@@ -207,11 +207,10 @@ export function OccupantFormModal({
             error={errors.idCardNumber}
             optional
           />
-          <TextField
+          <DateField
             label="Ngày sinh"
-            type="date"
             value={form.dateOfBirth}
-            onChange={(event) => set("dateOfBirth", event.target.value)}
+            onChange={(value) => set("dateOfBirth", value)}
             optional
           />
         </div>
@@ -228,11 +227,10 @@ export function OccupantFormModal({
             <option value="female">Nữ</option>
             <option value="other">Khác</option>
           </Select>
-          <TextField
+          <DateField
             label="Ngày chuyển vào"
-            type="date"
             value={form.moveInDate}
-            onChange={(event) => set("moveInDate", event.target.value)}
+            onChange={(value) => set("moveInDate", value)}
             optional
           />
         </div>
@@ -265,11 +263,10 @@ export function OccupantFormModal({
               <option value="registered">Đã đăng ký</option>
               <option value="expired">Đã hết hạn</option>
             </Select>
-            <TextField
+            <DateField
               label="Ngày đăng ký tạm trú"
-              type="date"
               value={form.residenceRegisteredAt}
-              onChange={(event) => set("residenceRegisteredAt", event.target.value)}
+              onChange={(value) => set("residenceRegisteredAt", value)}
               disabled={form.residenceStatus === "not_registered"}
               optional
             />

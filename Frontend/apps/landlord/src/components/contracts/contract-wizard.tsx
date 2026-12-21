@@ -665,7 +665,7 @@ export function ContractWizard({
             </Button>
           ) : (
             <Link to={listPath}>
-              <Button variant="ghost">Huỷ</Button>
+              <Button variant="ghost">Hủy</Button>
             </Link>
           )}
         </div>

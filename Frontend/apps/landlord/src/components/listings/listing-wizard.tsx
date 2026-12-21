@@ -42,6 +42,7 @@ import {
   refreshOnConflict,
 } from "../../lib/errors";
 import { useOptionalHouseContext } from "../../lib/house-context";
+import { useHouseSubscription } from "../../hooks/use-house-subscription";
 import { listingApi } from "../../lib/listing-api";
 import { cn } from "../../lib/cn";
 import { PERMISSION_CODES } from "@repo/types";
@@ -289,6 +290,10 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
   const regions = regionsQuery.data?.provinces ?? [];
   const amenities = amenitiesQuery.data?.amenities ?? [];
   const sources = sourcesQuery.data?.houses ?? [];
+
+  const subscriptionHouseId = form.houseId ?? detail?.houseId ?? null;
+  const houseSubscription = useHouseSubscription(subscriptionHouseId);
+  const subscriptionLocked = houseSubscription.locked;
 
   useEffect(() => {
     if (listingId === null || initializedRef.current) return;
@@ -561,6 +566,15 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
   };
 
   const handleSave = async (submit: boolean) => {
+    if (submittingAction !== null) return;
+
+    if (subscriptionLocked) {
+      setGeneralError(
+        "Gói quản lý của nhà đang bị khóa do chưa thanh toán. Vui lòng thanh toán để tiếp tục lưu hoặc gửi duyệt tin đăng.",
+      );
+      return;
+    }
+
     const nextErrors = validateCandidate();
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
@@ -576,8 +590,11 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
       return;
     }
 
-    if (submit && !confirmed) {
-      setConfirmError("Vui lòng xác nhận thông tin trước khi gửi duyệt.");
+    if (!confirmed) {
+      setConfirmError(
+        "Vui lòng xác nhận thông tin trước khi lưu hoặc gửi duyệt.",
+      );
+      setStep(3);
       return;
     }
 
@@ -1019,6 +1036,31 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
             aria-hidden
           />
           <p>{generalError}</p>
+        </div>
+      ) : null}
+
+      {subscriptionLocked ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-sm leading-relaxed text-destructive"
+        >
+          <AlertTriangle
+            className="mt-0.5 size-4 shrink-0"
+            strokeWidth={1.9}
+            aria-hidden
+          />
+          <p className="min-w-48 flex-1">
+            Gói quản lý của nhà đang bị khóa do chưa thanh toán. Vui lòng thanh
+            toán để tiếp tục lưu hoặc gửi duyệt tin đăng.
+          </p>
+          {subscriptionHouseId !== null ? (
+            <Link
+              to={`/subscription?houseId=${subscriptionHouseId}`}
+              className="font-semibold text-primary hover:underline"
+            >
+              Thanh toán gói quản lý
+            </Link>
+          ) : null}
         </div>
       ) : null}
 
@@ -1522,7 +1564,7 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
                 type="button"
                 variant="outline"
                 loading={submittingAction === "draft"}
-                disabled={busy || imagesUploading}
+                disabled={busy || imagesUploading || subscriptionLocked}
                 onClick={() => void handleSave(false)}
               >
                 {isCreate ? "Lưu nháp" : "Lưu thay đổi"}
@@ -1531,7 +1573,7 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
                 <Button
                   type="button"
                   loading={submittingAction === "submit"}
-                  disabled={busy || imagesUploading}
+                  disabled={busy || imagesUploading || subscriptionLocked}
                   onClick={() => void handleSave(true)}
                 >
                   Lưu &amp; gửi duyệt

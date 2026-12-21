@@ -149,6 +149,35 @@ export const listDepositsForHouse = async (
     },
   );
 
+export const countDepositsByStatusForHouse = async (
+  houseId: number,
+): Promise<Array<{ status: DepositStatus; count: number }>> =>
+  sequelize.query<{ status: DepositStatus; count: number }>(
+    `SELECT d.status AS status, COUNT(*) AS count
+       FROM deposits d
+       JOIN rooms r ON r.id = d.roomId AND r.deletedAt IS NULL
+       JOIN houses h ON h.id = r.houseId AND h.deletedAt IS NULL
+      WHERE r.houseId = :houseId
+      GROUP BY d.status`,
+    { replacements: { houseId }, type: QueryTypes.SELECT },
+  );
+
+export const countExpiringDepositsForHouse = async (houseId: number): Promise<number> => {
+  const rows = await sequelize.query<{ count: number }>(
+    `SELECT COUNT(*) AS count
+       FROM deposits d
+       JOIN rooms r ON r.id = d.roomId AND r.deletedAt IS NULL
+       JOIN houses h ON h.id = r.houseId AND h.deletedAt IS NULL
+      WHERE r.houseId = :houseId
+        AND d.status = 'pending'
+        AND d.expiredAt > NOW()
+        AND d.expiredAt <= DATE_ADD(NOW(), INTERVAL 24 HOUR)`,
+    { replacements: { houseId }, type: QueryTypes.SELECT },
+  );
+
+  return Number(rows[0]?.count ?? 0);
+};
+
 export const findDepositRow = async (depositId: number): Promise<DepositRow | null> => {
   const rows = await sequelize.query<DepositRow>(
     `${detailSelect} WHERE d.id = :depositId LIMIT 1`,

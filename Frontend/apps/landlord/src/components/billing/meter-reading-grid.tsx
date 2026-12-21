@@ -71,18 +71,38 @@ export function MeterReadingGrid({
                     inputMode="decimal"
                     className={inputClass}
                     value={draft.oldValue}
-                    disabled={disabled}
+                    disabled={disabled || draft.oldValueLocked}
+                    title={
+                      draft.oldValueLocked
+                        ? "Chỉ số cũ được lấy từ kỳ trước, không thể sửa."
+                        : undefined
+                    }
                     placeholder="0"
                     onChange={(event) =>
                       onPatch(draft.roomId, { oldValue: event.target.value })
                     }
                   />
+                  {draft.oldValueLocked ? (
+                    <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                      Lấy từ kỳ trước
+                    </p>
+                  ) : null}
                 </td>
                 <td className="px-3 py-2.5">
                   <input
                     aria-label={`Chỉ số mới phòng ${draft.roomNumber}`}
                     inputMode="decimal"
-                    className={inputClass}
+                    aria-invalid={draft.error !== null}
+                    aria-describedby={
+                      draft.error !== null
+                        ? `reading-error-${draft.roomId}`
+                        : undefined
+                    }
+                    className={cn(
+                      inputClass,
+                      draft.error !== null &&
+                        "border-destructive focus-visible:border-destructive",
+                    )}
                     value={draft.newValue}
                     disabled={disabled}
                     placeholder="0"
@@ -90,6 +110,14 @@ export function MeterReadingGrid({
                       onPatch(draft.roomId, { newValue: event.target.value })
                     }
                   />
+                  {draft.error !== null ? (
+                    <p
+                      id={`reading-error-${draft.roomId}`}
+                      className="mt-1 max-w-[12rem] text-xs leading-snug text-destructive"
+                    >
+                      {draft.error}
+                    </p>
+                  ) : null}
                 </td>
                 <td className="px-3 py-2.5">
                   <span className="inline-flex h-9 items-center font-semibold text-foreground tabular-nums">
@@ -148,11 +176,6 @@ export function MeterReadingGrid({
                   >
                     {meta.label}
                   </span>
-                  {draft.error !== null ? (
-                    <p className="mt-1 max-w-[12rem] text-xs leading-snug text-destructive">
-                      {draft.error}
-                    </p>
-                  ) : null}
                 </td>
                 <td className="px-3 py-2.5 text-right">
                   <button

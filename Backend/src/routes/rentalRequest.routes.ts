@@ -105,6 +105,17 @@ router.get(
   controller.listHouseRentalRequests,
 );
 
+router.get(
+  '/houses/:houseId/rental-requests/counts',
+  authenticate,
+  requireActiveUser,
+  rentalRequestReadRateLimiter,
+  validateParams(houseRentalRequestParamSchema),
+  requireViewHouse,
+  validateQuery(listHouseRentalRequestsQuerySchema),
+  controller.getHouseRentalRequestCounts,
+);
+
 router.post(
   '/rental-requests/:requestId/cancel',
   authenticate,

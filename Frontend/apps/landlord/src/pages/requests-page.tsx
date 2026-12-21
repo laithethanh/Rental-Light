@@ -3,7 +3,7 @@ import type {
   RentalRequest,
   RentalRequestStatus,
 } from "@repo/types";
-import { Button, ConfirmDialog, EmptyState } from "@repo/ui";
+import { Button, ConfirmDialog, DateField, EmptyState } from "@repo/ui";
 import { CalendarRange, Inbox, RefreshCw, SearchX, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -19,8 +19,8 @@ import { StatusTabs } from "../components/ui/status-tabs";
 import { ErrorBlock, LoadingBlock, PageSkeleton } from "../components/ui/states";
 import { useHouseContext } from "../lib/house-context";
 import {
+  useHouseRentalRequestCounts,
   useHouseRentalRequests,
-  usePendingRentalRequestCount,
   useRentalRequestActions,
 } from "../hooks/use-rental-requests";
 import { usePermissions } from "@repo/ui/vite";
@@ -40,7 +40,7 @@ const REQUEST_TABS = [
 const REQUEST_STATUSES: readonly string[] = REQUEST_TABS.map((tab) => tab.value);
 
 const resolveStatus = (value: string | null): string =>
-  value !== null && REQUEST_STATUSES.includes(value) ? value : "pending";
+  value !== null && REQUEST_STATUSES.includes(value) ? value : "all";
 
 const EMPTY_COPY: Record<string, { title: string; description: string }> = {
   pending: {
@@ -104,7 +104,11 @@ export function RequestsPage() {
     from: dateInvalid || from === "" ? undefined : from,
     to: dateInvalid || to === "" ? undefined : to,
   });
-  const pendingCount = usePendingRentalRequestCount(houseId);
+  const countsQuery = useHouseRentalRequestCounts(houseId, {
+    from: dateInvalid || from === "" ? undefined : from,
+    to: dateInvalid || to === "" ? undefined : to,
+  });
+  const counts = countsQuery.data;
   const actions = useRentalRequestActions(houseId);
 
   const items = useMemo(
@@ -227,7 +231,7 @@ export function RequestsPage() {
             leftIcon={<RefreshCw className="size-4" strokeWidth={1.9} />}
             onClick={() => {
               void listQuery.refetch();
-              void pendingCount.refetch();
+              void countsQuery.refetch();
             }}
           >
             Làm mới
@@ -270,15 +274,14 @@ export function RequestsPage() {
         <>
           <div className="surface-panel p-3 sm:p-4">
             <StatusTabs
-              tabs={REQUEST_TABS.map((tab) =>
-                tab.value === "pending" &&
-                pendingCount.data !== undefined &&
-                pendingCount.data.count > 0
-                  ? { ...tab, count: pendingCount.data.count }
-                  : tab,
-              )}
+              tabs={REQUEST_TABS.map((tab) => {
+                const count = counts?.[tab.value];
+                return count !== undefined && count > 0
+                  ? { ...tab, count }
+                  : tab;
+              })}
               value={status}
-              onValueChange={(next) => setParam("status", next === "pending" ? "" : next)}
+              onValueChange={(next) => setParam("status", next === "all" ? "" : next)}
               ariaLabel="Lọc yêu cầu theo trạng thái"
             />
 
@@ -288,22 +291,18 @@ export function RequestsPage() {
                   <CalendarRange className="size-3.5" strokeWidth={1.9} aria-hidden />
                   Từ ngày
                 </span>
-                <input
-                  type="date"
+                <DateField
                   value={from}
                   max={to === "" ? undefined : to}
-                  onChange={(event) => setParam("from", event.target.value)}
-                  className="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm text-foreground shadow-sm outline-none transition-colors hover:border-primary/50 focus:border-primary focus-visible:ring-2 focus-visible:ring-ring"
+                  onChange={(value) => setParam("from", value)}
                 />
               </label>
               <label className="flex-1 text-xs font-medium text-muted-foreground">
                 <span className="mb-1 block">Đến ngày</span>
-                <input
-                  type="date"
+                <DateField
                   value={to}
                   min={from === "" ? undefined : from}
-                  onChange={(event) => setParam("to", event.target.value)}
-                  className="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm text-foreground shadow-sm outline-none transition-colors hover:border-primary/50 focus:border-primary focus-visible:ring-2 focus-visible:ring-ring"
+                  onChange={(value) => setParam("to", value)}
                 />
               </label>
               {hasDateFilter ? (
@@ -341,10 +340,23 @@ export function RequestsPage() {
               title={emptyCopy.title}
               description={emptyCopy.description}
               action={
-                hasDateFilter ? (
-                  <Button variant="outline" size="md" onClick={clearDates}>
-                    Xóa bộ lọc ngày
-                  </Button>
+                hasDateFilter || status !== "all" ? (
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {status !== "all" ? (
+                      <Button
+                        variant="outline"
+                        size="md"
+                        onClick={() => setParam("status", "")}
+                      >
+                        Xem tất cả yêu cầu
+                      </Button>
+                    ) : null}
+                    {hasDateFilter ? (
+                      <Button variant="outline" size="md" onClick={clearDates}>
+                        Xóa bộ lọc ngày
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : undefined
               }
             />

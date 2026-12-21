@@ -7,6 +7,18 @@ export const toMoney = (value: string | number | Decimal): Decimal => new Decima
 export const formatMoney = (value: string | number | Decimal): string =>
   toMoney(value).toFixed(2);
 
+export const formatVnd = (value: string | number | Decimal): string => {
+  const amount = toMoney(value);
+  const negative = amount.isNegative();
+  const [integerPart = '0', fractionPart = '00'] = amount
+    .abs()
+    .toFixed(2)
+    .split('.');
+  const digits = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const fraction = fractionPart === '00' ? '' : `,${fractionPart}`;
+  return `${negative ? '-' : ''}${digits}${fraction} ₫`;
+};
+
 export const isPositiveMoneyString = (value: string): boolean =>
   MONEY_REGEX.test(value) && toMoney(value).greaterThan(0);
 

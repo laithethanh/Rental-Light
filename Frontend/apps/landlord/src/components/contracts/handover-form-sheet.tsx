@@ -1,6 +1,6 @@
 import type { UploadResult } from "@repo/api-client";
 import type { AssetConditionStatus, HandoverType } from "@repo/types";
-import { Button, Sheet, Textarea, TextField, toast } from "@repo/ui";
+import { Button, DateField, Sheet, Textarea, TextField, toast } from "@repo/ui";
 import { Select } from "../ui/select";
 import { Boxes, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -168,7 +168,7 @@ export function HandoverFormSheet({
             onClick={() => onOpenChange(false)}
             disabled={actions.createHandover.isPending}
           >
-            Huỷ
+            Hủy
           </Button>
           <Button
             onClick={() => void submit()}
@@ -189,11 +189,10 @@ export function HandoverFormSheet({
             <option value="move_in">Nhận phòng</option>
             <option value="move_out">Trả phòng</option>
           </Select>
-          <TextField
+          <DateField
             label="Ngày bàn giao"
-            type="date"
             value={handoverDate}
-            onChange={(event) => setHandoverDate(event.target.value)}
+            onChange={setHandoverDate}
             required
           />
         </div>
@@ -321,7 +320,7 @@ export function HandoverFormSheet({
           onChange={(event) => setNote(event.target.value)}
           rows={3}
           maxLength={2000}
-          placeholder="Thoả thuận thêm về hiện trạng phòng, chìa khoá, công tơ..."
+          placeholder="Thoả thuận thêm về hiện trạng phòng, chìa khóa, công tơ..."
           optional
         />
       </div>

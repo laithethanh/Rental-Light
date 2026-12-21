@@ -6,7 +6,7 @@ import * as repository from '../repositories/subscription.repository';
 import { appError } from '../utils/AppError';
 import { getVietnamTimeParts } from '../utils/dateTime';
 import { logger } from '../utils/logger';
-import { formatMoney, toMoney } from '../utils/money';
+import { formatMoney, formatVnd, toMoney } from '../utils/money';
 import { withTransactionRetry } from '../utils/transaction';
 import { notify } from './notification.service';
 
@@ -185,7 +185,7 @@ const notifySubscriptionEvent = async (
       subscription.landlordId,
       type,
       `${isAdjustment ? 'Hóa đơn phí quản lý bổ sung' : 'Hóa đơn phí quản lý'} tháng ${monthLabel}`,
-      `${isAdjustment ? 'Hóa đơn bổ sung' : 'Hóa đơn'} kỳ ${invoice.periodStart} - ${invoice.periodEnd}: ${formatMoney(invoice.totalAmount)} đ, hạn thanh toán ${invoice.dueDate}.`,
+      `${isAdjustment ? 'Hóa đơn bổ sung' : 'Hóa đơn'} kỳ ${invoice.periodStart} - ${invoice.periodEnd}: ${formatVnd(invoice.totalAmount)}, hạn thanh toán ${invoice.dueDate}.`,
       INVOICE_RELATED_TYPE,
       invoice.id,
       [...channels],
@@ -200,7 +200,7 @@ const notifySubscriptionEvent = async (
       subscription.landlordId,
       type,
       'Phí quản lý sắp đến hạn thanh toán',
-      `Hóa đơn phí quản lý tháng ${monthLabel} (${formatMoney(invoice.totalAmount)} đ) sẽ đến hạn ngày ${invoice.dueDate}. Vui lòng thanh toán để tránh bị tạm khóa.`,
+      `Hóa đơn phí quản lý tháng ${monthLabel} (${formatVnd(invoice.totalAmount)}) sẽ đến hạn ngày ${invoice.dueDate}. Vui lòng thanh toán để tránh bị tạm khóa.`,
       INVOICE_RELATED_TYPE,
       invoice.id,
       [...channels],
@@ -215,7 +215,7 @@ const notifySubscriptionEvent = async (
       subscription.landlordId,
       type,
       'Phí quản lý quá hạn - tạm khóa nhà',
-      `Hóa đơn phí quản lý tháng ${monthLabel} (${formatMoney(invoice.totalAmount)} đ) đã quá hạn ${subscription.graceDays} ngày. Một số thao tác cấu hình nhà đang bị tạm khóa cho đến khi thanh toán.`,
+      `Hóa đơn phí quản lý tháng ${monthLabel} (${formatVnd(invoice.totalAmount)}) đã quá hạn ${subscription.graceDays} ngày. Một số thao tác cấu hình nhà đang bị tạm khóa cho đến khi thanh toán.`,
       INVOICE_RELATED_TYPE,
       invoice.id,
       [...channels],
@@ -230,7 +230,7 @@ const notifySubscriptionEvent = async (
       subscription.landlordId,
       type,
       'Đã thanh toán phí quản lý',
-      `Đã ghi nhận thanh toán ${formatMoney(invoice.totalAmount)} đ cho hóa đơn tháng ${monthLabel}. Gói quản lý đã hoạt động trở lại.`,
+      `Đã ghi nhận thanh toán ${formatVnd(invoice.totalAmount)} cho hóa đơn tháng ${monthLabel}. Gói quản lý đã hoạt động trở lại.`,
       INVOICE_RELATED_TYPE,
       invoice.id,
       [...channels],

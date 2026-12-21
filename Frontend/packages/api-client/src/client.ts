@@ -16,6 +16,8 @@ export const DEFAULT_API_BASE_URL = "http://localhost:8000/api";
 
 const DEFAULT_REFRESH_PATH = "/auth/refresh";
 const DEFAULT_TIMEOUT_MS = 20_000;
+const MAX_REFRESH_GRACE_ATTEMPTS = 4;
+const REFRESH_LOCK_NAME = "rental-management:auth-refresh";
 const ATTEMPT_KEY_CHARS =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
 const SKIP_REFRESH_SEGMENTS = [
@@ -31,6 +33,27 @@ interface InternalApiRequestConfig extends InternalAxiosRequestConfig {
   skipRefresh?: boolean;
   idempotencyKey?: string;
 }
+
+interface RefreshLockManager {
+  request: <T>(name: string, callback: () => Promise<T>) => Promise<T>;
+}
+
+const withRefreshLock = <T>(run: () => Promise<T>): Promise<T> => {
+  const locks = (
+    globalThis.navigator as { locks?: RefreshLockManager } | undefined
+  )?.locks;
+
+  if (locks === undefined || typeof locks.request !== "function") {
+    return run();
+  }
+
+  return locks.request(REFRESH_LOCK_NAME, run);
+};
+
+const wait = (milliseconds: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
 
 export interface CreateApiClientOptions {
   baseURL: string;
@@ -109,26 +132,54 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
 
   let refreshPromise: Promise<string> | null = null;
 
-  const performRefresh = async (): Promise<string> => {
-    const response = await refreshClient.post<
-      ApiSuccessEnvelope<{ tokens: { accessToken: string } }>
-    >(refreshPath, undefined, {
-      headers: {
-        "x-refresh-attempt-id": createAttemptKey(),
-        ...(clientApp !== undefined ? { "x-client-app": clientApp } : {}),
-      },
-      withCredentials: true,
-    });
-    const accessToken = response.data?.data?.tokens?.accessToken;
+  const performRefresh = (): Promise<string> =>
+    withRefreshLock(async () => {
+      for (let attempt = 0; attempt < MAX_REFRESH_GRACE_ATTEMPTS; attempt += 1) {
+        let response;
 
-    if (typeof accessToken !== "string" || accessToken === "") {
+        try {
+          response = await refreshClient.post<
+            ApiSuccessEnvelope<{ tokens: { accessToken: string } }>
+          >(refreshPath, undefined, {
+            headers: {
+              "x-refresh-attempt-id": createAttemptKey(),
+              ...(clientApp !== undefined ? { "x-client-app": clientApp } : {}),
+            },
+            withCredentials: true,
+          });
+        } catch (error) {
+          const apiError = toApiError(error);
+          const isGraceConflict =
+            apiError.status === 409 && apiError.code === "REFRESH_IN_GRACE";
+
+          if (
+            !isGraceConflict ||
+            attempt >= MAX_REFRESH_GRACE_ATTEMPTS - 1
+          ) {
+            throw apiError;
+          }
+
+          const delaySeconds = Math.min(
+            Math.max(apiError.retryAfterSeconds ?? 1, 0.25),
+            10,
+          );
+          await wait(delaySeconds * 1000);
+          continue;
+        }
+
+        const accessToken = response.data?.data?.tokens?.accessToken;
+
+        if (typeof accessToken !== "string" || accessToken === "") {
+          throw new ApiError(401, "Không thể làm mới phiên đăng nhập.");
+        }
+
+        options.onAccessTokenRefreshed?.(accessToken);
+
+        return accessToken;
+      }
+
       throw new ApiError(401, "Không thể làm mới phiên đăng nhập.");
-    }
-
-    options.onAccessTokenRefreshed?.(accessToken);
-
-    return accessToken;
-  };
+    });
 
   const refresh = (): Promise<string> => {
     if (refreshPromise !== null) {

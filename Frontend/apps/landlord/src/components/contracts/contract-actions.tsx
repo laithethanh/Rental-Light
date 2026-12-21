@@ -28,26 +28,40 @@ const STOP = (event: React.MouseEvent) => {
   event.stopPropagation();
 };
 
+export type ContractDialogAction =
+  | ContractActionKind
+  | "upload-signed"
+  | "send-for-signature"
+  | "rent-change";
+
 export interface ContractActionsProps {
   contract: ContractDetail;
   houseId: number;
   canManage: boolean;
-  onOpenRentChange?: () => void;
+  action: ContractDialogAction | null;
+  onActionChange: (action: ContractDialogAction | null) => void;
 }
 
 export function ContractActions({
   contract,
   houseId,
   canManage,
-  onOpenRentChange,
+  action,
+  onActionChange,
 }: ContractActionsProps) {
   const actions = useContractActions(contract.id);
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<ContractActionKind | null>(null);
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [sendOpen, setSendOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const dialog: ContractActionKind | null =
+    action !== null &&
+    action !== "upload-signed" &&
+    action !== "send-for-signature" &&
+    action !== "rent-change"
+      ? action
+      : null;
+  const uploadOpen = action === "upload-signed";
+  const sendOpen = action === "send-for-signature";
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -88,18 +102,18 @@ export function ContractActions({
   if (status === "draft") {
     menuItems.push({
       key: "cancel",
-      label: "Huỷ hợp đồng",
+      label: "Hủy hợp đồng",
       icon: <Ban className="size-4" strokeWidth={1.9} />,
-      onSelect: () => setDialog("cancel"),
+      onSelect: () => onActionChange("cancel"),
       destructive: true,
     });
   }
   if (status === "pending_signature") {
     menuItems.push({
       key: "cancel",
-      label: "Huỷ hợp đồng",
+      label: "Hủy hợp đồng",
       icon: <Ban className="size-4" strokeWidth={1.9} />,
-      onSelect: () => setDialog("cancel"),
+      onSelect: () => onActionChange("cancel"),
       destructive: true,
     });
   }
@@ -109,13 +123,13 @@ export function ContractActions({
         key: "extend",
         label: "Gia hạn hợp đồng",
         icon: <CalendarPlus className="size-4" strokeWidth={1.9} />,
-        onSelect: () => setDialog("extend"),
+        onSelect: () => onActionChange("extend"),
       },
       {
         key: "terminate",
-        label: "Chấm dứt hợp đồng",
+        label: "Chấm dứt trước hạn",
         icon: <XCircle className="size-4" strokeWidth={1.9} />,
-        onSelect: () => setDialog("terminate"),
+        onSelect: () => onActionChange("terminate"),
         destructive: true,
       },
     );
@@ -135,7 +149,7 @@ export function ContractActions({
             </Button>
             <Button
               leftIcon={<FileSignature />}
-              onClick={() => setSendOpen(true)}
+              onClick={() => onActionChange("send-for-signature")}
               loading={actions.sendForSignature.isPending}
             >
               Gửi khách ký
@@ -148,7 +162,7 @@ export function ContractActions({
             <Button
               variant={contract.contractPdfMediaId === null ? "primary" : "outline"}
               leftIcon={<FileUp />}
-              onClick={() => setUploadOpen(true)}
+              onClick={() => onActionChange("upload-signed")}
             >
               {contract.contractPdfMediaId === null
                 ? "Tải bản đã ký"
@@ -156,7 +170,7 @@ export function ContractActions({
             </Button>
             <Button
               leftIcon={<Play />}
-              onClick={() => setDialog("activate")}
+              onClick={() => onActionChange("activate")}
               disabled={blockers.length > 0}
               title={
                 blockers.length > 0
@@ -174,21 +188,21 @@ export function ContractActions({
             <Button
               variant="outline"
               leftIcon={<TrendingUp />}
-              onClick={onOpenRentChange}
+              onClick={() => onActionChange("rent-change")}
             >
               Đổi giá thuê
             </Button>
             <Button
               leftIcon={<CheckCheck />}
-              onClick={() => setDialog("finish")}
+              onClick={() => onActionChange("finish")}
             >
-              Ghi nhận kết thúc
+              Kết thúc hợp đồng
             </Button>
           </>
         ) : null}
 
         {status === "finished" || status === "terminated" ? (
-          <Button leftIcon={<ReceiptText />} onClick={() => setDialog("liquidate")}>
+          <Button leftIcon={<ReceiptText />} onClick={() => onActionChange("liquidate")}>
             Thanh lý hợp đồng
           </Button>
         ) : null}
@@ -245,7 +259,7 @@ export function ContractActions({
         houseId={houseId}
         open={dialog !== null}
         onOpenChange={(open) => {
-          if (!open) setDialog(null);
+          if (!open) onActionChange(null);
         }}
         activationBlockers={blockers}
       />
@@ -254,12 +268,16 @@ export function ContractActions({
         contract={contract}
         houseId={houseId}
         open={uploadOpen}
-        onOpenChange={setUploadOpen}
+        onOpenChange={(open) => {
+          if (!open) onActionChange(null);
+        }}
       />
 
       <ConfirmDialog
         open={sendOpen}
-        onOpenChange={setSendOpen}
+        onOpenChange={(open) => {
+          if (!open) onActionChange(null);
+        }}
         title="Gửi hợp đồng cho khách thuê ký?"
         description={`Hợp đồng ${contract.contractCode} sẽ chuyển sang trạng thái Chờ ký. Khách thuê nhận thông báo và ký trên ứng dụng.`}
         confirmLabel="Gửi cho khách"

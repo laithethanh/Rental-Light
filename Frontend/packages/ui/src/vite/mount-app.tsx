@@ -2,6 +2,7 @@ import type { ApiClient } from "@repo/api-client";
 import { StrictMode, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
+import { ErrorBoundary } from "../components/error-boundary";
 import { QueryProvider } from "./query-provider";
 import { SessionProvider } from "./session-provider";
 
@@ -16,7 +17,9 @@ export function mountConsoleApp({ api, app: App }: MountAppOptions) {
       <QueryProvider>
         <SessionProvider api={api}>
           <BrowserRouter>
-            <App />
+            <ErrorBoundary className="m-6">
+              <App />
+            </ErrorBoundary>
           </BrowserRouter>
         </SessionProvider>
       </QueryProvider>

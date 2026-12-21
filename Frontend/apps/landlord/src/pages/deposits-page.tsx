@@ -9,7 +9,7 @@ import { DepositDetailDrawer } from "../components/deposits/deposit-detail-drawe
 import { PageHeader } from "../components/ui/page-header";
 import { StatusTabs } from "../components/ui/status-tabs";
 import { ErrorBlock, LoadingBlock, PageSkeleton } from "../components/ui/states";
-import { useDepositActions, useHouseDeposits } from "../hooks/use-deposits";
+import { useDepositActions, useHouseDepositCounts, useHouseDeposits } from "../hooks/use-deposits";
 import { usePermissions } from "@repo/ui/vite";
 import { useHouseContext } from "../lib/house-context";
 import { PERMISSION_CODES } from "@repo/types";
@@ -30,7 +30,7 @@ const DEPOSIT_TABS = [
 const DEPOSIT_STATUSES: readonly string[] = DEPOSIT_TABS.map((tab) => tab.value);
 
 const resolveStatus = (value: string | null): string =>
-  value !== null && DEPOSIT_STATUSES.includes(value) ? value : "pending";
+  value !== null && DEPOSIT_STATUSES.includes(value) ? value : "all";
 
 const EXPIRING_WINDOW_SECONDS = 86_400;
 
@@ -98,6 +98,8 @@ export function DepositsPage() {
         : (status as DepositStatus);
 
   const listQuery = useHouseDeposits(houseId, { status: queryStatus });
+  const countsQuery = useHouseDepositCounts(houseId);
+  const counts = countsQuery.data;
   const depositActions = useDepositActions(houseId);
 
   const items = useMemo(
@@ -121,7 +123,7 @@ export function DepositsPage() {
 
   const setStatus = (next: string) => {
     const updated = new URLSearchParams(searchParams);
-    if (next === "pending") updated.delete("status");
+    if (next === "all") updated.delete("status");
     else updated.set("status", next);
     setSearchParams(updated, { replace: true });
   };
@@ -197,7 +199,10 @@ export function DepositsPage() {
               size="md"
               loading={listQuery.isFetching && !listQuery.isFetchingNextPage}
               leftIcon={<RefreshCw className="size-4" strokeWidth={1.9} />}
-              onClick={() => void listQuery.refetch()}
+              onClick={() => {
+                void listQuery.refetch();
+                void countsQuery.refetch();
+              }}
             >
               Làm mới
             </Button>
@@ -240,7 +245,12 @@ export function DepositsPage() {
         <>
           <div className="surface-panel p-3 sm:p-4">
             <StatusTabs
-              tabs={DEPOSIT_TABS}
+              tabs={DEPOSIT_TABS.map((tab) => {
+                const count = counts?.[tab.value];
+                return count !== undefined && count > 0
+                  ? { ...tab, count }
+                  : tab;
+              })}
               value={status}
               onValueChange={setStatus}
               ariaLabel="Lọc tiền cọc theo trạng thái"
@@ -275,15 +285,24 @@ export function DepositsPage() {
               title={emptyCopy.title}
               description={emptyCopy.description}
               action={
-                showLoadMore ? (
-                  <Button
-                    variant="outline"
-                    size="md"
-                    loading={listQuery.isFetchingNextPage}
-                    onClick={() => void listQuery.fetchNextPage()}
-                  >
-                    Tải thêm cọc
-                  </Button>
+                showLoadMore || status !== "all" ? (
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {showLoadMore ? (
+                      <Button
+                        variant="outline"
+                        size="md"
+                        loading={listQuery.isFetchingNextPage}
+                        onClick={() => void listQuery.fetchNextPage()}
+                      >
+                        Tải thêm cọc
+                      </Button>
+                    ) : null}
+                    {status !== "all" ? (
+                      <Button variant="outline" size="md" onClick={() => setStatus("all")}>
+                        Xem tất cả tiền cọc
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : undefined
               }
             />

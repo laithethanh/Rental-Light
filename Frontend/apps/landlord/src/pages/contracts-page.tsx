@@ -67,7 +67,7 @@ const EMPTY_COPY: Record<string, { title: string; description: string }> = {
   terminated: {
     title: "Chưa có hợp đồng chấm dứt",
     description:
-      "Hợp đồng dừng trước hạn hoặc huỷ trước khi kích hoạt sẽ nằm trong mục này.",
+      "Hợp đồng dừng trước hạn hoặc hủy trước khi kích hoạt sẽ nằm trong mục này.",
   },
   liquidated: {
     title: "Chưa có hợp đồng thanh lý",
@@ -218,7 +218,7 @@ export function ContractsPage() {
         }
       />
 
-      {locked ? <SubscriptionLockBanner description="Gia hạn gói để tạo hợp đồng mới cho nhà này." /> : null}
+      {locked ? <SubscriptionLockBanner description="Gia hạn gói quản lý để tạo hợp đồng mới cho nhà này." /> : null}
 
       <div className="surface-panel space-y-3 p-3 sm:p-4">
         <StatusTabs
@@ -301,7 +301,7 @@ export function ContractsPage() {
           title={searching ? "Không tìm thấy hợp đồng phù hợp" : emptyCopy.title}
           description={
             searching
-              ? "Thử từ khoá khác hoặc tải thêm hợp đồng để tìm trong toàn bộ danh sách."
+              ? "Thử từ khóa khác hoặc tải thêm hợp đồng để tìm trong toàn bộ danh sách."
               : emptyCopy.description
           }
           action={

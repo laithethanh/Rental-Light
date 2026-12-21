@@ -2,6 +2,7 @@ import type {
   CursorPage,
   DepositDetail,
   DepositRefundTransfer,
+  DepositStatusCounts,
   HouseDeposit,
   TransferMethod,
 } from "@repo/types";
@@ -38,6 +39,11 @@ export const createLandlordDepositApi = (api: ApiClient) => ({
     api.get<CursorPage<HouseDeposit>>(`/houses/${houseId}/deposits`, {
       params: query,
     }),
+
+  counts: (houseId: number) =>
+    api
+      .get<{ counts: DepositStatusCounts }>(`/houses/${houseId}/deposits/counts`)
+      .then((data) => data.counts),
 
   get: (depositId: number) =>
     api

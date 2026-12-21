@@ -151,6 +151,7 @@ export const generateBillsSchema = z
 export const listBillsQuerySchema = z
   .object({
     status: z.enum(BILL_STATUSES).optional(),
+    contractId: z.coerce.number().int().positive().optional(),
     month: z.coerce.number().int().min(1).max(12).optional(),
     year: z.coerce.number().int().min(2000).max(2100).optional(),
     page: z.coerce.number().int().min(1).default(1),

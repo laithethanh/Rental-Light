@@ -7,6 +7,7 @@ export interface ReadingDraft {
   roomNumber: string;
   saved: MeterReading | null;
   oldValue: string;
+  oldValueLocked: boolean;
   newValue: string;
   readingType: ReadingType;
   isMeterReset: boolean;
@@ -54,7 +55,24 @@ export const validateReadingDraft = (draft: ReadingDraft): string | null => {
   }
 
   if (!draft.isMeterReset && compareMoney(draft.newValue, oldValue) < 0) {
-    return "Chỉ số mới không được nhỏ hơn chỉ số cũ.";
+    return "Chỉ số mới phải lớn hơn hoặc bằng chỉ số cũ.";
+  }
+
+  return null;
+};
+
+export const readingDraftLiveError = (draft: ReadingDraft): string | null => {
+  if (!isReadingDraftDirty(draft)) return null;
+  if (draft.newValue.trim() === "") return null;
+
+  const oldValue = draft.oldValue.trim() === "" ? "0" : draft.oldValue.trim();
+
+  if (!isMeterInputValid(oldValue) || !isMeterInputValid(draft.newValue)) {
+    return null;
+  }
+
+  if (!draft.isMeterReset && compareMoney(draft.newValue, oldValue) < 0) {
+    return "Chỉ số mới phải lớn hơn hoặc bằng chỉ số cũ.";
   }
 
   return null;

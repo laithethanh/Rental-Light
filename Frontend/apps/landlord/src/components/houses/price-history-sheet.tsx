@@ -1,6 +1,6 @@
 import type { Service } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Sheet, TextField, toast } from "@repo/ui";
+import { Button, DateField, Sheet, TextField, toast } from "@repo/ui";
 import { History } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getErrorMessage, refreshOnConflict } from "../../lib/errors";
@@ -111,12 +111,11 @@ export function PriceHistorySheet({
                   setPrice(sanitizeMoneyInput(event.target.value))
                 }
               />
-              <TextField
+              <DateField
                 label="Ngày hiệu lực"
                 required
-                type="date"
                 value={effectiveFrom}
-                onChange={(event) => setEffectiveFrom(event.target.value)}
+                onChange={setEffectiveFrom}
               />
             </div>
             {error !== null ? (

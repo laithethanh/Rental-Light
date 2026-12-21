@@ -2,6 +2,7 @@ import type {
   AssetConditionStatus,
   DepositStatus,
   HouseListingStatus,
+  RentalRequestStatus,
   RoomPropertyType,
   RoomStatus,
   ServiceCalcType,
@@ -178,6 +179,16 @@ export interface HouseDeposit {
     phone: string | null;
   };
 }
+
+export type DepositStatusCounts = Record<
+  DepositStatus | "all" | "expiring",
+  number
+>;
+
+export type RentalRequestStatusCounts = Record<
+  RentalRequestStatus | "all",
+  number
+>;
 
 export interface HouseMaintenanceRequest extends MaintenanceRequest {
   roomNumber: string;

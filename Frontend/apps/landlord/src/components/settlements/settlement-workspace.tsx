@@ -7,6 +7,7 @@ import type {
 import {
   Button,
   ConfirmDialog,
+  DateField,
   EmptyState,
   Modal,
   StatusBadge,
@@ -579,14 +580,13 @@ function SettlementDetail({
               </option>
             ))}
           </Select>
-          <TextField
+          <DateField
             label="Hạn thanh toán công nợ"
-            type="date"
             value={values.debtDueDate}
-            onChange={(event) =>
+            onChange={(value) =>
               setValues((current) => ({
                 ...current,
-                debtDueDate: event.target.value,
+                debtDueDate: value,
               }))
             }
             disabled={!writable || savePending || localSaving}
@@ -828,14 +828,13 @@ function CreateSettlementModal({
             disabled={loading}
           />
         </div>
-        <TextField
+        <DateField
           label="Hạn thanh toán công nợ"
-          type="date"
           value={values.debtDueDate}
-          onChange={(event) =>
+          onChange={(value) =>
             setValues((current) => ({
               ...current,
-              debtDueDate: event.target.value,
+              debtDueDate: value,
             }))
           }
           disabled={loading}

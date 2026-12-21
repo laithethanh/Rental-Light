@@ -21,7 +21,7 @@ import {
 import { appError } from '../utils/AppError';
 import { generateBusinessCode } from '../utils/businessCode';
 import { getVietnamTimeParts } from '../utils/dateTime';
-import { formatMoney, moneyEquals, toMoney } from '../utils/money';
+import { formatMoney, formatVnd, moneyEquals, toMoney } from '../utils/money';
 import { withTransactionRetry } from '../utils/transaction';
 import { recordActivity } from './activityLog.service';
 import { createAdhocBill } from './bill.service';
@@ -890,7 +890,7 @@ export const completeSettlement = async (
       contract.tenantId,
       'contract',
       'Quyết toán trả phòng hoàn tất',
-      `Hợp đồng ${contract.contractCode} đã được quyết toán. Hoàn cọc: ${formatMoney(settlement.refundAmount)}, còn phải trả: ${formatMoney(settlement.amountDue)}.`,
+      `Hợp đồng ${contract.contractCode} đã được quyết toán. Hoàn cọc: ${formatVnd(settlement.refundAmount)}, còn phải trả: ${formatVnd(settlement.amountDue)}.`,
       'contract_settlement',
       settlementId,
       ['in_app', 'push'],

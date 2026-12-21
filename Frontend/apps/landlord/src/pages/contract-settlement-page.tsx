@@ -75,7 +75,7 @@ export function ContractSettlementPage() {
           { label: "Nhà trọ", to: "/houses" },
           {
             label: contract.room.house.name,
-            to: `/houses/${houseId}?tab=overview`,
+            to: `/houses/${houseId}`,
           },
           { label: "Hợp đồng", to: contractsHref },
           { label: contract.contractCode, to: contractHref },

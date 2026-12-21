@@ -29,7 +29,7 @@ import type { ModelInstance } from '../models/types';
 import { appError } from '../utils/AppError';
 import { generateBusinessCode } from '../utils/businessCode';
 import { getVietnamTimeParts } from '../utils/dateTime';
-import { formatMoney, moneyEquals, toMoney } from '../utils/money';
+import { formatMoney, formatVnd, moneyEquals, toMoney } from '../utils/money';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
 import { withTransactionRetry } from '../utils/transaction';
 import { logger } from '../utils/logger';
@@ -1062,7 +1062,7 @@ export const createPayment = async (
           type: 'payment',
           title: 'Có thanh toán chờ xác nhận',
           message:
-            `Người thuê đã báo thanh toán ${formatMoney(input.amount)} cho ` +
+            `Người thuê đã báo thanh toán ${formatVnd(input.amount)} cho ` +
             `${target.kind === 'deposit' ? 'cọc' : 'hóa đơn'} ` +
             `${target.transferContent}. Vui lòng kiểm tra và xác nhận.`,
           relatedType: 'payment',
@@ -1077,7 +1077,7 @@ export const createPayment = async (
           actionType: 'payment.create',
           entityType: 'payment',
           entityId: payment.id,
-          description: `Báo thanh toán ${formatMoney(input.amount)}.`,
+          description: `Báo thanh toán ${formatVnd(input.amount)}.`,
           newData: {
             paymentCode: payment.paymentCode,
             depositId: payment.depositId,
@@ -1276,7 +1276,7 @@ export const confirmPayment = async (
       payment.payerId,
       'payment',
       'Thanh toán đã được xác nhận',
-      `Thanh toán ${formatMoney(payment.amount)} đã được chủ trọ xác nhận.`,
+      `Thanh toán ${formatVnd(payment.amount)} đã được chủ trọ xác nhận.`,
       'payment',
       payment.id,
       ['in_app', 'push', 'sms'],
@@ -1289,7 +1289,7 @@ export const confirmPayment = async (
         actionType: 'payment.confirm',
         entityType: 'payment',
         entityId: payment.id,
-        description: `Xác nhận thanh toán ${formatMoney(payment.amount)}.`,
+        description: `Xác nhận thanh toán ${formatVnd(payment.amount)}.`,
         oldData: { status: 'awaiting_confirmation' },
         newData: {
           status: 'success',
@@ -1340,7 +1340,7 @@ export const rejectPayment = async (
       payment.payerId,
       'payment',
       'Thanh toán bị từ chối',
-      `Thanh toán ${formatMoney(payment.amount)} đã bị từ chối. Lý do: ${input.rejectReason}`,
+      `Thanh toán ${formatVnd(payment.amount)} đã bị từ chối. Lý do: ${input.rejectReason}`,
       'payment',
       payment.id,
       ['in_app', 'push', 'sms'],
@@ -1353,7 +1353,7 @@ export const rejectPayment = async (
         actionType: 'payment.reject',
         entityType: 'payment',
         entityId: payment.id,
-        description: `Từ chối thanh toán ${formatMoney(payment.amount)}.`,
+        description: `Từ chối thanh toán ${formatVnd(payment.amount)}.`,
         oldData: { status: 'awaiting_confirmation' },
         newData: { status: 'failed', rejectReason: input.rejectReason },
         context,
@@ -1399,7 +1399,7 @@ export const cancelPayment = async (
           houseId,
           type: 'payment',
           title: 'Người thuê đã hủy báo thanh toán',
-          message: `Người thuê đã hủy báo thanh toán ${formatMoney(payment.amount)}.`,
+          message: `Người thuê đã hủy báo thanh toán ${formatVnd(payment.amount)}.`,
           relatedType: 'payment',
           relatedId: payment.id,
         },
@@ -1413,7 +1413,7 @@ export const cancelPayment = async (
         actionType: 'payment.cancel',
         entityType: 'payment',
         entityId: payment.id,
-        description: `Hủy báo thanh toán ${formatMoney(payment.amount)}.`,
+        description: `Hủy báo thanh toán ${formatVnd(payment.amount)}.`,
         newData: { status: 'canceled' },
         context,
       },
@@ -1512,7 +1512,7 @@ export const createCashPayment = async (
         target.payerId,
         'payment',
         'Đã nhận thanh toán tiền mặt',
-        `Chủ trọ đã ghi nhận thanh toán tiền mặt ${formatMoney(target.amount)}.`,
+        `Chủ trọ đã ghi nhận thanh toán tiền mặt ${formatVnd(target.amount)}.`,
         'payment',
         payment.id,
         ['in_app', 'push'],
@@ -1525,7 +1525,7 @@ export const createCashPayment = async (
           actionType: 'payment.cash',
           entityType: 'payment',
           entityId: payment.id,
-          description: `Ghi nhận thanh toán tiền mặt ${formatMoney(target.amount)}.`,
+          description: `Ghi nhận thanh toán tiền mặt ${formatVnd(target.amount)}.`,
           newData: {
             paymentCode: payment.paymentCode,
             depositId: payment.depositId,
@@ -1628,7 +1628,7 @@ export const createBillCashPayment = async (
         target.payerId,
         'payment',
         'Đã nhận thanh toán tiền mặt',
-        `Chủ trọ đã ghi nhận thanh toán tiền mặt ${formatMoney(input.amount)} cho hóa đơn ${target.transferContent}.`,
+        `Chủ trọ đã ghi nhận thanh toán tiền mặt ${formatVnd(input.amount)} cho hóa đơn ${target.transferContent}.`,
         'payment',
         payment.id,
         ['in_app', 'push'],
@@ -1641,7 +1641,7 @@ export const createBillCashPayment = async (
           actionType: 'payment.cash',
           entityType: 'payment',
           entityId: payment.id,
-          description: `Thu tiền mặt ${formatMoney(input.amount)} cho hóa đơn ${target.transferContent}.`,
+          description: `Thu tiền mặt ${formatVnd(input.amount)} cho hóa đơn ${target.transferContent}.`,
           newData: {
             paymentCode: payment.paymentCode,
             billIds: target.allocations.map((allocation) => allocation.bill.id),
@@ -1830,7 +1830,7 @@ export const remindStalePayments = async (now = new Date()): Promise<number> => 
             type: 'payment',
             title: 'Thanh toán chưa được xác nhận',
             message:
-              `Khoản thanh toán ${formatMoney(payment.amount)} đã chờ xác nhận ` +
+              `Khoản thanh toán ${formatVnd(payment.amount)} đã chờ xác nhận ` +
               'hơn 2 giờ. Vui lòng kiểm tra và xử lý.',
             relatedType: 'payment',
             relatedId: payment.id,

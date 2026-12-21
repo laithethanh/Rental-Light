@@ -58,7 +58,7 @@ const LINKS: readonly QuickLink[] = [
     accent: "bg-status-green-bg text-status-green-fg",
   },
   {
-    label: "Sửa chữa",
+    label: "Sự cố & bảo trì",
     section: "maintenance",
     icon: Wrench,
     permission: PERMISSION_CODES.MAINTENANCE_VIEW,

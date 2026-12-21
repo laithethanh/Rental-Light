@@ -428,9 +428,9 @@ export const rotateSessionTokens = async (
         await Notification.create(
           {
             userId: session.userId,
-            title: 'Cảnh báo bảo mật',
+            title: 'Phiên đăng nhập đã kết thúc',
             message:
-              'Phát hiện phiên đăng nhập bất thường nên hệ thống đã đăng xuất khỏi thiết bị này. Vui lòng đăng nhập lại.',
+              'Hệ thống vừa đăng xuất khỏi thiết bị này để bảo vệ tài khoản khi phiên đăng nhập được sử dụng lại. Nếu không phải bạn, hãy đổi mật khẩu; nếu đúng là bạn, vui lòng đăng nhập lại.',
             type: 'system',
             relatedType: 'session',
             relatedId: session.id,

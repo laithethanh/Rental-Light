@@ -246,7 +246,7 @@ export function BankAccountsPage() {
 
   const confirmDeactivate = () => {
     const target = deactivateTarget;
-    if (target === null) return;
+    if (target === null || target.isDefault || target.isActive === false) return;
     setDeactivateTarget(null);
     void requestOtp({ kind: "deactivate", accountId: target.id });
   };
@@ -422,15 +422,22 @@ export function BankAccountsPage() {
           if (!open) setDeactivateTarget(null);
         }}
         variant="destructive"
-        title="Ngừng sử dụng tài khoản này?"
+        title={
+          deactivateTarget?.isDefault === true
+            ? "Không thể ngừng tài khoản mặc định"
+            : "Ngừng sử dụng tài khoản này?"
+        }
         description={
           deactivateTarget !== null
             ? deactivateTarget.isDefault
-              ? `Đây là tài khoản mặc định. Nếu nhà đang dùng tài khoản này để nhận tiền, hãy đổi tài khoản mặc định cho nhà trước. Cần xác thực OTP để tiếp tục.`
+              ? `Đây là tài khoản mặc định. Hãy đặt một tài khoản khác làm mặc định trước, sau đó mới có thể ngừng sử dụng tài khoản ${deactivateTarget.accountNumberMasked}.`
               : `Tài khoản ${deactivateTarget.accountNumberMasked} sẽ không còn dùng để nhận tiền. Cần xác thực OTP để tiếp tục.`
             : undefined
         }
         confirmLabel="Ngừng sử dụng"
+        confirmDisabled={
+          deactivateTarget === null || deactivateTarget.isDefault
+        }
         onConfirm={confirmDeactivate}
       />
     </div>

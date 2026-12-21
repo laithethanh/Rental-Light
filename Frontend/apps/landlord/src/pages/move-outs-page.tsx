@@ -26,7 +26,7 @@ export function MoveOutsPage() {
   if (!permissions.isLoading && !permissions.has(PERMISSION_CODES.MOVE_OUT_HANDLE)) {
     return (
       <div className="space-y-5">
-        <PageHeader title="Trả phòng" />
+        <PageHeader title="Yêu cầu trả phòng" />
         <EmptyState
           icon={<ShieldAlert className="size-5" strokeWidth={1.8} />}
           title="Không có quyền truy cập"
@@ -39,7 +39,7 @@ export function MoveOutsPage() {
   if (houseId === null) {
     return (
       <div className="space-y-5">
-        <PageHeader title="Trả phòng" />
+        <PageHeader title="Yêu cầu trả phòng" />
         <EmptyState
           icon={<DoorOpen className="size-5" strokeWidth={1.8} />}
           title="Chưa chọn nhà"
@@ -112,15 +112,15 @@ function MoveOutsContent({
           isHouseScoped
             ? [
                 { label: "Nhà trọ", to: "/houses" },
-                { label: houseName, to: `/houses/${houseId}?tab=overview` },
-                { label: "Trả phòng" },
+                { label: houseName, to: `/houses/${houseId}` },
+                { label: "Yêu cầu trả phòng" },
               ]
             : [
                 { label: "Nhà trọ", to: "/houses" },
-                { label: "Trả phòng" },
+                { label: "Yêu cầu trả phòng" },
               ]
         }
-        title="Trả phòng"
+        title="Yêu cầu trả phòng"
         description={`Duyệt yêu cầu trả phòng và chuyển sang quyết toán hợp đồng tại ${houseName}.`}
         actions={
           <Button
@@ -215,7 +215,7 @@ function MoveOutsContent({
               isHouseScoped
                 ? `/houses/${houseId}/contracts/${contract.id}`
                 : `/contracts/${contract.id}`;
-            const handoversHref = `${contractHref}?tab=handovers`;
+            const handoversHref = `${contractHref}?tab=handovers&action=handover`;
             const settlementHref =
               isHouseScoped
                 ? `/houses/${houseId}/contracts/${contract.id}/settlement`

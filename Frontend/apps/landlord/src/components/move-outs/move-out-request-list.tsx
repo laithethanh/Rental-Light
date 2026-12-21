@@ -155,7 +155,7 @@ export function MoveOutRequestList({
                           variant="ghost"
                           onClick={() => navigate(handoversHref)}
                         >
-                          Bàn giao ra
+                          Bàn giao trả phòng
                         </Button>
                       ) : null}
                       <Button

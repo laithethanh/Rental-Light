@@ -18,6 +18,7 @@ import {
 } from '../../models';
 import { hashPassword } from '../../services/password.service';
 import { bankAccountCipher, idCardCipher } from '../../config/fieldEncryption';
+import { UPLOAD_POLICIES } from '../../services/uploads/upload.policy';
 import {
   type SeedUser,
   chance,
@@ -189,11 +190,12 @@ const seedMedia = async (users: SeedUser[]): Promise<MediaPools> => {
     extra: Record<string, unknown> = {},
   ): void => {
     const raw = purpose === 'contract_pdf' || purpose === 'handover';
+    const policy = UPLOAD_POLICIES[purpose as keyof typeof UPLOAD_POLICIES];
     rows.push({
       publicId,
       assetId: null,
       resourceType: raw ? 'raw' : 'image',
-      deliveryType: raw ? 'authenticated' : 'upload',
+      deliveryType: policy?.deliveryType ?? (raw ? 'authenticated' : 'upload'),
       format: raw ? 'pdf' : 'jpg',
       mimeType: raw ? 'application/pdf' : 'image/jpeg',
       bytes: faker.number.int({ min: 20_000, max: 2_000_000 }),
@@ -227,10 +229,10 @@ const seedMedia = async (users: SeedUser[]): Promise<MediaPools> => {
     'bank_qr',
   ];
   for (const purpose of purposes) {
-    addMedia(`seed-core-${purpose}`, purpose, 'pending');
+    addMedia(`seed-core-${purpose}`, purpose, 'attached');
   }
 
-  for (const status of ['verifying', 'uploaded', 'attached', 'delete_pending', 'deleted', 'failed']) {
+  for (const status of ['pending', 'verifying', 'uploaded', 'attached', 'delete_pending', 'deleted', 'failed']) {
     addMedia(`seed-status-${status}`, 'house', status);
   }
 
@@ -241,14 +243,14 @@ const seedMedia = async (users: SeedUser[]): Promise<MediaPools> => {
 
   const kycUploaders = uploaders.filter((user) => user.kind === 'landlord');
   for (let index = 0; index < 40; index += 1) {
-    addMedia(`seed-kyc-${index}`, 'kyc', 'pending', {
+    addMedia(`seed-kyc-${index}`, 'kyc', 'attached', {
       uploadedBy: (kycUploaders[index % Math.max(1, kycUploaders.length)] ?? pick(uploaders)).id,
     });
   }
 
   const avatarUsers = uploaders.slice(0, 20);
   for (let index = 0; index < avatarUsers.length; index += 1) {
-    addMedia(`seed-avatar-${index}`, 'avatar', 'pending', {
+    addMedia(`seed-avatar-${index}`, 'avatar', 'attached', {
       uploadedBy: avatarUsers[index]?.id ?? null,
     });
   }
@@ -308,13 +310,13 @@ const seedMedia = async (users: SeedUser[]): Promise<MediaPools> => {
   const roomImage = byPublicId.get('seed-core-room');
   if (houseImage !== undefined) {
     for (let index = 0; index < 120; index += 1) {
-      addMedia(`seed-house-${index}`, 'house', 'pending');
+      addMedia(`seed-house-${index}`, 'house', 'attached');
     }
     pool.house.push(houseImage);
   }
   if (roomImage !== undefined) {
     for (let index = 0; index < 120; index += 1) {
-      addMedia(`seed-room-${index}`, 'room', 'pending');
+      addMedia(`seed-room-${index}`, 'room', 'attached');
     }
     pool.room.push(roomImage);
   }
@@ -436,13 +438,22 @@ const seedBankAccounts = async (
   });
 
   const landlords = users.filter((user) => user.kind === 'landlord');
+  const landlordBanks: ReadonlyArray<{ name: string; bin: string }> = [
+    { name: 'Vietcombank', bin: '970436' },
+    { name: 'BIDV', bin: '970418' },
+    { name: 'Techcombank', bin: '970407' },
+    { name: 'MB Bank', bin: '970422' },
+    { name: 'ACB', bin: '970416' },
+    { name: 'Sacombank', bin: '970403' },
+  ];
   landlords.forEach((landlord, index) => {
     const number = String(10_000_000_000 + index);
+    const bank = landlordBanks[index % landlordBanks.length]!;
     rows.push({
       ownerType: 'landlord',
       userId: landlord.id,
-      bankName: pick(['Vietcombank', 'BIDV', 'Techcombank', 'MB Bank', 'ACB', 'Sacombank']),
-      bankBin: pick(['970436', '970418', '970407', '970422', '970416', '970403']),
+      bankName: bank.name,
+      bankBin: bank.bin,
       accountNumber: bankAccountCipher.encrypt(number),
       accountNumberHash: bankAccountCipher.blindIndex(number),
       accountHolder: landlord.fullName

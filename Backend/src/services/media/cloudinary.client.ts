@@ -179,6 +179,10 @@ export const destroyCloudinaryAsset = async (
     'publicId' | 'format' | 'resourceType' | 'deliveryType'
   >,
 ): Promise<void> => {
+  if (media.publicId.startsWith('seed-')) {
+    return;
+  }
+
   ensureConfigured();
 
   const candidates =
@@ -212,7 +216,7 @@ export const destroyCloudinaryAsset = async (
 type MediaUrlAsset = Pick<
   MediaAssetAttributes,
   'publicId' | 'format' | 'resourceType' | 'deliveryType'
->;
+> & { purpose?: string | null };
 
 export interface MediaUrlResult {
   url: string;
@@ -224,10 +228,23 @@ const deliveryName = (media: MediaUrlAsset): string =>
     ? media.publicId
     : `${media.publicId}.${media.format}`;
 
+const isSeedPlaceholder = (publicId: string): boolean => publicId.startsWith('seed-');
+
+const seedPlaceholderUrl = (media: MediaUrlAsset): string => {
+  const seed = encodeURIComponent(media.publicId);
+  return media.purpose === 'avatar'
+    ? `https://picsum.photos/seed/${seed}/256/256`
+    : `https://picsum.photos/seed/${seed}/960/720`;
+};
+
 export const buildMediaUrlWithExpiry = (
   media: MediaUrlAsset,
   ttlSeconds = env.upload.signedUrlTtlSeconds,
 ): MediaUrlResult => {
+  if (isSeedPlaceholder(media.publicId) && media.resourceType !== 'raw') {
+    return { url: seedPlaceholderUrl(media), expiresAt: null };
+  }
+
   ensureConfigured();
 
   if (media.deliveryType === 'upload') {

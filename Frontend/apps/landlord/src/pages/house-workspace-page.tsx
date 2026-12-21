@@ -80,15 +80,15 @@ export function HouseWorkspacePage() {
 
   const setTab = (next: HouseTabValue) => {
     const updated = new URLSearchParams(searchParams);
-    if (next === "overview") updated.delete("tab");
-    else updated.set("tab", next);
+    updated.delete("tab");
     const search = updated.toString();
+    const pathname =
+      next === "overview" ? `/houses/${houseId}` : `/houses/${houseId}/${next}`;
     navigate(
       {
-        pathname: `/houses/${houseId}`,
+        pathname,
         search: search === "" ? "" : `?${search}`,
       },
-      { replace: true },
     );
   };
 

@@ -4,7 +4,7 @@ import { AppSetting, Bill, Contract } from '../models';
 import * as repository from '../repositories/billing.repository';
 import { getVietnamTimeParts } from '../utils/dateTime';
 import { logger } from '../utils/logger';
-import { formatMoney, toMoney } from '../utils/money';
+import { formatMoney, formatVnd, toMoney } from '../utils/money';
 import { withTransactionRetry } from '../utils/transaction';
 import { recordActivity } from './activityLog.service';
 import { generateMonthlyBills } from './bill.service';
@@ -153,7 +153,7 @@ export const markOverdueBills = async (now = new Date()): Promise<number> => {
           await notifyTenant(
             bill.id,
             'Hóa đơn quá hạn',
-            `Hóa đơn đã quá hạn thanh toán và được cộng phí trễ hạn ${formatMoney(lateFee)}.`,
+            `Hóa đơn đã quá hạn thanh toán và được cộng phí trễ hạn ${formatVnd(lateFee)}.`,
             { transaction },
           );
 

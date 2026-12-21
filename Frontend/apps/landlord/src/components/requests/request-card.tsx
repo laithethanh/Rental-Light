@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import {
   displayOrDash,
+  formatDateValue,
   formatDateTimeValue,
   formatRelative,
   getInitials,
@@ -120,7 +121,7 @@ export function RequestCard({
                   Dự kiến vào:{" "}
                   {request.expectedMoveInDate === null
                     ? "Chưa chọn"
-                    : formatDateTimeValue(request.expectedMoveInDate)}
+                    : formatDateValue(request.expectedMoveInDate)}
                 </span>
               </div>
 

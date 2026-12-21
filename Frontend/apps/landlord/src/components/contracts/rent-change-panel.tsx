@@ -1,5 +1,5 @@
 import type { ContractDetail, ContractRentChange } from "@repo/types";
-import { Button, Modal, Textarea, TextField, toast } from "@repo/ui";
+import { Button, DateField, Modal, Textarea, TextField, toast } from "@repo/ui";
 import { ArrowRight, ArrowUpRight, History, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getActionErrorMessage } from "../../lib/errors";
@@ -190,7 +190,7 @@ export function RentChangeDialog({
             onClick={() => onOpenChange(false)}
             disabled={actions.createRentChange.isPending}
           >
-            Huỷ
+            Hủy
           </Button>
           <Button
             onClick={() => void submit()}
@@ -221,11 +221,10 @@ export function RentChangeDialog({
           required
           hint={newRent === "" ? undefined : formatVnd(newRent)}
         />
-        <TextField
+        <DateField
           label="Áp dụng từ ngày"
-          type="date"
           value={effectiveFrom}
-          onChange={(event) => setEffectiveFrom(event.target.value)}
+          onChange={setEffectiveFrom}
           required
         />
         <Textarea

@@ -117,7 +117,7 @@ function PaymentsContent({
       <PageHeader
         breadcrumbs={[
           { label: "Nhà trọ", to: "/houses" },
-          { label: houseName, to: `/houses/${houseId}?tab=overview` },
+          { label: houseName, to: `/houses/${houseId}` },
           { label: "Thanh toán" },
         ]}
         title="Thanh toán"

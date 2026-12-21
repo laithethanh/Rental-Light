@@ -287,7 +287,7 @@ function ContractEditForm({ contract }: { contract: ContractDetail }) {
               Lưu thay đổi
             </Button>
             <Button variant="ghost" fullWidth onClick={() => navigate(backPath)}>
-              Huỷ
+              Hủy
             </Button>
           </div>
         </aside>

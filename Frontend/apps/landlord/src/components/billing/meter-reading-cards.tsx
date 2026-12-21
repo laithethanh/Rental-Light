@@ -74,14 +74,19 @@ export function MeterReadingCards({
             <div className="mt-3 grid grid-cols-2 gap-2.5">
               <label className="block">
                 <span className="mb-1 block text-[11px] font-medium text-muted-foreground">
-                  Chỉ số cũ
+                  Chỉ số cũ{draft.oldValueLocked ? " (kỳ trước)" : ""}
                 </span>
                 <input
                   aria-label={`Chỉ số cũ phòng ${draft.roomNumber}`}
                   inputMode="decimal"
                   className={inputClass}
                   value={draft.oldValue}
-                  disabled={disabled}
+                  disabled={disabled || draft.oldValueLocked}
+                  title={
+                    draft.oldValueLocked
+                      ? "Chỉ số cũ được lấy từ kỳ trước, không thể sửa."
+                      : undefined
+                  }
                   placeholder="0"
                   onChange={(event) =>
                     onPatch(draft.roomId, { oldValue: event.target.value })
@@ -95,7 +100,17 @@ export function MeterReadingCards({
                 <input
                   aria-label={`Chỉ số mới phòng ${draft.roomNumber}`}
                   inputMode="decimal"
-                  className={inputClass}
+                  aria-invalid={draft.error !== null}
+                  aria-describedby={
+                    draft.error !== null
+                      ? `reading-card-error-${draft.roomId}`
+                      : undefined
+                  }
+                  className={cn(
+                    inputClass,
+                    draft.error !== null &&
+                      "border-destructive focus-visible:border-destructive",
+                  )}
                   value={draft.newValue}
                   disabled={disabled}
                   placeholder="0"
@@ -103,6 +118,14 @@ export function MeterReadingCards({
                     onPatch(draft.roomId, { newValue: event.target.value })
                   }
                 />
+                {draft.error !== null ? (
+                  <span
+                    id={`reading-card-error-${draft.roomId}`}
+                    className="mt-1 block text-xs leading-snug text-destructive"
+                  >
+                    {draft.error}
+                  </span>
+                ) : null}
               </label>
             </div>
 
@@ -154,12 +177,6 @@ export function MeterReadingCards({
                 }
               />
             </div>
-
-            {draft.error !== null ? (
-              <p className="mt-2 text-xs leading-snug text-destructive">
-                {draft.error}
-              </p>
-            ) : null}
           </li>
         );
       })}

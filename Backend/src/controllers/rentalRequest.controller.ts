@@ -57,6 +57,19 @@ export const listHouseRentalRequests = async (
   ApiResponse.success(res, result, 'Lấy danh sách lịch xem phòng thành công.', 200);
 };
 
+export const getHouseRentalRequestCounts = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const query = req.validatedQuery as z.infer<typeof listHouseRentalRequestsQuerySchema>;
+  const counts = await rentalRequestService.getHouseRentalRequestCounts(
+    numberParam(req, 'houseId'),
+    query,
+  );
+
+  ApiResponse.success(res, { counts }, 'Lấy số lượng yêu cầu theo trạng thái thành công.', 200);
+};
+
 export const cancelRentalRequest = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
   const result = await rentalRequestService.cancelRentalRequest(

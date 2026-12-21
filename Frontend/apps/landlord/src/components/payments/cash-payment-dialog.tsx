@@ -1,6 +1,6 @@
 import type { Payment } from "@repo/types";
 import { formatMoney } from "@repo/formatters";
-import { Button, Modal, Textarea, TextField } from "@repo/ui";
+import { Button, Modal, MoneyInput, Textarea } from "@repo/ui";
 import { Select } from "../ui/select";
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -33,16 +33,6 @@ export interface CashPaymentDialogProps {
   } | null;
   onSuccess?: (payment: Payment) => void;
 }
-
-const sanitizeAmountInput = (value: string): string => {
-  const cleaned = value.replace(/,/g, ".").replace(/[^\d.]/g, "");
-  const [integerPart = "", ...fractionParts] = cleaned.split(".");
-  const integer = integerPart.slice(0, 15);
-  const fraction = fractionParts.join("").slice(0, 2);
-  if (integer === "" && fraction === "") return "";
-  if (fraction === "") return cleaned.includes(".") ? `${integer}.` : integer;
-  return `${integer}.${fraction}`;
-};
 
 export function CashPaymentDialog({
   open,
@@ -113,7 +103,7 @@ export function CashPaymentDialog({
   }, [bill, openBillsQuery.data, selectedBillId]);
 
   const handleAmountChange = (value: string) => {
-    setAmount(sanitizeAmountInput(value));
+    setAmount(value);
     setError(null);
     setIdempotencyKey(createIdempotencyKey());
   };
@@ -262,12 +252,11 @@ export function CashPaymentDialog({
           </dl>
         ) : null}
 
-        <TextField
+        <MoneyInput
           label="Số tiền thu"
           required
-          inputMode="decimal"
           value={amount}
-          onChange={(event) => handleAmountChange(event.target.value)}
+          onValueChange={handleAmountChange}
           disabled={busy || target === null}
           error={error ?? undefined}
           hint={
@@ -287,9 +276,7 @@ export function CashPaymentDialog({
               </button>
             ) : null
           }
-          rightSlot={
-            <span className="pr-2 text-xs text-muted-foreground">đ</span>
-          }
+          currencySymbol="đ"
         />
 
         <Textarea

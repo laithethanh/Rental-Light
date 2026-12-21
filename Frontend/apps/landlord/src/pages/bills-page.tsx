@@ -6,9 +6,10 @@ import {
   RotateCcw,
   ShieldAlert,
   Sparkles,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AdhocBillDialog } from "../components/billing/adhoc-bill-dialog";
 import { BillCard } from "../components/billing/bill-card";
 import { BillEditDialog } from "../components/billing/bill-edit-dialog";
@@ -110,8 +111,23 @@ function BillsContent({
 }: BillsContentProps) {
   const now = new Date();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const permissions = usePermissions();
   const canManage = permissions.has(PERMISSION_CODES.BILL_MANAGE);
+
+  const contractIdParam = Number(searchParams.get("contractId"));
+  const contractId =
+    Number.isInteger(contractIdParam) && contractIdParam > 0
+      ? contractIdParam
+      : null;
+  const contractCode = searchParams.get("contractCode");
+
+  const clearContractFilter = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("contractId");
+    next.delete("contractCode");
+    setSearchParams(next, { replace: true });
+  };
 
   const [status, setStatus] = useState<BillStatus | "all">("all");
   const [month, setMonth] = useState<number | null>(null);
@@ -127,14 +143,23 @@ function BillsContent({
   const filters = useMemo(
     () => ({
       ...(status === "all" ? {} : { status }),
+      ...(contractId === null ? {} : { contractId }),
       ...(month === null ? {} : { month }),
       ...(year === null ? {} : { year }),
     }),
-    [month, status, year],
+    [contractId, month, status, year],
   );
 
   const billsQuery = useHouseBills(houseId, filters);
   const { issueBill, issueSelected } = useBillActions(houseId);
+
+  useEffect(() => {
+    if (searchParams.get("action") !== "create") return;
+    if (canManage) setGenerateOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("action");
+    setSearchParams(next, { replace: true });
+  }, [canManage, searchParams, setSearchParams]);
 
   const bills = useMemo(
     () => (billsQuery.data?.pages ?? []).flatMap((page) => page.data),
@@ -168,12 +193,14 @@ function BillsContent({
   const detailHref = (billId: number) =>
     isHouseScoped ? `/houses/${houseId}/bills/${billId}` : `/bills/${billId}`;
 
-  const hasFilters = status !== "all" || month !== null || year !== null;
+  const hasFilters =
+    status !== "all" || month !== null || year !== null || contractId !== null;
 
   const resetFilters = () => {
     setStatus("all");
     setMonth(null);
     setYear(null);
+    if (contractId !== null) clearContractFilter();
   };
 
   return (
@@ -183,7 +210,7 @@ function BillsContent({
           isHouseScoped
             ? [
                 { label: "Nhà trọ", to: "/houses" },
-                { label: houseName, to: `/houses/${houseId}?tab=overview` },
+                { label: houseName, to: `/houses/${houseId}` },
                 { label: "Hóa đơn" },
               ]
             : [
@@ -276,6 +303,17 @@ function BillsContent({
           ]}
         />
 
+        {contractId !== null ? (
+          <button
+            type="button"
+            onClick={clearContractFilter}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+          >
+            Hợp đồng {contractCode ?? `#${contractId}`}
+            <X className="size-3.5" strokeWidth={2} aria-hidden />
+          </button>
+        ) : null}
+
         {hasFilters ? (
           <Button
             size="sm"
@@ -341,6 +379,7 @@ function BillsContent({
                   bill={bill}
                   detailHref={detailHref(bill.id)}
                   showHouse={!isHouseScoped}
+                  highlighted={contractId !== null && bill.contractId === contractId}
                   selected={selectedIds.includes(bill.id)}
                   onSelectChange={canManage ? toggleSelected : undefined}
                   onIssue={canManage ? setIssueTarget : undefined}

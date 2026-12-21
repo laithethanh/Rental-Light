@@ -61,7 +61,7 @@ export function ReceivableCard({
 
       <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
         <Link
-          to={`/houses/${houseId}/bills`}
+          to={`/houses/${houseId}/bills?contractId=${item.contractId}&contractCode=${encodeURIComponent(item.contractCode)}`}
           className="inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
         >
           <FileText className="size-4" strokeWidth={1.9} aria-hidden />

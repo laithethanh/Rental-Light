@@ -82,12 +82,16 @@ export function BankAccountFormDialog({
 
     setQrFiles([]);
 
-    const matched = account?.bankBin
-      ? findBankByBin(account.bankBin)
-      : VN_BANKS.find(
-          (bank) =>
-            bank.name === account?.bankName || bank.shortName === account?.bankName,
-        );
+    const matched =
+      account === null
+        ? undefined
+        : (VN_BANKS.find(
+            (bank) =>
+              bank.name === account.bankName || bank.shortName === account.bankName,
+          ) ??
+          (account.bankBin !== null
+            ? findBankByBin(account.bankBin)
+            : undefined));
 
     form.reset({
       bankBin: matched?.bin ?? (account !== null ? CUSTOM_BIN : ""),

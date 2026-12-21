@@ -10,6 +10,7 @@ import { useNavigate } from "react-router-dom";
 import { usePermissions } from "@repo/ui/vite";
 import { cn } from "../../lib/cn";
 import { useHouseContext } from "../../lib/house-context";
+import { useHouseWritable } from "../../hooks/use-house-writable";
 import { PERMISSION_CODES } from "@repo/types";
 import { useDropdown } from "./use-dropdown";
 
@@ -34,21 +35,21 @@ const ACTIONS: readonly QuickAction[] = [
     icon: DoorOpen,
     permission: PERMISSION_CODES.ROOM_MANAGE,
     requiresHouse: true,
-    href: (houseId) => `/houses/${houseId ?? ""}/rooms`,
+    href: (houseId) => `/houses/${houseId ?? ""}/rooms?action=create`,
   },
   {
     label: "Tạo hợp đồng",
     icon: FileSignature,
     permission: PERMISSION_CODES.CONTRACT_MANAGE,
     requiresHouse: true,
-    href: (houseId) => `/houses/${houseId ?? ""}/contracts`,
+    href: (houseId) => `/houses/${houseId ?? ""}/contracts/new`,
   },
   {
     label: "Tạo hóa đơn",
     icon: ReceiptText,
     permission: PERMISSION_CODES.BILL_MANAGE,
     requiresHouse: true,
-    href: (houseId) => `/houses/${houseId ?? ""}/bills`,
+    href: (houseId) => `/houses/${houseId ?? ""}/bills?action=create`,
   },
 ];
 
@@ -56,6 +57,7 @@ export function QuickActions() {
   const navigate = useNavigate();
   const { selectedHouseId } = useHouseContext();
   const { has, isLoading } = usePermissions();
+  const houseWritable = useHouseWritable(selectedHouseId);
   const { open, toggle, close, containerRef } = useDropdown<HTMLDivElement>();
 
   return (
@@ -83,14 +85,18 @@ export function QuickActions() {
           {ACTIONS.map((action) => {
             const missingHouse = action.requiresHouse && selectedHouseId === null;
             const missingPermission = !isLoading && !has(action.permission);
-            const disabled = isLoading || missingHouse || missingPermission;
+            const houseLocked = action.requiresHouse && houseWritable.locked;
+            const disabled =
+              isLoading || missingHouse || missingPermission || houseLocked;
             const disabledReason = isLoading
               ? "Đang tải quyền..."
               : missingPermission
                 ? "Bạn không có quyền thực hiện thao tác này."
                 : missingHouse
                   ? "Chọn nhà trước khi thực hiện."
-                  : undefined;
+                  : houseLocked
+                    ? "Gói quản lý của nhà đang bị khóa. Thanh toán để tiếp tục."
+                    : undefined;
             const Icon = action.icon;
 
             return (

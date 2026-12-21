@@ -773,18 +773,29 @@ export const createRoom = async (actorId: number, houseId: number, input: Create
 export const getRoomDetail = async (roomId: number) => {
   const room = await repository.getRoom(roomId);
   if (room === null) throw appError('ROOM_NOT_FOUND');
-  const [images, amenities, assets, services] = await Promise.all([
+  const [images, amenities, assets, assignments] = await Promise.all([
     repository.listRoomImages(roomId),
     repository.listRoomAmenities(roomId),
     repository.listRoomAssets(roomId),
     repository.listRoomServices(roomId),
   ]);
+  const plainAssignments = assignments.map((item) => plain<Record<string, unknown>>(item));
+  const services = plainAssignments.length === 0
+    ? []
+    : await repository.getServicesByIds(plainAssignments.map((item) => Number(item.serviceId)));
+  const serviceById = new Map(services.map((item) => {
+    const service = plain<Record<string, unknown>>(item);
+    return [Number(service.id), service] as const;
+  }));
   return {
     room: plain<Record<string, unknown>>(room),
     images: await toImages(plain<Array<{ id: number; mediaId: number; isPrimary: boolean; sortOrder: number }>>(images)),
     amenities: amenities.map((item) => plain<Record<string, unknown>>(item)),
     assets: assets.map((item) => plain<Record<string, unknown>>(item)),
-    services: services.map((item) => plain<Record<string, unknown>>(item)),
+    services: plainAssignments.map((assignment) => ({
+      ...assignment,
+      service: serviceById.get(Number(assignment.serviceId)) ?? null,
+    })),
   };
 };
 

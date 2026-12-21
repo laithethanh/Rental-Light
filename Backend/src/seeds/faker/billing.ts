@@ -157,11 +157,19 @@ const seedBills = async (
     landlordId: number;
     month: number;
     year: number;
+    billType: string;
+    roomAmount: string;
+    serviceAmount: string;
+    otherAmount: string;
+    discountAmount: string;
+    lateFee: string;
     totalAmount: string;
     paidAmount: string;
     status: string;
   }>(
-    `SELECT id, billCode, contractId, landlordId, month, year, totalAmount, paidAmount, status
+    `SELECT id, billCode, contractId, landlordId, month, year, billType,
+            roomAmount, serviceAmount, otherAmount, discountAmount, lateFee,
+            totalAmount, paidAmount, status
        FROM bills ORDER BY id ASC`,
     { type: QueryTypes.SELECT },
   );
@@ -174,6 +182,12 @@ const seedBills = async (
     landlordId: Number(row.landlordId),
     month: Number(row.month),
     year: Number(row.year),
+    billType: row.billType,
+    roomAmount: row.roomAmount,
+    serviceAmount: row.serviceAmount,
+    otherAmount: row.otherAmount,
+    discountAmount: row.discountAmount,
+    lateFee: row.lateFee,
     totalAmount: row.totalAmount,
     paidAmount: row.paidAmount,
     status: row.status,
@@ -182,16 +196,23 @@ const seedBills = async (
   const detailRows: Array<Record<string, unknown>> = [];
   const usageRows: Array<Record<string, unknown>> = [];
 
-  seedRows.forEach((bill, index) => {
+  seedRows.forEach((bill) => {
     const contract = contractById.get(bill.contractId);
     const houseId = contract === undefined ? undefined : houseByRoom.get(contract.roomId);
     const houseServices = property.services.filter((service) => service.houseId === houseId);
     const electric = houseServices.find((service) => service.name === 'Điện');
     const water = houseServices.find((service) => service.name === 'Nước');
-    const extraType = ['other', 'discount', 'prorate', 'penalty'][index % 4] ?? 'other';
-    const roomAmount = fixedMoney(contract?.monthlyRent ?? '0');
-    const serviceAmount = fixedMoney(new Decimal(roomAmount).times(0.1));
-    const serviceHalf = fixedMoney(new Decimal(serviceAmount).div(2));
+    const roomAmount = new Decimal(bill.roomAmount);
+    const serviceAmount = new Decimal(bill.serviceAmount);
+    const otherAmount = new Decimal(bill.otherAmount);
+    const discountAmount = new Decimal(bill.discountAmount);
+    const lateFee = new Decimal(bill.lateFee);
+
+    const splitProrate = bill.billType === 'first' && roomAmount.greaterThan(0);
+    const prorateAmount = splitProrate
+      ? new Decimal(fixedMoney(roomAmount.times(0.3)))
+      : new Decimal(0);
+    const baseRoomAmount = roomAmount.minus(prorateAmount);
 
     detailRows.push({
       billId: bill.id,
@@ -202,9 +223,27 @@ const seedBills = async (
       newValue: null,
       quantity: '1.00',
       unit: 'tháng',
-      unitPrice: roomAmount,
-      subTotal: roomAmount,
+      unitPrice: fixedMoney(baseRoomAmount),
+      subTotal: fixedMoney(baseRoomAmount),
     });
+
+    if (splitProrate) {
+      detailRows.push({
+        billId: bill.id,
+        itemType: 'prorate',
+        serviceId: null,
+        description: 'Tiền phòng những ngày đầu kỳ',
+        oldValue: null,
+        newValue: null,
+        quantity: '1.00',
+        unit: 'kỳ',
+        unitPrice: fixedMoney(prorateAmount),
+        subTotal: fixedMoney(prorateAmount),
+      });
+    }
+
+    const electricAmount = new Decimal(fixedMoney(serviceAmount.div(2)));
+    const waterAmount = serviceAmount.minus(electricAmount);
 
     detailRows.push({
       billId: bill.id,
@@ -215,8 +254,8 @@ const seedBills = async (
       newValue: '1320.00',
       quantity: '1.00',
       unit: 'kỳ',
-      unitPrice: serviceHalf,
-      subTotal: serviceHalf,
+      unitPrice: fixedMoney(electricAmount),
+      subTotal: fixedMoney(electricAmount),
     });
 
     detailRows.push({
@@ -228,31 +267,55 @@ const seedBills = async (
       newValue: '85.00',
       quantity: '1.00',
       unit: 'kỳ',
-      unitPrice: serviceHalf,
-      subTotal: serviceHalf,
+      unitPrice: fixedMoney(waterAmount),
+      subTotal: fixedMoney(waterAmount),
     });
 
-    detailRows.push({
-      billId: bill.id,
-      itemType: extraType,
-      serviceId: null,
-      description:
-        extraType === 'discount'
-          ? 'Giảm giá khách hàng thân thiết'
-          : extraType === 'penalty'
-            ? 'Phí chậm thanh toán'
-            : extraType === 'prorate'
-              ? 'Điều chỉnh theo ngày ở'
-              : 'Phí khác',
-      oldValue: null,
-      newValue: null,
-      quantity: '1.00',
-      unit: null,
-      unitPrice:
-        extraType === 'discount' ? '-10000.00' : extraType === 'penalty' ? '25000.00' : '20000.00',
-      subTotal:
-        extraType === 'discount' ? '-10000.00' : extraType === 'penalty' ? '25000.00' : '20000.00',
-    });
+    if (otherAmount.greaterThan(0)) {
+      detailRows.push({
+        billId: bill.id,
+        itemType: 'other',
+        serviceId: null,
+        description: 'Phí khác',
+        oldValue: null,
+        newValue: null,
+        quantity: '1.00',
+        unit: null,
+        unitPrice: fixedMoney(otherAmount),
+        subTotal: fixedMoney(otherAmount),
+      });
+    }
+
+    if (discountAmount.greaterThan(0)) {
+      detailRows.push({
+        billId: bill.id,
+        itemType: 'discount',
+        serviceId: null,
+        description: 'Giảm giá khách hàng thân thiết',
+        oldValue: null,
+        newValue: null,
+        quantity: '1.00',
+        unit: null,
+        unitPrice: fixedMoney(discountAmount.negated()),
+        subTotal: fixedMoney(discountAmount.negated()),
+      });
+    }
+
+    if (lateFee.greaterThan(0)) {
+      detailRows.push({
+        billId: bill.id,
+        itemType: 'penalty',
+        serviceId: null,
+        description: 'Phạt chậm thanh toán',
+        oldValue: null,
+        newValue: null,
+        quantity: '1.00',
+        unit: null,
+        unitPrice: fixedMoney(lateFee),
+        subTotal: fixedMoney(lateFee),
+      });
+    }
+
 
     if (electric !== undefined && water !== undefined && contract !== undefined) {
       usageRows.push({

@@ -82,9 +82,9 @@ export function ImageViewer({
     };
   }, [open, onOpenChange, goTo, activeIndex]);
 
-  if (!open || count === 0 || typeof document === "undefined") return null;
+  if (!open || typeof document === "undefined") return null;
 
-  const current = images[activeIndex];
+  const current = count === 0 ? undefined : images[activeIndex];
 
   return createPortal(
     <div
@@ -117,7 +117,12 @@ export function ImageViewer({
           if (event.target === event.currentTarget) onOpenChange(false);
         }}
       >
-        {current !== undefined ? (
+        {count === 0 ? (
+          <div className="flex flex-col items-center gap-2 text-center text-white/70">
+            <ImageOff className="size-10" aria-hidden />
+            <p className="text-sm">Chưa có ảnh để xem.</p>
+          </div>
+        ) : current !== undefined ? (
           <figure className="flex max-h-full min-h-0 max-w-full flex-col items-center gap-3">
             {current.url.trim() !== "" ? (
               <img

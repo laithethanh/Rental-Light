@@ -586,7 +586,7 @@ function ServiceRow({
   removing: boolean;
 }) {
   const queryClient = useQueryClient();
-  const service: Service | null = assignment.service;
+  const service: Service | null = assignment.service ?? null;
   const [quantity, setQuantity] = useState(assignment.quantity);
   const [customPrice, setCustomPrice] = useState(assignment.customPrice ?? "");
 
@@ -629,7 +629,7 @@ function ServiceRow({
             {service?.name ?? `Dịch vụ #${assignment.serviceId}`}
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
-            {service !== null ? (
+            {service != null ? (
               <>
                 <span>{SERVICE_CALC_TYPE_LABEL[service.calcType]}</span>
                 <span aria-hidden>·</span>

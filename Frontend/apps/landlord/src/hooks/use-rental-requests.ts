@@ -11,7 +11,6 @@ import { landlordRentalRequestApi } from "../lib/lease-api";
 import { queryKeys } from "../lib/query-keys";
 
 const PAGE_SIZE = 20;
-const COUNT_LIMIT = 50;
 
 export interface RentalRequestListFilters {
   status?: RentalRequestStatus;
@@ -46,22 +45,24 @@ export function useHouseRentalRequests(
   });
 }
 
-export function usePendingRentalRequestCount(houseId: number | null) {
+export function useHouseRentalRequestCounts(
+  houseId: number | null,
+  filters: Pick<RentalRequestListFilters, "from" | "to"> = {},
+) {
   const enabled = houseId !== null && houseId > 0;
 
   return useQuery({
-    queryKey: queryKeys.houseRentalRequestCount(houseId ?? 0),
+    queryKey: queryKeys.houseRentalRequestCounts(houseId ?? 0, {
+      from: filters.from,
+      to: filters.to,
+    }),
     queryFn: () =>
-      landlordRentalRequestApi.list(houseId as number, {
-        status: "pending",
-        limit: COUNT_LIMIT,
+      landlordRentalRequestApi.counts(houseId as number, {
+        from: filters.from,
+        to: filters.to,
       }),
     enabled,
-    staleTime: 30_000,
-    select: (page) => ({
-      count: page.items.length,
-      hasMore: page.nextCursor !== null,
-    }),
+    staleTime: 15_000,
   });
 }
 

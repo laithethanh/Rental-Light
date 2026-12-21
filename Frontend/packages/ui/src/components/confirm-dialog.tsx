@@ -12,6 +12,7 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   variant?: "primary" | "destructive";
   loading?: boolean;
+  confirmDisabled?: boolean;
   onConfirm: () => void | Promise<void>;
   children?: ReactNode;
 }
@@ -25,6 +26,7 @@ export function ConfirmDialog({
   cancelLabel = "Hủy",
   variant = "primary",
   loading = false,
+  confirmDisabled = false,
   onConfirm,
   children,
 }: ConfirmDialogProps) {
@@ -32,7 +34,7 @@ export function ConfirmDialog({
   const busy = loading || submitting;
 
   const handleConfirm = async () => {
-    if (busy) return;
+    if (busy || confirmDisabled) return;
     setSubmitting(true);
     try {
       await onConfirm();
@@ -77,6 +79,7 @@ export function ConfirmDialog({
             variant={variant}
             size="md"
             loading={busy}
+            disabled={confirmDisabled}
             onClick={() => void handleConfirm()}
           >
             {confirmLabel}

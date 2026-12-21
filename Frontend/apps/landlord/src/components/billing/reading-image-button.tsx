@@ -63,7 +63,13 @@ export function ReadingImageButton({
         <div className="group relative">
           <button
             type="button"
-            onClick={() => setViewerOpen(true)}
+            onClick={() => {
+              if (signed?.url !== undefined && signed.url.trim() !== "") {
+                setViewerOpen(true);
+              } else {
+                toast.info("Chưa có ảnh chỉ số để xem.");
+              }
+            }}
             className="block size-9 overflow-hidden rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Xem ảnh chỉ số"
           >

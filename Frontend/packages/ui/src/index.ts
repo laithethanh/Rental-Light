@@ -11,6 +11,10 @@ export {
   type IconButtonVariant,
 } from "./components/icon-button";
 export {
+  DateField,
+  type DateFieldProps,
+} from "./components/date-field";
+export {
   MoneyInput,
   formatMoneyInputDisplay,
   type MoneyInputProps,

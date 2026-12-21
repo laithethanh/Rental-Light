@@ -1,5 +1,5 @@
 import type { ContractDetail } from "@repo/types";
-import { Textarea, TextField } from "@repo/ui";
+import { DateField, Textarea, TextField } from "@repo/ui";
 import { Select } from "../ui/select";
 import { CalendarRange, Wallet } from "lucide-react";
 import { isMoneyInputValid, multiplyMoney } from "../../lib/money";
@@ -124,20 +124,18 @@ export function ContractTermsFields({
   return (
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
+        <DateField
           label="Ngày bắt đầu"
-          type="date"
           value={values.startDate}
-          onChange={(event) => onChange("startDate", event.target.value)}
+          onChange={(value) => onChange("startDate", value)}
           error={errors.startDate}
           required
           disabled={disabled}
         />
-        <TextField
+        <DateField
           label="Ngày kết thúc"
-          type="date"
           value={values.endDate}
-          onChange={(event) => onChange("endDate", event.target.value)}
+          onChange={(value) => onChange("endDate", value)}
           error={errors.endDate}
           hint="Để trống nếu hợp đồng không thời hạn."
           disabled={disabled}

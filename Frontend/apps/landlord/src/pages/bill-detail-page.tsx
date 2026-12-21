@@ -29,6 +29,7 @@ import {
   BILL_TONE,
   BILL_TYPE_LABEL,
   billRemaining,
+  summarizeBillDetails,
 } from "../lib/billing";
 import { PERMISSION_CODES } from "@repo/types";
 import { cn } from "../lib/cn";
@@ -64,7 +65,9 @@ export function BillDetailPage() {
     if (!printRequested || bill === undefined || printedRef.current) return;
     printedRef.current = true;
     setSearchParams({}, { replace: true });
-    requestAnimationFrame(() => window.print());
+    if (bill.status !== "canceled") {
+      requestAnimationFrame(() => window.print());
+    }
   }, [bill, printRequested, setSearchParams]);
 
   const remaining = useMemo(
@@ -72,6 +75,7 @@ export function BillDetailPage() {
       bill === undefined ? "0.00" : billRemaining(bill.totalAmount, bill.paidAmount),
     [bill],
   );
+  const isCanceled = bill?.status === "canceled";
 
   if (!permissions.isLoading && !permissions.has(PERMISSION_CODES.BILL_VIEW)) {
     return (
@@ -140,6 +144,14 @@ export function BillDetailPage() {
 
   const detail = detailQuery.data;
   const currentBill = detail.bill;
+  const summary = summarizeBillDetails(detail.details) ?? {
+    roomAmount: currentBill.roomAmount,
+    serviceAmount: currentBill.serviceAmount,
+    otherAmount: currentBill.otherAmount,
+    discountAmount: currentBill.discountAmount,
+    lateFee: currentBill.lateFee,
+    totalAmount: currentBill.totalAmount,
+  };
   const canManage = permissions.has(PERMISSION_CODES.BILL_MANAGE);
   const canEdit = canManage && currentBill.status === "draft";
   const canIssue = canManage && currentBill.status === "draft";
@@ -159,7 +171,7 @@ export function BillDetailPage() {
             { label: "Nhà trọ", to: "/houses" },
             {
               label: currentBill.houseName,
-              to: `/houses/${currentBill.houseId}?tab=overview`,
+              to: `/houses/${currentBill.houseId}`,
             },
             {
               label: "Hóa đơn",
@@ -197,13 +209,15 @@ export function BillDetailPage() {
           }
           actions={
             <>
-              <Button
-                variant="outline"
-                leftIcon={<Printer className="size-4" strokeWidth={1.9} aria-hidden />}
-                onClick={() => window.print()}
-              >
-                In hóa đơn
-              </Button>
+              {!isCanceled ? (
+                <Button
+                  variant="outline"
+                  leftIcon={<Printer className="size-4" strokeWidth={1.9} aria-hidden />}
+                  onClick={() => window.print()}
+                >
+                  In hóa đơn
+                </Button>
+              ) : null}
               {canEdit ? (
                 <Button
                   variant="outline"
@@ -261,16 +275,32 @@ export function BillDetailPage() {
           <MetricCard
             label="Còn lại"
             value={
-              <MoneyText
-                value={remaining}
-                tone={
-                  currentBill.status === "overdue" ? "overdue" : "outstanding"
-                }
-              />
+              isCanceled ? (
+                <span className="text-muted-foreground">—</span>
+              ) : (
+                <MoneyText
+                  value={remaining}
+                  tone={
+                    currentBill.status === "overdue"
+                      ? "overdue"
+                      : "outstanding"
+                  }
+                />
+              )
             }
             icon={<Clock className="size-4" strokeWidth={1.9} aria-hidden />}
-            accent={currentBill.status === "overdue" ? "overdue" : "outstanding"}
-            hint={`Hạn thanh toán ${formatDate(currentBill.dueDate)}`}
+            accent={
+              isCanceled
+                ? "neutral"
+                : currentBill.status === "overdue"
+                  ? "overdue"
+                  : "outstanding"
+            }
+            hint={
+              isCanceled
+                ? "Hóa đơn đã hủy, không còn khoản phải thu."
+                : `Hạn thanh toán ${formatDate(currentBill.dueDate)}`
+            }
           />
         </div>
 
@@ -297,11 +327,11 @@ export function BillDetailPage() {
               </h2>
               <dl className="mt-3 space-y-1.5 text-sm">
                 {[
-                  ["Tiền phòng", currentBill.roomAmount],
-                  ["Dịch vụ", currentBill.serviceAmount],
-                  ["Khác", currentBill.otherAmount],
-                  ["Giảm trừ", currentBill.discountAmount],
-                  ["Phạt chậm", currentBill.lateFee],
+                  ["Tiền phòng", summary.roomAmount],
+                  ["Dịch vụ", summary.serviceAmount],
+                  ["Khác", summary.otherAmount],
+                  ["Giảm trừ", summary.discountAmount],
+                  ["Phạt chậm", summary.lateFee],
                 ].map(([label, value]) => (
                   <div
                     key={label}
@@ -318,7 +348,7 @@ export function BillDetailPage() {
                   <dt>Tổng cộng</dt>
                   <dd>
                     <MoneyText
-                      value={currentBill.totalAmount}
+                      value={summary.totalAmount}
                       tone={BILL_TONE[currentBill.status]}
                     />
                   </dd>
@@ -329,10 +359,12 @@ export function BillDetailPage() {
                     {formatMoney(currentBill.paidAmount)}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-4 font-semibold">
-                  <dt>Còn lại</dt>
-                  <dd className="tabular-nums">{formatMoney(remaining)}</dd>
-                </div>
+                {isCanceled ? null : (
+                  <div className="flex items-center justify-between gap-4 font-semibold">
+                    <dt>Còn lại</dt>
+                    <dd className="tabular-nums">{formatMoney(remaining)}</dd>
+                  </div>
+                )}
               </dl>
             </section>
 

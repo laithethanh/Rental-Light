@@ -5,7 +5,7 @@ import { env } from '../config/env';
 import * as orderRepository from '../repositories/listing.repository';
 import * as repository from '../repositories/subscription.repository';
 import { appError } from '../utils/AppError';
-import { formatMoney } from '../utils/money';
+import { formatMoney, formatVnd } from '../utils/money';
 import { logger } from '../utils/logger';
 import { notify } from './notification.service';
 import {
@@ -314,7 +314,7 @@ export const handleVnpayIpn = async (
       locked.landlordId,
       'payment',
       isAdjustment ? 'Đã thanh toán hóa đơn phí quản lý bổ sung' : 'Đã thanh toán phí quản lý',
-      `Đã ghi nhận thanh toán ${formatMoney(invoice.totalAmount)} đ cho hóa đơn kỳ ${invoice.periodStart} - ${invoice.periodEnd}.` +
+      `Đã ghi nhận thanh toán ${formatVnd(invoice.totalAmount)} cho hóa đơn kỳ ${invoice.periodStart} - ${invoice.periodEnd}.` +
         (isAdjustment ? '' : ' Gói quản lý đã hoạt động trở lại.'),
       'subscription_invoice',
       invoice.id,

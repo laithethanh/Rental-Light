@@ -64,7 +64,7 @@ export function UploadSignedDialog({
             onClick={() => onOpenChange(false)}
             disabled={actions.uploadSigned.isPending}
           >
-            Huỷ
+            Hủy
           </Button>
           <Button
             onClick={() => void submit()}

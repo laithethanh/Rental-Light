@@ -1,6 +1,7 @@
 import { Op, Transaction, UniqueConstraintError } from 'sequelize';
 import {
   House,
+  RENTAL_REQUEST_STATUSES,
   RentalRequest,
   Room,
   type HouseAttributes,
@@ -369,11 +370,9 @@ export const listMyRentalRequests = async (
   };
 };
 
-export const listHouseRentalRequests = async (
-  houseId: number,
-  input: HouseRentalRequestListInput,
-): Promise<{ items: HouseRentalRequestView[]; nextCursor: string | null }> => {
-  const cursor = input.cursor === undefined ? undefined : parseCursor(input.cursor);
+const parseAppointmentRange = (
+  input: Pick<HouseRentalRequestListInput, 'from' | 'to'>,
+): { appointmentFrom?: Date; appointmentTo?: Date } => {
   const appointmentFrom =
     input.from === undefined
       ? undefined
@@ -395,6 +394,44 @@ export const listHouseRentalRequests = async (
       details: [{ path: 'from', message: 'Ngày bắt đầu phải trước ngày kết thúc.' }],
     });
   }
+
+  return { appointmentFrom, appointmentTo };
+};
+
+const buildHouseRentalRequestCounts = async (
+  houseId: number,
+  input: Pick<HouseRentalRequestListInput, 'from' | 'to'>,
+): Promise<Record<string, number>> => {
+  const { appointmentFrom, appointmentTo } = parseAppointmentRange(input);
+  const rows = await repository.countRentalRequestsForHouse(houseId, {
+    appointmentFrom,
+    appointmentTo,
+  });
+  const counts: Record<string, number> = { all: 0 };
+
+  for (const status of RENTAL_REQUEST_STATUSES) {
+    counts[status] = 0;
+  }
+  for (const row of rows) {
+    const count = Number(row.count);
+    counts[row.status] = count;
+    counts.all = (counts.all ?? 0) + count;
+  }
+
+  return counts;
+};
+
+export const getHouseRentalRequestCounts = (
+  houseId: number,
+  input: Pick<HouseRentalRequestListInput, 'from' | 'to'>,
+): Promise<Record<string, number>> => buildHouseRentalRequestCounts(houseId, input);
+
+export const listHouseRentalRequests = async (
+  houseId: number,
+  input: HouseRentalRequestListInput,
+): Promise<{ items: HouseRentalRequestView[]; nextCursor: string | null }> => {
+  const cursor = input.cursor === undefined ? undefined : parseCursor(input.cursor);
+  const { appointmentFrom, appointmentTo } = parseAppointmentRange(input);
 
   const rows = await repository.listRentalRequestsForHouse(houseId, {
     cursor,

@@ -46,6 +46,17 @@ export function useHouseDeposits(
   });
 }
 
+export function useHouseDepositCounts(houseId: number | null) {
+  const enabled = houseId !== null && houseId > 0;
+
+  return useQuery({
+    queryKey: queryKeys.houseDepositCounts(houseId ?? 0),
+    queryFn: () => landlordDepositApi.counts(houseId as number),
+    enabled,
+    staleTime: 15_000,
+  });
+}
+
 export function useDepositDetail(depositId: number | null) {
   return useQuery({
     queryKey: queryKeys.deposit(depositId ?? 0),

@@ -30,6 +30,7 @@ import { ListingOrderResultDialog } from "../components/listings/listing-order-r
 import { PackagePickerSheet } from "../components/listings/package-picker-sheet";
 import {
   LISTING_STATUS_OPTIONS,
+  isEditableListingStatus,
   isListingCategory,
   isListingStatus,
 } from "../components/listings/listing-utils";
@@ -543,7 +544,13 @@ export function ListingsPage() {
                 listing={listing}
                 canUpdate={canUpdate}
                 busy={busyListingId === listing.id}
-                onEdit={() => navigate(`/listings/${listing.id}/edit`)}
+                onEdit={() =>
+                  navigate(
+                    canUpdate && isEditableListingStatus(listing.status)
+                      ? `/listings/${listing.id}/edit`
+                      : `/listings/${listing.id}`,
+                  )
+                }
                 onDelete={() => setDeleteTarget(listing)}
                 onSubmit={() => submitMutation.mutate(listing)}
                 onBoost={() =>

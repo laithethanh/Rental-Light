@@ -13,7 +13,7 @@ const BILL: Record<string, StatusMeta> = {
   partial: { label: "Thanh toán một phần", variant: "yellow" },
   paid: { label: "Đã thanh toán", variant: "green" },
   overdue: { label: "Quá hạn", variant: "red" },
-  canceled: { label: "Đã huỷ", variant: "gray" },
+  canceled: { label: "Đã hủy", variant: "gray" },
 };
 
 const PAYMENT: Record<string, StatusMeta> = {
@@ -21,7 +21,7 @@ const PAYMENT: Record<string, StatusMeta> = {
   awaiting_confirmation: { label: "Chờ xác nhận", variant: "indigo" },
   success: { label: "Đã thanh toán", variant: "green" },
   failed: { label: "Thất bại", variant: "red" },
-  canceled: { label: "Đã huỷ", variant: "gray" },
+  canceled: { label: "Đã hủy", variant: "gray" },
   refunded: { label: "Đã hoàn tiền", variant: "indigo" },
 };
 
@@ -38,7 +38,7 @@ const RENTAL_REQUEST: Record<string, StatusMeta> = {
   pending: { label: "Chờ duyệt", variant: "yellow" },
   confirmed: { label: "Đã xác nhận", variant: "indigo" },
   rejected: { label: "Bị từ chối", variant: "red" },
-  canceled: { label: "Đã huỷ", variant: "gray" },
+  canceled: { label: "Đã hủy", variant: "gray" },
   viewed: { label: "Đã xem phòng", variant: "indigo" },
   no_show: { label: "Không đến", variant: "gray" },
   completed: { label: "Hoàn tất", variant: "green" },
@@ -51,14 +51,14 @@ const DEPOSIT: Record<string, StatusMeta> = {
   refunded: { label: "Đã hoàn cọc", variant: "green" },
   forfeited: { label: "Đã mất cọc", variant: "red" },
   expired: { label: "Hết hạn", variant: "gray" },
-  canceled: { label: "Đã huỷ", variant: "gray" },
+  canceled: { label: "Đã hủy", variant: "gray" },
 };
 
 const MOVE_OUT: Record<string, StatusMeta> = {
   pending: { label: "Chờ duyệt", variant: "yellow" },
   approved: { label: "Đã duyệt", variant: "indigo" },
   rejected: { label: "Bị từ chối", variant: "red" },
-  canceled: { label: "Đã huỷ", variant: "gray" },
+  canceled: { label: "Đã hủy", variant: "gray" },
   completed: { label: "Hoàn tất", variant: "green" },
 };
 
@@ -68,7 +68,7 @@ const MAINTENANCE: Record<string, StatusMeta> = {
   processing: { label: "Đang xử lý", variant: "indigo" },
   fixed: { label: "Đã sửa xong", variant: "green" },
   rejected: { label: "Bị từ chối", variant: "red" },
-  canceled: { label: "Đã huỷ", variant: "gray" },
+  canceled: { label: "Đã hủy", variant: "gray" },
 };
 
 const MAINTENANCE_PRIORITY: Record<string, StatusMeta> = {
@@ -88,7 +88,7 @@ const REFUND_TRANSFER: Record<string, StatusMeta> = {
   pending: { label: "Chờ chuyển", variant: "yellow" },
   success: { label: "Đã chuyển", variant: "green" },
   failed: { label: "Thất bại", variant: "red" },
-  canceled: { label: "Đã huỷ", variant: "gray" },
+  canceled: { label: "Đã hủy", variant: "gray" },
 };
 
 const LISTING: Record<string, StatusMeta> = {
@@ -99,14 +99,14 @@ const LISTING: Record<string, StatusMeta> = {
   rejected: { label: "Bị từ chối", variant: "red" },
   expired: { label: "Hết hạn", variant: "gray" },
   hidden: { label: "Đã ẩn", variant: "gray" },
-  canceled: { label: "Đã huỷ", variant: "gray" },
+  canceled: { label: "Đã hủy", variant: "gray" },
 };
 
 const LISTING_ORDER: Record<string, StatusMeta> = {
   pending: { label: "Chờ thanh toán", variant: "yellow" },
   success: { label: "Thành công", variant: "green" },
   failed: { label: "Thất bại", variant: "red" },
-  canceled: { label: "Đã huỷ", variant: "gray" },
+  canceled: { label: "Đã hủy", variant: "gray" },
 };
 
 const LISTING_PACKAGE: Record<string, StatusMeta> = {
@@ -117,15 +117,15 @@ const LISTING_PACKAGE: Record<string, StatusMeta> = {
 const SUBSCRIPTION: Record<string, StatusMeta> = {
   active: { label: "Đang hoạt động", variant: "green" },
   warning: { label: "Sắp đến hạn", variant: "yellow" },
-  locked: { label: "Đã khoá", variant: "red" },
-  canceled: { label: "Đã huỷ", variant: "gray" },
+  locked: { label: "Đã khóa", variant: "red" },
+  canceled: { label: "Đã hủy", variant: "gray" },
 };
 
 const SUBSCRIPTION_INVOICE: Record<string, StatusMeta> = {
   pending: { label: "Chờ thanh toán", variant: "yellow" },
   paid: { label: "Đã thanh toán", variant: "green" },
   overdue: { label: "Quá hạn", variant: "red" },
-  canceled: { label: "Đã huỷ", variant: "gray" },
+  canceled: { label: "Đã hủy", variant: "gray" },
 };
 
 const LANDLORD_KYC: Record<string, StatusMeta> = {
@@ -137,7 +137,7 @@ const LANDLORD_KYC: Record<string, StatusMeta> = {
 
 const USER: Record<string, StatusMeta> = {
   active: { label: "Hoạt động", variant: "green" },
-  locked: { label: "Đã khoá", variant: "red" },
+  locked: { label: "Đã khóa", variant: "red" },
 };
 
 const REPORT: Record<string, StatusMeta> = {

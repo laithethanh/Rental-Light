@@ -99,14 +99,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: PERMISSION_CODES.PAYMENT_VIEW,
       },
       {
-        label: "Sửa chữa",
+        label: "Sự cố & bảo trì",
         path: "maintenance",
         icon: Wrench,
         group: "business",
         permission: PERMISSION_CODES.MAINTENANCE_VIEW,
       },
       {
-        label: "Trả phòng",
+        label: "Yêu cầu trả phòng",
         path: "move-outs",
         icon: DoorOpen,
         group: "business",
@@ -146,7 +146,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: PERMISSION_CODES.LISTING_VIEW,
       },
       {
-        label: "Gói tin đăng",
+        label: "Gói đăng tin",
         path: "listing-packages",
         icon: Package,
         group: "marketing",
@@ -263,8 +263,6 @@ export const getPageTitle = (pathname: string): string => {
   }
 
   const cleanPath = pathname.replace(/^\/+/, "").split("/")[0] ?? "";
-  const item = ALL_NAV_ITEMS.find(
-    (navItem) => navItem.group !== "business" && navItem.path === cleanPath,
-  );
+  const item = ALL_NAV_ITEMS.find((navItem) => navItem.path === cleanPath);
   return item?.label ?? "Rental Light";
 };
