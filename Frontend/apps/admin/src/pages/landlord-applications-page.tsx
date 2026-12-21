@@ -299,6 +299,7 @@ export function LandlordApplicationsPage() {
 
       {query.isError ? (
         <ErrorState
+          title="Không thể tải danh sách hồ sơ chủ trọ"
           error={query.error}
           onRetry={() => void query.refetch()}
         />

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "../../lib/cn";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage } from "../../lib/errors";
 import { displayOrDash, formatDateValue, getInitials } from "../../lib/format";
 import { useContractActions } from "../../hooks/use-contracts";
 import { ResidenceBadge } from "./contract-badges";
@@ -77,7 +77,13 @@ export function OccupantCard({
       });
       setResidenceOpen(false);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getActionErrorMessage(
+          error,
+          "Không thể cập nhật thông tin tạm trú",
+          "hợp đồng hoặc thông tin người ở",
+        ),
+      );
     }
   };
 
@@ -103,7 +109,13 @@ export function OccupantCard({
       });
       setMoveOutOpen(false);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getActionErrorMessage(
+          error,
+          "Không thể ghi nhận trả phòng",
+          "hợp đồng hoặc danh sách người ở",
+        ),
+      );
     }
   };
 

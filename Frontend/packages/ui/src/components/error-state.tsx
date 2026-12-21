@@ -9,9 +9,15 @@ export interface ErrorStateProps {
   error: unknown;
   onRetry?: () => void;
   className?: string;
+  title?: string;
 }
 
-export function ErrorState({ error, onRetry, className }: ErrorStateProps) {
+export function ErrorState({
+  error,
+  onRetry,
+  className,
+  title: titleOverride,
+}: ErrorStateProps) {
   const apiError = error instanceof ApiError ? error : null;
 
   if (apiError?.status === 403) {
@@ -41,13 +47,17 @@ export function ErrorState({ error, onRetry, className }: ErrorStateProps) {
 
   const isConflict = apiError?.status === 409;
   const isUnauthorized = apiError?.status === 401;
-  const title = isConflict
-    ? "Dữ liệu đã thay đổi"
-    : isUnauthorized
-      ? "Phiên đăng nhập đã hết hạn"
-      : "Không thể tải dữ liệu";
+  const title =
+    titleOverride ??
+    (isConflict
+      ? "Dữ liệu đã thay đổi"
+      : isUnauthorized
+        ? "Phiên đăng nhập đã hết hạn"
+        : "Không thể tải dữ liệu");
   const message = isConflict
-    ? "Dữ liệu đã thay đổi. Tải lại trang để tiếp tục."
+    ? getApiErrorMessage(error, undefined, {
+        conflictFallback: "Dữ liệu đã thay đổi. Tải lại trang để tiếp tục.",
+      })
     : getApiErrorMessage(error);
   const retry = onRetry ?? (() => window.location.reload());
 

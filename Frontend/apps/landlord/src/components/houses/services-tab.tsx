@@ -15,7 +15,7 @@ import {
 import { Select } from "../ui/select";
 import { History, Pencil, Plus, Power, Search, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import { getErrorMessage, refreshOnConflict } from "../../lib/errors";
 import { landlordPropertyApi } from "../../lib/landlord-property-api";
 import { SERVICE_CALC_TYPE_LABEL } from "../../lib/property";
 import { queryKeys } from "../../lib/query-keys";
@@ -96,6 +96,18 @@ export function ServicesTab({ houseId, canManage, locked }: ServicesTabProps) {
       setEditing(null);
       await invalidate();
     },
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, houseId);
+      const action =
+        editing === null ? "Không thể tạo dịch vụ" : "Không thể cập nhật dịch vụ";
+      toast.error(
+        getErrorMessage(
+          error,
+          `${action}. Vui lòng thử lại.`,
+          `${action} vì thông tin dịch vụ vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.`,
+        ),
+      );
+    },
   });
 
   const toggleMutation = useMutation({
@@ -109,7 +121,19 @@ export function ServicesTab({ houseId, canManage, locked }: ServicesTabProps) {
       );
       await invalidate();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error, service) => {
+      refreshOnConflict(queryClient, error, houseId);
+      const action = service.isActive
+        ? "Không thể ngừng dịch vụ"
+        : "Không thể bật lại dịch vụ";
+      toast.error(
+        getErrorMessage(
+          error,
+          `${action}. Vui lòng thử lại.`,
+          `${action} vì thông tin dịch vụ vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.`,
+        ),
+      );
+    },
   });
 
   const deactivateMutation = useMutation({
@@ -120,7 +144,16 @@ export function ServicesTab({ houseId, canManage, locked }: ServicesTabProps) {
       setDeactivateTarget(null);
       await invalidate();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, houseId);
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể xóa dịch vụ. Vui lòng thử lại.",
+          "Không thể xóa dịch vụ vì dịch vụ vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+        ),
+      );
+    },
   });
 
   const services = servicesQuery.data?.data ?? [];
@@ -183,6 +216,7 @@ export function ServicesTab({ houseId, canManage, locked }: ServicesTabProps) {
       ) : servicesQuery.isError ? (
         <ErrorBlock
           error={servicesQuery.error}
+          title="Không tải được dịch vụ của nhà"
           onRetry={() => void servicesQuery.refetch()}
           retrying={servicesQuery.isFetching}
         />

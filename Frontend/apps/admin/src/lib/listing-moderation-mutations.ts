@@ -1,4 +1,8 @@
-import { ApiError, getApiErrorMessage } from "@repo/api-client";
+import {
+  ApiError,
+  getApiErrorMessage,
+  isGenericStateConflictMessage,
+} from "@repo/api-client";
 import type { AdminListingDetail } from "@repo/api-client";
 import type { MyListing } from "@repo/types";
 import {
@@ -25,9 +29,18 @@ export function getListingModerationErrorCode(
 
 export function getListingModerationErrorMessage(error: unknown): string {
   const code = getListingModerationErrorCode(error);
+  const mappedMessage =
+    code !== undefined ? LISTING_MODERATION_ERROR_MESSAGES[code] : undefined;
 
-  if (code !== undefined && LISTING_MODERATION_ERROR_MESSAGES[code] !== undefined) {
-    return LISTING_MODERATION_ERROR_MESSAGES[code];
+  if (
+    mappedMessage !== undefined &&
+    !(
+      error instanceof ApiError &&
+      error.status === 409 &&
+      !isGenericStateConflictMessage(error.message)
+    )
+  ) {
+    return mappedMessage;
   }
 
   if (error instanceof ApiError && error.status === 403) {
@@ -36,7 +49,11 @@ export function getListingModerationErrorMessage(error: unknown): string {
 
   return getApiErrorMessage(
     error,
-    "Không thể thực hiện thao tác. Vui lòng thử lại.",
+    "Không thể cập nhật trạng thái tin đăng. Vui lòng thử lại.",
+    {
+      conflictFallback:
+        "Không thể cập nhật trạng thái tin đăng vì tin đăng này vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+    },
   );
 }
 

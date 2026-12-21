@@ -369,6 +369,7 @@ export function ReportsPage() {
 
       {query.isError ? (
         <ErrorState
+          title="Không thể tải danh sách báo cáo vi phạm"
           error={query.error}
           onRetry={() => void query.refetch()}
         />

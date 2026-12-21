@@ -130,6 +130,7 @@ export function BillDetailPage() {
         />
         <ErrorBlock
           error={detailQuery.error}
+          title="Không tải được hóa đơn"
           onRetry={() => void detailQuery.refetch()}
           retrying={detailQuery.isFetching}
         />

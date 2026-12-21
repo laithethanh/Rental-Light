@@ -409,7 +409,7 @@ CREATE TABLE rooms (
     currentPeople  TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Cập nhật trong transaction cùng contract_occupants',
     status         ENUM('available','reserved','partially_rented','full','maintenance') NOT NULL DEFAULT 'available',
     propertyType   ENUM('phong_tro','o_ghep','nha_nguyen_can','can_ho_chung_cu','can_ho_mini','can_ho_dich_vu') NOT NULL DEFAULT 'phong_tro',
-    isListed       BOOLEAN NOT NULL DEFAULT TRUE,
+    isListed       BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'Bật TRUE tự động khi tin đăng trả phí của phòng được publish',
     description    TEXT NULL,
     version        INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Optimistic locking',
     deletedAt      DATETIME NULL,

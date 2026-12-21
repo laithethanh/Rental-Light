@@ -207,6 +207,7 @@ function ReportDetailContent({ reportId }: { reportId: number }) {
           />
         ) : (
           <ErrorState
+            title="Không thể tải chi tiết báo cáo vi phạm"
             error={query.error}
             onRetry={() => void query.refetch()}
           />

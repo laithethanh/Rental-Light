@@ -4,11 +4,15 @@ import type { RegionCatalog } from "@repo/types";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Modal, TextField, Textarea } from "@repo/ui";
 import { Select } from "../ui/select";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { getErrorMessage, getFieldErrors } from "../../lib/errors";
+import {
+  getActionErrorMessage,
+  getErrorMessage,
+  getFieldErrors,
+} from "../../lib/errors";
 import { queryKeys } from "../../lib/query-keys";
 import { publicApi } from "../../lib/public-api";
 import { slugify } from "../../lib/property";
@@ -22,18 +26,57 @@ const slugSchema = z
   .max(255)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Slug chỉ gồm chữ thường, số và dấu gạch ngang.");
 
-const formSchema = z.object({
-  name: z.string().trim().min(1, "Vui lòng nhập tên nhà.").max(255),
-  slug: slugSchema,
-  address: z.string().trim().min(1, "Vui lòng nhập địa chỉ.").max(255),
-  provinceName: z.string().trim().min(1, "Vui lòng chọn tỉnh/thành.").max(100),
-  wardName: z.string().trim().max(100),
-  districtName: z.string().trim().max(100),
-  description: z.string().trim().max(10_000),
-  rules: z.string().trim().max(10_000),
-  parkingInfo: z.string().trim().max(255),
-  curfewInfo: z.string().trim().max(255),
-});
+const coordinateSchema = (label: string, min: number, max: number) =>
+  z
+    .string()
+    .trim()
+    .refine(
+      (value) =>
+        value === "" ||
+        (Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max),
+      `${label} phải nằm trong khoảng ${min} đến ${max}.`,
+    );
+
+const formSchema = z
+  .object({
+    name: z.string().trim().min(1, "Vui lòng nhập tên nhà.").max(255),
+    slug: slugSchema,
+    address: z.string().trim().min(1, "Vui lòng nhập địa chỉ.").max(255),
+    provinceName: z.string().trim().min(1, "Vui lòng chọn tỉnh/thành.").max(100),
+    wardName: z.string().trim().max(100),
+    districtName: z.string().trim().max(100),
+    latitude: coordinateSchema("Vĩ độ", -90, 90),
+    longitude: coordinateSchema("Kinh độ", -180, 180),
+    description: z.string().trim().max(10_000),
+    rules: z.string().trim().max(10_000),
+    parkingInfo: z.string().trim().max(255),
+    curfewInfo: z.string().trim().max(255),
+  })
+  .superRefine((values, context) => {
+    if ((values.latitude === "") !== (values.longitude === "")) {
+      context.addIssue({
+        code: "custom",
+        path: ["latitude"],
+        message: "Nhập đồng thời vĩ độ và kinh độ.",
+      });
+    }
+  });
+
+const findRegionCoordinates = (
+  catalog: RegionCatalog | undefined,
+  provinceName: string,
+  wardName: string,
+): { latitude: number; longitude: number } | null => {
+  const province = catalog?.provinces.find((item) => item.name === provinceName);
+  if (province === undefined) return null;
+  if (wardName !== "") {
+    const ward = province.wards.find((item) => item.name === wardName);
+    if (ward !== undefined) {
+      return { latitude: ward.latitude, longitude: ward.longitude };
+    }
+  }
+  return { latitude: province.latitude, longitude: province.longitude };
+};
 
 type FormValues = z.infer<typeof formSchema>;
 
@@ -44,6 +87,8 @@ const EMPTY_VALUES: FormValues = {
   provinceName: "",
   wardName: "",
   districtName: "",
+  latitude: "",
+  longitude: "",
   description: "",
   rules: "",
   parkingInfo: "",
@@ -91,6 +136,20 @@ export function HouseFormModal({
     (item) => item.name === provinceName,
   );
 
+  const setRegionCoordinates = (
+    nextProvinceName: string,
+    nextWardName: string,
+  ) => {
+    const coordinates = findRegionCoordinates(
+      regionCatalog,
+      nextProvinceName,
+      nextWardName,
+    );
+    if (coordinates === null) return;
+    form.setValue("latitude", String(coordinates.latitude), { shouldDirty: true });
+    form.setValue("longitude", String(coordinates.longitude), { shouldDirty: true });
+  };
+
   useEffect(() => {
     if (!open) return;
     setSubmitError(null);
@@ -105,6 +164,8 @@ export function HouseFormModal({
       provinceName: house.provinceName,
       wardName: house.wardName ?? "",
       districtName: house.districtName ?? "",
+      latitude: house.latitude ?? "",
+      longitude: house.longitude ?? "",
       description: house.description ?? "",
       rules: house.rules ?? "",
       parkingInfo: house.parkingInfo ?? "",
@@ -112,8 +173,35 @@ export function HouseFormModal({
     });
   }, [open, house, form]);
 
+  useEffect(() => {
+    if (!open || regionCatalog === undefined) return;
+    const values = form.getValues();
+    if (values.latitude.trim() !== "" && values.longitude.trim() !== "") return;
+    const coordinates = findRegionCoordinates(
+      regionCatalog,
+      values.provinceName,
+      values.wardName,
+    );
+    if (coordinates === null) return;
+    form.setValue("latitude", String(coordinates.latitude), { shouldDirty: false });
+    form.setValue("longitude", String(coordinates.longitude), { shouldDirty: false });
+  }, [open, regionCatalog, form]);
+
   const submit = form.handleSubmit(async (values) => {
     setSubmitError(null);
+    let latitude = values.latitude.trim();
+    let longitude = values.longitude.trim();
+    if (latitude === "" && longitude === "") {
+      const fallback = findRegionCoordinates(
+        regionCatalog,
+        values.provinceName,
+        values.wardName,
+      );
+      if (fallback !== null) {
+        latitude = String(fallback.latitude);
+        longitude = String(fallback.longitude);
+      }
+    }
     const payload: CreateHouseInput = {
       name: values.name.trim(),
       slug: values.slug.trim(),
@@ -121,6 +209,9 @@ export function HouseFormModal({
       provinceName: values.provinceName.trim(),
       wardName: toNullable(values.wardName),
       districtName: toNullable(values.districtName),
+      ...(latitude !== "" && longitude !== ""
+        ? { latitude: Number(latitude), longitude: Number(longitude) }
+        : {}),
       description: toNullable(values.description),
       rules: toNullable(values.rules),
       parkingInfo: toNullable(values.parkingInfo),
@@ -130,7 +221,13 @@ export function HouseFormModal({
     try {
       await onSubmit(payload);
     } catch (error) {
-      setSubmitError(getErrorMessage(error));
+      setSubmitError(
+        getActionErrorMessage(
+          error,
+          isEdit ? "Không thể cập nhật nhà trọ" : "Không thể thêm nhà trọ",
+          "nhà trọ",
+        ),
+      );
       const fieldErrors = getFieldErrors(error);
       for (const [field, message] of Object.entries(fieldErrors)) {
         if (field in EMPTY_VALUES) {
@@ -257,11 +354,13 @@ export function HouseFormModal({
                 disabled={form.formState.isSubmitting || regionsQuery.isLoading}
                 value={provinceName}
                 onChange={(event) => {
-                  form.setValue("provinceName", event.target.value, {
+                  const nextProvinceName = event.target.value;
+                  form.setValue("provinceName", nextProvinceName, {
                     shouldDirty: true,
                     shouldValidate: true,
                   });
                   form.setValue("wardName", "", { shouldDirty: true });
+                  setRegionCoordinates(nextProvinceName, "");
                 }}
               >
                 <option value="">
@@ -276,11 +375,19 @@ export function HouseFormModal({
               {regionsQuery.isError ? (
                 <button
                   type="button"
+                  title={getErrorMessage(
+                    regionsQuery.error,
+                    "Không tải được danh sách tỉnh/thành. Vui lòng thử lại.",
+                  )}
                   className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                   onClick={() => void regionsQuery.refetch()}
                 >
-                  <Loader2 className="size-3.5" strokeWidth={2} aria-hidden />
-                  Tải lại danh sách tỉnh/thành
+                  {regionsQuery.isFetching ? (
+                    <Loader2 className="size-3.5 animate-spin" strokeWidth={2} aria-hidden />
+                  ) : (
+                    <RefreshCw className="size-3.5" strokeWidth={2} aria-hidden />
+                  )}
+                  Không tải được tỉnh/thành. Thử lại
                 </button>
               ) : null}
             </div>
@@ -295,12 +402,14 @@ export function HouseFormModal({
                 province.wards.length === 0
               }
               value={form.watch("wardName")}
-              onChange={(event) =>
-                form.setValue("wardName", event.target.value, {
+              onChange={(event) => {
+                const nextWardName = event.target.value;
+                form.setValue("wardName", nextWardName, {
                   shouldDirty: true,
                   shouldValidate: true,
-                })
-              }
+                });
+                setRegionCoordinates(form.getValues("provinceName"), nextWardName);
+              }}
             >
               <option value="">
                 {province === undefined
@@ -325,6 +434,28 @@ export function HouseFormModal({
             disabled={form.formState.isSubmitting}
             {...form.register("districtName")}
           />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label="Vĩ độ"
+              optional
+              inputMode="decimal"
+              placeholder="Ví dụ: 10.7769"
+              hint="Tự động lấy theo phường/xã hoặc tỉnh/thành nếu để trống."
+              error={errors.latitude?.message}
+              disabled={form.formState.isSubmitting}
+              {...form.register("latitude")}
+            />
+            <TextField
+              label="Kinh độ"
+              optional
+              inputMode="decimal"
+              placeholder="Ví dụ: 106.7009"
+              error={errors.longitude?.message}
+              disabled={form.formState.isSubmitting}
+              {...form.register("longitude")}
+            />
+          </div>
         </section>
 
         <section className="space-y-4 border-t border-border pt-5">

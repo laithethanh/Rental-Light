@@ -11,6 +11,7 @@ import {
 import { useId } from "react";
 import { useNavigate } from "react-router-dom";
 import { useHouseContext } from "../../lib/house-context";
+import { getErrorMessage } from "../../lib/errors";
 import { formatHouseLocation } from "../../lib/format";
 import { cn } from "../../lib/cn";
 import { useDropdown } from "../layout/use-dropdown";
@@ -68,9 +69,10 @@ export function HouseSwitcher({ className }: HouseSwitcherProps) {
           <div className="fixed inset-x-3 top-[calc(var(--topbar-height)+0.5rem)] z-50 rounded-xl border border-border bg-card p-3 text-card-foreground shadow-pop sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-80">
             <p className="text-sm font-medium text-foreground">Không thể tải danh sách nhà</p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {error instanceof Error && error.message.trim() !== ""
-                ? error.message
-                : "Vui lòng kiểm tra kết nối và thử lại."}
+              {getErrorMessage(
+                error,
+                "Không thể tải danh sách nhà. Vui lòng kiểm tra kết nối và thử lại.",
+              )}
             </p>
             <button
               type="button"

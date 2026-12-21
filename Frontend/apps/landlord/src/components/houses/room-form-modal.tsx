@@ -6,7 +6,10 @@ import { Select } from "../ui/select";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { getErrorMessage, getFieldErrors } from "../../lib/errors";
+import {
+  getActionErrorMessage,
+  getFieldErrors,
+} from "../../lib/errors";
 import { sanitizeMoneyInput, toMoneyInput } from "../../lib/property";
 import { SubscriptionFeeEstimate } from "../subscription/subscription-fee-estimate";
 
@@ -59,7 +62,7 @@ const EMPTY_VALUES: FormValues = {
   floor: "",
   area: "",
   maxPeople: "1",
-  isListed: true,
+  isListed: false,
   description: "",
 };
 
@@ -130,7 +133,13 @@ export function RoomFormModal({
         await onSubmit({ ...base, version: room.version } satisfies UpdateRoomInput);
       }
     } catch (error) {
-      setSubmitError(getErrorMessage(error));
+      setSubmitError(
+        getActionErrorMessage(
+          error,
+          isEdit ? "Không thể cập nhật phòng" : "Không thể thêm phòng",
+          "phòng hoặc danh sách phòng của nhà",
+        ),
+      );
       const fieldErrors = getFieldErrors(error);
       for (const [field, message] of Object.entries(fieldErrors)) {
         if (field in EMPTY_VALUES) {
@@ -285,9 +294,10 @@ export function RoomFormModal({
             });
           }}
           disabled={form.formState.isSubmitting}
+          hint='Phòng mới mặc định tạm ẩn. Phòng chỉ hiển thị với người thuê sau khi bạn gửi duyệt nhà và mua tin đăng ở mục "Tin đăng".'
         >
           <option value="true">Hiển thị với người thuê</option>
-          <option value="false">Tạm ẩn</option>
+          <option value="false">Tạm ẩn (mặc định)</option>
         </Select>
 
         <Textarea

@@ -104,7 +104,7 @@ export function BoostPriceEditDialog({
         onOpenChange(false);
       }
 
-      toast.error(getListingCatalogErrorMessage(error));
+      toast.error(getListingCatalogErrorMessage(error, "boostPrice"));
     }
   };
 

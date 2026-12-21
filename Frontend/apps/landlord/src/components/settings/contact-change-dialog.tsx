@@ -61,6 +61,12 @@ export function ContactChangeDialog({
   onCompleted,
 }: ContactChangeDialogProps) {
   const meta = CHANNEL_META[channel];
+  const contactErrorMessage = (error: unknown, action: string) =>
+    getErrorMessage(
+      error,
+      `${action}. Vui lòng thử lại.`,
+      `${action} vì thông tin liên hệ hoặc tài khoản vừa thay đổi ở nơi khác. Vui lòng tải lại trang và thử lại.`,
+    );
   const [step, setStep] = useState<"request" | "otp">("request");
   const [target, setTarget] = useState("");
   const [password, setPassword] = useState("");
@@ -122,7 +128,14 @@ export function ContactChangeDialog({
       setChallenge({ ...result, sentAt: Date.now() });
       setStep("otp");
     } catch (error) {
-      setFieldError(getErrorMessage(error));
+      const message = contactErrorMessage(
+        error,
+        verified
+          ? `Không thể gửi mã xác thực thay đổi ${meta.label}`
+          : `Không thể gửi mã xác thực ${meta.label}`,
+      );
+      setFieldError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -154,7 +167,14 @@ export function ContactChangeDialog({
       await onCompleted();
       onOpenChange(false);
     } catch (error) {
-      setOtpError(getErrorMessage(error));
+      const message = contactErrorMessage(
+        error,
+        verified
+          ? `Không thể xác nhận thay đổi ${meta.label}`
+          : `Không thể xác nhận ${meta.label}`,
+      );
+      setOtpError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -180,7 +200,12 @@ export function ContactChangeDialog({
       setChallenge({ ...result, sentAt: Date.now() });
       setCode("");
     } catch (error) {
-      setOtpError(getErrorMessage(error));
+      const message = contactErrorMessage(
+        error,
+        `Không thể gửi lại mã xác thực ${meta.label}`,
+      );
+      setOtpError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }

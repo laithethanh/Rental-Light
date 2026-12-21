@@ -111,7 +111,9 @@ export function LoginForm({ next, registered }: LoginFormProps) {
         }
       }
 
-      setFormError(getApiErrorMessage(error));
+      setFormError(
+        getApiErrorMessage(error, "Không thể đăng nhập. Vui lòng thử lại."),
+      );
     }
   };
 

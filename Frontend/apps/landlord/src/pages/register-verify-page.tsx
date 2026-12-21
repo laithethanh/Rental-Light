@@ -27,6 +27,7 @@ import {
 import { OtpInput } from "../components/auth/otp-input";
 import { useRegisterFlow } from "../components/auth/register-flow-context";
 import { cn } from "../lib/cn";
+import { getErrorMessage } from "../lib/errors";
 import {
   registerHref,
   safeInternalPath,
@@ -136,7 +137,12 @@ export function RegisterVerifyPage() {
         if (otpError instanceof ApiError && otpError.retryAfterSeconds !== undefined) {
           restartResendCountdown(otpError.retryAfterSeconds);
         }
-        setFormError(getApiErrorMessage(otpError));
+        setFormError(
+          getApiErrorMessage(
+            otpError,
+            "Không thể gửi lại mã xác thực đăng ký. Vui lòng thử lại.",
+          ),
+        );
       } finally {
         setSendingOtp(false);
         resetTurnstile();
@@ -211,11 +217,21 @@ export function RegisterVerifyPage() {
           setPending({ ...current, sentAt: 0 });
           restartResendCountdown(0);
         }
-        setOtpError(registerError.message);
+        setOtpError(
+          getErrorMessage(
+            registerError,
+            "Mã xác thực không hợp lệ. Vui lòng kiểm tra lại.",
+          ),
+        );
         return;
       }
 
-      setFormError(getApiErrorMessage(registerError));
+      setFormError(
+        getApiErrorMessage(
+          registerError,
+          "Không thể xác thực đăng ký. Vui lòng kiểm tra kết nối và thử lại.",
+        ),
+      );
     } finally {
       verifyingRef.current = false;
     }

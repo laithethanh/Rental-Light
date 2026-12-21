@@ -186,15 +186,14 @@ export function SubscriptionDetailSheet({
         </>
       }
     >
-      {subscription === undefined ? (
-        detailError !== null ? (
-          <ErrorState
-            error={detailError}
-            onRetry={() => void query.refetch()}
-          />
-        ) : (
-          <DetailSkeleton />
-        )
+      {detailError !== null ? (
+        <ErrorState
+          title="Không thể tải chi tiết phí quản lý"
+          error={detailError}
+          onRetry={() => void query.refetch()}
+        />
+      ) : subscription === undefined ? (
+        <DetailSkeleton />
       ) : (
         <div className="space-y-5">
           <SubscriptionOverview
@@ -213,12 +212,7 @@ export function SubscriptionDetailSheet({
               ) : null}
             </div>
 
-            {detailError !== null ? (
-              <ErrorState
-                error={detailError}
-                onRetry={() => void query.refetch()}
-              />
-            ) : loadingInvoices ? (
+            {loadingInvoices ? (
               <TableSkeleton rows={4} columns={6} />
             ) : invoices.length === 0 ? (
               <EmptyState

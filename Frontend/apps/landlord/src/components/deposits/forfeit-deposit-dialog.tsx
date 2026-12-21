@@ -1,7 +1,7 @@
 import { Button, Modal, Textarea, TextField } from "@repo/ui";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage } from "../../lib/errors";
 import { addMoney, compareMoney, isMoneyInputValid, maxMoney, subMoney, sumMoney } from "../../lib/money";
 import { toMoneyInput, sanitizeMoneyInput } from "../../lib/property";
 import { MoneyText } from "../ui/money-text";
@@ -99,7 +99,13 @@ export function ForfeitDepositDialog({
       await onSubmit({ forfeitedAmount: value.trim(), refundReason: reason.trim() });
       onOpenChange(false);
     } catch (submitError) {
-      setError(getErrorMessage(submitError));
+      setError(
+        getActionErrorMessage(
+          submitError,
+          "Không thể tịch thu tiền cọc",
+          "khoản cọc hoặc giao dịch liên quan",
+        ),
+      );
     } finally {
       setSubmitting(false);
     }

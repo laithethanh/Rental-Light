@@ -30,7 +30,7 @@ import {
   useSettlementActions,
 } from "../../hooks/use-settlements";
 import { usePermissions } from "@repo/ui/vite";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage } from "../../lib/errors";
 import {
   formatDateValue,
   formatDateTimeValue,
@@ -402,7 +402,13 @@ function SettlementDetail({
     try {
       await onSave(input);
     } catch (saveError) {
-      setError(getErrorMessage(saveError));
+      setError(
+        getActionErrorMessage(
+          saveError,
+          "Không thể lưu quyết toán",
+          "quyết toán hoặc hợp đồng",
+        ),
+      );
     } finally {
       setLocalSaving(false);
     }
@@ -743,7 +749,13 @@ function CreateSettlementModal({
     try {
       await onCreate(input);
     } catch (createError) {
-      setError(getErrorMessage(createError));
+      setError(
+        getActionErrorMessage(
+          createError,
+          "Không thể lập bản quyết toán",
+          "quyết toán hoặc hợp đồng",
+        ),
+      );
     }
   };
 

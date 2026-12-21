@@ -144,14 +144,20 @@ export function TodayActions() {
     maintenance.isLoading ||
     rentals.isLoading ||
     payments.isLoading;
-  const hasError =
-    bills.isError || maintenance.isError || rentals.isError || payments.isError;
+  const failedSources = [
+    bills.isError ? "hóa đơn" : null,
+    maintenance.isError ? "sự cố" : null,
+    rentals.isError ? "lịch xem và yêu cầu thuê" : null,
+    payments.isError ? "thanh toán" : null,
+  ].filter((label): label is string => label !== null);
+  const hasError = failedSources.length > 0;
+  const errorMessage = `Không tải được ${failedSources.join(", ")}.`;
 
   const retryAll = () => {
-    void bills.refetch();
-    void maintenance.refetch();
-    void rentals.refetch();
-    void payments.refetch();
+    if (bills.isError) void bills.refetch();
+    if (maintenance.isError) void maintenance.refetch();
+    if (rentals.isError) void rentals.refetch();
+    if (payments.isError) void payments.refetch();
   };
 
   return (
@@ -169,10 +175,7 @@ export function TodayActions() {
       {visible.length === 0 && isLoading ? (
         <RowsSkeleton rows={3} />
       ) : visible.length === 0 && hasError ? (
-        <BlockError
-          message="Không tải được một số mục cần chú ý."
-          onRetry={retryAll}
-        />
+        <BlockError message={errorMessage} onRetry={retryAll} />
       ) : visible.length === 0 ? (
         <div className="flex items-center gap-3 px-4 py-5 sm:px-5">
           <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-status-green-bg text-status-green-fg">

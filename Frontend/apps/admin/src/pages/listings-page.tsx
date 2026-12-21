@@ -626,6 +626,7 @@ export function ListingsPage() {
 
       {query.isError ? (
         <ErrorState
+          title="Không thể tải danh sách tin đăng"
           error={query.error}
           onRetry={() => void query.refetch()}
         />

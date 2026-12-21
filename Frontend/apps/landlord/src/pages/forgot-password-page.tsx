@@ -99,7 +99,12 @@ export function ForgotPasswordPage() {
         }
       }
 
-      setError(getApiErrorMessage(otpError));
+      setError(
+        getApiErrorMessage(
+          otpError,
+          "Không thể gửi yêu cầu đặt lại mật khẩu. Vui lòng kiểm tra kết nối và thử lại.",
+        ),
+      );
     } finally {
       submittingRef.current = false;
       setSending(false);

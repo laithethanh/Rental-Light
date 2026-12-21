@@ -60,7 +60,10 @@ function describeLoginError(error: unknown): string {
     }
   }
 
-  return getApiErrorMessage(error);
+  return getApiErrorMessage(
+    error,
+    "Đăng nhập thất bại. Vui lòng kiểm tra kết nối và thử lại.",
+  );
 }
 
 export function LoginPage() {

@@ -172,6 +172,8 @@ export interface RoomOverrides {
   status?: 'available' | 'reserved' | 'partially_rented' | 'full' | 'maintenance';
   /** When true (default) the room gets an active paid listing so it is publicly reachable. */
   paidListing?: boolean;
+  /** Defaults to true in tests so rooms are publicly reachable as before. */
+  isListed?: boolean;
 }
 
 export const createRoom = async (
@@ -189,6 +191,7 @@ export const createRoom = async (
     maxPeople: overrides.maxPeople ?? 3,
     currentPeople: overrides.currentPeople ?? 0,
     status: overrides.status ?? 'available',
+    isListed: overrides.isListed ?? true,
   });
 
   if (overrides.paidListing ?? true) {

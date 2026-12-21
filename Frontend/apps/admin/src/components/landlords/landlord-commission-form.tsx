@@ -110,11 +110,11 @@ export function LandlordCommissionForm({
       const code = getLandlordKycErrorCode(errorValue);
 
       if (code === "COMMISSION_OUT_OF_RANGE") {
-        setError(getLandlordMutationErrorMessage(errorValue));
+        setError(getLandlordMutationErrorMessage(errorValue, "commission"));
         return;
       }
 
-      toast.error(getLandlordMutationErrorMessage(errorValue));
+      toast.error(getLandlordMutationErrorMessage(errorValue, "commission"));
 
       if (shouldRefetchLandlordApplicationOnError(errorValue)) {
         setError(undefined);

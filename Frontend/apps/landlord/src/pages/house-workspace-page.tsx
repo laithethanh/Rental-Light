@@ -25,6 +25,7 @@ import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { SubscriptionAlert } from "../components/subscription/subscription-alert";
 import { useHouseSubscription } from "../hooks/use-house-subscription";
+import { useLandlordProfile } from "../hooks/use-landlord-profile";
 import { usePermissions } from "@repo/ui/vite";
 import { formatHouseLocation } from "../lib/format";
 import { landlordPropertyApi } from "../lib/landlord-property-api";
@@ -68,6 +69,7 @@ export function HouseWorkspacePage() {
   });
 
   const subscription = useHouseSubscription(validHouseId ? houseId : null);
+  const { kycStatus } = useLandlordProfile();
 
   const tabParam = searchParams.get("tab");
   const tab: HouseTabValue = useMemo(() => {
@@ -110,6 +112,7 @@ export function HouseWorkspacePage() {
         />
         <ErrorBlock
           error={houseQuery.error}
+          title="Không tải được thông tin nhà"
           onRetry={() => void houseQuery.refetch()}
           retrying={houseQuery.isFetching}
         />
@@ -200,6 +203,8 @@ export function HouseWorkspacePage() {
             images={houseQuery.data.images}
             summary={summary}
             subscription={subscription.subscription}
+            subscriptionLocked={locked}
+            kycStatus={kycStatus}
             onNavigate={setTab}
             canManageHouse={canManageHouse}
           />

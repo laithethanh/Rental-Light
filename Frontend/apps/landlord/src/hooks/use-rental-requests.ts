@@ -79,12 +79,14 @@ export function useRentalRequestActions(houseId: number | null) {
     ]);
   };
 
-  const onError = (error: unknown) => {
-    const conflict = refreshOnConflict(queryClient, error, id);
+  const onError = (error: unknown, action: string) => {
+    refreshOnConflict(queryClient, error, id);
     toast.error(
-      conflict
-        ? "Yêu cầu đã được xử lý trước đó. Danh sách đã được làm mới."
-        : getErrorMessage(error),
+      getErrorMessage(
+        error,
+        `${action}. Vui lòng thử lại.`,
+        `${action} vì lịch xem phòng hoặc dữ liệu liên quan vừa được thay đổi ở nơi khác. Danh sách đã được làm mới, vui lòng kiểm tra lại.`,
+      ),
     );
   };
 
@@ -95,7 +97,7 @@ export function useRentalRequestActions(houseId: number | null) {
       toast.success("Đã xác nhận lịch xem phòng.");
       await invalidate();
     },
-    onError,
+    onError: (error) => onError(error, "Không thể xác nhận lịch xem phòng"),
   });
 
   const reject = useMutation({
@@ -105,7 +107,8 @@ export function useRentalRequestActions(houseId: number | null) {
       toast.success("Đã từ chối yêu cầu xem phòng.");
       await invalidate();
     },
-    onError,
+    onError: (error) =>
+      onError(error, "Không thể từ chối yêu cầu xem phòng"),
   });
 
   const markViewed = useMutation({
@@ -115,7 +118,8 @@ export function useRentalRequestActions(houseId: number | null) {
       toast.success("Đã đánh dấu khách đã xem phòng.");
       await invalidate();
     },
-    onError,
+    onError: (error) =>
+      onError(error, "Không thể đánh dấu khách đã xem phòng"),
   });
 
   const markNoShow = useMutation({
@@ -125,7 +129,8 @@ export function useRentalRequestActions(houseId: number | null) {
       toast.success("Đã đánh dấu khách không đến.");
       await invalidate();
     },
-    onError,
+    onError: (error) =>
+      onError(error, "Không thể đánh dấu khách không đến"),
   });
 
   const acceptOccupant = useMutation({
@@ -145,7 +150,11 @@ export function useRentalRequestActions(houseId: number | null) {
         queryClient.invalidateQueries({ queryKey: queryKeys.houseRooms(id) }),
       ]);
     },
-    onError,
+    onError: (error) =>
+      onError(
+        error,
+        "Không thể thêm khách vào hợp đồng đang hiệu lực",
+      ),
   });
 
   return { confirm, reject, markViewed, markNoShow, acceptOccupant };

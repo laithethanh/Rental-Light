@@ -37,7 +37,7 @@ import { PageHeader } from "../components/ui/page-header";
 import { StatusTabs } from "../components/ui/status-tabs";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { usePermissions } from "@repo/ui/vite";
-import { getErrorMessage } from "../lib/errors";
+import { getActionErrorMessage } from "../lib/errors";
 import { listingApi } from "../lib/listing-api";
 import { PERMISSION_CODES } from "@repo/types";
 import { queryKeys } from "../lib/query-keys";
@@ -215,8 +215,12 @@ export function ListingsPage() {
       setDeleteTarget(null);
       invalidateListing(listing.id);
     },
-    onError: (error) => {
-      toast.error(getErrorMessage(error));
+    onError: (error, listing) => {
+      const action =
+        listing.status === "pending_review"
+          ? "Không thể hủy tin đang chờ duyệt"
+          : "Không thể xóa tin đăng";
+      toast.error(getActionErrorMessage(error, action, "tin đăng"));
       void queryClient.invalidateQueries({ queryKey: queryKeys.listings() });
     },
   });
@@ -236,7 +240,10 @@ export function ListingsPage() {
       invalidateListing(variables.listing.id);
     },
     onError: (error, variables) => {
-      toast.error(getErrorMessage(error));
+      const action = variables.hidden
+        ? "Không thể ẩn tin đăng"
+        : "Không thể hiện lại tin đăng";
+      toast.error(getActionErrorMessage(error, action, "tin đăng"));
       invalidateListing(variables.listing.id);
     },
   });
@@ -252,7 +259,11 @@ export function ListingsPage() {
       invalidateListing(submitted.id);
     },
     onError: (error, listing) => {
-      const message = getErrorMessage(error);
+      const message = getActionErrorMessage(
+        error,
+        "Không thể gửi duyệt tin đăng",
+        "tin đăng hoặc gói đăng tin",
+      );
       if (message.toLowerCase().includes("thanh toán")) {
         setPackageSheet({ listing, mode: "new" });
         toast.info("Tin đăng cần được thanh toán trước khi gửi duyệt.");

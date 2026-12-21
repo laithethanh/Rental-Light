@@ -3,7 +3,7 @@ import type { UploadResult } from "@repo/api-client";
 import { Button, Modal, toast } from "@repo/ui";
 import { FileUp } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage } from "../../lib/errors";
 import { useContractActions } from "../../hooks/use-contracts";
 import { FileUploadField } from "../ui/file-upload-field";
 
@@ -41,7 +41,13 @@ export function UploadSignedDialog({
       });
       onOpenChange(false);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getActionErrorMessage(
+          error,
+          "Không thể tải lên hợp đồng đã ký",
+          "hợp đồng",
+        ),
+      );
     }
   };
 

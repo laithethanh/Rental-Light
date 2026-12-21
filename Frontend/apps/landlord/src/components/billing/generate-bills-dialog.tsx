@@ -10,6 +10,7 @@ import {
   SKIPPED_REASON_LABEL,
 } from "../../lib/billing";
 import { cn } from "../../lib/cn";
+import { getErrorMessage } from "../../lib/errors";
 
 const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1);
 
@@ -247,7 +248,10 @@ export function GenerateBillsDialog({
                 <p className="text-sm text-muted-foreground">Đang tải...</p>
               ) : contractsQuery.isError ? (
                 <p className="text-sm text-destructive">
-                  Không tải được danh sách hợp đồng.
+                  {getErrorMessage(
+                    contractsQuery.error,
+                    "Không tải được danh sách hợp đồng để tạo hóa đơn. Vui lòng thử lại.",
+                  )}
                 </p>
               ) : activeContracts.length === 0 ? (
                 <p className="text-sm text-muted-foreground">

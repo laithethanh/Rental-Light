@@ -121,7 +121,7 @@ export function PackageEditDialog({
         onOpenChange(false);
       }
 
-      toast.error(getListingCatalogErrorMessage(error));
+      toast.error(getListingCatalogErrorMessage(error, "package"));
     }
   };
 

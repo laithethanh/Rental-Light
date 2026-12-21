@@ -109,7 +109,12 @@ export function RegisterForm({ next }: RegisterFormProps) {
     }
 
     if (!matched) {
-      setFormError(getApiErrorMessage(error));
+      setFormError(
+        getApiErrorMessage(
+          error,
+          "Không thể tiếp tục đăng ký. Vui lòng thử lại.",
+        ),
+      );
     }
   };
 

@@ -3,6 +3,7 @@ import { Button, EmptyState, Sheet } from "@repo/ui";
 import { History } from "lucide-react";
 import { landlordBillsApi } from "../../lib/billing-api";
 import { formatMeterValue, READING_TYPE_LABEL } from "../../lib/billing";
+import { getErrorMessage } from "../../lib/errors";
 import { queryKeys } from "../../lib/query-keys";
 import { LoadingBlock } from "../ui/states";
 import { ReadingImageButton } from "./reading-image-button";
@@ -56,7 +57,10 @@ export function ReadingHistorySheet({
       ) : query.isError ? (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Không thể tải lịch sử chỉ số.
+            {getErrorMessage(
+              query.error,
+              "Không thể tải lịch sử chỉ số. Vui lòng kiểm tra kết nối và thử lại.",
+            )}
           </p>
           <Button variant="outline" onClick={() => void query.refetch()}>
             Thử lại

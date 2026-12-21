@@ -22,7 +22,6 @@ import {
   PageHeader,
   Skeleton,
   TextField,
-  toast,
   formatMoneyInputDisplay,
 } from "@repo/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -108,6 +107,54 @@ const hasSubscriptionChanges = (input: UpdateAppSettingsInput): boolean =>
   input.subscriptionGraceDays !== undefined ||
   input.subscriptionWarnDaysBefore !== undefined;
 
+type SettingsSectionKey = "vat" | "subscription";
+
+type SettingsSectionErrors = Record<SettingsSectionKey, string | null>;
+
+const emptySectionErrors = (): SettingsSectionErrors => ({
+  vat: null,
+  subscription: null,
+});
+
+const changedSettingsSections = (
+  input: UpdateAppSettingsInput,
+): SettingsSectionKey[] => {
+  const sections: SettingsSectionKey[] = [];
+
+  if (input.vatPercent !== undefined) sections.push("vat");
+  if (hasSubscriptionChanges(input)) sections.push("subscription");
+
+  return sections;
+};
+
+const sectionForIssuePath = (path: string): SettingsSectionKey | undefined => {
+  if (path === "vatPercent") return "vat";
+  if (path.startsWith("subscription")) return "subscription";
+
+  return undefined;
+};
+
+const SETTINGS_SAVE_COPY: Record<
+  SettingsSectionKey | "all",
+  { fallback: string; conflictFallback: string }
+> = {
+  vat: {
+    fallback: "Không thể cập nhật thuế VAT. Vui lòng thử lại.",
+    conflictFallback:
+      "Không thể cập nhật thuế VAT vì cấu hình vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+  },
+  subscription: {
+    fallback: "Không thể cập nhật phí quản lý & chu kỳ. Vui lòng thử lại.",
+    conflictFallback:
+      "Không thể cập nhật phí quản lý & chu kỳ vì cấu hình vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+  },
+  all: {
+    fallback: "Không thể cập nhật cấu hình hệ thống. Vui lòng thử lại.",
+    conflictFallback:
+      "Không thể cập nhật cấu hình hệ thống vì cấu hình vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+  },
+};
+
 type NoticeTone = "success" | "warning" | "error";
 
 interface Notice {
@@ -145,7 +192,11 @@ export function SettingsPage() {
         query.error instanceof ApiError && query.error.status === 403 ? (
           <ForbiddenState permission={PERMISSION_CODES.SYSTEM_SETTINGS} />
         ) : (
-          <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+          <ErrorState
+            title="Không thể tải cấu hình hệ thống"
+            error={query.error}
+            onRetry={() => void query.refetch()}
+          />
         )
       ) : (
         <SettingsForm settings={query.data} />
@@ -157,7 +208,8 @@ export function SettingsPage() {
 function SettingsForm({ settings }: { settings: AppSettings }) {
   const mutation = useUpdateSettingsMutation();
   const [banner, setBanner] = useState<Notice | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [sectionErrors, setSectionErrors] =
+    useState<SettingsSectionErrors>(emptySectionErrors);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingInput, setPendingInput] =
     useState<UpdateAppSettingsInput | null>(null);
@@ -179,10 +231,27 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
   const saving = mutation.isPending;
   const canSave = dirty && formValid && !saving;
 
-  const handleSaveError = (error: unknown) => {
+  const handleSaveError = (
+    error: unknown,
+    attemptedInput: UpdateAppSettingsInput,
+  ) => {
     const issues = extractValidationIssues(error);
+    const changed = changedSettingsSections(attemptedInput);
+    const targetSections: readonly SettingsSectionKey[] =
+      changed.length > 0 ? changed : ["vat", "subscription"];
+    const sectionMessages = emptySectionErrors();
+    const rootMessages: string[] = [];
     let hasFieldIssue = false;
-    let rootMessage: string | null = null;
+
+    const appendMessage = (section: SettingsSectionKey, message: string) => {
+      const current = sectionMessages[section];
+
+      if (current === null) {
+        sectionMessages[section] = message;
+      } else if (!current.includes(message)) {
+        sectionMessages[section] = `${current} ${message}`;
+      }
+    };
 
     for (const issue of issues) {
       const field = FIELD_BY_PATH[issue.path as keyof typeof FIELD_BY_PATH];
@@ -190,25 +259,42 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
       if (field !== undefined) {
         form.setError(field, { message: issue.message });
         hasFieldIssue = true;
-      } else {
-        rootMessage = issue.message;
+        continue;
+      }
+
+      const section = sectionForIssuePath(issue.path);
+
+      if (section !== undefined) {
+        appendMessage(section, issue.message);
+      } else if (!rootMessages.includes(issue.message)) {
+        rootMessages.push(issue.message);
       }
     }
 
-    const message = getApiErrorMessage(error);
+    const singleSection = changed[0];
+    const copyKey: SettingsSectionKey | "all" =
+      changed.length === 1 && singleSection !== undefined
+        ? singleSection
+        : "all";
+    const copy = SETTINGS_SAVE_COPY[copyKey];
+    const message = getApiErrorMessage(error, copy.fallback, {
+      conflictFallback: copy.conflictFallback,
+    });
 
-    if (rootMessage !== null) {
-      setFormError(rootMessage);
-      return;
+    if (rootMessages.length > 0) {
+      for (const rootMessage of rootMessages) {
+        for (const section of targetSections) {
+          appendMessage(section, rootMessage);
+        }
+      }
+    } else if (/ít nhất một trường/i.test(message) || !hasFieldIssue) {
+      for (const section of targetSections) {
+        appendMessage(section, message);
+      }
     }
 
-    if (/ít nhất một trường/i.test(message)) {
-      setFormError(message);
-      return;
-    }
-
-    if (!hasFieldIssue) {
-      toast.error(message);
+    if (sectionMessages.vat !== null || sectionMessages.subscription !== null) {
+      setSectionErrors(sectionMessages);
     }
   };
 
@@ -216,7 +302,7 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
     nextInput: UpdateAppSettingsInput,
   ): Promise<void> => {
     setBanner(null);
-    setFormError(null);
+    setSectionErrors(emptySectionErrors());
     form.clearErrors();
 
     try {
@@ -239,7 +325,7 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
         setBanner({ tone: "success", message: "Đã lưu cấu hình." });
       }
     } catch (error) {
-      handleSaveError(error);
+      handleSaveError(error, nextInput);
     }
   };
 
@@ -275,7 +361,7 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
 
   const reset = () => {
     form.reset(toFormValues(settings));
-    setFormError(null);
+    setSectionErrors(emptySectionErrors());
     setBanner(null);
   };
 
@@ -291,14 +377,12 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
         {banner !== null ? (
           <NoticeBanner tone={banner.tone} message={banner.message} />
         ) : null}
-        {formError !== null ? (
-          <NoticeBanner tone="error" message={formError} />
-        ) : null}
 
         <SettingsSection
           icon={<Percent className="size-4" strokeWidth={1.9} aria-hidden />}
           title="Thuế giá trị gia tăng"
           description="VAT trên đơn đăng tin và hoá đơn phí quản lý."
+          error={sectionErrors.vat}
         >
           <div className="max-w-sm">
             <TextField
@@ -323,6 +407,7 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
           icon={<Wallet className="size-4" strokeWidth={1.9} aria-hidden />}
           title="Phí quản lý & chu kỳ"
           description="Phí mỗi phòng mỗi tháng, cảnh báo trước hạn và ân hạn sau hạn."
+          error={sectionErrors.subscription}
           footer={
             <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-border bg-card/95 px-4 py-3 backdrop-blur sm:px-5">
               <p
@@ -489,12 +574,14 @@ function SettingsSection({
   icon,
   title,
   description,
+  error,
   children,
   footer,
 }: {
   icon: ReactNode;
   title: string;
   description: string;
+  error?: string | null;
   children: ReactNode;
   footer?: ReactNode;
 }) {
@@ -513,7 +600,14 @@ function SettingsSection({
           </p>
         </div>
       </header>
-      <div className="p-4 sm:p-5">{children}</div>
+      <div className="p-4 sm:p-5">
+        {error !== undefined && error !== null && error !== "" ? (
+          <div className="mb-4">
+            <NoticeBanner tone="error" message={error} />
+          </div>
+        ) : null}
+        {children}
+      </div>
       {footer}
     </section>
   );

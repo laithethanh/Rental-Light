@@ -368,6 +368,7 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
       {servicesQuery.isError ? (
         <ErrorBlock
           error={servicesQuery.error}
+          title="Không tải được dịch vụ tính theo đồng hồ"
           onRetry={() => void servicesQuery.refetch()}
           retrying={servicesQuery.isFetching}
         />
@@ -376,6 +377,7 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
       {roomsQuery.isError ? (
         <ErrorBlock
           error={roomsQuery.error}
+          title="Không tải được danh sách phòng"
           onRetry={() => void roomsQuery.refetch()}
           retrying={roomsQuery.isFetching}
         />
@@ -446,17 +448,10 @@ function MeterReadingsContent({ houseId, houseName }: MeterReadingsContentProps)
 
           {assignments.isError ? (
             <ErrorBlock
-              error={null}
+              error={assignments.error}
               title="Không tải được dịch vụ của phòng"
-              action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => window.location.reload()}
-                >
-                  Tải lại trang
-                </Button>
-              }
+              onRetry={assignments.refetch}
+              retrying={assignments.isFetching}
             />
           ) : eligibleRooms.length === 0 ? (
             <EmptyState

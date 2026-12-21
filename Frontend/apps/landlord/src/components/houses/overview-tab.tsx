@@ -1,9 +1,12 @@
-import type { LandlordSubscription } from "@repo/types";
+import type { LandlordSubscription, LandlordKycStatus } from "@repo/types";
 import type { House, HouseImage } from "@repo/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, StatusBadge, toast } from "@repo/ui";
+import { Link } from "react-router-dom";
 import {
   ArrowRight,
+  CheckCircle2,
+  Circle,
   DoorOpen,
   Eye,
   Image as ImageIcon,
@@ -19,7 +22,7 @@ import {
   formatDateValue,
   formatHouseLocation,
 } from "../../lib/format";
-import { getErrorMessage } from "../../lib/errors";
+import { getErrorMessage, refreshOnConflict } from "../../lib/errors";
 import { landlordPropertyApi } from "../../lib/landlord-property-api";
 import { queryKeys } from "../../lib/query-keys";
 import { MoneyText } from "../ui/money-text";
@@ -31,8 +34,19 @@ export interface OverviewTabProps {
   images: HouseImage[];
   summary: { roomsCount: number; servicesCount: number };
   subscription: LandlordSubscription | undefined;
+  subscriptionLocked: boolean;
+  kycStatus: LandlordKycStatus | null;
   canManageHouse: boolean;
   onNavigate: (tab: OverviewTabValue) => void;
+}
+
+interface ReadinessItem {
+  key: string;
+  label: string;
+  ok: boolean;
+  tab?: OverviewTabValue;
+  to?: string;
+  actionLabel?: string;
 }
 
 const QUICK_ACTIONS = [
@@ -67,6 +81,8 @@ export function OverviewTab({
   images,
   summary,
   subscription,
+  subscriptionLocked,
+  kycStatus,
   canManageHouse,
   onNavigate,
 }: OverviewTabProps) {
@@ -80,10 +96,19 @@ export function OverviewTab({
   const submitReview = useMutation({
     mutationFn: () => landlordPropertyApi.submitReview(house.id),
     onSuccess: async () => {
-      toast.success("Đã gửi tin đăng để duyệt.");
+      toast.success("Đã gửi nhà chờ quản trị viên duyệt.");
       await invalidate();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, house.id);
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể gửi nhà chờ duyệt. Vui lòng thử lại.",
+          "Không thể gửi nhà chờ duyệt vì thông tin nhà vừa được cập nhật ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+        ),
+      );
+    },
   });
 
   const setVisibility = useMutation({
@@ -91,16 +116,99 @@ export function OverviewTab({
       landlordPropertyApi.setVisibility(house.id, visibility),
     onSuccess: async (_, visibility) => {
       toast.success(
-        visibility === "published" ? "Đã đăng lại tin." : "Đã ẩn tin đăng.",
+        visibility === "published" ? "Đã đăng lại nhà." : "Đã ẩn nhà khỏi chợ thuê.",
       );
       await invalidate();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error, visibility) => {
+      refreshOnConflict(queryClient, error, house.id);
+      const action =
+        visibility === "published"
+          ? "Không thể đăng lại nhà"
+          : "Không thể ẩn nhà khỏi chợ thuê";
+      toast.error(
+        getErrorMessage(
+          error,
+          `${action}. Vui lòng thử lại.`,
+          `${action} vì trạng thái nhà vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.`,
+        ),
+      );
+    },
   });
 
   const writePending = submitReview.isPending || setVisibility.isPending;
   const actionHidden =
     !canManageHouse || house.hiddenByAdmin || writePending;
+
+  const checklist: ReadinessItem[] = [
+    {
+      key: "description",
+      label: "Có mô tả nhà",
+      ok: Boolean(house.description?.trim()),
+      tab: "settings",
+      actionLabel: "Bổ sung",
+    },
+    {
+      key: "address",
+      label: "Có địa chỉ",
+      ok: Boolean(house.address?.trim()),
+      tab: "settings",
+      actionLabel: "Bổ sung",
+    },
+    {
+      key: "coordinates",
+      label: "Có vị trí (vĩ độ/kinh độ)",
+      ok: house.latitude !== null && house.longitude !== null,
+      tab: "settings",
+      actionLabel: "Cập nhật",
+    },
+    {
+      key: "primaryImage",
+      label: "Có ảnh chính",
+      ok: images.some((image) => image.isPrimary),
+      tab: "images",
+      actionLabel: "Thêm ảnh",
+    },
+    {
+      key: "room",
+      label: "Có ít nhất 1 phòng",
+      ok: summary.roomsCount > 0,
+      tab: "rooms",
+      actionLabel: "Thêm phòng",
+    },
+    {
+      key: "paymentMode",
+      label: "Bật thanh toán trực tiếp cho nhà",
+      ok: house.allowDirectPayment,
+      tab: "settings",
+      actionLabel: "Cài đặt",
+    },
+    {
+      key: "bankAccount",
+      label: "Có tài khoản nhận tiền mặc định",
+      ok: house.defaultBankAccountId !== null,
+      tab: "settings",
+      actionLabel: "Cài đặt",
+    },
+    {
+      key: "kyc",
+      label: "Hồ sơ chủ trọ đã được duyệt (KYC)",
+      ok: kycStatus === "approved",
+      to: "/profile",
+      actionLabel: "Hồ sơ",
+    },
+    {
+      key: "subscription",
+      label: "Gói quản lý không bị khóa",
+      ok: !subscriptionLocked,
+      to: `/subscription?houseId=${house.id}`,
+      actionLabel: "Xem gói",
+    },
+  ];
+  const readyCount = checklist.filter((item) => item.ok).length;
+  const isReady = readyCount === checklist.length;
+  const showChecklist =
+    house.listingStatus === "draft" || house.listingStatus === "rejected";
 
   const listingAction = (() => {
     if (house.hiddenByAdmin) return null;
@@ -109,11 +217,11 @@ export function OverviewTab({
         <Button
           size="sm"
           loading={submitReview.isPending}
-          disabled={actionHidden}
+          disabled={actionHidden || !isReady}
           leftIcon={<Send className="size-3.5" strokeWidth={1.9} aria-hidden />}
           onClick={() => submitReview.mutate()}
         >
-          {house.listingStatus === "rejected" ? "Gửi duyệt lại" : "Gửi duyệt"}
+          {house.listingStatus === "rejected" ? "Gửi duyệt nhà lại" : "Gửi duyệt nhà"}
         </Button>
       );
     }
@@ -126,7 +234,7 @@ export function OverviewTab({
           disabled={actionHidden}
           onClick={() => setVisibility.mutate("hidden")}
         >
-          Ẩn tin đăng
+          Ẩn nhà
         </Button>
       );
     }
@@ -138,7 +246,7 @@ export function OverviewTab({
           disabled={actionHidden}
           onClick={() => setVisibility.mutate("published")}
         >
-          Đăng lại
+          Đăng lại nhà
         </Button>
       );
     }
@@ -146,11 +254,11 @@ export function OverviewTab({
   })();
 
   const listingHint: Record<House["listingStatus"], string> = {
-    draft: "Tin đang là bản nháp, chưa hiển thị với người thuê.",
-    pending_review: "Tin đang chờ quản trị viên duyệt.",
-    published: "Tin đang hiển thị công khai trên chợ thuê.",
-    hidden: "Tin đã được ẩn khỏi chợ thuê.",
-    rejected: "Tin bị từ chối, hãy chỉnh sửa rồi gửi duyệt lại.",
+    draft: "Nhà đang là bản nháp, chưa hiển thị với người thuê.",
+    pending_review: "Nhà đang chờ quản trị viên duyệt hiển thị.",
+    published: "Nhà đang được phép hiển thị trên chợ thuê.",
+    hidden: "Nhà đã được ẩn khỏi chợ thuê.",
+    rejected: "Nhà bị từ chối duyệt, hãy chỉnh sửa rồi gửi duyệt lại.",
   };
 
   const imagesPreview = images.slice(0, 4);
@@ -260,7 +368,7 @@ export function OverviewTab({
           <section className="surface-panel p-4 sm:p-5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-foreground">Tin đăng</h2>
+                <h2 className="text-sm font-semibold text-foreground">Kiểm duyệt hiển thị nhà</h2>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                   {listingHint[house.listingStatus]}
                 </p>
@@ -277,16 +385,84 @@ export function OverviewTab({
             {house.hiddenByAdmin ? (
               <p className="mt-3 flex items-start gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">
                 <Info className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.9} aria-hidden />
-                {house.hiddenReason ?? "Tin bị quản trị viên tạm ẩn."}
+                {house.hiddenReason ?? "Nhà bị quản trị viên tạm ẩn."}
               </p>
             ) : null}
 
+            {showChecklist ? (
+              <div className="mt-3 rounded-xl border border-border bg-muted/40 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-foreground">
+                    Điều kiện gửi duyệt nhà
+                  </p>
+                  <span
+                    className={cn(
+                      "text-[11px] font-semibold tabular-nums",
+                      isReady ? "text-status-green-fg" : "text-status-amber-fg",
+                    )}
+                  >
+                    {readyCount}/{checklist.length}
+                  </span>
+                </div>
+                <ul className="mt-2 space-y-1.5">
+                  {checklist.map((item) => (
+                    <li key={item.key} className="flex items-start gap-2 text-xs">
+                      {item.ok ? (
+                        <CheckCircle2
+                          className="mt-0.5 size-3.5 shrink-0 text-status-green-fg"
+                          strokeWidth={1.9}
+                          aria-hidden
+                        />
+                      ) : (
+                        <Circle
+                          className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+                          strokeWidth={1.9}
+                          aria-hidden
+                        />
+                      )}
+                      <span
+                        className={cn(
+                          "min-w-0 flex-1 leading-snug",
+                          item.ok ? "text-muted-foreground" : "text-foreground",
+                        )}
+                      >
+                        {item.label}
+                      </span>
+                      {!item.ok && item.to !== undefined ? (
+                        <Link
+                          to={item.to}
+                          className="shrink-0 text-[11px] font-medium text-primary hover:underline"
+                        >
+                          {item.actionLabel}
+                        </Link>
+                      ) : !item.ok && item.tab !== undefined ? (
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(item.tab as OverviewTabValue)}
+                          className="shrink-0 text-[11px] font-medium text-primary hover:underline"
+                        >
+                          {item.actionLabel}
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             {listingAction !== null ? (
-              <div className="mt-3">{listingAction}</div>
+              <div className="mt-3 space-y-2">
+                {listingAction}
+                {showChecklist && !isReady && canManageHouse ? (
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    Hoàn tất các mục còn thiếu để gửi duyệt nhà.
+                  </p>
+                ) : null}
+              </div>
             ) : canManageHouse && house.listingStatus === "pending_review" ? (
               <p className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">
                 <Lock className="size-3.5" strokeWidth={1.9} aria-hidden />
-                Đang chờ duyệt
+                Đang chờ duyệt nhà
               </p>
             ) : null}
           </section>

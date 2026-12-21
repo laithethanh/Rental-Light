@@ -9,9 +9,11 @@ import {
 } from '../../validators/listing.validator';
 import { resetDatabase } from '../helpers/database';
 import {
+  createHouse,
   createListing,
   createListingBoostPrice,
   createListingPackage,
+  createRoom,
   createUser,
   daysFromNow,
   updateRow,
@@ -43,6 +45,14 @@ const listingRow = async (listingId: number) => {
   const row = rows[0];
   if (row === undefined) throw new Error(`Listing ${listingId} not found`);
   return row;
+};
+
+const roomIsListed = async (roomId: number): Promise<boolean> => {
+  const rows = await sequelize.query<{ isListed: number }>(
+    'SELECT isListed FROM rooms WHERE id = ?',
+    { replacements: [roomId], type: QueryTypes.SELECT },
+  );
+  return Number(rows[0]?.isListed) === 1;
 };
 
 beforeEach(async () => {
@@ -94,6 +104,27 @@ describe('admin listing moderation', () => {
     await expect(
       listingService.approveListing(adminId, rejectedListingId, context),
     ).rejects.toMatchObject({ code: 'LISTING_INVALID_STATE' });
+  });
+
+  it('marks the linked room as listed when a paid listing is approved or restored', async () => {
+    const ownerId = await createUser(sequelize);
+    const adminId = await createUser(sequelize);
+    const houseId = await createHouse(sequelize, ownerId, { listingStatus: 'published' });
+    const roomId = await createRoom(sequelize, houseId, { isListed: false });
+    const listingId = await createListing(sequelize, ownerId, {
+      houseId,
+      roomId,
+      status: 'pending_review',
+    });
+
+    expect(await roomIsListed(roomId)).toBe(false);
+    await listingService.approveListing(adminId, listingId, context);
+    expect(await roomIsListed(roomId)).toBe(true);
+
+    await updateRow(sequelize, 'rooms', roomId, { isListed: false });
+    await listingService.adminHideListing(adminId, listingId, null, context);
+    await listingService.adminRestoreListing(adminId, listingId, context);
+    expect(await roomIsListed(roomId)).toBe(true);
   });
 
   it('hides a published listing from admin, restores it and blocks owner shortcuts', async () => {

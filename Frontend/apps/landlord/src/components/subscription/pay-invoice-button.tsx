@@ -68,7 +68,13 @@ export function PayInvoiceButton({
     },
     onError: (err) => {
       setRedirecting(false);
-      setError(getErrorMessage(err, "Không thể tạo giao dịch thanh toán. Vui lòng thử lại."));
+      const message = getErrorMessage(
+        err,
+        "Không thể tạo giao dịch thanh toán. Vui lòng thử lại.",
+        "Không thể tạo giao dịch thanh toán vì hóa đơn hoặc gói dịch vụ vừa thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+      );
+      invalidateSubscriptionQueries(queryClient, houseId);
+      setError(message);
     },
   });
 

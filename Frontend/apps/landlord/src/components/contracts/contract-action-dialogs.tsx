@@ -2,7 +2,7 @@ import type { ContractDetail } from "@repo/types";
 import { Button, Modal, Textarea, TextField, toast } from "@repo/ui";
 import { AlertTriangle, CalendarPlus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage } from "../../lib/errors";
 import { formatContractEndDate } from "../../lib/format";
 import { isMoneyInputValid } from "../../lib/money";
 import { sanitizeMoneyInput } from "../../lib/property";
@@ -166,7 +166,17 @@ export function ContractActionDialog({
         kind !== "activate" &&
         (error as { status?: number }).status !== 409
       ) {
-        toast.error(getErrorMessage(error));
+        const action =
+          kind === "cancel"
+            ? "Không thể hủy hợp đồng"
+            : kind === "finish"
+              ? "Không thể kết thúc hợp đồng"
+              : kind === "terminate"
+                ? "Không thể chấm dứt hợp đồng"
+                : kind === "liquidate"
+                  ? "Không thể thanh lý hợp đồng"
+                  : "Không thể gia hạn hợp đồng";
+        toast.error(getActionErrorMessage(error, action, "hợp đồng"));
       }
     }
   };

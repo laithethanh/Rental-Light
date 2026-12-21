@@ -2,7 +2,7 @@
 
 import { FileDown, Image as ImageIcon, Loader2 } from "lucide-react";
 import { useState, type ComponentProps } from "react";
-import { getApiErrorMessage } from "@repo/api-client";
+import { getActionErrorMessage } from "@/lib/errors";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { fileApi } from "@/lib/api-domains";
@@ -36,7 +36,11 @@ export function SignedFileButton({
     } catch (error) {
       toast({
         title: "Không tải được tệp",
-        description: getApiErrorMessage(error, "Vui lòng thử lại sau."),
+        description: getActionErrorMessage(
+          error,
+          "Không thể mở tệp",
+          "tệp",
+        ),
         variant: "error",
       });
     } finally {

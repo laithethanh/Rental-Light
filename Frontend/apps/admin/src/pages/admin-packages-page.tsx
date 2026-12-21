@@ -247,6 +247,7 @@ export function AdminPackagesPage() {
 
           {packagesQuery.isError ? (
             <ErrorState
+              title="Không thể tải danh sách gói đăng tin"
               error={packagesQuery.error}
               onRetry={() => void packagesQuery.refetch()}
             />
@@ -282,6 +283,7 @@ export function AdminPackagesPage() {
 
           {boostPricesQuery.isError ? (
             <ErrorState
+              title="Không thể tải bảng giá đẩy tin"
               error={boostPricesQuery.error}
               onRetry={() => void boostPricesQuery.refetch()}
             />

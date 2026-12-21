@@ -26,7 +26,7 @@ import { useEffect, useState } from "react";
 import { useMaintenanceActions, useMaintenanceDetail } from "../../hooks/use-maintenance";
 import { useSignedFileUrl } from "../../hooks/use-signed-file";
 import { cn } from "../../lib/cn";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage } from "../../lib/errors";
 import {
   displayOrDash,
   formatDateTimeValue,
@@ -76,6 +76,7 @@ export function MaintenanceDetailDrawer({
         title="Chi tiết sự cố"
         loading={detailQuery.isLoading}
         error={detailQuery.isError ? detailQuery.error : undefined}
+        errorTitle="Không tải được chi tiết sự cố"
         onRetry={() => void detailQuery.refetch()}
         retrying={detailQuery.isFetching}
       />
@@ -105,6 +106,7 @@ export function MaintenanceDetailDrawer({
       badge={<StatusBadge domain="maintenance" status={request.status} />}
       loading={detailQuery.isLoading && request === undefined}
       error={detailQuery.isError ? detailQuery.error : undefined}
+      errorTitle="Không tải được chi tiết sự cố"
       onRetry={() => void detailQuery.refetch()}
       retrying={detailQuery.isFetching}
       footer={
@@ -425,7 +427,13 @@ function CommentsSection({
       await onSend(trimmed);
       setMessage("");
     } catch (submitError) {
-      setError(getErrorMessage(submitError));
+      setError(
+        getActionErrorMessage(
+          submitError,
+          "Không thể gửi bình luận",
+          "yêu cầu bảo trì",
+        ),
+      );
     } finally {
       setSendingLocal(false);
     }
@@ -529,7 +537,13 @@ function AssignButton({
       });
       setOpen(false);
     } catch (submitError) {
-      setError(getErrorMessage(submitError));
+      setError(
+        getActionErrorMessage(
+          submitError,
+          "Không thể phân công người xử lý",
+          "yêu cầu bảo trì",
+        ),
+      );
     }
   };
 
@@ -618,7 +632,13 @@ function RejectButton({
       });
       setOpen(false);
     } catch (submitError) {
-      setError(getErrorMessage(submitError));
+      setError(
+        getActionErrorMessage(
+          submitError,
+          "Không thể từ chối yêu cầu bảo trì",
+          "yêu cầu bảo trì",
+        ),
+      );
     }
   };
 
@@ -722,7 +742,13 @@ function CompleteRepairButton({
       });
       setOpen(false);
     } catch (submitError) {
-      setError(getErrorMessage(submitError));
+      setError(
+        getActionErrorMessage(
+          submitError,
+          "Không thể xác nhận đã sửa xong",
+          "yêu cầu bảo trì",
+        ),
+      );
     }
   };
 
@@ -844,7 +870,13 @@ function ChargeButton({
       });
       setOpen(false);
     } catch (submitError) {
-      setError(getErrorMessage(submitError));
+      setError(
+        getActionErrorMessage(
+          submitError,
+          "Không thể lập hóa đơn phí sửa chữa",
+          "yêu cầu bảo trì hoặc hợp đồng",
+        ),
+      );
     }
   };
 

@@ -5,6 +5,7 @@ import { Banknote, ChevronRight, ReceiptText } from "lucide-react";
 import { useState } from "react";
 import { useBillPayments } from "../../hooks/use-bills";
 import { billRemaining } from "../../lib/billing";
+import { getErrorMessage } from "../../lib/errors";
 import { compareMoney } from "../../lib/money";
 import { PAYMENT_METHOD_LABEL } from "../../lib/payments";
 import { MoneyText } from "../ui/money-text";
@@ -58,7 +59,10 @@ export function BillPaymentHistory({
         <p className="text-sm text-muted-foreground">Đang tải thanh toán...</p>
       ) : paymentsQuery.isError ? (
         <p className="text-sm text-destructive">
-          Không tải được danh sách thanh toán.
+          {getErrorMessage(
+            paymentsQuery.error,
+            "Không tải được danh sách thanh toán của hóa đơn. Vui lòng kiểm tra kết nối và thử lại.",
+          )}
         </p>
       ) : payments.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border px-4 py-4 text-sm text-muted-foreground">

@@ -3,7 +3,7 @@ import type { TransferMethod } from "@repo/types";
 import { Button, Modal, Textarea, TextField } from "@repo/ui";
 import { Select } from "../ui/select";
 import { useEffect, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage } from "../../lib/errors";
 import { createIdempotencyKey } from "../../lib/idempotency";
 import { compareMoney, isMoneyInputValid } from "../../lib/money";
 import { sanitizeMoneyInput, toMoneyInput } from "../../lib/property";
@@ -77,7 +77,13 @@ export function RefundTransferDialog({
       );
       onOpenChange(false);
     } catch (submitError) {
-      setError(getErrorMessage(submitError));
+      setError(
+        getActionErrorMessage(
+          submitError,
+          "Không thể tạo lệnh hoàn cọc",
+          "khoản cọc hoặc giao dịch liên quan",
+        ),
+      );
     } finally {
       setSubmitting(false);
     }

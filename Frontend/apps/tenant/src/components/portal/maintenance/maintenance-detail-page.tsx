@@ -29,6 +29,7 @@ import {
 } from "@/components/property/detail/gallery-lightbox";
 import { useSession } from "@/hooks/use-session";
 import { formatDateTime } from "@/lib/format";
+import { getActionErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { MaintenanceCommentForm } from "./maintenance-comment-form";
 import { AddMaintenanceImages } from "./add-maintenance-images";
@@ -117,7 +118,11 @@ export function MaintenanceDetailPage({ requestId }: { requestId: number }) {
     } catch (error) {
       toast({
         title: "Không huỷ được yêu cầu",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể huỷ yêu cầu sự cố",
+          "yêu cầu sự cố",
+        ),
         variant: "error",
       });
     }
@@ -129,7 +134,11 @@ export function MaintenanceDetailPage({ requestId }: { requestId: number }) {
     } catch (error) {
       toast({
         title: "Không gửi được bình luận",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể gửi bình luận",
+          "yêu cầu sự cố",
+        ),
         variant: "error",
       });
       throw error;

@@ -4,14 +4,11 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Loader2, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import {
-  ApiError,
-  extractValidationIssues,
-  getApiErrorMessage,
-} from "@repo/api-client";
+import { ApiError, extractValidationIssues } from "@repo/api-client";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/providers/toast-provider";
 import { changePassword } from "@/lib/auth-api";
+import { getActionErrorMessage } from "@/lib/errors";
 import {
   changePasswordSchema,
   passwordScore,
@@ -148,7 +145,13 @@ export function ChangePasswordDialog({ onClose }: ChangePasswordDialogProps) {
         }
       }
 
-      setFormError(getApiErrorMessage(error));
+      setFormError(
+        getActionErrorMessage(
+          error,
+          "Không thể đổi mật khẩu",
+          "phiên đăng nhập hoặc mật khẩu",
+        ),
+      );
     } finally {
       setSubmitting(false);
     }

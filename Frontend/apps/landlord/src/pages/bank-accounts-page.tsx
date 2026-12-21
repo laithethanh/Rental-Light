@@ -22,7 +22,10 @@ import { OtpDialog } from "../components/account/otp-dialog";
 import { PageHeader } from "../components/ui/page-header";
 import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { usePermissions } from "@repo/ui/vite";
-import { getErrorMessage } from "../lib/errors";
+import {
+  getActionErrorMessage,
+  isConflictError,
+} from "../lib/errors";
 import { PERMISSION_CODES } from "@repo/types";
 import { queryKeys } from "../lib/query-keys";
 import { cn } from "../lib/cn";
@@ -85,6 +88,17 @@ export function BankAccountsPage() {
     await queryClient.invalidateQueries({ queryKey: queryKeys.bankAccounts(userId) });
   };
 
+  const reportActionError = (error: unknown, action: string) => {
+    if (isConflictError(error)) void invalidate();
+    const message = getActionErrorMessage(
+      error,
+      action,
+      "danh sách tài khoản ngân hàng",
+    );
+    setOtpError(message);
+    toast.error(message);
+  };
+
   const requestOtp = async (next: PendingAction) => {
     setRequestingOtp(true);
     setOtpError(null);
@@ -95,7 +109,13 @@ export function BankAccountsPage() {
       setFormOpen(false);
       setEditingAccount(null);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getActionErrorMessage(
+          error,
+          "Không thể gửi mã xác thực thay đổi tài khoản ngân hàng",
+          "thông tin tài khoản ngân hàng",
+        ),
+      );
     } finally {
       setRequestingOtp(false);
     }
@@ -117,7 +137,8 @@ export function BankAccountsPage() {
       resetFlow();
       await invalidate();
     },
-    onError: (error) => setOtpError(getErrorMessage(error)),
+    onError: (error) =>
+      reportActionError(error, "Không thể thêm tài khoản ngân hàng"),
   });
 
   const updateMutation = useMutation({
@@ -143,7 +164,8 @@ export function BankAccountsPage() {
       resetFlow();
       await invalidate();
     },
-    onError: (error) => setOtpError(getErrorMessage(error)),
+    onError: (error) =>
+      reportActionError(error, "Không thể cập nhật tài khoản ngân hàng"),
   });
 
   const defaultMutation = useMutation({
@@ -154,7 +176,8 @@ export function BankAccountsPage() {
       resetFlow();
       await invalidate();
     },
-    onError: (error) => setOtpError(getErrorMessage(error)),
+    onError: (error) =>
+      reportActionError(error, "Không thể đặt tài khoản ngân hàng mặc định"),
   });
 
   const deactivateMutation = useMutation({
@@ -165,7 +188,8 @@ export function BankAccountsPage() {
       resetFlow();
       await invalidate();
     },
-    onError: (error) => setOtpError(getErrorMessage(error)),
+    onError: (error) =>
+      reportActionError(error, "Không thể ngừng sử dụng tài khoản ngân hàng"),
   });
 
   const submitting =
@@ -262,7 +286,11 @@ export function BankAccountsPage() {
           title="Tài khoản ngân hàng"
           breadcrumbs={[{ label: "Tổng quan", to: "/" }, { label: "Tài khoản ngân hàng" }]}
         />
-        <ErrorBlock error={accountsQuery.error} onRetry={() => void accountsQuery.refetch()} />
+        <ErrorBlock
+          error={accountsQuery.error}
+          title="Không tải được tài khoản ngân hàng"
+          onRetry={() => void accountsQuery.refetch()}
+        />
       </div>
     );
   }

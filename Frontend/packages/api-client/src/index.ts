@@ -1,6 +1,11 @@
 export { createApiClient, DEFAULT_API_BASE_URL } from "./client";
 export type { ApiClient, CreateApiClientOptions } from "./client";
-export { ApiError, toApiError } from "./errors";
+export {
+  ApiError,
+  DEFAULT_CONFLICT_MESSAGE,
+  isGenericStateConflictMessage,
+  toApiError,
+} from "./errors";
 export type { ApiErrorOptions } from "./errors";
 export {
   normalizeOtpIdentifier,
@@ -19,6 +24,7 @@ export {
 } from "./auth";
 export type {
   AuthApi,
+  GetApiErrorMessageOptions,
   AuthOtpChannel,
   AuthTokens,
   AuthUser,

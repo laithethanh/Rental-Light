@@ -342,6 +342,7 @@ export function HousesPage() {
 
       {query.isError ? (
         <ErrorState
+          title="Không thể tải danh sách nhà"
           error={query.error}
           onRetry={() => void query.refetch()}
         />

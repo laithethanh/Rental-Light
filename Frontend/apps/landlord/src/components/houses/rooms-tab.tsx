@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "../../lib/cn";
-import { getErrorMessage, refreshOnConflict } from "../../lib/errors";
+import { getActionErrorMessage, refreshOnConflict } from "../../lib/errors";
 import { formatCount } from "../../lib/format";
 import { landlordPropertyApi } from "../../lib/landlord-property-api";
 import {
@@ -124,6 +124,13 @@ export function RoomsTab({
     },
     onError: (error) => {
       refreshOnConflict(queryClient, error, houseId);
+      const action =
+        editingRoom === null
+          ? "Không thể thêm phòng"
+          : "Không thể cập nhật phòng";
+      toast.error(
+        getActionErrorMessage(error, action, "thông tin phòng"),
+      );
     },
   });
 
@@ -136,7 +143,9 @@ export function RoomsTab({
     },
     onError: (error) => {
       refreshOnConflict(queryClient, error, houseId);
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getActionErrorMessage(error, "Không thể xóa phòng", "thông tin phòng"),
+      );
     },
   });
 
@@ -204,6 +213,7 @@ export function RoomsTab({
       ) : roomsQuery.isError ? (
         <ErrorBlock
           error={roomsQuery.error}
+          title="Không tải được danh sách phòng"
           onRetry={() => void roomsQuery.refetch()}
           retrying={roomsQuery.isFetching}
         />

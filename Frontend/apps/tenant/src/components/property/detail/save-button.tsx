@@ -7,6 +7,7 @@ import type { MouseEvent } from "react";
 import { useToast } from "@/components/providers/toast-provider";
 import { useSession } from "@/hooks/use-session";
 import { listingApi } from "@/lib/api-domains";
+import { getActionErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 interface SaveButtonProps {
@@ -55,10 +56,12 @@ export function SaveButton({
         variant: "success",
       });
     },
-    onError: () => {
+    onError: (error) => {
+      const action = saved ? "Không thể bỏ lưu tin" : "Không thể lưu tin";
+
       toast({
-        title: "Không thể cập nhật",
-        description: "Vui lòng thử lại sau.",
+        title: action,
+        description: getActionErrorMessage(error, action, "tin đăng"),
         variant: "error",
       });
     },

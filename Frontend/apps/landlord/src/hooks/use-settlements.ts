@@ -111,7 +111,7 @@ export function useSettlementActions(houseId: number | null) {
     await Promise.all(tasks);
   };
 
-  const onError = (error: unknown, contractId: number) => {
+  const onError = (error: unknown, action: string, contractId: number) => {
     const conflict = refreshOnConflict(queryClient, error, id);
     if (conflict) {
       void queryClient.invalidateQueries({
@@ -125,9 +125,11 @@ export function useSettlementActions(houseId: number | null) {
       });
     }
     toast.error(
-      conflict
-        ? "Bản quyết toán vừa thay đổi ở nơi khác. Dữ liệu đã được làm mới."
-        : getErrorMessage(error),
+      getErrorMessage(
+        error,
+        `${action}. Vui lòng thử lại.`,
+        `${action} vì bản quyết toán hoặc hợp đồng liên quan vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.`,
+      ),
     );
   };
 
@@ -138,7 +140,8 @@ export function useSettlementActions(houseId: number | null) {
       toast.success("Đã lập bản quyết toán.");
       await invalidate(variables.contractId);
     },
-    onError: (error, variables) => onError(error, variables.contractId),
+    onError: (error, variables) =>
+      onError(error, "Không thể lập bản quyết toán", variables.contractId),
   });
 
   const update = useMutation({
@@ -152,7 +155,12 @@ export function useSettlementActions(houseId: number | null) {
       toast.success("Đã lưu thay đổi bản quyết toán.");
       await invalidate(variables.contractId);
     },
-    onError: (error, variables) => onError(error, variables.contractId),
+    onError: (error, variables) =>
+      onError(
+        error,
+        "Không thể cập nhật bản quyết toán",
+        variables.contractId,
+      ),
   });
 
   const confirm = useMutation({
@@ -162,7 +170,12 @@ export function useSettlementActions(houseId: number | null) {
       toast.success("Đã xác nhận bản quyết toán.");
       await invalidate(variables.contractId);
     },
-    onError: (error, variables) => onError(error, variables.contractId),
+    onError: (error, variables) =>
+      onError(
+        error,
+        "Không thể xác nhận bản quyết toán",
+        variables.contractId,
+      ),
   });
 
   const complete = useMutation({
@@ -172,7 +185,12 @@ export function useSettlementActions(houseId: number | null) {
       toast.success("Đã hoàn tất quyết toán.");
       await invalidate(variables.contractId, { completed: true });
     },
-    onError: (error, variables) => onError(error, variables.contractId),
+    onError: (error, variables) =>
+      onError(
+        error,
+        "Không thể hoàn tất quyết toán",
+        variables.contractId,
+      ),
   });
 
   return { create, update, confirm, complete };

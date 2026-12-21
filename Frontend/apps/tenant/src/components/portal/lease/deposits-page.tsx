@@ -9,6 +9,7 @@ import {
   type DepositStatus,
 } from "@repo/types";
 import { getApiErrorMessage } from "@repo/api-client";
+import { getActionErrorMessage } from "@/lib/errors";
 import { EmptyState } from "@/components/data/empty-state";
 import { LoadMore } from "@/components/data/load-more";
 import { SkeletonCard } from "@/components/data/skeleton-card";
@@ -78,7 +79,11 @@ export function DepositsPage() {
     } catch (error) {
       toast({
         title: "Không thể huỷ khoản cọc",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể huỷ khoản cọc",
+          "khoản cọc",
+        ),
         variant: "error",
       });
     }

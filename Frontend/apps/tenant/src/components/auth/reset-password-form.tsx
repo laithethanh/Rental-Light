@@ -99,6 +99,7 @@ export function ResetPasswordForm({
   });
   const [otpExpiresIn, setOtpExpiresIn] = useState(expiresIn);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [resendError, setResendError] = useState<string | undefined>();
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const resendingRef = useRef(false);
@@ -152,9 +153,10 @@ export function ResetPasswordForm({
 
     try {
       setFormError(undefined);
+      setResendError(undefined);
 
       if (isTurnstileEnabled && (turnstileToken === null || turnstileToken === "")) {
-        setFormError("Vui lòng hoàn tất xác thực captcha để gửi lại mã.");
+        setResendError("Vui lòng hoàn tất xác thực captcha để gửi lại mã.");
         return;
       }
 
@@ -188,7 +190,12 @@ export function ResetPasswordForm({
         if (error instanceof ApiError && error.retryAfterSeconds !== undefined) {
           restartResendCountdown(error.retryAfterSeconds);
         }
-        setFormError(getApiErrorMessage(error));
+        setResendError(
+          getApiErrorMessage(
+            error,
+            "Không thể gửi lại mã xác thực. Vui lòng thử lại.",
+          ),
+        );
       } finally {
         setSendingOtp(false);
         turnstileRef.current?.reset();
@@ -234,7 +241,12 @@ export function ResetPasswordForm({
           if (matched) return;
         }
 
-        setFormError(getApiErrorMessage(error));
+        setFormError(
+          getApiErrorMessage(
+            error,
+            "Không thể đặt lại mật khẩu. Vui lòng thử lại.",
+          ),
+        );
       }
     } finally {
       submittingRef.current = false;
@@ -340,6 +352,11 @@ export function ResetPasswordForm({
               {secondsLeft > 0 ? `Gửi lại sau ${secondsLeft}s` : "Gửi lại mã"}
             </button>
           </div>
+          {resendError !== undefined && (
+            <p role="alert" className="text-right text-xs font-medium text-destructive">
+              {resendError}
+            </p>
+          )}
           <OtpField
             value={otp}
             onChange={(value) => {

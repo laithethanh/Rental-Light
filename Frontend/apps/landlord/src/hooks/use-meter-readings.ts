@@ -112,10 +112,19 @@ export function useRoomServiceAssignments(roomIds: readonly number[]) {
       map.set(roomId, new Set(services.map((assignment) => assignment.serviceId)));
     });
 
+    const errorQuery = queries.find((query) => query.isError);
+
     return {
       map,
       isLoading: queries.some((query) => query.isLoading),
-      isError: queries.some((query) => query.isError),
+      isError: errorQuery !== undefined,
+      isFetching: queries.some((query) => query.isFetching),
+      error: errorQuery?.error ?? null,
+      refetch: () => {
+        for (const query of queries) {
+          if (query.isError) void query.refetch();
+        }
+      },
     };
   }, [roomIds, queries]);
 }

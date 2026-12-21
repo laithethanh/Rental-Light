@@ -129,12 +129,20 @@ export function useContractActions(contractId?: number | null) {
     await Promise.all(tasks);
   };
 
-  const onError = (error: unknown, houseId?: number | null) => {
+  const onError = (
+    error: unknown,
+    action: string,
+    houseId?: number | null,
+  ) => {
     const conflict = refreshOnConflict(queryClient, error, houseId);
+    const conflictMessage = `${action} vì hợp đồng hoặc dữ liệu liên quan vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.`;
+    if (conflict && contractId !== undefined && contractId !== null) {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.contract(contractId),
+      });
+    }
     toast.error(
-      conflict
-        ? "Hợp đồng vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới."
-        : getErrorMessage(error),
+      getErrorMessage(error, `${action}. Vui lòng thử lại.`, conflictMessage),
     );
   };
 
@@ -166,7 +174,7 @@ export function useContractActions(contractId?: number | null) {
         );
         return;
       }
-      onError(error, vars.houseId);
+      onError(error, "Không thể tạo hợp đồng", vars.houseId);
     },
   });
 
@@ -180,7 +188,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã cập nhật hợp đồng.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể cập nhật hợp đồng", vars.houseId),
   });
 
   const sendForSignature = useMutation({
@@ -190,7 +199,12 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã gửi hợp đồng cho khách thuê ký.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(
+        error,
+        "Không thể gửi hợp đồng cho khách thuê ký",
+        vars.houseId,
+      ),
   });
 
   const uploadSigned = useMutation({
@@ -203,7 +217,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã tải lên hợp đồng đã ký.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể tải lên hợp đồng đã ký", vars.houseId),
   });
 
   const activate = useMutation({
@@ -213,7 +228,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Hợp đồng đã có hiệu lực.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể kích hoạt hợp đồng", vars.houseId),
   });
 
   const cancel = useMutation({
@@ -226,7 +242,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã huỷ hợp đồng.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể hủy hợp đồng", vars.houseId),
   });
 
   const finish = useMutation({
@@ -236,7 +253,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã ghi nhận hợp đồng kết thúc.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể ghi nhận hợp đồng kết thúc", vars.houseId),
   });
 
   const terminate = useMutation({
@@ -249,7 +267,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã chấm dứt hợp đồng.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể chấm dứt hợp đồng", vars.houseId),
   });
 
   const liquidate = useMutation({
@@ -262,7 +281,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã thanh lý hợp đồng.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể thanh lý hợp đồng", vars.houseId),
   });
 
   const extend = useMutation({
@@ -284,7 +304,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã gia hạn hợp đồng.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể gia hạn hợp đồng", vars.houseId),
   });
 
   const createRentChange = useMutation({
@@ -297,7 +318,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã thêm lần điều chỉnh giá thuê.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể thêm lần điều chỉnh giá thuê", vars.houseId),
   });
 
   const addOccupant = useMutation({
@@ -310,7 +332,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã thêm người ở.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể thêm người ở", vars.houseId),
   });
 
   const updateOccupant = useMutation({
@@ -325,7 +348,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã cập nhật người ở.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể cập nhật người ở", vars.houseId),
   });
 
   const moveOutOccupant = useMutation({
@@ -344,7 +368,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã ghi nhận khách trả phòng.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể ghi nhận khách trả phòng", vars.houseId),
   });
 
   const updateResidence = useMutation({
@@ -363,7 +388,12 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã cập nhật tình trạng đăng ký tạm trú.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(
+        error,
+        "Không thể cập nhật tình trạng đăng ký tạm trú",
+        vars.houseId,
+      ),
   });
 
   const createHandover = useMutation({
@@ -376,7 +406,8 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã tạo biên bản bàn giao.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(error, "Không thể tạo biên bản bàn giao", vars.houseId),
   });
 
   const signHandover = useMutation({
@@ -389,7 +420,12 @@ export function useContractActions(contractId?: number | null) {
       toast.success("Đã ghi nhận chữ ký chủ trọ.");
       await invalidate(vars.houseId, vars.contractId);
     },
-    onError: (error, vars) => onError(error, vars.houseId),
+    onError: (error, vars) =>
+      onError(
+        error,
+        "Không thể ghi nhận chữ ký chủ trọ trên biên bản bàn giao",
+        vars.houseId,
+      ),
   });
 
   return {

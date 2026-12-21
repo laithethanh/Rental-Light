@@ -12,7 +12,10 @@ import { Select } from "../ui/select";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { getErrorMessage, getFieldErrors } from "../../lib/errors";
+import {
+  getActionErrorMessage,
+  getFieldErrors,
+} from "../../lib/errors";
 import { ASSET_CONDITION_LABEL } from "../../lib/property";
 
 const formSchema = z.object({
@@ -90,7 +93,13 @@ export function AssetFormModal({
     try {
       await onSubmit(payload);
     } catch (error) {
-      setSubmitError(getErrorMessage(error));
+      setSubmitError(
+        getActionErrorMessage(
+          error,
+          isEdit ? "Không thể cập nhật tài sản" : "Không thể thêm tài sản",
+          "tài sản của phòng",
+        ),
+      );
       const fieldErrors = getFieldErrors(error);
       for (const [field, message] of Object.entries(fieldErrors)) {
         if (field in EMPTY_VALUES) {

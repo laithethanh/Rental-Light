@@ -488,6 +488,7 @@ export function AdminOrdersPage() {
 
       {query.isError ? (
         <ErrorState
+          title="Không thể tải danh sách đơn đăng tin"
           error={query.error}
           onRetry={() => void query.refetch()}
         />

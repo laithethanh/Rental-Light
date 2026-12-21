@@ -36,6 +36,7 @@ import { Select } from "@/components/ui/select";
 import { useSession } from "@/hooks/use-session";
 import { listingApi, publicApi, uploadApi } from "@/lib/api-domains";
 import { loginHref } from "@/lib/auth-redirect";
+import { getActionErrorMessage } from "@/lib/errors";
 import { LISTING_CATEGORY_META } from "@/lib/listing-categories";
 import { saveListingOrder } from "@/lib/listing-order-storage";
 import { cn } from "@/lib/utils";
@@ -153,9 +154,13 @@ export function CreateListingScreen({
   const [provinceName, setProvinceName] = useState("");
   const [wardName, setWardName] = useState("");
   const [regions, setRegions] = useState<RegionCatalog>({ provinces: [] });
+  const [regionsError, setRegionsError] = useState<string | null>(null);
+  const [regionsReloadKey, setRegionsReloadKey] = useState(0);
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [sources, setSources] = useState<ListingSourceHouse[]>([]);
+  const [sourcesError, setSourcesError] = useState<string | null>(null);
+  const [sourcesReloadKey, setSourcesReloadKey] = useState(0);
   const [selectedRoomId, setSelectedRoomId] = useState<number | "">("");
   const [selectedHouseId, setSelectedHouseId] = useState<number | undefined>();
   const [images, setImages] = useState<ImageItem[]>([]);
@@ -171,6 +176,7 @@ export function CreateListingScreen({
   );
   const [catalog, setCatalog] = useState<ListingPackageCatalog | null>(null);
   const [loadingPackages, setLoadingPackages] = useState(initialStep === 2);
+  const [packagesError, setPackagesError] = useState<string | null>(null);
   const [buying, setBuying] = useState<number | null>(null);
   const [loadingDraft, setLoadingDraft] = useState(
     initialStep === 1 && editingId !== null,
@@ -242,20 +248,30 @@ export function CreateListingScreen({
     if (status !== "authenticated") return;
 
     let cancelled = false;
+    setSourcesError(null);
 
     listingApi
       .listSources()
       .then((result) => {
         if (!cancelled) setSources(result.houses);
       })
-      .catch(() => {
-        if (!cancelled) setSources([]);
+      .catch((error) => {
+        if (!cancelled) {
+          setSources([]);
+          setSourcesError(
+            getActionErrorMessage(
+              error,
+              "Không tải được danh sách phòng của bạn",
+              "danh sách nhà và phòng",
+            ),
+          );
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [status]);
+  }, [status, sourcesReloadKey]);
 
   useEffect(() => {
     if (status !== "guest") return;
@@ -352,7 +368,14 @@ export function CreateListingScreen({
         );
       })
       .catch((error) => {
-        if (!cancelled) setDraftError(getApiErrorMessage(error));
+        if (!cancelled) {
+          setDraftError(
+            getApiErrorMessage(
+              error,
+              "Không tải được tin đăng cần chỉnh sửa. Vui lòng thử lại.",
+            ),
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingDraft(false);
@@ -368,6 +391,7 @@ export function CreateListingScreen({
 
     let cancelled = false;
     setLoadingPackages(true);
+    setPackagesError(null);
 
     listingApi
       .packages()
@@ -375,7 +399,15 @@ export function CreateListingScreen({
         if (!cancelled) setCatalog(result);
       })
       .catch((error) => {
-        if (!cancelled) setErrors({ form: getApiErrorMessage(error) });
+        if (!cancelled) {
+          setPackagesError(
+            getActionErrorMessage(
+              error,
+              "Không tải được bảng giá gói tin",
+              "bảng giá",
+            ),
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingPackages(false);
@@ -388,20 +420,30 @@ export function CreateListingScreen({
 
   useEffect(() => {
     let cancelled = false;
+    setRegionsError(null);
 
     publicApi
       .listRegions()
       .then((catalog) => {
         if (!cancelled) setRegions(catalog);
       })
-      .catch(() => {
-        if (!cancelled) setRegions({ provinces: [] });
+      .catch((error) => {
+        if (!cancelled) {
+          setRegions({ provinces: [] });
+          setRegionsError(
+            getActionErrorMessage(
+              error,
+              "Không tải được danh mục địa bàn",
+              "danh mục tỉnh/thành và phường/xã",
+            ),
+          );
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [regionsReloadKey]);
 
   const handleSelectProvince = (value: string) => {
     setProvinceName(value);
@@ -500,7 +542,11 @@ export function CreateListingScreen({
             ? {
                 ...current,
                 status: "error",
-                error: getApiErrorMessage(error),
+                error: getActionErrorMessage(
+                  error,
+                  "Không tải được ảnh",
+                  "tệp ảnh",
+                ),
               }
             : current,
         ),
@@ -655,7 +701,13 @@ export function CreateListingScreen({
       setLoadingPackages(true);
       router.replace(`/dang-tin?listingId=${listing.id}&step=package`);
     } catch (error) {
-      setErrors({ form: getApiErrorMessage(error) });
+      setErrors({
+        form: getActionErrorMessage(
+          error,
+          "Không thể lưu tin đăng",
+          "tin đăng",
+        ),
+      });
     } finally {
       setSubmitting(false);
     }
@@ -695,7 +747,13 @@ export function CreateListingScreen({
         form: "Đơn đã tạo nhưng chưa có cổng thanh toán. Vui lòng liên hệ hỗ trợ.",
       });
     } catch (error) {
-      setErrors({ form: getApiErrorMessage(error) });
+      setErrors({
+        form: getActionErrorMessage(
+          error,
+          "Không thể tạo đơn thanh toán gói tin",
+          "tin đăng hoặc gói tin",
+        ),
+      });
     } finally {
       setBuying(null);
     }
@@ -760,12 +818,19 @@ export function CreateListingScreen({
         )}
 
         {!loadingPackages && catalog === null && (
-          <div className="mt-8 flex flex-col items-start gap-3 rounded-xl border border-border bg-surface-raised p-5 text-sm text-muted-foreground">
-            <p>Không tải được bảng giá. Vui lòng thử lại.</p>
+          <div className="mt-8 flex flex-col items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-sm text-destructive">
+            <p className="flex items-center gap-2 font-semibold">
+              <AlertCircle className="size-4 shrink-0" aria-hidden />
+              Không tải được bảng giá gói tin
+            </p>
+            <p className="text-muted-foreground">
+              {packagesError ??
+                "Không tải được bảng giá gói tin. Vui lòng thử lại."}
+            </p>
             <button
               type="button"
               onClick={() => {
-                setErrors({});
+                setPackagesError(null);
                 setPackagesReloadKey((key) => key + 1);
               }}
               className="rounded-lg border border-border px-4 py-2 font-medium text-foreground hover:border-primary/40"
@@ -928,6 +993,26 @@ export function CreateListingScreen({
           </div>
         </section>
 
+        {editingId === null && sourcesError !== null && (
+          <section className="rounded-2xl border border-destructive/30 bg-destructive/5 p-5 text-sm shadow-card">
+            <p className="flex items-start gap-2 font-semibold text-destructive">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+              Không tải được danh sách phòng của bạn
+            </p>
+            <p className="mt-2 text-muted-foreground">
+              {sourcesError} Phần gắn phòng là tuỳ chọn; bạn vẫn có thể đăng tin
+              tự do.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSourcesReloadKey((key) => key + 1)}
+              className="mt-3 rounded-lg border border-border px-4 py-2 font-medium text-foreground hover:border-primary/40"
+            >
+              Thử lại
+            </button>
+          </section>
+        )}
+
         {editingId === null && sources.length > 0 && (
           <section className="rounded-2xl border border-border bg-surface-raised p-5 shadow-card">
             <h2 className="text-sm font-bold text-foreground">Gắn với phòng</h2>
@@ -1080,9 +1165,11 @@ export function CreateListingScreen({
                     onValueChange={handleSelectProvince}
                     disabled={regions.provinces.length === 0}
                     placeholder={
-                      regions.provinces.length === 0
-                        ? "Đang tải danh mục địa bàn…"
-                        : "Chọn tỉnh / thành phố"
+                      regionsError !== null
+                        ? "Không tải được danh mục địa bàn"
+                        : regions.provinces.length === 0
+                          ? "Đang tải danh mục địa bàn…"
+                          : "Chọn tỉnh / thành phố"
                     }
                     options={provinceOptions}
                     size="lg"
@@ -1090,6 +1177,18 @@ export function CreateListingScreen({
                     className="rounded-xl bg-background"
                   />
                 </div>
+                {regionsError !== null && (
+                  <div className="mt-2 flex items-start justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-2 text-xs text-destructive">
+                    <span>{regionsError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setRegionsReloadKey((key) => key + 1)}
+                      className="shrink-0 font-semibold underline underline-offset-2"
+                    >
+                      Thử lại
+                    </button>
+                  </div>
+                )}
                 {errors.provinceName !== undefined && (
                   <p className="mt-1 text-xs text-destructive">
                     {errors.provinceName}

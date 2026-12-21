@@ -54,7 +54,7 @@ const createReadyHouse = async (
     listingStatus: options.listingStatus ?? 'draft',
     allowDirectPayment: true,
   });
-  await createRoom(sequelize, houseId);
+  const roomId = await createRoom(sequelize, houseId, { isListed: false });
   const bankAccountId = await createBankAccount(sequelize, landlordId, { isDefault: true });
   await updateRow(sequelize, 'houses', houseId, {
     description: 'Nhà đầy đủ tiện nghi',
@@ -65,7 +65,15 @@ const createReadyHouse = async (
   const mediaId = await createMediaAsset(sequelize, landlordId, { purpose: 'house' });
   await createHouseImage(sequelize, houseId, mediaId, { isPrimary: true });
 
-  return { landlordId, houseId };
+  return { landlordId, houseId, roomId };
+};
+
+const roomIsListed = async (roomId: number): Promise<boolean> => {
+  const rows = await sequelize.query<{ isListed: number }>(
+    'SELECT isListed FROM rooms WHERE id = ?',
+    { replacements: [roomId], type: QueryTypes.SELECT },
+  );
+  return Number(rows[0]?.isListed) === 1;
 };
 
 beforeEach(async () => {
@@ -78,7 +86,7 @@ afterAll(async () => {
 
 describe('listing submission and review', () => {
   it('submits a ready listing and approves it, notifying the landlord', async () => {
-    const { landlordId, houseId } = await createReadyHouse();
+    const { landlordId, houseId, roomId } = await createReadyHouse();
     const reviewerId = await createUser(sequelize);
 
     await propertyService.submitHouseForReview(landlordId, houseId, context);
@@ -93,6 +101,7 @@ describe('listing submission and review', () => {
       hiddenByAdmin: 0,
       reviewedBy: reviewerId,
     });
+    expect(await roomIsListed(roomId)).toBe(false);
     expect(reviewed.reviewedAt).not.toBeNull();
     expect(
       await countRows(
@@ -124,7 +133,7 @@ describe('listing submission and review', () => {
       propertyService.submitHouseForReview(landlordId, houseId, context),
     ).rejects.toMatchObject({
       code: 'LISTING_NOT_SUBMITTABLE',
-      details: { missing: expect.arrayContaining(['primaryImage', 'listedRoom']) },
+      details: { missing: expect.arrayContaining(['primaryImage', 'room']) },
     });
   });
 
@@ -199,7 +208,7 @@ describe('admin hide and restore', () => {
     expect(
       await countRows(
         'SELECT COUNT(*) AS total FROM notifications WHERE userId = ? AND title = ?',
-        [landlordId, 'Tin đăng đã bị ẩn'],
+        [landlordId, 'Nhà đã bị quản trị viên ẩn'],
       ),
     ).toBe(1);
   });

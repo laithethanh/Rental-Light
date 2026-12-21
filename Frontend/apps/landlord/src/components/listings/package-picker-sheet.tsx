@@ -1,9 +1,9 @@
 import type { ListingCategory, ListingOrderResult } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, EmptyState, Sheet } from "@repo/ui";
+import { Button, EmptyState, Sheet, toast } from "@repo/ui";
 import { AlertTriangle, CreditCard, PackageOpen } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage } from "../../lib/errors";
 import { listingApi } from "../../lib/listing-api";
 import { createIdempotencyKey } from "../../lib/idempotency";
 import { queryKeys } from "../../lib/query-keys";
@@ -120,7 +120,15 @@ export function PackagePickerSheet({
       onOpenChange(false);
     },
     onError: (error) => {
-      setSubmitError(getErrorMessage(error));
+      const message = getActionErrorMessage(
+        error,
+        "Không thể tạo đơn gói đăng tin",
+        "tin đăng hoặc gói đăng tin",
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.listing(listingId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.listings() });
+      setSubmitError(message);
+      toast.error(message);
     },
     onSettled: () => {
       setSubmittingPackageId(null);
@@ -220,6 +228,7 @@ export function PackagePickerSheet({
         ) : catalogQuery.isError ? (
           <ErrorBlock
             error={catalogQuery.error}
+            title="Không tải được danh sách gói"
             onRetry={() => void catalogQuery.refetch()}
             retrying={catalogQuery.isFetching}
           />

@@ -111,7 +111,6 @@ export function DashboardPage() {
 
   const reloadReport = () => {
     void reportQuery.refetch();
-    if (canViewActivity) void activityQuery.refetch();
   };
 
   const handlePresetChange = (next: FixedPeriodPreset) => {
@@ -172,14 +171,20 @@ export function DashboardPage() {
     </span>
   );
 
-  let body: ReactNode;
+  let reportBody: ReactNode;
 
   if (reportQuery.isPending) {
-    body = <DashboardSkeleton />;
+    reportBody = <DashboardSkeleton />;
   } else if (reportQuery.isError || report === undefined) {
-    body = <ErrorState error={reportQuery.error} onRetry={reloadReport} />;
+    reportBody = (
+      <ErrorState
+        title="Không thể tải tổng quan vận hành"
+        error={reportQuery.error}
+        onRetry={reloadReport}
+      />
+    );
   } else if (isReportEmpty(report)) {
-    body = (
+    reportBody = (
       <EmptyState
         icon={<LayoutDashboard className="size-5" strokeWidth={1.8} />}
         title="Chưa có dữ liệu vận hành"
@@ -199,8 +204,8 @@ export function DashboardPage() {
   } else {
     const { overview, period } = report;
 
-    body = (
-      <div className="space-y-5 sm:space-y-6">
+    reportBody = (
+      <>
         <DashboardKpis overview={overview} />
 
         <section
@@ -252,39 +257,56 @@ export function DashboardPage() {
           periodLabel={selectedPeriodLabel}
           isFetching={isRefreshingReport}
         />
-
-        {canViewActivity && !activityQuery.isError ? (
-          <section
-            aria-labelledby="dashboard-activity-heading"
-            aria-busy={activityQuery.isFetching || undefined}
-            className="space-y-3"
-          >
-            <SectionHeading
-              id="dashboard-activity-heading"
-              title="Hoạt động gần đây"
-              action={
-                <Link
-                  to="/activity-logs"
-                  className="inline-flex items-center gap-1 rounded-md text-xs font-semibold text-admin-accent-strong transition-colors outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                >
-                  Xem tất cả
-                  <ArrowRight
-                    className="size-3.5"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                </Link>
-              }
-            />
-            <ActivityList
-              logs={activityQuery.data?.data ?? []}
-              loading={activityQuery.isPending}
-            />
-          </section>
-        ) : null}
-      </div>
+      </>
     );
   }
+
+  const activitySection = canViewActivity ? (
+    <section
+      aria-labelledby="dashboard-activity-heading"
+      aria-busy={activityQuery.isFetching || undefined}
+      className="space-y-3"
+    >
+      <SectionHeading
+        id="dashboard-activity-heading"
+        title="Hoạt động gần đây"
+        action={
+          <Link
+            to="/activity-logs"
+            className="inline-flex items-center gap-1 rounded-md text-xs font-semibold text-admin-accent-strong transition-colors outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            Xem tất cả
+            <ArrowRight
+              className="size-3.5"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+          </Link>
+        }
+      />
+      {activityQuery.isError ? (
+        <ErrorState
+          title="Không thể tải hoạt động gần đây"
+          error={activityQuery.error}
+          onRetry={() => void activityQuery.refetch()}
+        />
+      ) : (
+        <ActivityList
+          logs={activityQuery.data?.data ?? []}
+          loading={activityQuery.isPending}
+        />
+      )}
+    </section>
+  ) : null;
+
+  const body = reportQuery.isPending ? (
+    <DashboardSkeleton />
+  ) : (
+    <div className="space-y-5 sm:space-y-6">
+      {reportBody}
+      {activitySection}
+    </div>
+  );
 
   return (
     <div>

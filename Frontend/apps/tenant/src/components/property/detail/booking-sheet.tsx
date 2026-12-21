@@ -2,7 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { extractValidationIssues, getApiErrorMessage } from "@repo/api-client";
+import { extractValidationIssues } from "@repo/api-client";
 import {
   createRentalRequestSchema,
   type CreateRentalRequestInput,
@@ -31,6 +31,7 @@ import {
   useCreateDeposit,
   useCreateRentalRequest,
 } from "@/components/portal/lease/mutations";
+import { getActionErrorMessage } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -152,7 +153,13 @@ export function BookingSheet({
         }
       }
 
-      setFormError(getApiErrorMessage(error));
+      setFormError(
+        getActionErrorMessage(
+          error,
+          "Không thể gửi yêu cầu xem phòng",
+          "phòng",
+        ),
+      );
     }
   };
 
@@ -175,7 +182,9 @@ export function BookingSheet({
       closeAndReset();
       router.push("/tai-khoan/coc");
     } catch (error) {
-      setDepositError(getApiErrorMessage(error));
+      setDepositError(
+        getActionErrorMessage(error, "Không thể giữ phòng", "phòng"),
+      );
     }
   };
 

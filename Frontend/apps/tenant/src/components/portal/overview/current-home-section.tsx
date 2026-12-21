@@ -35,14 +35,20 @@ function HeroSkeleton() {
   );
 }
 
-function HeroError({ onRetry }: { onRetry: () => void }) {
+function HeroError({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
   return (
     <div className="space-y-3">
       <h2 className="text-h2 font-bold text-foreground">Nhà của tôi</h2>
       <div className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface-raised px-5 py-6 text-sm text-muted-foreground shadow-card sm:flex-row sm:items-center sm:justify-between">
         <p className="flex items-center gap-2">
           <MapPin className="size-4 shrink-0 text-status-red-fg" aria-hidden />
-          Không tải được thông tin nơi ở. Vui lòng thử lại.
+          {message}
         </p>
         <button
           type="button"
@@ -232,7 +238,12 @@ export function CurrentHomeSection() {
   }
 
   if (contract.isError) {
-    return <HeroError onRetry={() => void contract.refetch()} />;
+    return (
+      <HeroError
+        message="Không tải được thông tin hợp đồng đang thuê. Vui lòng thử lại."
+        onRetry={() => void contract.refetch()}
+      />
+    );
   }
 
   if (contract.data != null) {
@@ -252,12 +263,18 @@ export function CurrentHomeSection() {
     return <UpcomingCard deposit={deposit} rental={rental} />;
   }
 
-  if (deposits.isError || rentals.isError) {
+  const housingErrorSources = [
+    deposits.isError ? "khoản cọc" : null,
+    rentals.isError ? "lịch xem phòng" : null,
+  ].filter((label): label is string => label !== null);
+
+  if (housingErrorSources.length > 0) {
     return (
       <HeroError
+        message={`Không tải được ${housingErrorSources.join(" và ")}. Vui lòng thử lại.`}
         onRetry={() => {
-          void deposits.refetch();
-          void rentals.refetch();
+          if (deposits.isError) void deposits.refetch();
+          if (rentals.isError) void rentals.refetch();
         }}
       />
     );

@@ -3,7 +3,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Loader2, Mail, Phone, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { getApiErrorMessage } from "@repo/api-client";
+import { getActionErrorMessage } from "@/lib/errors";
 import { DevOtpHint } from "@repo/ui";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/providers/toast-provider";
@@ -126,7 +126,13 @@ export function ContactChangeDialog({
         variant: "success",
       });
     } catch (requestError) {
-      setErrors({ form: getApiErrorMessage(requestError) });
+      setErrors({
+        form: getActionErrorMessage(
+          requestError,
+          "Không thể gửi mã xác thực",
+          "thông tin liên hệ",
+        ),
+      });
     }
   };
 
@@ -144,7 +150,11 @@ export function ContactChangeDialog({
     } catch (resendError) {
       toast({
         title: "Không gửi lại được mã",
-        description: getApiErrorMessage(resendError),
+        description: getActionErrorMessage(
+          resendError,
+          "Không thể gửi lại mã xác thực",
+          "thông tin liên hệ",
+        ),
         variant: "error",
       });
     }
@@ -188,7 +198,13 @@ export function ContactChangeDialog({
       onConfirmed();
       onClose();
     } catch (confirmError) {
-      setErrors({ form: getApiErrorMessage(confirmError) });
+      setErrors({
+        form: getActionErrorMessage(
+          confirmError,
+          "Không thể cập nhật thông tin liên hệ",
+          "thông tin liên hệ",
+        ),
+      });
     }
   };
 

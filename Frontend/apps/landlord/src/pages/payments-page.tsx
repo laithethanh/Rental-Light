@@ -163,6 +163,7 @@ function PaymentsContent({
       {query.isError ? (
         <ErrorBlock
           error={query.error}
+          title="Không tải được danh sách giao dịch thanh toán"
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
         />

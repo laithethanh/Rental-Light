@@ -12,7 +12,10 @@ import { Select } from "../ui/select";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { getErrorMessage, getFieldErrors } from "../../lib/errors";
+import {
+  getActionErrorMessage,
+  getFieldErrors,
+} from "../../lib/errors";
 import {
   SERVICE_CALC_TYPE_HINT,
   SERVICE_CALC_TYPE_LABEL,
@@ -99,7 +102,13 @@ export function ServiceFormModal({
         await onSubmit(payload satisfies UpdateServiceInput);
       }
     } catch (error) {
-      setSubmitError(getErrorMessage(error));
+      setSubmitError(
+        getActionErrorMessage(
+          error,
+          isEdit ? "Không thể cập nhật dịch vụ" : "Không thể thêm dịch vụ",
+          "dịch vụ của nhà",
+        ),
+      );
       const fieldErrors = getFieldErrors(error);
       for (const [field, message] of Object.entries(fieldErrors)) {
         if (field in EMPTY_VALUES) {

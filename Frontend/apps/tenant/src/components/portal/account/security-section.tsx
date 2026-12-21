@@ -17,6 +17,7 @@ import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/hooks/use-session";
 import { formatRelativeTime } from "@/lib/format";
+import { getActionErrorMessage } from "@/lib/errors";
 import { useMySessions } from "./queries";
 import { useLogoutAll, useRevokeSession } from "./mutations";
 
@@ -84,7 +85,11 @@ export function SecuritySection({
     } catch (error) {
       toast({
         title: "Không thể đăng xuất tất cả thiết bị",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể đăng xuất tất cả thiết bị",
+          "phiên đăng nhập",
+        ),
         variant: "error",
       });
     }
@@ -102,7 +107,11 @@ export function SecuritySection({
     } catch (error) {
       toast({
         title: "Không thu hồi được phiên",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể thu hồi phiên đăng nhập",
+          "phiên đăng nhập",
+        ),
         variant: "error",
       });
     }

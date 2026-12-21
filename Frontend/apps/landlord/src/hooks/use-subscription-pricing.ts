@@ -8,7 +8,10 @@ import { subscriptionApi } from "../lib/subscription-api";
 export interface UseSubscriptionPricingResult {
   pricing: SubscriptionPricing | undefined;
   isLoading: boolean;
+  isFetching: boolean;
   isError: boolean;
+  error: unknown;
+  refetch: () => void;
 }
 
 export function useSubscriptionPricing(
@@ -28,6 +31,11 @@ export function useSubscriptionPricing(
   return {
     pricing: query.data,
     isLoading: canView && query.isLoading,
+    isFetching: canView && query.isFetching,
     isError: query.isError,
+    error: query.error,
+    refetch: () => {
+      void query.refetch();
+    },
   };
 }

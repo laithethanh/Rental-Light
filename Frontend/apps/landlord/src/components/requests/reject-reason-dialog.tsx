@@ -1,6 +1,6 @@
 import { Button, Modal, Textarea } from "@repo/ui";
 import { useEffect, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage } from "../../lib/errors";
 
 const MAX_REASON_LENGTH = 500;
 
@@ -46,7 +46,13 @@ export function RejectReasonDialog({
       await onReject(trimmed);
       onOpenChange(false);
     } catch (submitError) {
-      setError(getErrorMessage(submitError));
+      setError(
+        getActionErrorMessage(
+          submitError,
+          "Không thể từ chối yêu cầu xem phòng",
+          "yêu cầu xem phòng",
+        ),
+      );
     } finally {
       setSubmitting(false);
     }

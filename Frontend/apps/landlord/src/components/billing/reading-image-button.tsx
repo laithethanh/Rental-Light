@@ -33,7 +33,13 @@ export function ReadingImageButton({
       const result = await uploadApi.upload("meter_reading", file);
       onChange(result.mediaId);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể tải ảnh chỉ số lên. Vui lòng thử lại.",
+          "Không thể tải ảnh chỉ số lên vì dữ liệu liên quan vừa thay đổi ở nơi khác. Vui lòng thử lại.",
+        ),
+      );
     } finally {
       setUploading(false);
       if (inputRef.current !== null) inputRef.current.value = "";

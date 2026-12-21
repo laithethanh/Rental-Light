@@ -1,4 +1,8 @@
-import { ApiError, getApiErrorMessage } from "@repo/api-client";
+import {
+  ApiError,
+  getApiErrorMessage,
+  isGenericStateConflictMessage,
+} from "@repo/api-client";
 import type { AdminReport } from "@repo/types";
 import {
   useMutation,
@@ -28,9 +32,18 @@ export function getReportErrorCode(error: unknown): string | undefined {
 
 export function getReportMutationErrorMessage(error: unknown): string {
   const code = getReportErrorCode(error);
+  const mappedMessage =
+    code !== undefined ? REPORT_MUTATION_ERROR_MESSAGES[code] : undefined;
 
-  if (code !== undefined && REPORT_MUTATION_ERROR_MESSAGES[code] !== undefined) {
-    return REPORT_MUTATION_ERROR_MESSAGES[code];
+  if (
+    mappedMessage !== undefined &&
+    !(
+      error instanceof ApiError &&
+      error.status === 409 &&
+      !isGenericStateConflictMessage(error.message)
+    )
+  ) {
+    return mappedMessage;
   }
 
   if (error instanceof ApiError && error.status === 403) {
@@ -39,7 +52,11 @@ export function getReportMutationErrorMessage(error: unknown): string {
 
   return getApiErrorMessage(
     error,
-    "Không thể thực hiện thao tác. Vui lòng thử lại.",
+    "Không thể cập nhật trạng thái báo cáo. Vui lòng thử lại.",
+    {
+      conflictFallback:
+        "Không thể cập nhật trạng thái báo cáo vì báo cáo này vừa được xử lý ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+    },
   );
 }
 

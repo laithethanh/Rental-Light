@@ -167,6 +167,7 @@ function HouseDetailContent({ houseId }: { houseId: number }) {
           />
         ) : (
           <ErrorState
+            title="Không thể tải chi tiết nhà"
             error={query.error}
             onRetry={() => void query.refetch()}
           />

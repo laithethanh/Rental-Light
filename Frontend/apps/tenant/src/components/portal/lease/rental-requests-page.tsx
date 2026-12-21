@@ -21,6 +21,7 @@ import {
   type RentalRequestStatus,
 } from "@repo/types";
 import { getApiErrorMessage } from "@repo/api-client";
+import { getActionErrorMessage } from "@/lib/errors";
 import { EmptyState } from "@/components/data/empty-state";
 import { InfoRow } from "@/components/data/info-row";
 import { LoadMore } from "@/components/data/load-more";
@@ -100,7 +101,11 @@ export function RentalRequestsPage() {
     } catch (error) {
       toast({
         title: "Không thể huỷ yêu cầu",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể huỷ yêu cầu thuê",
+          "yêu cầu thuê",
+        ),
         variant: "error",
       });
     }
@@ -123,7 +128,11 @@ export function RentalRequestsPage() {
     } catch (error) {
       toast({
         title: "Không thể đặt cọc",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể đặt cọc giữ phòng",
+          "phòng hoặc lịch xem",
+        ),
         variant: "error",
       });
     }

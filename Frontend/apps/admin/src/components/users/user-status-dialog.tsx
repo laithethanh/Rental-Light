@@ -1,6 +1,5 @@
 import { ConfirmDialog, toast } from "@repo/ui";
 import {
-  getApiErrorCode,
   getUserMutationErrorMessage,
   useUpdateUserStatusMutation,
   type UserAccountStatus,
@@ -33,12 +32,7 @@ export function UserStatusDialog({
           : `Đã mở khoá tài khoản ${userName}.`,
       );
     } catch (error) {
-      const code = getApiErrorCode(error);
-      toast.error(
-        code === "LAST_ADMIN_PROTECTED"
-          ? "Không thể khoá quản trị viên cuối cùng."
-          : getUserMutationErrorMessage(error),
-      );
+      toast.error(getUserMutationErrorMessage(error, "updateStatus"));
       throw error;
     }
   };

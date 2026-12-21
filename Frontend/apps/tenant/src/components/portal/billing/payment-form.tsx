@@ -8,7 +8,7 @@ import type {
   Payment,
   PaymentMethod,
 } from "@repo/types";
-import { getApiErrorMessage, toApiError } from "@repo/api-client";
+import { getActionErrorMessage } from "@/lib/errors";
 import { Alert } from "@/components/feedback/alert";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -135,13 +135,13 @@ export function PaymentForm({
 
       onSubmitted(payment);
     } catch (submitError) {
-      if (toApiError(submitError).status === 409) {
-        setError(
-          "Giao dịch đã được xử lý trước đó. Vui lòng tải lại trang để xem trạng thái mới nhất.",
-        );
-      } else {
-        setError(getApiErrorMessage(submitError));
-      }
+      setError(
+        getActionErrorMessage(
+          submitError,
+          "Không thể gửi xác nhận thanh toán",
+          "hóa đơn hoặc giao dịch",
+        ),
+      );
     } finally {
       setSubmitting(false);
     }

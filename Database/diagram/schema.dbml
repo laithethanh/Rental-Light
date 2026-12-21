@@ -398,7 +398,7 @@ Table rooms {
   currentPeople "tinyint unsigned" [not null, default: 0, note: 'Cập nhật trong transaction cùng contract_occupants']
   status enum('available','reserved','partially_rented','full','maintenance') [not null, default: 'available']
   propertyType enum('phong_tro','o_ghep','nha_nguyen_can','can_ho_chung_cu','can_ho_mini','can_ho_dich_vu') [not null, default: 'phong_tro']
-  isListed boolean [not null, default: true]
+  isListed boolean [not null, default: false]
   description text
   version "int unsigned" [not null, default: 0, note: 'Optimistic locking']
   deletedAt datetime

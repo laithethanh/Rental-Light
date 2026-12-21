@@ -1033,7 +1033,7 @@ describe('property service house guards and admin moderation', () => {
       tx,
     );
     expect(mocks.createNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Tin đăng đã được duyệt', relatedId: 3 }),
+      expect.objectContaining({ title: 'Nhà đã được duyệt hiển thị', relatedId: 3 }),
       tx,
     );
 
@@ -1047,7 +1047,7 @@ describe('property service house guards and admin moderation', () => {
       tx,
     );
     expect(mocks.createNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Tin đăng bị từ chối' }),
+      expect.objectContaining({ title: 'Nhà bị từ chối duyệt' }),
       tx,
     );
   });
@@ -1091,7 +1091,7 @@ describe('property service house guards and admin moderation', () => {
     mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ listingStatus: 'published' }));
     await hideHouseByAdmin(8, 3, null, context);
     expect(mocks.createNotification).toHaveBeenLastCalledWith(
-      expect.objectContaining({ title: 'Tin đăng đã bị ẩn' }),
+      expect.objectContaining({ title: 'Nhà đã bị quản trị viên ẩn' }),
       tx,
     );
 

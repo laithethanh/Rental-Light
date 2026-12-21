@@ -28,11 +28,19 @@ import {
   Building2,
   Check,
   Info,
+  Loader2,
+  RefreshCw,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { z } from "zod";
-import { ApiError, getErrorMessage, getFieldErrors } from "../../lib/errors";
+import {
+  ApiError,
+  getActionErrorMessage,
+  getErrorMessage,
+  getFieldErrors,
+  refreshOnConflict,
+} from "../../lib/errors";
 import { useOptionalHouseContext } from "../../lib/house-context";
 import { listingApi } from "../../lib/listing-api";
 import { cn } from "../../lib/cn";
@@ -499,7 +507,17 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
         : null,
   });
 
+  const refreshListingConflict = (error: unknown) => {
+    if (!refreshOnConflict(queryClient, error, form.houseId)) return;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.listings() });
+    const id = activeListingId ?? listingId;
+    if (id !== null) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.listing(id) });
+    }
+  };
+
   const handleSaveError = (error: unknown) => {
+    refreshListingConflict(error);
     const rawFieldErrors = getFieldErrors(error);
     const fieldErrors: Record<string, string> = {};
     for (const [key, message] of Object.entries(rawFieldErrors)) {
@@ -516,7 +534,11 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
       setStep(stepNumber(firstStep));
     }
 
-    const message = getErrorMessage(error);
+    const message = getActionErrorMessage(
+      error,
+      "Không thể lưu tin đăng",
+      "tin đăng hoặc gói đăng tin",
+    );
     setGeneralError(message);
     if (keys.length === 0) toast.error(message);
   };
@@ -595,7 +617,12 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
           );
           navigate("/listings");
         } catch (error) {
-          const message = getErrorMessage(error);
+          refreshListingConflict(error);
+          const message = getActionErrorMessage(
+            error,
+            "Không thể gửi duyệt tin đăng",
+            "tin đăng hoặc gói đăng tin",
+          );
           if (message.toLowerCase().includes("thanh toán")) {
             openPackageSheet(saved);
           } else {
@@ -780,6 +807,7 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
           {header}
           <ErrorBlock
             error={detailQuery.error}
+            title="Không tải được tin đăng"
             onRetry={() => void detailQuery.refetch()}
             retrying={detailQuery.isFetching}
             action={
@@ -813,6 +841,7 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
           {header}
           <ErrorBlock
             error={sourcesQuery.error}
+            title="Không tải được nguồn nhà/phòng"
             onRetry={() => void sourcesQuery.refetch()}
             retrying={sourcesQuery.isFetching}
           />
@@ -1218,10 +1247,30 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
                   ))}
                 </Select>
                 {regionsQuery.isError ? (
-                  <p className="text-xs text-destructive">
-                    Không tải được danh sách tỉnh/thành phố. Bạn vẫn có thể nhập
-                    theo nguồn tin.
-                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-destructive">
+                    <span
+                      title={getErrorMessage(
+                        regionsQuery.error,
+                        "Không tải được danh sách tỉnh/thành phố. Bạn vẫn có thể nhập theo nguồn tin.",
+                      )}
+                    >
+                      Không tải được danh sách tỉnh/thành phố. Bạn vẫn có thể nhập
+                      theo nguồn tin.
+                    </span>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline disabled:opacity-60"
+                      onClick={() => void regionsQuery.refetch()}
+                      disabled={regionsQuery.isFetching}
+                    >
+                      {regionsQuery.isFetching ? (
+                        <Loader2 className="size-3.5 animate-spin" strokeWidth={1.9} aria-hidden />
+                      ) : (
+                        <RefreshCw className="size-3.5" strokeWidth={1.9} aria-hidden />
+                      )}
+                      Thử lại
+                    </button>
+                  </div>
                 ) : null}
               </div>
 
@@ -1291,9 +1340,29 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
                   Đang tải danh sách tiện ích...
                 </p>
               ) : amenitiesQuery.isError ? (
-                <p className="text-xs text-destructive">
-                  Không tải được danh sách tiện ích.
-                </p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-destructive">
+                  <span
+                    title={getErrorMessage(
+                      amenitiesQuery.error,
+                      "Không tải được danh sách tiện ích. Vui lòng thử lại.",
+                    )}
+                  >
+                    Không tải được danh sách tiện ích.
+                  </span>
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 font-medium text-primary hover:underline disabled:opacity-60"
+                    onClick={() => void amenitiesQuery.refetch()}
+                    disabled={amenitiesQuery.isFetching}
+                  >
+                    {amenitiesQuery.isFetching ? (
+                      <Loader2 className="size-3.5 animate-spin" strokeWidth={1.9} aria-hidden />
+                    ) : (
+                      <RefreshCw className="size-3.5" strokeWidth={1.9} aria-hidden />
+                    )}
+                    Thử lại
+                  </button>
+                </div>
               ) : amenities.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
                   Chưa có dữ liệu tiện ích.

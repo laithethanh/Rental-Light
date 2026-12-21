@@ -3,7 +3,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { getApiErrorMessage } from "@repo/api-client";
+import { getActionErrorMessage } from "@/lib/errors";
 import { Alert } from "@/components/feedback/alert";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,9 @@ export function DeleteAccountDialog({ onClose }: DeleteAccountDialogProps) {
       onClose();
       await logout();
     } catch (deleteError) {
-      setError(getApiErrorMessage(deleteError));
+      setError(
+        getActionErrorMessage(deleteError, "Không thể xoá tài khoản", "tài khoản"),
+      );
     }
   };
 

@@ -4,7 +4,10 @@ import { Button, Sheet, Textarea, TextField, toast } from "@repo/ui";
 import { Select } from "../ui/select";
 import { Boxes, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import {
+  getActionErrorMessage,
+  getErrorMessage,
+} from "../../lib/errors";
 import { landlordPropertyApi } from "../../lib/landlord-property-api";
 import { useContractActions } from "../../hooks/use-contracts";
 import { FileUploadField } from "../ui/file-upload-field";
@@ -89,7 +92,13 @@ export function HandoverFormSheet({
         toast.info("Phòng chưa khai báo tài sản. Thêm hạng mục thủ công nhé.");
       }
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể tải tài sản của phòng. Vui lòng thử lại.",
+          "Không thể tải tài sản của phòng vì dữ liệu vừa thay đổi ở nơi khác. Vui lòng tải lại trang.",
+        ),
+      );
     } finally {
       setAssetsLoading(false);
     }
@@ -133,7 +142,13 @@ export function HandoverFormSheet({
       });
       onOpenChange(false);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getActionErrorMessage(
+          error,
+          "Không thể tạo biên bản bàn giao",
+          "hợp đồng hoặc tài sản của phòng",
+        ),
+      );
     }
   };
 

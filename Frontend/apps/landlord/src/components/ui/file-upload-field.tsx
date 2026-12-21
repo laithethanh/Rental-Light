@@ -104,7 +104,11 @@ export function FileUploadField({
           uploaded.push(await uploadApi.upload(purpose, cropped));
         } catch (uploadError) {
           setLocalError(
-            `Tải tệp "${file.name}" thất bại: ${getErrorMessage(uploadError)}`,
+            `Tải tệp "${file.name}" thất bại: ${getErrorMessage(
+              uploadError,
+              "Không thể tải tệp lên. Vui lòng thử lại.",
+              "Không thể tải tệp lên vì phiên hoặc dữ liệu liên quan vừa thay đổi ở nơi khác. Vui lòng thử lại.",
+            )}`,
           );
           break;
         }

@@ -180,6 +180,7 @@ function ListingDetailContent({ listingId }: { listingId: number }) {
           />
         ) : (
           <ErrorState
+            title="Không thể tải chi tiết tin đăng"
             error={query.error}
             onRetry={() => void query.refetch()}
           />

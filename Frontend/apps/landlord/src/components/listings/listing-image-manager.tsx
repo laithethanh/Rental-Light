@@ -11,6 +11,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/cn";
+import { getErrorMessage } from "../../lib/errors";
 import { LISTING_IMAGE_MAX, LISTING_IMAGE_MAX_BYTES } from "./listing-utils";
 
 export interface ListingImageItem {
@@ -125,9 +126,13 @@ export function ListingImageManager({
           mediaId: result.mediaId,
           url: result.url,
         });
-      } catch {
+      } catch (error) {
         setUploadError(
-          `Không thể tải lên "${originalName}". Vui lòng thử lại.`,
+          getErrorMessage(
+            error,
+            `Không thể tải lên "${originalName}". Vui lòng thử lại.`,
+            `Không thể tải lên "${originalName}" vì tin đăng hoặc dữ liệu liên quan vừa thay đổi ở nơi khác. Vui lòng tải lại trang và thử lại.`,
+          ),
         );
       } finally {
         setUploadingCount((count) => Math.max(0, count - 1));

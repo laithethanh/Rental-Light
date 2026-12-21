@@ -15,6 +15,7 @@ import {
   useUnreadNotificationCount,
 } from "../../hooks/use-notifications";
 import { useHouseContext } from "../../lib/house-context";
+import { getErrorMessage } from "../../lib/errors";
 import { resolveNotificationHref } from "../../lib/notifications";
 import { NotificationRow } from "../notifications/notification-row";
 import { useDropdown } from "./use-dropdown";
@@ -129,7 +130,10 @@ export function NotificationsMenu() {
                   Không thể tải thông báo
                 </p>
                 <p className="mt-1 max-w-xs text-xs text-muted-foreground">
-                  Kiểm tra kết nối và thử lại.
+                  {getErrorMessage(
+                    recent.error,
+                    "Không thể tải thông báo. Vui lòng kiểm tra kết nối và thử lại.",
+                  )}
                 </p>
                 <Button
                   variant="outline"

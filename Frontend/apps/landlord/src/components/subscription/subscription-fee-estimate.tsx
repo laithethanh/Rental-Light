@@ -1,6 +1,7 @@
 import { formatMoney } from "@repo/formatters";
-import { Calculator } from "lucide-react";
+import { Calculator, Loader2, RefreshCw } from "lucide-react";
 import { useSubscriptionPricing } from "../../hooks/use-subscription-pricing";
+import { getErrorMessage } from "../../lib/errors";
 import { formatCount } from "../../lib/format";
 import {
   estimateMonthlySubscription,
@@ -16,7 +17,8 @@ export function SubscriptionFeeEstimate({
   roomCount,
   className,
 }: SubscriptionFeeEstimateProps) {
-  const { pricing, isLoading, isError } = useSubscriptionPricing();
+  const { pricing, isLoading, isFetching, isError, error, refetch } =
+    useSubscriptionPricing();
   const estimate =
     pricing !== undefined && roomCount !== undefined && roomCount > 0
       ? estimateMonthlySubscription(pricing, roomCount)
@@ -45,10 +47,30 @@ export function SubscriptionFeeEstimate({
           {isLoading ? (
             <p className="text-muted-foreground">Đang tải bảng giá...</p>
           ) : isError || pricing === undefined ? (
-            <p className="leading-relaxed text-muted-foreground">
-              Chưa thể tải bảng giá. Phí quản lý vẫn được hệ thống tính theo số
-              phòng thực tế.
-            </p>
+            <div className="space-y-1 leading-relaxed text-muted-foreground">
+              <p
+                title={getErrorMessage(
+                  error,
+                  "Chưa thể tải bảng giá. Phí quản lý vẫn được hệ thống tính theo số phòng thực tế.",
+                )}
+              >
+                Chưa thể tải bảng giá. Phí quản lý vẫn được hệ thống tính theo số
+                phòng thực tế.
+              </p>
+              <button
+                type="button"
+                onClick={refetch}
+                disabled={isFetching}
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline disabled:opacity-60"
+              >
+                {isFetching ? (
+                  <Loader2 className="size-3.5 animate-spin" strokeWidth={1.9} aria-hidden />
+                ) : (
+                  <RefreshCw className="size-3.5" strokeWidth={1.9} aria-hidden />
+                )}
+                Thử lại
+              </button>
+            </div>
           ) : (
             <>
               <p className="leading-relaxed text-muted-foreground">

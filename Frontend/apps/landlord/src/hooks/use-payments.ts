@@ -147,7 +147,11 @@ export function usePaymentActions(houseId: number | null) {
     await Promise.all(tasks);
   };
 
-  const onError = (error: unknown, paymentId?: number) => {
+  const onError = (
+    error: unknown,
+    action: string,
+    paymentId?: number,
+  ) => {
     const conflict = refreshOnConflict(queryClient, error, id);
     if (conflict && paymentId !== undefined) {
       void queryClient.invalidateQueries({
@@ -155,9 +159,11 @@ export function usePaymentActions(houseId: number | null) {
       });
     }
     toast.error(
-      conflict
-        ? "Giao dịch vừa được xử lý ở nơi khác. Dữ liệu đã được làm mới."
-        : getErrorMessage(error),
+      getErrorMessage(
+        error,
+        `${action}. Vui lòng thử lại.`,
+        `${action} vì giao dịch thanh toán hoặc hóa đơn liên quan vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.`,
+      ),
     );
   };
 
@@ -167,7 +173,8 @@ export function usePaymentActions(houseId: number | null) {
       toast.success("Đã xác nhận thanh toán.");
       await invalidate(paymentId);
     },
-    onError: (error, paymentId) => onError(error, paymentId),
+    onError: (error, paymentId) =>
+      onError(error, "Không thể xác nhận thanh toán", paymentId),
   });
 
   const reject = useMutation({
@@ -177,7 +184,12 @@ export function usePaymentActions(houseId: number | null) {
       toast.success("Đã từ chối thanh toán.");
       await invalidate(variables.paymentId);
     },
-    onError: (error, variables) => onError(error, variables.paymentId),
+    onError: (error, variables) =>
+      onError(
+        error,
+        "Không thể từ chối thanh toán",
+        variables.paymentId,
+      ),
   });
 
   const cancel = useMutation({
@@ -186,7 +198,8 @@ export function usePaymentActions(houseId: number | null) {
       toast.success("Đã hủy giao dịch.");
       await invalidate(paymentId);
     },
-    onError: (error, paymentId) => onError(error, paymentId),
+    onError: (error, paymentId) =>
+      onError(error, "Không thể hủy giao dịch thanh toán", paymentId),
   });
 
   return { confirm, reject, cancel, invalidate };
@@ -216,7 +229,13 @@ export function useCashPayment(houseId: number | null) {
     },
     onError: (error) => {
       refreshOnConflict(queryClient, error, id);
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể ghi nhận thanh toán tiền mặt. Vui lòng thử lại.",
+          "Không thể ghi nhận thanh toán tiền mặt vì hóa đơn hoặc giao dịch vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+        ),
+      );
     },
   });
 

@@ -13,6 +13,7 @@ export interface DetailDrawerProps {
   width?: SheetProps["width"];
   loading?: boolean;
   error?: unknown;
+  errorTitle?: string;
   onRetry?: () => void;
   retrying?: boolean;
   bodyClassName?: string;
@@ -30,6 +31,7 @@ export function DetailDrawer({
   width = "lg",
   loading = false,
   error,
+  errorTitle,
   onRetry,
   retrying = false,
   bodyClassName,
@@ -42,6 +44,7 @@ export function DetailDrawer({
     content = (
       <ErrorBlock
         error={error}
+        title={errorTitle}
         onRetry={onRetry}
         retrying={retrying}
         compact

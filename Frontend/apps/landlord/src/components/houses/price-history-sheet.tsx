@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Sheet, TextField, toast } from "@repo/ui";
 import { History } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import { getErrorMessage, refreshOnConflict } from "../../lib/errors";
 import { formatDateValue } from "../../lib/format";
 import { landlordPropertyApi } from "../../lib/landlord-property-api";
 import { sanitizeMoneyInput, toMoneyInput } from "../../lib/property";
@@ -72,7 +72,16 @@ export function PriceHistorySheet({
         });
       }
     },
-    onError: (mutationError) => setError(getErrorMessage(mutationError)),
+    onError: (mutationError) => {
+      refreshOnConflict(queryClient, mutationError, service?.houseId ?? null);
+      const message = getErrorMessage(
+        mutationError,
+        "Không thể thêm mốc giá mới. Vui lòng thử lại.",
+        "Không thể thêm mốc giá mới vì lịch sử giá dịch vụ vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+      );
+      setError(message);
+      toast.error(message);
+    },
   });
 
   const disabled = locked || !canManage;
@@ -149,6 +158,7 @@ export function PriceHistorySheet({
           ) : historyQuery.isError ? (
             <ErrorBlock
               error={historyQuery.error}
+              title="Không tải được lịch sử giá"
               onRetry={() => void historyQuery.refetch()}
               retrying={historyQuery.isFetching}
               compact

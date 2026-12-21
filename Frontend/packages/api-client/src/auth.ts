@@ -1,5 +1,9 @@
 import type { ApiClient } from "./client";
-import { ApiError } from "./errors";
+import {
+  ApiError,
+  DEFAULT_CONFLICT_MESSAGE,
+  isGenericStateConflictMessage,
+} from "./errors";
 
 export type AuthOtpChannel = "sms" | "email";
 
@@ -191,12 +195,24 @@ export function formatRetryAfter(seconds: number): string {
   return remainingMinutes === 0 ? `${hours} giờ` : `${hours} giờ ${remainingMinutes} phút`;
 }
 
+export interface GetApiErrorMessageOptions {
+  conflictFallback?: string;
+}
+
 export function getApiErrorMessage(
   error: unknown,
   fallback = "Đã xảy ra lỗi, vui lòng thử lại.",
+  options: GetApiErrorMessageOptions = {},
 ): string {
   if (error instanceof ApiError) {
-    const message = error.message.trim() !== "" ? error.message : fallback;
+    const rawMessage = error.message.trim();
+    const isConflict = error.status === 409;
+    const message =
+      rawMessage === "" || (isConflict && isGenericStateConflictMessage(rawMessage))
+        ? isConflict
+          ? (options.conflictFallback ?? DEFAULT_CONFLICT_MESSAGE)
+          : fallback
+        : rawMessage;
 
     return error.retryAfterSeconds === undefined
       ? message

@@ -97,7 +97,11 @@ export function useMaintenanceActions(houseId: number | null) {
     await Promise.all(tasks);
   };
 
-  const onError = (error: unknown, requestId?: number) => {
+  const onError = (
+    error: unknown,
+    action: string,
+    requestId?: number,
+  ) => {
     const conflict = refreshOnConflict(queryClient, error, id);
     if (conflict && requestId !== undefined) {
       void queryClient.invalidateQueries({
@@ -108,9 +112,11 @@ export function useMaintenanceActions(houseId: number | null) {
       });
     }
     toast.error(
-      conflict
-        ? "Yêu cầu vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới."
-        : getErrorMessage(error),
+      getErrorMessage(
+        error,
+        `${action}. Vui lòng thử lại.`,
+        `${action} vì yêu cầu bảo trì hoặc hóa đơn liên quan vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.`,
+      ),
     );
   };
 
@@ -123,7 +129,12 @@ export function useMaintenanceActions(houseId: number | null) {
       toast.success("Đã phân công người xử lý.");
       await invalidate(variables.requestId);
     },
-    onError: (error, variables) => onError(error, variables.requestId),
+    onError: (error, variables) =>
+      onError(
+        error,
+        "Không thể phân công người xử lý",
+        variables.requestId,
+      ),
   });
 
   const updateStatus = useMutation({
@@ -141,7 +152,15 @@ export function useMaintenanceActions(houseId: number | null) {
       toast.success(label);
       await invalidate(variables.requestId);
     },
-    onError: (error, variables) => onError(error, variables.requestId),
+    onError: (error, variables) => {
+      const action =
+        variables.input.status === "processing"
+          ? "Không thể bắt đầu xử lý yêu cầu bảo trì"
+          : variables.input.status === "fixed"
+            ? "Không thể đánh dấu yêu cầu bảo trì đã sửa xong"
+            : "Không thể từ chối yêu cầu bảo trì";
+      onError(error, action, variables.requestId);
+    },
   });
 
   const addComment = useMutation({
@@ -150,7 +169,12 @@ export function useMaintenanceActions(houseId: number | null) {
     onSuccess: async (_data, variables) => {
       await invalidate(variables.requestId);
     },
-    onError: (error, variables) => onError(error, variables.requestId),
+    onError: (error, variables) =>
+      onError(
+        error,
+        "Không thể gửi bình luận cho yêu cầu bảo trì",
+        variables.requestId,
+      ),
   });
 
   const addImages = useMutation({
@@ -160,7 +184,12 @@ export function useMaintenanceActions(houseId: number | null) {
       toast.success("Đã thêm ảnh vào yêu cầu.");
       await invalidate(variables.requestId);
     },
-    onError: (error, variables) => onError(error, variables.requestId),
+    onError: (error, variables) =>
+      onError(
+        error,
+        "Không thể thêm ảnh vào yêu cầu bảo trì",
+        variables.requestId,
+      ),
   });
 
   const chargeToTenant = useMutation({
@@ -176,7 +205,12 @@ export function useMaintenanceActions(houseId: number | null) {
       );
       await invalidate(variables.requestId, data.bill.id);
     },
-    onError: (error, variables) => onError(error, variables.requestId),
+    onError: (error, variables) =>
+      onError(
+        error,
+        "Không thể lập hóa đơn chi phí bảo trì cho người thuê",
+        variables.requestId,
+      ),
   });
 
   return { assign, updateStatus, addComment, addImages, chargeToTenant };

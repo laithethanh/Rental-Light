@@ -272,7 +272,11 @@ export function ContractWizard({
               <EmptyState
                 icon={<Info className="size-5" strokeWidth={1.8} />}
                 title="Không tải được danh sách phòng"
-                description={getErrorMessage(roomsQuery.error)}
+                description={getErrorMessage(
+                  roomsQuery.error,
+                  "Không thể tải danh sách phòng. Vui lòng thử lại.",
+                  "Không thể tải danh sách phòng vì dữ liệu nhà vừa thay đổi ở nơi khác. Vui lòng tải lại trang.",
+                )}
                 action={
                   <Button variant="outline" size="sm" onClick={() => void roomsQuery.refetch()}>
                     Thử lại

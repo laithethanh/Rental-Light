@@ -37,7 +37,14 @@ export function PaymentResultScreen({ vnpayQuery }: Props) {
         if (!cancelled) setResult(value);
       })
       .catch((requestError) => {
-        if (!cancelled) setError(getApiErrorMessage(requestError));
+        if (!cancelled) {
+          setError(
+            getApiErrorMessage(
+              requestError,
+              "Không kiểm tra được kết quả thanh toán. Vui lòng thử lại.",
+            ),
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

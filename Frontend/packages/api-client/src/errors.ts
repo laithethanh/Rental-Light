@@ -8,6 +8,26 @@ export interface ApiErrorOptions {
   retryAfterSeconds?: number;
 }
 
+export const DEFAULT_CONFLICT_MESSAGE =
+  "Thao tác chưa thể thực hiện vì dữ liệu vừa thay đổi. Vui lòng kiểm tra lại.";
+
+const GENERIC_STATE_CONFLICT_MESSAGES = new Set([
+  "Trạng thái hiện tại không cho phép thao tác này.",
+  "Dữ liệu xung đột với trạng thái hiện tại.",
+  "Dữ liệu đã bị thay đổi bởi người khác, vui lòng tải lại.",
+  "Không thể đổi trạng thái phòng lúc này.",
+]);
+
+export function isGenericStateConflictMessage(message: string): boolean {
+  const normalized = message.trim();
+
+  return (
+    normalized === "" ||
+    GENERIC_STATE_CONFLICT_MESSAGES.has(normalized) ||
+    /^Trạng thái .+ không cho phép thao tác này\.$/.test(normalized)
+  );
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;

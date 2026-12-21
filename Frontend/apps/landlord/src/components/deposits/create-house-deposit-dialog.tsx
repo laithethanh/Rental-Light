@@ -3,7 +3,10 @@ import { Button, Modal, TextField } from "@repo/ui";
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAvailableHouseRooms } from "../../hooks/use-meter-readings";
-import { getErrorMessage } from "../../lib/errors";
+import {
+  getActionErrorMessage,
+  getErrorMessage,
+} from "../../lib/errors";
 import { Select } from "../ui/select";
 import { MoneyText } from "../ui/money-text";
 
@@ -61,7 +64,13 @@ export function CreateHouseDepositDialog({
       await onSubmit({ roomId: selectedRoom.id, phone: normalizedPhone });
       onOpenChange(false);
     } catch (submitError) {
-      setFormError(getErrorMessage(submitError));
+      setFormError(
+        getActionErrorMessage(
+          submitError,
+          "Không thể tạo khoản cọc giữ chỗ",
+          "phòng hoặc khoản cọc",
+        ),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -107,7 +116,11 @@ export function CreateHouseDepositDialog({
         ) : roomsQuery.isError ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-3">
             <p className="text-sm text-destructive">
-              {getErrorMessage(roomsQuery.error)}
+              {getErrorMessage(
+                roomsQuery.error,
+                "Không thể tải danh sách phòng. Vui lòng thử lại.",
+                "Không thể tải danh sách phòng vì dữ liệu nhà vừa thay đổi ở nơi khác. Vui lòng tải lại trang.",
+              )}
             </p>
             <Button
               variant="outline"

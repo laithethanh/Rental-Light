@@ -1,6 +1,7 @@
 import { formatMoney } from "@repo/formatters";
-import { Calculator, ChevronDown } from "lucide-react";
+import { Calculator, ChevronDown, Loader2, RefreshCw } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { getErrorMessage } from "../../lib/errors";
 import { useSubscriptionPricing } from "../../hooks/use-subscription-pricing";
 import { formatVatPercent } from "../../lib/subscription";
 
@@ -9,7 +10,8 @@ export interface PricingExplainerProps {
 }
 
 export function PricingExplainer({ className }: PricingExplainerProps) {
-  const { pricing, isLoading, isError } = useSubscriptionPricing();
+  const { pricing, isLoading, isFetching, isError, error, refetch } =
+    useSubscriptionPricing();
 
   return (
     <details className={cn("surface-panel group overflow-hidden", className)}>
@@ -43,8 +45,28 @@ export function PricingExplainer({ className }: PricingExplainerProps) {
             Đang tải bảng giá...
           </p>
         ) : isError || pricing === undefined ? (
-          <p className="mt-3 text-xs text-muted-foreground">
-            Chưa thể tải bảng giá. Vui lòng thử lại sau.
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span
+              title={getErrorMessage(
+                error,
+                "Chưa thể tải bảng giá. Vui lòng thử lại sau.",
+              )}
+            >
+              Chưa thể tải bảng giá. Vui lòng thử lại sau.
+            </span>
+            <button
+              type="button"
+              onClick={refetch}
+              disabled={isFetching}
+              className="inline-flex items-center gap-1 font-medium text-primary hover:underline disabled:opacity-60"
+            >
+              {isFetching ? (
+                <Loader2 className="size-3.5 animate-spin" strokeWidth={1.9} aria-hidden />
+              ) : (
+                <RefreshCw className="size-3.5" strokeWidth={1.9} aria-hidden />
+              )}
+              Thử lại
+            </button>
           </p>
         ) : (
           <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">

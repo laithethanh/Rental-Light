@@ -204,7 +204,6 @@ export function AdminReviewsPage() {
   );
   const [dialogState, setDialogState] =
     useState<ModerationDialogState | null>(null);
-  const [moderationForbidden, setModerationForbidden] = useState(false);
 
   const q = searchParams.get("q") ?? "";
   const status = parseReviewTab(searchParams.get("status"));
@@ -595,7 +594,7 @@ export function AdminReviewsPage() {
     query.isError &&
     query.error instanceof ApiError &&
     query.error.status === 403;
-  const isForbidden = isForbiddenError || moderationForbidden;
+  const isForbidden = isForbiddenError;
 
   return (
     <div>
@@ -651,6 +650,7 @@ export function AdminReviewsPage() {
 
           {query.isError ? (
             <ErrorState
+              title="Không thể tải danh sách đánh giá"
               error={query.error}
               onRetry={() => void query.refetch()}
             />
@@ -722,10 +722,6 @@ export function AdminReviewsPage() {
               }}
               reviewId={dialogState.reviewId}
               targetStatus={dialogState.targetStatus}
-              onForbidden={() => {
-                setDialogState(null);
-                setModerationForbidden(true);
-              }}
             />
           ) : null}
         </>

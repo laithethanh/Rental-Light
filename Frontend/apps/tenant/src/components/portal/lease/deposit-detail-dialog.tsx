@@ -127,9 +127,14 @@ export function DepositDetailDialog({
               <SkeletonCard variant="row" />
               <SkeletonCard variant="row" />
             </div>
-          ) : query.isError || deposit === undefined ? (
+          ) : query.isError ? (
             <Alert variant="destructive" title="Không tải được khoản cọc">
-              <p>{getApiErrorMessage(query.error)}</p>
+              <p>
+                {getApiErrorMessage(
+                  query.error,
+                  "Không tải được thông tin khoản cọc. Vui lòng thử lại.",
+                )}
+              </p>
               <Button
                 variant="outline"
                 size="sm"
@@ -141,6 +146,10 @@ export function DepositDetailDialog({
                 <RefreshCw className="size-3.5" aria-hidden />
                 Thử lại
               </Button>
+            </Alert>
+          ) : deposit === undefined ? (
+            <Alert variant="info" title="Không tìm thấy khoản cọc">
+              Khoản cọc này không tồn tại hoặc bạn không có quyền xem.
             </Alert>
           ) : (
             <DepositDetailContent

@@ -86,7 +86,12 @@ export function ForgotPasswordForm({ next }: ForgotPasswordFormProps) {
           }
         }
 
-        setFormError(getApiErrorMessage(error));
+        setFormError(
+          getApiErrorMessage(
+            error,
+            "Không thể gửi mã đặt lại mật khẩu. Vui lòng thử lại.",
+          ),
+        );
       } finally {
         // Trả form về trạng thái nghỉ và làm mới captcha trước khi rời trang,
         // tránh việc quay lại vẫn thấy nút bị kẹt ở "Đang gửi mã".

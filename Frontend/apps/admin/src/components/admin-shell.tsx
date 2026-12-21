@@ -291,7 +291,11 @@ function PermissionsErrorScreen({
     <>
       <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
         <div className="w-full max-w-lg space-y-3">
-          <ErrorState error={error} onRetry={onRetry} />
+          <ErrorState
+            title="Không thể tải quyền truy cập"
+            error={error}
+            onRetry={onRetry}
+          />
           <div className="flex justify-center">
             <Button
               variant="ghost"

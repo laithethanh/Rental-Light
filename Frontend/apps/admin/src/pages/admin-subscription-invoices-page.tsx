@@ -594,6 +594,7 @@ export function AdminSubscriptionInvoicesPage() {
 
       {query.isError ? (
         <ErrorState
+          title="Không thể tải danh sách hoá đơn phí quản lý"
           error={query.error}
           onRetry={() => void query.refetch()}
         />

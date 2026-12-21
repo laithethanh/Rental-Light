@@ -158,6 +158,7 @@ function UserDetailContent({ userId }: { userId: number }) {
           />
         ) : (
           <ErrorState
+            title="Không thể tải chi tiết người dùng"
             error={query.error}
             onRetry={() => void query.refetch()}
           />

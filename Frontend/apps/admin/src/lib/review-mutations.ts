@@ -1,4 +1,8 @@
-import { ApiError, getApiErrorMessage } from "@repo/api-client";
+import {
+  ApiError,
+  getApiErrorMessage,
+  isGenericStateConflictMessage,
+} from "@repo/api-client";
 import type { PaginatedResult } from "@repo/api-client";
 import type { AdminReview } from "@repo/types";
 import {
@@ -28,9 +32,18 @@ export function getReviewErrorCode(error: unknown): string | undefined {
 
 export function getReviewMutationErrorMessage(error: unknown): string {
   const code = getReviewErrorCode(error);
+  const mappedMessage =
+    code !== undefined ? REVIEW_MUTATION_ERROR_MESSAGES[code] : undefined;
 
-  if (code !== undefined && REVIEW_MUTATION_ERROR_MESSAGES[code] !== undefined) {
-    return REVIEW_MUTATION_ERROR_MESSAGES[code];
+  if (
+    mappedMessage !== undefined &&
+    !(
+      error instanceof ApiError &&
+      error.status === 409 &&
+      !isGenericStateConflictMessage(error.message)
+    )
+  ) {
+    return mappedMessage;
   }
 
   if (error instanceof ApiError && error.status === 403) {
@@ -39,7 +52,11 @@ export function getReviewMutationErrorMessage(error: unknown): string {
 
   return getApiErrorMessage(
     error,
-    "Không thể thực hiện thao tác. Vui lòng thử lại.",
+    "Không thể cập nhật trạng thái đánh giá. Vui lòng thử lại.",
+    {
+      conflictFallback:
+        "Không thể cập nhật trạng thái đánh giá vì đánh giá này vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+    },
   );
 }
 

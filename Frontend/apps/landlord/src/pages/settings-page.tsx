@@ -184,7 +184,13 @@ function AccountTab() {
       await session.refetch();
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể cập nhật họ tên. Vui lòng thử lại.",
+          "Không thể cập nhật họ tên vì thông tin tài khoản vừa thay đổi ở nơi khác. Vui lòng tải lại trang và thử lại.",
+        ),
+      );
     },
   });
 
@@ -203,7 +209,13 @@ function AccountTab() {
       await session.refetch();
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể xóa ảnh đại diện. Vui lòng thử lại.",
+          "Không thể xóa ảnh đại diện vì thông tin tài khoản vừa thay đổi ở nơi khác. Vui lòng tải lại trang và thử lại.",
+        ),
+      );
     },
   });
 
@@ -233,7 +245,11 @@ function AccountTab() {
       const uploaded = await uploadApi.upload("avatar", cropped);
       await avatarMutation.mutateAsync(uploaded.mediaId);
     } catch (error) {
-      const message = getErrorMessage(error);
+      const message = getErrorMessage(
+        error,
+        "Không thể cập nhật ảnh đại diện. Vui lòng thử lại.",
+        "Không thể cập nhật ảnh đại diện vì thông tin tài khoản vừa thay đổi ở nơi khác. Vui lòng tải lại trang và thử lại.",
+      );
       setAvatarError(message);
       toast.error(message);
     } finally {
@@ -502,7 +518,13 @@ function SecurityTab() {
       navigate("/login", { replace: true });
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể đổi mật khẩu. Vui lòng kiểm tra lại mật khẩu hiện tại và thử lại.",
+          "Không thể đổi mật khẩu vì phiên hoặc thông tin tài khoản vừa thay đổi ở nơi khác. Vui lòng tải lại trang và thử lại.",
+        ),
+      );
     },
   });
 
@@ -514,7 +536,13 @@ function SecurityTab() {
       navigate("/login", { replace: true });
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể đăng xuất khỏi mọi thiết bị. Vui lòng thử lại.",
+          "Không thể đăng xuất khỏi mọi thiết bị vì phiên đăng nhập vừa thay đổi ở nơi khác. Vui lòng tải lại trang và thử lại.",
+        ),
+      );
     },
   });
 
@@ -622,7 +650,16 @@ function SessionsTab() {
       });
     },
     onError: (error) => {
-      toast.error(getErrorMessage(error));
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.sessions(userId),
+      });
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể thu hồi phiên đăng nhập. Vui lòng thử lại.",
+          "Không thể thu hồi phiên đăng nhập vì phiên vừa được thay đổi ở nơi khác. Danh sách phiên đã được làm mới, vui lòng kiểm tra lại.",
+        ),
+      );
     },
   });
 
@@ -634,6 +671,7 @@ function SessionsTab() {
     return (
       <ErrorBlock
         error={sessionsQuery.error}
+        title="Không tải được danh sách phiên đăng nhập"
         onRetry={() => void sessionsQuery.refetch()}
       />
     );
@@ -757,7 +795,11 @@ function DangerTab({ onDeleted }: { onDeleted: () => Promise<void> }) {
       await onDeleted();
     },
     onError: (mutationError) => {
-      const message = getErrorMessage(mutationError);
+      const message = getErrorMessage(
+        mutationError,
+        "Không thể xóa tài khoản. Vui lòng kiểm tra lại mật khẩu.",
+        "Không thể xóa tài khoản vì tài khoản vừa được thay đổi ở nơi khác. Vui lòng tải lại trang và thử lại.",
+      );
       setError(message);
       toast.error(message);
     },

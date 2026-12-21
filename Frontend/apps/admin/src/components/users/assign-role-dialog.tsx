@@ -127,7 +127,7 @@ export function AssignRoleDialog({
         return;
       }
 
-      toast.error(getUserMutationErrorMessage(error));
+      toast.error(getUserMutationErrorMessage(error, "assignRole"));
     }
   };
 
@@ -164,6 +164,7 @@ export function AssignRoleDialog({
     >
       {rolesQuery.isError ? (
         <ErrorState
+          title="Không thể tải danh sách vai trò"
           error={rolesQuery.error}
           onRetry={() => void rolesQuery.refetch()}
         />

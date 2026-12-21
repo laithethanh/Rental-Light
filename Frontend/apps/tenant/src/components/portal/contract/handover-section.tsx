@@ -10,11 +10,11 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import type { ContractDetail, HandoverRecord } from "@repo/types";
-import { getApiErrorMessage } from "@repo/api-client";
 import { Alert } from "@/components/feedback/alert";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
+import { getActionErrorMessage } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { useSignHandover } from "./mutations";
 import { SignedFileButton } from "./signed-file-button";
@@ -90,7 +90,11 @@ export function HandoversSection({ contract }: { contract: ContractDetail }) {
       setSignError(null);
       setSignTarget(null);
     } catch (error) {
-      const message = getApiErrorMessage(error);
+      const message = getActionErrorMessage(
+        error,
+        "Không thể ký biên bản bàn giao",
+        "biên bản bàn giao",
+      );
       setSignError(message);
       toast({
         title: "Không thể ký biên bản",

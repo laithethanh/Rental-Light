@@ -1,7 +1,6 @@
 import type { RoleAssignmentSummary } from "@repo/types";
 import { ConfirmDialog, toast } from "@repo/ui";
 import {
-  getApiErrorCode,
   getUserMutationErrorMessage,
   useRevokeRoleMutation,
 } from "../../lib/user-mutations";
@@ -32,12 +31,7 @@ export function RevokeRoleDialog({
         `Đã thu hồi vai trò ${assignment.roleDisplayName} khỏi ${userName}.`,
       );
     } catch (error) {
-      const code = getApiErrorCode(error);
-      toast.error(
-        code === "LAST_ADMIN_PROTECTED"
-          ? "Không thể thu hồi vai trò của quản trị viên cuối cùng."
-          : getUserMutationErrorMessage(error),
-      );
+      toast.error(getUserMutationErrorMessage(error, "revokeRole"));
       throw error;
     }
   };

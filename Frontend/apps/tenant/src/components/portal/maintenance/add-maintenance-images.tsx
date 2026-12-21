@@ -2,7 +2,7 @@
 
 import { ImagePlus, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getApiErrorMessage } from "@repo/api-client";
+import { getActionErrorMessage } from "@/lib/errors";
 import { useImageCrop } from "@repo/ui";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
@@ -78,7 +78,11 @@ export function AddMaintenanceImages({
       setItems((previous) =>
         previous.map((item) =>
           item.id === id
-            ? { ...item, status: "error", error: getApiErrorMessage(error) }
+            ? {
+                ...item,
+                status: "error",
+                error: getActionErrorMessage(error, "Không tải được ảnh", "tệp ảnh"),
+              }
             : item,
         ),
       );
@@ -208,7 +212,11 @@ export function AddMaintenanceImages({
     } catch (error) {
       toast({
         title: "Không thêm được ảnh",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể thêm ảnh vào yêu cầu",
+          "yêu cầu sự cố",
+        ),
         variant: "error",
       });
     }

@@ -173,6 +173,7 @@ function LandlordApplicationDetailContent({ userId }: { userId: number }) {
           />
         ) : (
           <ErrorState
+            title="Không thể tải chi tiết hồ sơ chủ trọ"
             error={query.error}
             onRetry={() => void query.refetch()}
           />

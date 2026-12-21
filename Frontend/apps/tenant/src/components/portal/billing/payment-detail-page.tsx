@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import type { Payment } from "@repo/types";
 import { getApiErrorMessage, toApiError } from "@repo/api-client";
+import { getActionErrorMessage } from "@/lib/errors";
 import { Money } from "@/components/data/money";
 import { StatusBadge } from "@/components/data/status-badge";
 import { EmptyState } from "@/components/data/empty-state";
@@ -121,7 +122,11 @@ export function PaymentDetailPage({ paymentId }: { paymentId: number }) {
     } catch (error) {
       toast({
         title: "Không thể huỷ giao dịch",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể huỷ giao dịch",
+          "giao dịch",
+        ),
         variant: "error",
       });
     }
@@ -257,7 +262,10 @@ export function PaymentDetailPage({ paymentId }: { paymentId: number }) {
             <ReceiptSection
               loading={receiptQuery.isPending}
               error={receiptQuery.isError}
-              errorMessage={getApiErrorMessage(receiptQuery.error)}
+              errorMessage={getApiErrorMessage(
+                receiptQuery.error,
+                "Không tải được biên nhận thanh toán. Vui lòng thử lại.",
+              )}
               receipt={receiptQuery.data}
               onRetry={() => {
                 void receiptQuery.refetch();

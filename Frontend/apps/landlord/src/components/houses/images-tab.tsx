@@ -11,7 +11,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import { getErrorMessage, refreshOnConflict } from "../../lib/errors";
 import { landlordPropertyApi } from "../../lib/landlord-property-api";
 import { queryKeys } from "../../lib/query-keys";
 import { FileUploadField } from "../ui/file-upload-field";
@@ -67,7 +67,16 @@ export function ImagesTab({ houseId, canManage, locked }: ImagesTabProps) {
       setPending([]);
       await invalidate();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, houseId);
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể thêm ảnh vào nhà. Vui lòng thử lại.",
+          "Không thể thêm ảnh vào nhà vì danh sách ảnh vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+        ),
+      );
+    },
   });
 
   const primaryMutation = useMutation({
@@ -77,7 +86,16 @@ export function ImagesTab({ houseId, canManage, locked }: ImagesTabProps) {
       toast.success("Đã đặt ảnh bìa.");
       await invalidate();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, houseId);
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể đặt ảnh bìa. Vui lòng thử lại.",
+          "Không thể đặt ảnh bìa vì danh sách ảnh nhà vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+        ),
+      );
+    },
   });
 
   const reorderMutation = useMutation({
@@ -96,7 +114,16 @@ export function ImagesTab({ houseId, canManage, locked }: ImagesTabProps) {
       });
     },
     onSuccess: invalidate,
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, houseId);
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể đổi thứ tự ảnh. Vui lòng thử lại.",
+          "Không thể đổi thứ tự ảnh vì danh sách ảnh nhà vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+        ),
+      );
+    },
   });
 
   const deleteMutation = useMutation({
@@ -107,7 +134,16 @@ export function ImagesTab({ houseId, canManage, locked }: ImagesTabProps) {
       setDeleteTarget(null);
       await invalidate();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, houseId);
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể xóa ảnh nhà. Vui lòng thử lại.",
+          "Không thể xóa ảnh nhà vì danh sách ảnh vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+        ),
+      );
+    },
   });
 
   const canWrite = canManage && !locked;
@@ -131,6 +167,7 @@ export function ImagesTab({ houseId, canManage, locked }: ImagesTabProps) {
     return (
       <ErrorBlock
         error={houseQuery.error}
+        title="Không tải được hình ảnh của nhà"
         onRetry={() => void houseQuery.refetch()}
         retrying={houseQuery.isFetching}
       />

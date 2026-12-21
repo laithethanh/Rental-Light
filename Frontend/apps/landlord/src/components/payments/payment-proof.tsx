@@ -1,7 +1,8 @@
 import type { Payment } from "@repo/types";
-import { ImageOff, Loader2 } from "lucide-react";
+import { ImageOff, Loader2, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { cn } from "../../lib/cn";
+import { getErrorMessage } from "../../lib/errors";
 import { useSignedFileUrl } from "../../hooks/use-signed-file";
 import { ImageViewer } from "../ui/image-viewer";
 
@@ -61,12 +62,35 @@ export function PaymentProof({
     return (
       <div
         className={cn(
-          "flex items-center gap-2 rounded-xl border border-dashed border-border px-3 py-3 text-xs text-muted-foreground",
+          "flex items-center justify-between gap-2 rounded-xl border border-dashed border-border px-3 py-3 text-xs text-muted-foreground",
           className,
         )}
       >
-        <ImageOff className="size-4 shrink-0" strokeWidth={1.8} aria-hidden />
-        Không tải được chứng từ
+        <span
+          className="flex min-w-0 items-center gap-2"
+          title={getErrorMessage(
+            signedQuery.error,
+            "Không tải được chứng từ. Vui lòng thử lại.",
+          )}
+        >
+          <ImageOff className="size-4 shrink-0" strokeWidth={1.8} aria-hidden />
+          Không tải được chứng từ
+        </span>
+        {directUrl === null ? (
+          <button
+            type="button"
+            onClick={() => void signedQuery.refetch()}
+            disabled={signedQuery.isFetching}
+            className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline disabled:opacity-60"
+          >
+            {signedQuery.isFetching ? (
+              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.9} aria-hidden />
+            ) : (
+              <RefreshCw className="size-3.5" strokeWidth={1.9} aria-hidden />
+            )}
+            Thử lại
+          </button>
+        ) : null}
       </div>
     );
   }

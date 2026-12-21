@@ -137,9 +137,9 @@ const assertHouseReadyForReview = async (
   house: repository.HouseInstance,
   transaction: import('sequelize').Transaction,
 ): Promise<void> => {
-  const [primaryImage, listedRoomsCount] = await Promise.all([
+  const [primaryImage, roomsCount] = await Promise.all([
     HouseImage.findOne({ where: { houseId: house.id, isPrimary: true }, transaction }),
-    Room.count({ where: { houseId: house.id, isListed: true }, transaction }),
+    Room.count({ where: { houseId: house.id }, transaction }),
   ]);
   const hasValidBankAccount =
     house.defaultBankAccountId === null
@@ -159,7 +159,7 @@ const assertHouseReadyForReview = async (
   if (!house.address?.trim()) missing.push('address');
   if (house.latitude === null || house.longitude === null) missing.push('coordinates');
   if (primaryImage === null) missing.push('primaryImage');
-  if (listedRoomsCount === 0) missing.push('listedRoom');
+  if (roomsCount === 0) missing.push('room');
   if (!house.allowDirectPayment) missing.push('paymentMode');
   if (house.allowDirectPayment && !hasValidBankAccount) missing.push('defaultBankAccountId');
 
@@ -531,7 +531,7 @@ export const reviewHouse = async (
     await createNotification(
       {
         userId: current.landlordId,
-        title: input.decision === 'approve' ? 'Tin đăng đã được duyệt' : 'Tin đăng bị từ chối',
+        title: input.decision === 'approve' ? 'Nhà đã được duyệt hiển thị' : 'Nhà bị từ chối duyệt',
         message:
           input.decision === 'approve'
             ? `Nhà "${current.name}" đã được duyệt và hiển thị công khai.`
@@ -581,7 +581,7 @@ export const hideHouseByAdmin = async (
     await createNotification(
       {
         userId: current.landlordId,
-        title: 'Tin đăng đã bị ẩn',
+        title: 'Nhà đã bị quản trị viên ẩn',
         message: reason === null || reason === ''
           ? `Nhà "${current.name}" đã bị quản trị viên ẩn.`
           : `Nhà "${current.name}" đã bị quản trị viên ẩn. Lý do: ${reason}`,
@@ -643,7 +643,7 @@ export const restoreHouseByAdmin = async (
     await createNotification(
       {
         userId: current.landlordId,
-        title: 'Tin đăng đã được bỏ ẩn',
+        title: 'Nhà đã được hiển thị lại',
         message: kycApproved
           ? `Nhà "${current.name}" đã được quản trị viên hiển thị lại.`
           : `Nhà "${current.name}" đã được bỏ ẩn và đang chờ duyệt lại do hồ sơ chủ trọ chưa được duyệt.`,

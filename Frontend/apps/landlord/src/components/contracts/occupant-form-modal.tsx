@@ -3,7 +3,7 @@ import type { ContractOccupant, Gender, ResidenceStatus } from "@repo/types";
 import { Button, Modal, TextField, toast } from "@repo/ui";
 import { Select } from "../ui/select";
 import { useEffect, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage } from "../../lib/errors";
 import { useContractActions } from "../../hooks/use-contracts";
 import { FileUploadField } from "../ui/file-upload-field";
 import { MediaThumb } from "./media-thumb";
@@ -147,7 +147,13 @@ export function OccupantFormModal({
       }
       onOpenChange(false);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getActionErrorMessage(
+          error,
+          isEdit ? "Không thể cập nhật người ở" : "Không thể thêm người ở",
+          "hợp đồng hoặc danh sách người ở",
+        ),
+      );
     }
   };
 

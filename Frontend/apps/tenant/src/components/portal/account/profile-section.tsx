@@ -11,7 +11,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { getApiErrorMessage } from "@repo/api-client";
+import { getActionErrorMessage } from "@/lib/errors";
 import { useImageCrop } from "@repo/ui";
 import { useToast } from "@/components/providers/toast-provider";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
@@ -117,7 +117,11 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
     } catch (error) {
       toast({
         title: "Không cập nhật được hồ sơ",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể cập nhật hồ sơ",
+          "hồ sơ",
+        ),
         variant: "error",
       });
     }
@@ -158,7 +162,11 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
     } catch (error) {
       toast({
         title: "Không tải ảnh lên được",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể cập nhật ảnh đại diện",
+          "ảnh đại diện hoặc hồ sơ",
+        ),
         variant: "error",
       });
     }
@@ -172,7 +180,11 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
     } catch (error) {
       toast({
         title: "Không xoá được ảnh",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể xoá ảnh đại diện",
+          "ảnh đại diện hoặc hồ sơ",
+        ),
         variant: "error",
       });
     }

@@ -108,7 +108,12 @@ export function RegisterPage() {
     }
 
     if (!matched) {
-      setError(getApiErrorMessage(submitError));
+      setError(
+        getApiErrorMessage(
+          submitError,
+          "Không thể gửi mã xác thực đăng ký. Vui lòng kiểm tra kết nối và thử lại.",
+        ),
+      );
     }
   };
 

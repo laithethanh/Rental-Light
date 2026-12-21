@@ -19,7 +19,11 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
-import { getErrorMessage, refreshOnConflict } from "../../lib/errors";
+import {
+  getActionErrorMessage,
+  getErrorMessage,
+  refreshOnConflict,
+} from "../../lib/errors";
 import { formatCount } from "../../lib/format";
 import { landlordPropertyApi } from "../../lib/landlord-property-api";
 import {
@@ -94,7 +98,13 @@ export function RoomDetailSheet({
     },
     onError: (error) => {
       refreshOnConflict(queryClient, error, houseId);
-      toast.error(getErrorMessage(error));
+      const action =
+        room?.status === "maintenance"
+          ? "Không thể kết thúc bảo trì phòng"
+          : "Không thể chuyển phòng sang bảo trì";
+      toast.error(
+        getActionErrorMessage(error, action, "trạng thái phòng"),
+      );
     },
   });
 
@@ -128,6 +138,7 @@ export function RoomDetailSheet({
       ) : detailQuery.isError || detail === undefined || room === undefined ? (
         <ErrorBlock
           error={detailQuery.error}
+          title="Không tải được thông tin phòng"
           onRetry={() => void detailQuery.refetch()}
           retrying={detailQuery.isFetching}
         />
@@ -290,6 +301,8 @@ function AmenitiesSection({
   disabled: boolean;
   onChanged: () => Promise<void>;
 }) {
+  const queryClient = useQueryClient();
+
   const catalogQuery = useQuery({
     queryKey: queryKeys.amenityCatalog(),
     queryFn: () => publicApi.listAmenities(),
@@ -309,7 +322,16 @@ function AmenitiesSection({
       toast.success("Đã cập nhật tiện ích phòng.");
       await onChanged();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error);
+      toast.error(
+        getActionErrorMessage(
+          error,
+          "Không thể cập nhật tiện ích phòng",
+          "tiện ích phòng",
+        ),
+      );
+    },
   });
 
   const dirty =
@@ -340,10 +362,17 @@ function AmenitiesSection({
       ) : catalogQuery.isError ? (
         <button
           type="button"
-          className="text-xs font-medium text-primary hover:underline"
+          title={getErrorMessage(
+            catalogQuery.error,
+            "Không tải được danh mục tiện ích. Vui lòng thử lại.",
+          )}
+          className="text-xs font-medium text-primary hover:underline disabled:opacity-60"
           onClick={() => void catalogQuery.refetch()}
+          disabled={catalogQuery.isFetching}
         >
-          Không tải được danh mục tiện ích. Thử lại
+          {catalogQuery.isFetching
+            ? "Đang tải danh mục tiện ích..."
+            : "Không tải được danh mục tiện ích. Thử lại"}
         </button>
       ) : (
         <div className="flex flex-wrap gap-1.5">
@@ -420,6 +449,7 @@ function ServicesSection({
   disabled: boolean;
   onChanged: () => Promise<void>;
 }) {
+  const queryClient = useQueryClient();
   const servicesQuery = useQuery({
     queryKey: queryKeys.houseServiceList(houseId),
     queryFn: () => landlordPropertyApi.listServices(houseId, { limit: 100 }),
@@ -443,7 +473,12 @@ function ServicesSection({
       setSelectedServiceId("");
       await onChanged();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, houseId);
+      toast.error(
+        getActionErrorMessage(error, "Không thể gán dịch vụ cho phòng", "dịch vụ của phòng"),
+      );
+    },
   });
 
   const removeMutation = useMutation({
@@ -453,7 +488,12 @@ function ServicesSection({
       toast.success("Đã bỏ dịch vụ khỏi phòng.");
       await onChanged();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, houseId);
+      toast.error(
+        getActionErrorMessage(error, "Không thể bỏ dịch vụ khỏi phòng", "dịch vụ của phòng"),
+      );
+    },
   });
 
   return (
@@ -545,6 +585,7 @@ function ServiceRow({
   onRemove: () => void;
   removing: boolean;
 }) {
+  const queryClient = useQueryClient();
   const service: Service | null = assignment.service;
   const [quantity, setQuantity] = useState(assignment.quantity);
   const [customPrice, setCustomPrice] = useState(assignment.customPrice ?? "");
@@ -568,7 +609,16 @@ function ServiceRow({
       toast.success("Đã cập nhật dịch vụ của phòng.");
       await onChanged();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error);
+      toast.error(
+        getActionErrorMessage(
+          error,
+          "Không thể cập nhật dịch vụ của phòng",
+          "dịch vụ của phòng",
+        ),
+      );
+    },
   });
 
   return (
@@ -652,6 +702,7 @@ function AssetsSection({
   canDelete: boolean;
   onChanged: () => Promise<void>;
 }) {
+  const queryClient = useQueryClient();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<RoomAsset | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RoomAsset | null>(null);
@@ -669,6 +720,14 @@ function AssetsSection({
       setEditing(null);
       await onChanged();
     },
+    onError: (error) => {
+      refreshOnConflict(queryClient, error);
+      const action =
+        editing === null ? "Không thể thêm tài sản" : "Không thể cập nhật tài sản";
+      toast.error(
+        getActionErrorMessage(error, action, "tài sản bàn giao"),
+      );
+    },
   });
 
   const deleteMutation = useMutation({
@@ -679,7 +738,12 @@ function AssetsSection({
       setDeleteTarget(null);
       await onChanged();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error);
+      toast.error(
+        getActionErrorMessage(error, "Không thể xóa tài sản", "tài sản bàn giao"),
+      );
+    },
   });
 
   return (
@@ -816,6 +880,7 @@ function ImagesSection({
   canManage: boolean;
   onChanged: () => Promise<void>;
 }) {
+  const queryClient = useQueryClient();
   const [pending, setPending] = useState<UploadResult[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<RoomImage | null>(null);
 
@@ -834,7 +899,12 @@ function ImagesSection({
       setPending([]);
       await onChanged();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error);
+      toast.error(
+        getActionErrorMessage(error, "Không thể thêm ảnh phòng", "ảnh phòng"),
+      );
+    },
   });
 
   const primaryMutation = useMutation({
@@ -844,7 +914,12 @@ function ImagesSection({
       toast.success("Đã đặt ảnh chính.");
       await onChanged();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error);
+      toast.error(
+        getActionErrorMessage(error, "Không thể đặt ảnh chính cho phòng", "ảnh phòng"),
+      );
+    },
   });
 
   const deleteMutation = useMutation({
@@ -855,7 +930,12 @@ function ImagesSection({
       setDeleteTarget(null);
       await onChanged();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error);
+      toast.error(
+        getActionErrorMessage(error, "Không thể xóa ảnh phòng", "ảnh phòng"),
+      );
+    },
   });
 
   return (

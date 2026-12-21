@@ -1,4 +1,8 @@
-import { ApiError, getApiErrorMessage } from "@repo/api-client";
+import {
+  ApiError,
+  getApiErrorMessage,
+  isGenericStateConflictMessage,
+} from "@repo/api-client";
 import type { House, HouseDetail } from "@repo/types";
 import {
   useMutation,
@@ -13,6 +17,7 @@ const MISSING_HOUSE_FIELD_LABELS: Record<string, string> = {
   address: "địa chỉ",
   coordinates: "vị trí (vĩ độ/kinh độ)",
   primaryImage: "ảnh chính",
+  room: "phòng (cần ít nhất 1 phòng)",
   listedRoom: "phòng đã đăng",
   paymentMode: "hình thức thanh toán",
   defaultBankAccountId: "tài khoản nhận tiền mặc định",
@@ -24,7 +29,7 @@ const HOUSE_REVIEW_ERROR_MESSAGES: Record<string, string> = {
   LISTING_INVALID_STATE:
     "Trạng thái nhà đã thay đổi. Đang tải lại dữ liệu mới nhất.",
   LISTING_NOT_SUBMITTABLE:
-    "Nhà chưa đủ điều kiện để duyệt. Vui lòng kiểm tra mô tả, ảnh chính, phòng đăng và tài khoản nhận tiền.",
+    "Nhà chưa đủ điều kiện để duyệt. Vui lòng kiểm tra mô tả, ảnh chính, phòng và tài khoản nhận tiền.",
   HOUSE_NOT_FOUND: "Không tìm thấy nhà.",
   REASON_REQUIRED: "Vui lòng nhập lý do.",
 };
@@ -58,8 +63,18 @@ export function getHouseReviewErrorMessage(error: unknown): string {
       : `Nhà chưa đủ điều kiện để duyệt. Còn thiếu: ${missingLabels.join(", ")}.`;
   }
 
-  if (code !== undefined && HOUSE_REVIEW_ERROR_MESSAGES[code] !== undefined) {
-    return HOUSE_REVIEW_ERROR_MESSAGES[code];
+  const mappedMessage =
+    code !== undefined ? HOUSE_REVIEW_ERROR_MESSAGES[code] : undefined;
+
+  if (
+    mappedMessage !== undefined &&
+    !(
+      error instanceof ApiError &&
+      error.status === 409 &&
+      !isGenericStateConflictMessage(error.message)
+    )
+  ) {
+    return mappedMessage;
   }
 
   if (error instanceof ApiError && error.status === 403) {
@@ -68,7 +83,11 @@ export function getHouseReviewErrorMessage(error: unknown): string {
 
   return getApiErrorMessage(
     error,
-    "Không thể thực hiện thao tác. Vui lòng thử lại.",
+    "Không thể cập nhật trạng thái duyệt nhà. Vui lòng thử lại.",
+    {
+      conflictFallback:
+        "Không thể cập nhật trạng thái duyệt nhà vì thông tin nhà vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+    },
   );
 }
 

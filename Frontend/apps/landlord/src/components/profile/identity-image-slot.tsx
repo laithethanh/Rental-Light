@@ -65,12 +65,29 @@ export function SignedMediaImage({ mediaId, alt, className }: SignedMediaImagePr
   if (signed.data?.url === undefined) {
     return (
       <div
+        title={getErrorMessage(
+          signed.error,
+          "Không tải được ảnh. Vui lòng thử lại.",
+        )}
         className={cn(
-          "grid place-items-center rounded-xl border border-dashed border-border bg-muted/30 px-2 text-center text-xs text-muted-foreground",
+          "flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border bg-muted/30 px-2 text-center text-xs text-muted-foreground",
           className,
         )}
       >
-        Không tải được ảnh
+        <span>Không tải được ảnh</span>
+        <button
+          type="button"
+          onClick={() => void signed.refetch()}
+          disabled={signed.isFetching}
+          className="inline-flex items-center gap-1 font-medium text-primary hover:underline disabled:opacity-60"
+        >
+          {signed.isFetching ? (
+            <Loader2 className="size-3.5 animate-spin" strokeWidth={1.9} aria-hidden />
+          ) : (
+            <RefreshCw className="size-3.5" strokeWidth={1.9} aria-hidden />
+          )}
+          Thử lại
+        </button>
       </div>
     );
   }
@@ -174,7 +191,13 @@ export function IdentityImageSlot({
       setBroken(false);
       onUploaded(result);
     } catch (uploadError) {
-      setError(getErrorMessage(uploadError, "Tải ảnh thất bại, vui lòng thử lại."));
+      setError(
+        getErrorMessage(
+          uploadError,
+          "Tải ảnh thất bại, vui lòng thử lại.",
+          "Tải ảnh thất bại vì hồ sơ định danh vừa thay đổi ở nơi khác. Vui lòng tải lại trang và thử lại.",
+        ),
+      );
     } finally {
       setUploading(false);
       if (inputRef.current !== null) inputRef.current.value = "";

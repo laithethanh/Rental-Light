@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { useSession } from "@/hooks/use-session";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { getActionErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { createMoveOutRequestSchema } from "@/lib/validation";
 import { useCancelMoveOutRequest, useCreateMoveOutRequest } from "./mutations";
@@ -214,7 +215,11 @@ export function MoveOutPage({ initialContractId }: MoveOutPageProps) {
         return;
       }
 
-      const message = getApiErrorMessage(error);
+      const message = getActionErrorMessage(
+        error,
+        "Không thể gửi yêu cầu trả phòng",
+        "hợp đồng",
+      );
 
       setErrors({ form: message });
       toast({
@@ -241,7 +246,11 @@ export function MoveOutPage({ initialContractId }: MoveOutPageProps) {
     } catch (error) {
       toast({
         title: "Không huỷ được yêu cầu",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể huỷ yêu cầu trả phòng",
+          "yêu cầu trả phòng",
+        ),
         variant: "error",
       });
     }

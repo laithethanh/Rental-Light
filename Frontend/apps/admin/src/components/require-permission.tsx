@@ -45,7 +45,13 @@ export function RequirePermission({
   }
 
   if (permissions.isError) {
-    return <ErrorState error={permissions.error} onRetry={permissions.refetch} />;
+    return (
+      <ErrorState
+        title="Không thể tải quyền truy cập"
+        error={permissions.error}
+        onRetry={permissions.refetch}
+      />
+    );
   }
 
   if (!permissions.has(code)) {

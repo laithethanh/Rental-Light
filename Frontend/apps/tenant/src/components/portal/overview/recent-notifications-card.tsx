@@ -5,7 +5,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Bell } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useToast } from "@/components/providers/toast-provider";
 import { notificationApi } from "@/lib/api-domains";
+import { getActionErrorMessage } from "@/lib/errors";
 import { formatRelativeTime } from "@/lib/format";
 import { notificationHref } from "@/lib/notification-routes";
 import { cn } from "@/lib/utils";
@@ -19,12 +21,24 @@ export function RecentNotificationsCard() {
   const notifications = useRecentNotifications();
   const unread = useUnreadCount();
   const router = useRouter();
+  const { toast } = useToast();
   const queryClient = useQueryClient();
 
   const markRead = useMutation({
     mutationFn: (notificationId: number) => notificationApi.markRead(notificationId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    },
+    onError: (error) => {
+      toast({
+        title: "Không thể đánh dấu thông báo đã đọc",
+        description: getActionErrorMessage(
+          error,
+          "Không thể đánh dấu thông báo đã đọc",
+          "thông báo",
+        ),
+        variant: "error",
+      });
     },
   });
 

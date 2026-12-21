@@ -28,7 +28,7 @@ import { ErrorBlock, PageSkeleton } from "../components/ui/states";
 import { usePermissions } from "@repo/ui/vite";
 import { landlordAccountApi } from "../lib/account-api";
 import { cn } from "../lib/cn";
-import { getErrorMessage, getFieldErrors } from "../lib/errors";
+import { getActionErrorMessage, getFieldErrors } from "../lib/errors";
 import { PERMISSION_CODES } from "@repo/types";
 import { queryKeys } from "../lib/query-keys";
 
@@ -91,6 +91,16 @@ export function ProfilePage() {
       refreshProfile();
       toast.success("Đã gửi hồ sơ chủ trọ. Hồ sơ đang chờ quản trị viên duyệt.");
     },
+    onError: (error) => {
+      refreshProfile();
+      toast.error(
+        getActionErrorMessage(
+          error,
+          "Không thể gửi hồ sơ chủ trọ",
+          "trạng thái hồ sơ chủ trọ",
+        ),
+      );
+    },
   });
 
   const updateProfile = useMutation({
@@ -103,6 +113,16 @@ export function ProfilePage() {
       queryClient.setQueryData(queryKeys.profile(userId), result);
       toast.success("Đã cập nhật thông tin chủ trọ.");
     },
+    onError: (error) => {
+      refreshProfile();
+      toast.error(
+        getActionErrorMessage(
+          error,
+          "Không thể cập nhật thông tin chủ trọ",
+          "hồ sơ chủ trọ",
+        ),
+      );
+    },
   });
 
   const saveIdentity = useMutation({
@@ -112,6 +132,16 @@ export function ProfilePage() {
       refreshProfile();
       setIdentityEditing(false);
       toast.success("Đã lưu thông tin xác minh danh tính.");
+    },
+    onError: (error) => {
+      refreshProfile();
+      toast.error(
+        getActionErrorMessage(
+          error,
+          "Không thể lưu thông tin xác minh danh tính",
+          "hồ sơ định danh",
+        ),
+      );
     },
   });
 
@@ -212,6 +242,24 @@ export function ProfilePage() {
 
   const infoError =
     updateProfile.error ?? submitApplication.error ?? null;
+  const infoErrorMessage =
+    infoError === null
+      ? null
+      : getActionErrorMessage(
+          infoError,
+          updateProfile.error !== null
+            ? "Không thể cập nhật thông tin chủ trọ"
+            : "Không thể gửi hồ sơ chủ trọ",
+          "hồ sơ chủ trọ",
+        );
+  const identityErrorMessage =
+    saveIdentity.error === null
+      ? null
+      : getActionErrorMessage(
+          saveIdentity.error,
+          "Không thể lưu thông tin xác minh danh tính",
+          "hồ sơ định danh",
+        );
   const infoFieldErrors = getFieldErrors(infoError);
   const identityFieldErrors = getFieldErrors(saveIdentity.error);
 
@@ -272,7 +320,7 @@ export function ProfilePage() {
             canUpdate={canUpdate}
             kycStatus={profile?.kycStatus ?? null}
             saving={updateProfile.isPending || submitApplication.isPending}
-            error={infoError === null ? null : getErrorMessage(infoError)}
+            error={infoErrorMessage}
             fieldErrors={infoFieldErrors}
             applicationBlocked={applicationBlocked}
             applicationBlockedHint={
@@ -292,7 +340,7 @@ export function ProfilePage() {
             canUpdate={canUpdate}
             lockedReason={lockedReason}
             saving={saveIdentity.isPending}
-            error={saveIdentity.error === null ? null : getErrorMessage(saveIdentity.error)}
+            error={identityErrorMessage}
             fieldErrors={identityFieldErrors}
             onEdit={() => {
               saveIdentity.reset();

@@ -50,7 +50,11 @@ export function useMoveOutActions(houseId: number | null) {
     ]);
   };
 
-  const onError = (error: unknown, contractId: number) => {
+  const onError = (
+    error: unknown,
+    action: string,
+    contractId: number,
+  ) => {
     const conflict = refreshOnConflict(queryClient, error, id);
     if (conflict) {
       void queryClient.invalidateQueries({
@@ -61,9 +65,11 @@ export function useMoveOutActions(houseId: number | null) {
       });
     }
     toast.error(
-      conflict
-        ? "Yêu cầu trả phòng vừa thay đổi ở nơi khác. Dữ liệu đã được làm mới."
-        : getErrorMessage(error),
+      getErrorMessage(
+        error,
+        `${action}. Vui lòng thử lại.`,
+        `${action} vì yêu cầu trả phòng hoặc hợp đồng liên quan vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.`,
+      ),
     );
   };
 
@@ -74,7 +80,8 @@ export function useMoveOutActions(houseId: number | null) {
       toast.success("Đã duyệt yêu cầu trả phòng.");
       await invalidate(variables.contractId);
     },
-    onError: (error, variables) => onError(error, variables.contractId),
+    onError: (error, variables) =>
+      onError(error, "Không thể duyệt yêu cầu trả phòng", variables.contractId),
   });
 
   const reject = useMutation({
@@ -90,7 +97,12 @@ export function useMoveOutActions(houseId: number | null) {
       toast.success("Đã từ chối yêu cầu trả phòng.");
       await invalidate(variables.contractId);
     },
-    onError: (error, variables) => onError(error, variables.contractId),
+    onError: (error, variables) =>
+      onError(
+        error,
+        "Không thể từ chối yêu cầu trả phòng",
+        variables.contractId,
+      ),
   });
 
   return { approve, reject };

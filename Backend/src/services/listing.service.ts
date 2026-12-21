@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Op, UniqueConstraintError } from 'sequelize';
+import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import Decimal from 'decimal.js';
 import { sequelize } from '../config/database';
 import { env } from '../config/env';
@@ -8,6 +8,7 @@ import { matchingPermissionGrants } from '../middleware/permissionPolicy';
 import {
   AppSetting,
   MediaAsset,
+  Room,
   type AppSettingAttributes,
   type HouseAttributes,
   type ListingAttributes,
@@ -52,6 +53,17 @@ import type {
 } from '../validators/listing.validator';
 
 const ACTIVE_LIKE_STATUSES = ['draft', 'rejected', 'expired', 'hidden'] as const;
+
+const markRoomListed = async (
+  roomId: number | null,
+  transaction?: Transaction,
+): Promise<void> => {
+  if (roomId === null) return;
+  await Room.update(
+    { isListed: true },
+    { where: { id: roomId }, ...(transaction === undefined ? {} : { transaction }) },
+  );
+};
 
 const slugify = (value: string): string =>
   value
@@ -1027,6 +1039,7 @@ const applyOrderSuccess = async (
     );
 
     if (affected > 0 && publishVip && !isPublishedRenewal) {
+      await markRoomListed(listing.roomId, transaction);
       await recordActivity(
         {
           userId: listing.userId,
@@ -1159,6 +1172,8 @@ export const approveListing = async (
       },
       transaction,
     );
+
+    await markRoomListed(listing.roomId, transaction);
 
     await recordActivity(
       {
@@ -1525,6 +1540,8 @@ export const submitListing = async (userId: number, listingId: number) => {
     rejectReason: null,
   });
 
+  if (publishNow) await markRoomListed(listing.roomId);
+
   const updated = await repository.getListing(listingId);
   if (updated === null) throw appError('LISTING_NOT_FOUND');
   void bumpPublicCatalogCache();
@@ -1628,6 +1645,8 @@ export const adminRestoreListing = async (
       },
       transaction,
     );
+
+    if (nextStatus === 'published') await markRoomListed(listing.roomId, transaction);
 
     await recordActivity(
       {

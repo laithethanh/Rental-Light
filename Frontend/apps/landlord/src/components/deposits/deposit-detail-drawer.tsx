@@ -149,6 +149,7 @@ export function DepositDetailDrawer({
         width="xl"
         loading={detailQuery.isLoading}
         error={detailQuery.error}
+        errorTitle="Không tải được chi tiết tiền cọc"
         onRetry={() => void detailQuery.refetch()}
         retrying={detailQuery.isFetching}
       >

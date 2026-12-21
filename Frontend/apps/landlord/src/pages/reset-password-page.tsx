@@ -215,7 +215,12 @@ export function ResetPasswordPage() {
         if (otpError instanceof ApiError && otpError.retryAfterSeconds !== undefined) {
           restartResendCountdown(otpError.retryAfterSeconds);
         }
-        setError(getApiErrorMessage(otpError));
+        setError(
+          getApiErrorMessage(
+            otpError,
+            "Không thể gửi lại mã xác thực đặt lại mật khẩu. Vui lòng thử lại.",
+          ),
+        );
       } finally {
         setSendingOtp(false);
         resetTurnstile();
@@ -277,7 +282,12 @@ export function ResetPasswordPage() {
         if (matched) return;
       }
 
-      setError(getApiErrorMessage(resetError));
+      setError(
+        getApiErrorMessage(
+          resetError,
+          "Không thể đặt lại mật khẩu. Vui lòng kiểm tra kết nối và thử lại.",
+        ),
+      );
     } finally {
       submittingRef.current = false;
     }

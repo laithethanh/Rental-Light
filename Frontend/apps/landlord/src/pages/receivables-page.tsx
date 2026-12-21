@@ -172,6 +172,7 @@ function ReceivablesContent({
       {query.isError ? (
         <ErrorBlock
           error={query.error}
+          title="Không tải được danh sách công nợ"
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
         />

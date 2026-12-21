@@ -31,6 +31,7 @@ import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { uploadApi } from "@/lib/api-domains";
+import { getActionErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { createMaintenanceRequestSchema } from "@/lib/validation";
 import {
@@ -120,7 +121,15 @@ export function MaintenanceCreatePage() {
       setItems((previous) =>
         previous.map((item) =>
           item.id === id
-            ? { ...item, status: "error", error: getApiErrorMessage(error) }
+            ? {
+                ...item,
+                status: "error",
+                error: getActionErrorMessage(
+                  error,
+                  "Không tải được ảnh",
+                  "tệp ảnh",
+                ),
+              }
             : item,
         ),
       );
@@ -298,7 +307,11 @@ export function MaintenanceCreatePage() {
       });
       router.push(`/tai-khoan/su-co/${request.id}`);
     } catch (error) {
-      const message = getApiErrorMessage(error);
+      const message = getActionErrorMessage(
+        error,
+        "Không thể gửi yêu cầu sự cố",
+        "hợp đồng",
+      );
       setErrors((previous) => ({ ...previous, form: message }));
       toast({
         title: "Không gửi được yêu cầu",

@@ -1,4 +1,3 @@
-import { ApiError } from "@repo/api-client";
 import { ConfirmDialog, toast } from "@repo/ui";
 import { Info } from "lucide-react";
 import {
@@ -13,7 +12,6 @@ export interface ReviewModerationDialogProps {
   onOpenChange: (open: boolean) => void;
   reviewId: number;
   targetStatus: ReviewModerationStatus;
-  onForbidden?: () => void;
 }
 
 const DIALOG_COPY: Record<
@@ -48,7 +46,6 @@ export function ReviewModerationDialog({
   onOpenChange,
   reviewId,
   targetStatus,
-  onForbidden,
 }: ReviewModerationDialogProps) {
   const mutation = useModerateReviewMutation();
   const copy = DIALOG_COPY[targetStatus];
@@ -62,11 +59,6 @@ export function ReviewModerationDialog({
           : `Đã hiện lại đánh giá #${reviewId}.`,
       );
     } catch (error) {
-      if (error instanceof ApiError && error.status === 403 && onForbidden) {
-        onForbidden();
-        return;
-      }
-
       toast.error(getReviewMutationErrorMessage(error));
 
       if (shouldRefetchReviewOnError(error)) {

@@ -186,6 +186,7 @@ export function HousesPage() {
       ) : housesQuery.isError ? (
         <ErrorBlock
           error={housesQuery.error}
+          title="Không tải được danh sách nhà"
           onRetry={() => void housesQuery.refetch()}
           retrying={housesQuery.isFetching}
         />

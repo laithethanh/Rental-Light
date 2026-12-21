@@ -1,6 +1,7 @@
 import {
   ApiError,
   getApiErrorMessage,
+  isGenericStateConflictMessage,
   type PaginatedResult,
 } from "@repo/api-client";
 import type { AdminUserDetail, AdminUserListItem } from "@repo/types";
@@ -30,11 +31,42 @@ export interface RevokeRoleVariables {
   assignmentId: number;
 }
 
+export type UserMutationAction = "updateStatus" | "assignRole" | "revokeRole";
+
+const USER_MUTATION_COPY: Record<
+  UserMutationAction,
+  {
+    fallback: string;
+    conflictFallback: string;
+    selfMessage: string;
+    lastAdminMessage: string;
+  }
+> = {
+  updateStatus: {
+    fallback: "Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại.",
+    conflictFallback:
+      "Không thể cập nhật trạng thái tài khoản vì dữ liệu người dùng vừa thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+    selfMessage: "Bạn không thể tự thay đổi trạng thái tài khoản của mình.",
+    lastAdminMessage: "Không thể khoá quản trị viên cuối cùng.",
+  },
+  assignRole: {
+    fallback: "Không thể gán vai trò cho người dùng. Vui lòng thử lại.",
+    conflictFallback:
+      "Không thể gán vai trò vì dữ liệu người dùng vừa thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+    selfMessage: "Bạn không thể tự thay đổi vai trò của mình.",
+    lastAdminMessage: "Không thể thay đổi vai trò của quản trị viên cuối cùng.",
+  },
+  revokeRole: {
+    fallback: "Không thể thu hồi vai trò của người dùng. Vui lòng thử lại.",
+    conflictFallback:
+      "Không thể thu hồi vai trò vì dữ liệu người dùng vừa thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+    selfMessage: "Bạn không thể tự thu hồi vai trò của mình.",
+    lastAdminMessage: "Không thể thu hồi vai trò của quản trị viên cuối cùng.",
+  },
+};
+
 const USER_MUTATION_ERROR_MESSAGES: Record<string, string> = {
-  CANNOT_MODIFY_SELF: "Bạn không thể thực hiện thao tác này với chính mình.",
-  LAST_ADMIN_PROTECTED: "Không thể thay đổi quản trị viên cuối cùng.",
   ROLE_ALREADY_ASSIGNED: "Người dùng đã có vai trò này.",
-  STATE_CONFLICT: "Dữ liệu đã thay đổi. Vui lòng thử lại.",
   ROLE_NOT_ASSIGNABLE: "Bạn không được gán vai trò này.",
   ROLE_SCOPE_MISMATCH: "Phạm vi của vai trò không khớp.",
   ROLE_NOT_FOUND: "Không tìm thấy vai trò.",
@@ -57,17 +89,35 @@ export function shouldRefetchUserOnError(error: unknown): boolean {
   );
 }
 
-export function getUserMutationErrorMessage(error: unknown): string {
+export function getUserMutationErrorMessage(
+  error: unknown,
+  action: UserMutationAction,
+): string {
+  const copy = USER_MUTATION_COPY[action];
   const code = getApiErrorCode(error);
+  const mappedMessage =
+    code === "CANNOT_MODIFY_SELF"
+      ? copy.selfMessage
+      : code === "LAST_ADMIN_PROTECTED"
+        ? copy.lastAdminMessage
+        : code !== undefined
+          ? USER_MUTATION_ERROR_MESSAGES[code]
+          : undefined;
 
-  if (code !== undefined && USER_MUTATION_ERROR_MESSAGES[code] !== undefined) {
-    return USER_MUTATION_ERROR_MESSAGES[code];
+  if (
+    mappedMessage !== undefined &&
+    !(
+      error instanceof ApiError &&
+      error.status === 409 &&
+      !isGenericStateConflictMessage(error.message)
+    )
+  ) {
+    return mappedMessage;
   }
 
-  return getApiErrorMessage(
-    error,
-    "Không thể thực hiện thao tác. Vui lòng thử lại.",
-  );
+  return getApiErrorMessage(error, copy.fallback, {
+    conflictFallback: copy.conflictFallback,
+  });
 }
 
 export function invalidateUserQueries(

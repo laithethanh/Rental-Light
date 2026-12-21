@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
   Eye,
   Loader2,
   Pencil,
@@ -14,7 +13,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { getApiErrorMessage } from "@repo/api-client";
 import type {
   ListingPackage,
   ListingPackageCatalog,
@@ -22,7 +20,10 @@ import type {
   MyListing,
 } from "@repo/types";
 import { useApiQuery } from "@/hooks/use-api-query";
+import { Alert } from "@/components/feedback/alert";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { useToast } from "@/components/providers/toast-provider";
+import { Button } from "@/components/ui/button";
 import { listingApi } from "@/lib/api-domains";
 import { createIdempotencyKey } from "@/lib/idempotency";
 import {
@@ -34,6 +35,7 @@ import {
   getStoredListingOrder,
 } from "@/lib/listing-order-storage";
 import { formatDate, formatMoney } from "@/lib/format";
+import { getActionErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 type OrderMode = "boost" | "renew";
@@ -71,8 +73,8 @@ const FILTERS: Array<{ value: "all" | ListingStatus; label: string }> = [
 ];
 
 export function MyListingsPage() {
+  const { toast } = useToast();
   const [status, setStatus] = useState<"all" | ListingStatus>("all");
-  const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MyListing | null>(null);
   const [orderTarget, setOrderTarget] = useState<{
     listing: MyListing;
@@ -99,8 +101,6 @@ export function MyListingsPage() {
 
   const items = listQuery.data?.data ?? [];
   const loading = listQuery.isLoading;
-  const displayError =
-    error ?? (listQuery.error ? getApiErrorMessage(listQuery.error) : null);
 
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: ["my-listings"] });
@@ -108,21 +108,42 @@ export function MyListingsPage() {
   const visibilityMutation = useMutation({
     mutationFn: (listing: MyListing) =>
       listingApi.setVisibility(listing.id, listing.status !== "hidden"),
-    onMutate: () => setError(null),
     onSuccess: refresh,
-    onError: (mutationError) => setError(getApiErrorMessage(mutationError)),
+    onError: (mutationError, listing) => {
+      const action =
+        listing.status === "hidden"
+          ? "Không thể hiện tin đăng"
+          : "Không thể ẩn tin đăng";
+
+      toast({
+        title: action,
+        description: getActionErrorMessage(
+          mutationError,
+          action,
+          `tin "${listing.title}"`,
+        ),
+        variant: "error",
+      });
+    },
   });
 
   const removeMutation = useMutation({
     mutationFn: (listing: MyListing) => listingApi.remove(listing.id),
-    onMutate: () => setError(null),
     onSuccess: () => {
       setDeleteTarget(null);
       void refresh();
     },
-    onError: (mutationError) => {
-      setError(getApiErrorMessage(mutationError));
+    onError: (mutationError, listing) => {
       setDeleteTarget(null);
+      toast({
+        title: "Không thể xoá tin đăng",
+        description: getActionErrorMessage(
+          mutationError,
+          "Không thể xoá tin đăng",
+          `tin "${listing.title}"`,
+        ),
+        variant: "error",
+      });
     },
   });
 
@@ -148,7 +169,6 @@ export function MyListingsPage() {
   };
 
   const openOrder = async (listing: MyListing, mode: OrderMode) => {
-    setError(null);
     setOrderTarget({ listing, mode });
     setOrderCatalog(null);
     setOrderLoading(true);
@@ -156,7 +176,15 @@ export function MyListingsPage() {
     try {
       setOrderCatalog(await listingApi.packages(listing.category));
     } catch (orderError) {
-      setError(getApiErrorMessage(orderError));
+      toast({
+        title: "Không tải được bảng giá gói tin",
+        description: `Tin "${listing.title}": ${getActionErrorMessage(
+          orderError,
+          "Không tải được bảng giá gói tin",
+          "bảng giá",
+        )}`,
+        variant: "error",
+      });
       setOrderTarget(null);
     } finally {
       setOrderLoading(false);
@@ -166,7 +194,6 @@ export function MyListingsPage() {
   const buyOrder = async (pkg: ListingPackage) => {
     if (orderTarget === null) return;
 
-    setError(null);
     setOrderBuying(pkg.id);
 
     try {
@@ -182,13 +209,27 @@ export function MyListingsPage() {
         return;
       }
 
-      setError(
-        orderTarget.mode === "boost"
-          ? "Đơn đẩy tin đã tạo nhưng chưa có cổng thanh toán. Vui lòng liên hệ hỗ trợ."
-          : "Đơn gia hạn đã tạo nhưng chưa có cổng thanh toán. Vui lòng liên hệ hỗ trợ.",
-      );
+      toast({
+        title:
+          orderTarget.mode === "boost"
+            ? "Đơn đẩy tin chưa có cổng thanh toán"
+            : "Đơn gia hạn chưa có cổng thanh toán",
+        description:
+          orderTarget.mode === "boost"
+            ? "Đơn đẩy tin đã tạo nhưng chưa có cổng thanh toán. Vui lòng liên hệ hỗ trợ."
+            : "Đơn gia hạn đã tạo nhưng chưa có cổng thanh toán. Vui lòng liên hệ hỗ trợ.",
+        variant: "error",
+      });
     } catch (orderError) {
-      setError(getApiErrorMessage(orderError));
+      toast({
+        title: "Không thể tạo đơn thanh toán gói tin",
+        description: `Tin "${orderTarget.listing.title}": ${getActionErrorMessage(
+          orderError,
+          "Không thể tạo đơn thanh toán gói tin",
+          "tin đăng hoặc gói tin",
+        )}`,
+        variant: "error",
+      });
     } finally {
       setOrderBuying(null);
     }
@@ -198,14 +239,15 @@ export function MyListingsPage() {
     const stored = getStoredListingOrder(listing.id);
 
     if (stored === null) {
-      setError(
-        "Không tìm thấy thông tin thanh toán trước đó. Đã kiểm tra lại trạng thái đơn.",
-      );
+      toast({
+        title: "Không tìm thấy thông tin thanh toán trước đó",
+        description: `Đã kiểm tra lại trạng thái đơn của tin "${listing.title}".`,
+        variant: "error",
+      });
       await refresh();
       return;
     }
 
-    setError(null);
     setResumingId(listing.id);
 
     try {
@@ -222,12 +264,22 @@ export function MyListingsPage() {
       }
 
       clearStoredListingOrder(listing.id);
-      setError(
-        "Đơn thanh toán đã hết hiệu lực hoặc đã được xử lý. Trạng thái tin đã được cập nhật.",
-      );
+      toast({
+        title: "Đơn thanh toán đã hết hiệu lực hoặc đã được xử lý",
+        description: `Trạng thái tin "${listing.title}" đã được cập nhật.`,
+        variant: "error",
+      });
       await refresh();
     } catch (resumeError) {
-      setError(getApiErrorMessage(resumeError));
+      toast({
+        title: "Không thể tiếp tục thanh toán gói tin",
+        description: `Tin "${listing.title}": ${getActionErrorMessage(
+          resumeError,
+          "Không thể tiếp tục thanh toán gói tin",
+          "đơn thanh toán",
+        )}`,
+        variant: "error",
+      });
     } finally {
       setResumingId(null);
     }
@@ -285,13 +337,6 @@ export function MyListingsPage() {
         ))}
       </div>
 
-      {displayError !== null && (
-        <div className="mt-4 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {displayError}
-        </div>
-      )}
-
       {loading && (
         <div className="mt-10 flex items-center justify-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -299,7 +344,34 @@ export function MyListingsPage() {
         </div>
       )}
 
-      {!loading && items.length === 0 && (
+      {!loading && listQuery.isError && (
+        <Alert
+          variant="destructive"
+          title="Không tải được danh sách tin đăng"
+          className="mt-5"
+        >
+          <p>
+            {getActionErrorMessage(
+              listQuery.error,
+              "Không tải được danh sách tin đăng",
+              "danh sách tin đăng",
+            )}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-3"
+            onClick={() => {
+              void listQuery.refetch();
+            }}
+          >
+            <RefreshCw className="size-3.5" aria-hidden />
+            Thử lại
+          </Button>
+        </Alert>
+      )}
+
+      {!loading && !listQuery.isError && items.length === 0 && (
         <div className="mt-8 rounded-2xl border border-dashed border-border bg-surface-raised p-12 text-center">
           <p className="text-lg font-semibold text-foreground">
             Chưa có tin đăng
@@ -317,7 +389,7 @@ export function MyListingsPage() {
         </div>
       )}
 
-      {!loading && items.length > 0 && (
+      {!loading && !listQuery.isError && items.length > 0 && (
         <ul className="mt-5 space-y-3">
           {items.map((listing) => {
             const meta = STATUS_META[listing.status];

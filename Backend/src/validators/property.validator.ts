@@ -125,7 +125,7 @@ export const createRoomSchema = z.object({
   depositAmount: money.default('0'),
   area: area.nullable().optional(),
   maxPeople: z.number().int().min(1).max(255).default(1),
-  isListed: z.boolean().default(true),
+  isListed: z.boolean().default(false),
   description: z.string().trim().max(10_000).nullable().optional(),
 });
 

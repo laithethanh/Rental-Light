@@ -1,4 +1,8 @@
-import { ApiError, getApiErrorMessage } from "@repo/api-client";
+import {
+  ApiError,
+  getApiErrorMessage,
+  isGenericStateConflictMessage,
+} from "@repo/api-client";
 import type { AdminLandlordDetail } from "@repo/types";
 import {
   useMutation,
@@ -44,24 +48,54 @@ export function shouldRefetchLandlordApplicationOnError(
   );
 }
 
-export function getLandlordMutationErrorMessage(error: unknown): string {
+export type LandlordMutationTarget = "application" | "commission";
+
+const LANDLORD_MUTATION_COPY: Record<
+  LandlordMutationTarget,
+  { forbidden: string; fallback: string; conflictFallback: string }
+> = {
+  application: {
+    forbidden: "Bạn không có quyền xử lý hồ sơ chủ trọ.",
+    fallback: "Không thể cập nhật hồ sơ chủ trọ. Vui lòng thử lại.",
+    conflictFallback:
+      "Không thể cập nhật hồ sơ chủ trọ vì hồ sơ vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+  },
+  commission: {
+    forbidden: "Bạn không có quyền cập nhật hoa hồng chủ trọ.",
+    fallback: "Không thể cập nhật hoa hồng chủ trọ. Vui lòng thử lại.",
+    conflictFallback:
+      "Không thể cập nhật hoa hồng chủ trọ vì thông tin chủ trọ vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+  },
+};
+
+export function getLandlordMutationErrorMessage(
+  error: unknown,
+  target: LandlordMutationTarget = "application",
+): string {
+  const copy = LANDLORD_MUTATION_COPY[target];
+
   if (error instanceof ApiError && error.status === 403) {
-    return "Bạn không có quyền thực hiện thao tác này.";
+    return copy.forbidden;
   }
 
   const code = getLandlordKycErrorCode(error);
+  const mappedMessage =
+    code !== undefined ? LANDLORD_APPLICATION_ERROR_MESSAGES[code] : undefined;
 
   if (
-    code !== undefined &&
-    LANDLORD_APPLICATION_ERROR_MESSAGES[code] !== undefined
+    mappedMessage !== undefined &&
+    !(
+      error instanceof ApiError &&
+      error.status === 409 &&
+      !isGenericStateConflictMessage(error.message)
+    )
   ) {
-    return LANDLORD_APPLICATION_ERROR_MESSAGES[code];
+    return mappedMessage;
   }
 
-  return getApiErrorMessage(
-    error,
-    "Không thể thực hiện thao tác. Vui lòng thử lại.",
-  );
+  return getApiErrorMessage(error, copy.fallback, {
+    conflictFallback: copy.conflictFallback,
+  });
 }
 
 export function getMissingIdentityItems(

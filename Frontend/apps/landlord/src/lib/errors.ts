@@ -3,14 +3,15 @@ import {
   ApiError,
   extractValidationIssues,
   getApiErrorMessage,
+  isGenericStateConflictMessage,
   toApiError,
 } from "@repo/api-client";
 import { isHouseScopedKey, queryKeys } from "./query-keys";
 
 export { ApiError, extractValidationIssues, getApiErrorMessage, toApiError };
 
-export const CONFLICT_MESSAGE =
-  "Trạng thái đã thay đổi, dữ liệu được làm mới. Vui lòng thử lại.";
+const GENERIC_CONFLICT_MESSAGE =
+  "Thao tác chưa thể thực hiện vì dữ liệu vừa thay đổi. Vui lòng kiểm tra lại.";
 
 export interface ParsedApiError {
   status: number;
@@ -61,8 +62,14 @@ export const getFieldErrors = (error: unknown): Record<string, string> => {
 export const getErrorMessage = (
   error: unknown,
   fallback = "Đã xảy ra lỗi, vui lòng thử lại.",
+  conflictFallback?: string,
 ): string => {
-  if (isConflictError(error)) return CONFLICT_MESSAGE;
+  if (isConflictError(error)) {
+    const apiError = toApiError(error);
+    const message = apiError.message.trim();
+    if (!isGenericStateConflictMessage(message)) return message;
+    return conflictFallback ?? GENERIC_CONFLICT_MESSAGE;
+  }
   if (isForbiddenError(error)) {
     const apiError = toApiError(error);
     return apiError.message.trim() !== ""
@@ -77,6 +84,17 @@ export const getErrorMessage = (
   }
   return getApiErrorMessage(error, fallback);
 };
+
+export const getActionErrorMessage = (
+  error: unknown,
+  action: string,
+  subject = "dữ liệu liên quan",
+): string =>
+  getErrorMessage(
+    error,
+    `${action}. Vui lòng thử lại.`,
+    `${action} vì ${subject} vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.`,
+  );
 
 export const getErrorTitle = (error: unknown): string => {
   if (isForbiddenError(error)) return "Không có quyền truy cập";

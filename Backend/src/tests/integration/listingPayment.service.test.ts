@@ -18,6 +18,7 @@ import {
   createListing,
   createListingBoostPrice,
   createListingPackage,
+  createRoom,
   createUser,
   ensureLandlordProfile,
   updateRow,
@@ -48,6 +49,14 @@ const getListing = async (listingId: number): Promise<ListingRow> => {
   const row = rows[0];
   if (row === undefined) throw new Error(`Listing ${listingId} not found`);
   return row;
+};
+
+const roomIsListed = async (roomId: number): Promise<boolean> => {
+  const rows = await sequelize.query<{ isListed: number }>(
+    'SELECT isListed FROM rooms WHERE id = ?',
+    { replacements: [roomId], type: QueryTypes.SELECT },
+  );
+  return Number(rows[0]?.isListed) === 1;
 };
 
 const getOrder = async (orderCode: string): Promise<OrderRow> => {
@@ -106,6 +115,7 @@ const createOwnedListing = async (overrides: {
   durationDays?: number;
   price?: string;
   status?: 'draft' | 'published' | 'expired';
+  withRoom?: boolean;
 }) => {
   const userId = await createUser(sequelize);
   await ensureLandlordProfile(sequelize, userId);
@@ -114,12 +124,20 @@ const createOwnedListing = async (overrides: {
     durationDays: overrides.durationDays ?? 30,
     price: overrides.price ?? '100000.00',
   });
+  let houseId: number | null = null;
+  let roomId: number | null = null;
+  if (overrides.withRoom === true) {
+    houseId = await createHouse(sequelize, userId, { listingStatus: 'published' });
+    roomId = await createRoom(sequelize, houseId, { isListed: false });
+  }
   const listingId = await createListing(sequelize, userId, {
     category: 'phong_tro',
     status: overrides.status ?? 'draft',
+    houseId,
+    roomId,
   });
 
-  return { userId, packageId, listingId };
+  return { userId, packageId, listingId, roomId };
 };
 
 beforeEach(async () => {
@@ -159,11 +177,14 @@ describe('listing order payment flow', () => {
   });
 
   it('publishes a VIP listing and records the IPN exactly once', async () => {
-    const { userId, packageId, listingId } = await createOwnedListing({
+    const { userId, packageId, listingId, roomId } = await createOwnedListing({
       tier: 'vip',
       durationDays: 30,
       price: '100000.00',
+      withRoom: true,
     });
+
+    expect(await roomIsListed(roomId as number)).toBe(false);
 
     const { order } = await createListingOrder({
       userId,
@@ -189,6 +210,7 @@ describe('listing order payment flow', () => {
     expect(listing.tier).toBe('vip');
     expect(listing.expiresAt).not.toBeNull();
     expect(listing.boostUntil).not.toBeNull();
+    expect(await roomIsListed(roomId as number)).toBe(true);
 
     const paidOrder = await getOrder(order.orderCode);
     expect(paidOrder.status).toBe('success');

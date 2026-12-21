@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { FavoriteListingCard } from "./favorite-listing-card";
+import { getActionErrorMessage } from "@/lib/errors";
 import { useRemoveFavorite } from "./mutations";
 import { useFavorites } from "./queries";
 
@@ -32,7 +33,11 @@ export function FavoritesPage() {
     } catch (error) {
       toast({
         title: "Không bỏ lưu được",
-        description: getApiErrorMessage(error),
+        description: getActionErrorMessage(
+          error,
+          "Không thể bỏ lưu tin",
+          "tin đăng",
+        ),
         variant: "error",
       });
     }

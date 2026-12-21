@@ -1,7 +1,7 @@
 import { Button, Modal } from "@repo/ui";
 import { Info } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage } from "../../lib/errors";
 import { createIdempotencyKey } from "../../lib/idempotency";
 import { MoneyText } from "../ui/money-text";
 
@@ -43,7 +43,13 @@ export function DepositCashPaymentDialog({
       await onSubmit(idempotencyKey);
       onOpenChange(false);
     } catch (submitError) {
-      setError(getErrorMessage(submitError));
+      setError(
+        getActionErrorMessage(
+          submitError,
+          "Không thể ghi nhận tiền mặt cho cọc",
+          "khoản cọc hoặc giao dịch liên quan",
+        ),
+      );
     } finally {
       setSubmitting(false);
     }

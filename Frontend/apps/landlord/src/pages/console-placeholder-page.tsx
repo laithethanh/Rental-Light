@@ -60,7 +60,12 @@ function HousesLanding() {
           ))}
         </div>
       ) : isError ? (
-        <ErrorBlock error={error} onRetry={refetch} retrying={isFetching} />
+        <ErrorBlock
+          error={error}
+          title="Không tải được danh sách nhà trọ"
+          onRetry={refetch}
+          retrying={isFetching}
+        />
       ) : houses.length === 0 ? (
         <div className="surface-panel p-4 sm:p-6">
           <EmptyState
@@ -215,6 +220,7 @@ function DashboardLanding() {
           ) : isError ? (
             <ErrorBlock
               error={error}
+              title="Không tải được thông tin nhà đang làm việc"
               onRetry={refetch}
               retrying={isFetching}
               compact

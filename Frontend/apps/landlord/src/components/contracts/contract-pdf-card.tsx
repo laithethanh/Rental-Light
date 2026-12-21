@@ -35,7 +35,13 @@ export function ContractPdfCard({
         anchor.remove();
       }
     } catch (error) {
-      toast.error(getErrorMessage(error, "Không thể mở tệp hợp đồng."));
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể mở tệp hợp đồng. Vui lòng thử lại.",
+          "Không thể mở tệp hợp đồng vì quyền truy cập tệp vừa thay đổi ở nơi khác. Vui lòng thử lại.",
+        ),
+      );
     } finally {
       setBusy(null);
     }

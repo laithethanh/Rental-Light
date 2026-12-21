@@ -9,7 +9,7 @@ import { toast } from "@repo/ui";
 import { useSession } from "@repo/ui/vite";
 import { useCallback } from "react";
 import { notificationApi } from "../lib/account-api";
-import { getApiErrorMessage } from "../lib/errors";
+import { getErrorMessage } from "../lib/errors";
 import { queryKeys } from "../lib/query-keys";
 
 const POLL_INTERVAL_MS = 60_000;
@@ -105,10 +105,12 @@ export function useNotificationMutations() {
       notificationApi.markRead(notificationId),
     onSuccess: invalidate,
     onError: (error) => {
+      invalidate();
       toast.error(
-        getApiErrorMessage(
+        getErrorMessage(
           error,
-          "Không thể đánh dấu thông báo là đã đọc.",
+          "Không thể đánh dấu thông báo là đã đọc. Vui lòng thử lại.",
+          "Không thể đánh dấu thông báo là đã đọc vì thông báo vừa được thay đổi ở nơi khác. Danh sách thông báo đã được làm mới, vui lòng kiểm tra lại.",
         ),
       );
     },
@@ -121,10 +123,12 @@ export function useNotificationMutations() {
       invalidate();
     },
     onError: (error) => {
+      invalidate();
       toast.error(
-        getApiErrorMessage(
+        getErrorMessage(
           error,
-          "Không thể đánh dấu tất cả thông báo là đã đọc.",
+          "Không thể đánh dấu tất cả thông báo là đã đọc. Vui lòng thử lại.",
+          "Không thể đánh dấu tất cả thông báo là đã đọc vì thông báo vừa được thay đổi ở nơi khác. Danh sách thông báo đã được làm mới, vui lòng kiểm tra lại.",
         ),
       );
     },

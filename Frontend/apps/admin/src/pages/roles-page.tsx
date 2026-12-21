@@ -621,7 +621,11 @@ export function RolesPage() {
       />
 
       {query.isError ? (
-        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+        <ErrorState
+          title="Không thể tải vai trò & quyền"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+        />
       ) : query.isPending ? (
         <RolesSkeleton />
       ) : roles.length === 0 || selectedRole === null ? (

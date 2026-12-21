@@ -108,7 +108,7 @@ export function useBillActions(houseId: number | null) {
     await Promise.all(tasks);
   };
 
-  const onError = (error: unknown, billId?: number) => {
+  const onError = (error: unknown, action: string, billId?: number) => {
     const conflict = refreshOnConflict(queryClient, error, id);
     if (conflict && billId !== undefined) {
       void queryClient.invalidateQueries({
@@ -116,9 +116,11 @@ export function useBillActions(houseId: number | null) {
       });
     }
     toast.error(
-      conflict
-        ? "Hóa đơn vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới."
-        : getErrorMessage(error),
+      getErrorMessage(
+        error,
+        `${action}. Vui lòng thử lại.`,
+        `${action} vì dữ liệu hóa đơn vừa được thay đổi ở nơi khác. Danh sách đã được làm mới, vui lòng kiểm tra lại.`,
+      ),
     );
   };
 
@@ -128,7 +130,7 @@ export function useBillActions(houseId: number | null) {
     onSuccess: async () => {
       await invalidate();
     },
-    onError: (error) => onError(error),
+    onError: (error) => onError(error, "Không thể lập hóa đơn"),
   });
 
   const saveReadings = useMutation({
@@ -151,7 +153,8 @@ export function useBillActions(houseId: number | null) {
         queryClient.invalidateQueries({ queryKey: queryKeys.houseDashboard(id) }),
       ]);
     },
-    onError: (error) => onError(error),
+    onError: (error) =>
+      onError(error, "Không thể lưu chỉ số điện nước"),
   });
 
   const updateBill = useMutation({
@@ -161,7 +164,8 @@ export function useBillActions(houseId: number | null) {
       toast.success("Đã cập nhật hóa đơn.");
       await invalidate(variables.billId);
     },
-    onError: (error, variables) => onError(error, variables.billId),
+    onError: (error, variables) =>
+      onError(error, "Không thể cập nhật hóa đơn", variables.billId),
   });
 
   const issueBill = useMutation({
@@ -170,7 +174,8 @@ export function useBillActions(houseId: number | null) {
       toast.success(`Đã phát hành hóa đơn ${data.bill.billCode}.`);
       await invalidate(data.bill.id);
     },
-    onError: (error, billId) => onError(error, billId),
+    onError: (error, billId) =>
+      onError(error, "Không thể phát hành hóa đơn", billId),
   });
 
   const issueSelected = useMutation({
@@ -186,7 +191,8 @@ export function useBillActions(houseId: number | null) {
       }
       await invalidate();
     },
-    onError: (error) => onError(error),
+    onError: (error) =>
+      onError(error, "Không thể phát hành các hóa đơn đã chọn"),
   });
 
   const cancelBill = useMutation({
@@ -196,7 +202,8 @@ export function useBillActions(houseId: number | null) {
       toast.success(`Đã hủy hóa đơn ${data.bill.billCode}.`);
       await invalidate(data.bill.id);
     },
-    onError: (error, variables) => onError(error, variables.billId),
+    onError: (error, variables) =>
+      onError(error, "Không thể hủy hóa đơn", variables.billId),
   });
 
   const createAdhocBill = useMutation({
@@ -208,7 +215,8 @@ export function useBillActions(houseId: number | null) {
       toast.success(`Đã tạo hóa đơn ${data.bill.billCode}.`);
       await invalidate(data.bill.id);
     },
-    onError: (error) => onError(error),
+    onError: (error) =>
+      onError(error, "Không thể tạo hóa đơn phát sinh"),
   });
 
   return {

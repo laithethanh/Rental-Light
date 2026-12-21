@@ -21,7 +21,7 @@ import { Select } from "../ui/select";
 import { PackageSearch, Pencil, Plus, Trash2, Wrench } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cn } from "../../lib/cn";
-import { getErrorMessage } from "../../lib/errors";
+import { getErrorMessage, refreshOnConflict } from "../../lib/errors";
 import { landlordPropertyApi } from "../../lib/landlord-property-api";
 import { ASSET_CONDITION_LABEL, floorLabel } from "../../lib/property";
 import { queryKeys } from "../../lib/query-keys";
@@ -145,6 +145,18 @@ export function AssetsTab({ houseId, canManage, locked }: AssetsTabProps) {
       setEditing(null);
       await invalidate(variables.roomId);
     },
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, houseId);
+      const action =
+        editing === null ? "Không thể thêm tài sản" : "Không thể cập nhật tài sản";
+      toast.error(
+        getErrorMessage(
+          error,
+          `${action}. Vui lòng thử lại.`,
+          `${action} vì thông tin phòng hoặc tài sản vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.`,
+        ),
+      );
+    },
   });
 
   const deleteMutation = useMutation({
@@ -155,7 +167,16 @@ export function AssetsTab({ houseId, canManage, locked }: AssetsTabProps) {
       setDeleteTarget(null);
       await invalidate(row.roomId);
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, houseId);
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể xóa tài sản. Vui lòng thử lại.",
+          "Không thể xóa tài sản vì thông tin phòng hoặc tài sản vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+        ),
+      );
+    },
   });
 
   const canAdd = canManage && !writeBlocked && rooms.length > 0;
@@ -253,10 +274,15 @@ export function AssetsTab({ houseId, canManage, locked }: AssetsTabProps) {
       ) : hasError ? (
         <ErrorBlock
           error={roomsQuery.error ?? assetQueries.find((query) => query.error)?.error}
+          title="Không tải được tài sản của nhà"
           onRetry={() => {
             void roomsQuery.refetch();
             for (const query of assetQueries) void query.refetch();
           }}
+          retrying={
+            roomsQuery.isFetching ||
+            assetQueries.some((query) => query.isFetching)
+          }
         />
       ) : rows.length === 0 ? (
         <EmptyState

@@ -5,6 +5,7 @@ import { Loader2, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import type { DepositDetail } from "@repo/types";
 import { getApiErrorMessage } from "@repo/api-client";
+import { getActionErrorMessage } from "@/lib/errors";
 import { Alert } from "@/components/feedback/alert";
 import { SkeletonCard } from "@/components/data/skeleton-card";
 import { useToast } from "@/components/providers/toast-provider";
@@ -66,9 +67,14 @@ export function DepositPaymentDialog({
               <SkeletonCard variant="row" />
               <SkeletonCard variant="row" />
             </div>
-          ) : query.isError || deposit === undefined ? (
+          ) : query.isError ? (
             <Alert variant="destructive" title="Không tải được khoản cọc">
-              <p>{getApiErrorMessage(query.error)}</p>
+              <p>
+                {getApiErrorMessage(
+                  query.error,
+                  "Không tải được thông tin khoản cọc. Vui lòng thử lại.",
+                )}
+              </p>
               <Button
                 variant="outline"
                 size="sm"
@@ -80,6 +86,10 @@ export function DepositPaymentDialog({
                 <RefreshCw className="size-3.5" aria-hidden />
                 Thử lại
               </Button>
+            </Alert>
+          ) : deposit === undefined ? (
+            <Alert variant="info" title="Không tìm thấy khoản cọc">
+              Khoản cọc này không tồn tại hoặc bạn không có quyền xem.
             </Alert>
           ) : (
             <DepositPaymentContent
@@ -130,7 +140,11 @@ function DepositPaymentContent({
     } catch (cancelError) {
       toast({
         title: "Không thể huỷ báo thanh toán",
-        description: getApiErrorMessage(cancelError),
+        description: getActionErrorMessage(
+          cancelError,
+          "Không thể huỷ báo thanh toán",
+          "giao dịch",
+        ),
         variant: "error",
       });
     }

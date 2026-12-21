@@ -26,7 +26,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { SelectMenu } from "../ui/select-menu";
 import { landlordAccountApi } from "../../lib/account-api";
-import { getErrorMessage } from "../../lib/errors";
+import { getErrorMessage, refreshOnConflict } from "../../lib/errors";
 import { formatHouseLocation } from "../../lib/format";
 import { landlordPropertyApi } from "../../lib/landlord-property-api";
 import { queryKeys } from "../../lib/query-keys";
@@ -93,6 +93,16 @@ export function SettingsTab({
       setEditOpen(false);
       await invalidate();
     },
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, house.id);
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể lưu thông tin nhà. Vui lòng thử lại.",
+          "Không thể lưu thông tin nhà vì nhà vừa được thay đổi ở nơi khác hoặc đang chờ duyệt. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+        ),
+      );
+    },
   });
 
   const paymentMutation = useMutation({
@@ -102,7 +112,16 @@ export function SettingsTab({
       toast.success("Đã lưu cấu hình thanh toán.");
       await invalidate();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, house.id);
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể lưu cấu hình thanh toán. Vui lòng thử lại.",
+          "Không thể lưu cấu hình thanh toán vì nhà hoặc tài khoản ngân hàng vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+        ),
+      );
+    },
   });
 
   const visibilityMutation = useMutation({
@@ -114,7 +133,20 @@ export function SettingsTab({
       );
       await invalidate();
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error, visibility) => {
+      refreshOnConflict(queryClient, error, house.id);
+      const action =
+        visibility === "published"
+          ? "Không thể đăng lại tin"
+          : "Không thể ẩn tin đăng";
+      toast.error(
+        getErrorMessage(
+          error,
+          `${action}. Vui lòng thử lại.`,
+          `${action} vì trạng thái nhà vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.`,
+        ),
+      );
+    },
   });
 
   const deleteMutation = useMutation({
@@ -124,7 +156,16 @@ export function SettingsTab({
       void queryClient.invalidateQueries({ queryKey: queryKeys.houses() });
       navigate("/houses");
     },
-    onError: (error) => toast.error(getErrorMessage(error)),
+    onError: (error) => {
+      refreshOnConflict(queryClient, error, house.id);
+      toast.error(
+        getErrorMessage(
+          error,
+          "Không thể xóa nhà. Vui lòng thử lại.",
+          "Không thể xóa nhà vì nhà vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+        ),
+      );
+    },
   });
 
   const paymentDirty =
@@ -338,11 +379,11 @@ export function SettingsTab({
 
       <aside className="space-y-4">
         <section className="surface-panel p-4 sm:p-5">
-          <h2 className="text-sm font-semibold text-foreground">Hiển thị tin</h2>
+          <h2 className="text-sm font-semibold text-foreground">Hiển thị nhà</h2>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
             {house.listingStatus === "published"
-              ? "Tin đang hiển thị công khai. Ẩn tin sẽ tạm gỡ khỏi chợ thuê."
-              : "Tin chưa hiển thị công khai. Đăng lại chỉ khả dụng khi tin đã được duyệt trước đó."}
+              ? "Nhà đang được phép hiển thị công khai. Ẩn nhà sẽ tạm gỡ khỏi chợ thuê."
+              : "Nhà chưa hiển thị công khai. Đăng lại chỉ khả dụng khi nhà đã được duyệt trước đó."}
           </p>
           {canManage ? (
             <div className="mt-3 flex flex-wrap gap-2">
@@ -355,7 +396,7 @@ export function SettingsTab({
                   leftIcon={<EyeOff className="size-3.5" strokeWidth={1.9} aria-hidden />}
                   onClick={() => visibilityMutation.mutate("hidden")}
                 >
-                  Ẩn tin đăng
+                  Ẩn nhà
                 </Button>
               ) : house.listingStatus === "hidden" ? (
                 <Button
@@ -365,11 +406,11 @@ export function SettingsTab({
                   leftIcon={<Eye className="size-3.5" strokeWidth={1.9} aria-hidden />}
                   onClick={() => visibilityMutation.mutate("published")}
                 >
-                  Đăng lại
+                  Đăng lại nhà
                 </Button>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  Dùng nút “Gửi duyệt” ở tab Tổng quan khi tin đã sẵn sàng.
+                  Dùng nút “Gửi duyệt nhà” ở tab Tổng quan khi nhà đã sẵn sàng.
                 </p>
               )}
             </div>

@@ -275,6 +275,7 @@ export function UsersPage() {
 
       {query.isError ? (
         <ErrorState
+          title="Không thể tải danh sách người dùng"
           error={query.error}
           onRetry={() => void query.refetch()}
         />

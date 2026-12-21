@@ -67,6 +67,7 @@ export function PaymentReceiptPage() {
         />
         <ErrorBlock
           error={receiptQuery.error}
+          title="Không tải được biên nhận thanh toán"
           onRetry={() => void receiptQuery.refetch()}
           retrying={receiptQuery.isFetching}
         />

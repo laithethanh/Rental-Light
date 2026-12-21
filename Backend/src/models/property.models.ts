@@ -226,7 +226,7 @@ export const Room = defineModel<RoomAttributes, RoomCreationAttributes>(
       allowNull: false,
       defaultValue: 'phong_tro',
     },
-    isListed: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+    isListed: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     description: { type: DataTypes.TEXT, allowNull: true },
     version: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
     deletedAt: { type: DataTypes.DATE, allowNull: true },

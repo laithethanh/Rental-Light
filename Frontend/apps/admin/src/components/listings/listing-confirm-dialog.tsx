@@ -112,16 +112,25 @@ export function ListingConfirmDialog({
             <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
               <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span>
-                {expectedExpiresAt !== null && matchedPackage !== null ? (
+                {packageQuery.isError ? (
                   <>
-                    Dự kiến hết hạn:{" "}
-                    <span className="font-medium text-foreground tabular-nums">
-                      {formatDateTime(expectedExpiresAt)}
-                    </span>{" "}
-                    (sau {matchedPackage.durationDays} ngày).{" "}
+                    Không thể tải thông tin gói để tính ngày hết hạn dự kiến.
+                    Hết hạn sẽ được tính lại theo thời hạn gói sau khi duyệt.
                   </>
-                ) : null}
-                Hết hạn tính lại theo thời hạn gói.
+                ) : (
+                  <>
+                    {expectedExpiresAt !== null && matchedPackage !== null ? (
+                      <>
+                        Dự kiến hết hạn:{" "}
+                        <span className="font-medium text-foreground tabular-nums">
+                          {formatDateTime(expectedExpiresAt)}
+                        </span>{" "}
+                        (sau {matchedPackage.durationDays} ngày).{" "}
+                      </>
+                    ) : null}
+                    Hết hạn tính lại theo thời hạn gói.
+                  </>
+                )}
               </span>
             </div>
           </>

@@ -200,7 +200,10 @@ export function BillDetailPage({ billId }: { billId: number }) {
             payments={payments}
             loading={paymentsQuery.isPending}
             error={paymentsQuery.isError}
-            errorMessage={getApiErrorMessage(paymentsQuery.error)}
+            errorMessage={getApiErrorMessage(
+              paymentsQuery.error,
+              "Không tải được lịch sử thanh toán của hóa đơn. Vui lòng thử lại.",
+            )}
             onRetry={() => {
               void paymentsQuery.refetch();
             }}

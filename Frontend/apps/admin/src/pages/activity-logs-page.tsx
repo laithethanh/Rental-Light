@@ -582,6 +582,7 @@ export function ActivityLogsPage() {
             />
           ) : query.isError ? (
             <ErrorState
+              title="Không thể tải nhật ký hoạt động"
               error={query.error}
               onRetry={() => void query.refetch()}
             />

@@ -18,6 +18,10 @@ export function getSubscriptionSyncErrorMessage(error: unknown): string {
   return getApiErrorMessage(
     error,
     "Không thể đồng bộ kỳ phí. Vui lòng thử lại.",
+    {
+      conflictFallback:
+        "Không thể đồng bộ kỳ phí vì dữ liệu phí quản lý vừa thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+    },
   );
 }
 

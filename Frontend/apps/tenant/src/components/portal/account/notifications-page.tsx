@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { useSession } from "@/hooks/use-session";
 import { notificationHref } from "@/lib/notification-routes";
+import { getActionErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import {
   useMarkAllNotificationsRead,
@@ -65,7 +66,19 @@ export function NotificationsPage() {
 
   const handleOpen = (item: NotificationItem) => {
     if (!item.isRead) {
-      markRead.mutate(item.id);
+      markRead.mutate(item.id, {
+        onError: (error) => {
+          toast({
+            title: "Không thể đánh dấu đã đọc",
+            description: getActionErrorMessage(
+              error,
+              "Không thể đánh dấu thông báo đã đọc",
+              "thông báo",
+            ),
+            variant: "error",
+          });
+        },
+      });
     }
 
     const href = notificationHref(item);
@@ -84,8 +97,12 @@ export function NotificationsPage() {
       });
     } catch (error) {
       toast({
-        title: "Không thể cập nhật",
-        description: getApiErrorMessage(error),
+        title: "Không thể đánh dấu tất cả đã đọc",
+        description: getActionErrorMessage(
+          error,
+          "Không thể đánh dấu tất cả thông báo đã đọc",
+          "thông báo",
+        ),
         variant: "error",
       });
     }

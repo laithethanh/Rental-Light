@@ -1,13 +1,16 @@
 "use client";
 
+import { getApiErrorMessage } from "@repo/api-client";
 import { Dialog } from "@base-ui/react/dialog";
-import { X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import type {
   BankTransferInstruction,
   Payment,
   PaymentMethod,
 } from "@repo/types";
 import { SkeletonCard } from "@/components/data/skeleton-card";
+import { Alert } from "@/components/feedback/alert";
+import { Button } from "@/components/ui/button";
 import { PaymentForm, type PaymentAllocationInput } from "./payment-form";
 import { useBillDetail } from "./queries";
 
@@ -90,6 +93,26 @@ export function PaymentSheet({
               <SkeletonCard variant="row" />
               <SkeletonCard variant="row" />
             </div>
+          ) : shouldFetchInstruction && instructionQuery.isError ? (
+            <Alert variant="destructive" title="Không tải được thông tin nhận tiền">
+              <p>
+                {getApiErrorMessage(
+                  instructionQuery.error,
+                  "Không tải được thông tin nhận tiền. Vui lòng thử lại.",
+                )}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => {
+                  void instructionQuery.refetch();
+                }}
+              >
+                <RefreshCw className="size-3.5" aria-hidden />
+                Thử lại
+              </Button>
+            </Alert>
           ) : (
             <PaymentForm
               amountDue={amountDue}

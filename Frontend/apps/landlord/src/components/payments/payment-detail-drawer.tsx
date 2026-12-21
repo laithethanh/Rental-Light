@@ -155,6 +155,7 @@ export function PaymentDetailDrawer({
         footer={footer}
         loading={detailQuery.isLoading}
         error={detailQuery.error}
+        errorTitle="Không tải được chi tiết giao dịch"
         onRetry={() => void detailQuery.refetch()}
         retrying={detailQuery.isFetching}
       >

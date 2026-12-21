@@ -2,7 +2,7 @@ import type { ContractDetail, ContractRentChange } from "@repo/types";
 import { Button, Modal, Textarea, TextField, toast } from "@repo/ui";
 import { ArrowRight, ArrowUpRight, History, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage } from "../../lib/errors";
 import { formatDateValue, formatVnd, remainingDaysLabel } from "../../lib/format";
 import { isMoneyInputValid } from "../../lib/money";
 import { sanitizeMoneyInput } from "../../lib/property";
@@ -167,7 +167,13 @@ export function RentChangeDialog({
       });
       onOpenChange(false);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      toast.error(
+        getActionErrorMessage(
+          error,
+          "Không thể điều chỉnh giá thuê",
+          "hợp đồng",
+        ),
+      );
     }
   };
 

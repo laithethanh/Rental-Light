@@ -11,7 +11,7 @@ import { CalendarClock, Check, DoorOpen, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMoveOutActions, useContractMoveOuts } from "../../hooks/use-move-outs";
-import { getErrorMessage } from "../../lib/errors";
+import { getActionErrorMessage, getErrorMessage } from "../../lib/errors";
 import {
   displayOrDash,
   formatDateValue,
@@ -50,7 +50,10 @@ export function MoveOutRequestList({
   if (query.isError) {
     return (
       <div className="rounded-xl border border-destructive/25 bg-destructive/[0.04] p-3 text-sm text-destructive">
-        Không tải được yêu cầu trả phòng.{" "}
+        {getErrorMessage(
+          query.error,
+          "Không tải được yêu cầu trả phòng. Vui lòng kiểm tra kết nối và thử lại.",
+        )}{" "}
         <button
           type="button"
           className="font-medium underline"
@@ -242,7 +245,13 @@ function RejectMoveOutModal({
     try {
       await onReject(trimmed);
     } catch (submitError) {
-      setError(getErrorMessage(submitError));
+      setError(
+        getActionErrorMessage(
+          submitError,
+          "Không thể từ chối yêu cầu trả phòng",
+          "yêu cầu trả phòng hoặc hợp đồng",
+        ),
+      );
     }
   };
 

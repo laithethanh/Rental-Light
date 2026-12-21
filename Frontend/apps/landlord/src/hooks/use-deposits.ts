@@ -76,7 +76,7 @@ export function useDepositActions(houseId: number | null) {
     await Promise.all(tasks);
   };
 
-  const onError = (error: unknown, depositId?: number) => {
+  const onError = (error: unknown, action: string, depositId?: number) => {
     const conflict = refreshOnConflict(queryClient, error, id);
     if (conflict && depositId !== undefined) {
       void queryClient.invalidateQueries({
@@ -84,9 +84,11 @@ export function useDepositActions(houseId: number | null) {
       });
     }
     toast.error(
-      conflict
-        ? "Cọc đã được xử lý trước đó. Dữ liệu đã được làm mới."
-        : getErrorMessage(error),
+      getErrorMessage(
+        error,
+        `${action}. Vui lòng thử lại.`,
+        `${action} vì khoản cọc hoặc giao dịch liên quan vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.`,
+      ),
     );
   };
 
@@ -103,11 +105,13 @@ export function useDepositActions(houseId: number | null) {
       ]);
     },
     onError: (error) => {
-      const conflict = refreshOnConflict(queryClient, error, id);
+      refreshOnConflict(queryClient, error, id);
       toast.error(
-        conflict
-          ? "Phòng vừa được cập nhật. Vui lòng chọn lại."
-          : getErrorMessage(error),
+        getErrorMessage(
+          error,
+          "Không thể tạo khoản cọc giữ phòng. Vui lòng thử lại.",
+          "Không thể tạo khoản cọc giữ phòng vì phòng hoặc lịch xem vừa được cập nhật ở nơi khác. Dữ liệu đã được làm mới, vui lòng chọn lại.",
+        ),
       );
     },
   });
@@ -118,7 +122,8 @@ export function useDepositActions(houseId: number | null) {
       toast.success("Đã hủy cọc giữ phòng.");
       await invalidate(depositId);
     },
-    onError: (error, depositId) => onError(error, depositId),
+    onError: (error, depositId) =>
+      onError(error, "Không thể hủy cọc giữ phòng", depositId),
   });
 
   const recordCash = useMutation({
@@ -140,7 +145,12 @@ export function useDepositActions(houseId: number | null) {
         }),
       ]);
     },
-    onError: (error, input) => onError(error, input.depositId),
+    onError: (error, input) =>
+      onError(
+        error,
+        "Không thể ghi nhận thanh toán tiền mặt cho cọc",
+        input.depositId,
+      ),
   });
 
   const forfeit = useMutation({
@@ -152,7 +162,8 @@ export function useDepositActions(houseId: number | null) {
       toast.success("Đã ghi nhận tịch thu cọc.");
       await invalidate(input.depositId);
     },
-    onError: (error, input) => onError(error, input.depositId),
+    onError: (error, input) =>
+      onError(error, "Không thể ghi nhận tịch thu cọc", input.depositId),
   });
 
   const createTransfer = useMutation({
@@ -170,7 +181,8 @@ export function useDepositActions(houseId: number | null) {
       toast.success("Đã tạo lệnh hoàn cọc.");
       await invalidate(input.depositId);
     },
-    onError: (error, input) => onError(error, input.depositId),
+    onError: (error, input) =>
+      onError(error, "Không thể tạo lệnh hoàn cọc", input.depositId),
   });
 
   const updateTransfer = useMutation({
@@ -188,7 +200,8 @@ export function useDepositActions(houseId: number | null) {
       );
       await invalidate(input.depositId);
     },
-    onError: (error, input) => onError(error, input.depositId),
+    onError: (error, input) =>
+      onError(error, "Không thể cập nhật lệnh hoàn cọc", input.depositId),
   });
 
   return {
