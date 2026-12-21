@@ -118,6 +118,7 @@ export interface SendOtpResult {
   targetMasked: string;
   expiresIn: number;
   resendAfter: number;
+  devCode?: string;
 }
 
 export interface HouseRef {

@@ -113,6 +113,7 @@ describe('requestContactChangeOtp', () => {
       targetMasked: maskOtpTarget('sms', '0909999888'),
       expiresIn: env.auth.otp.ttlSeconds,
       resendAfter: env.auth.otp.resendCooldownSeconds,
+      devCode: String(mocks.sendOtpSms.mock.calls[0]?.[1]),
     });
     expect(mocks.sendOtpSms).toHaveBeenCalledTimes(1);
     expect(challenge).toMatchObject({ userId, purpose: 'change_phone', channel: 'sms' });

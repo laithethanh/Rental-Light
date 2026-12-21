@@ -4,6 +4,8 @@ export interface OtpCooldownRecord {
   sentAt: number;
   resendAfter: number;
   expiresIn: number;
+  /** Mã OTP backend trả về ở dev khi dùng SMS provider `console`. */
+  devCode?: string;
 }
 
 interface SessionStorageLike {
@@ -90,6 +92,11 @@ export const writeOtpCooldown = (
   }
 };
 
+export const readOtpDevCode = (
+  purpose: string,
+  identifier: string,
+): string | undefined => readOtpCooldown(purpose, identifier)?.devCode;
+
 /**
  * Reuses the original send timestamp while the server-side resend cooldown is
  * still active. The backend intentionally answers `forgot password` with success
@@ -99,18 +106,20 @@ export const writeOtpCooldown = (
 export const resolveOtpSentAt = (
   purpose: string,
   identifier: string,
-  result: { resendAfter: number; expiresIn: number },
+  result: { resendAfter: number; expiresIn: number; devCode?: string },
 ): number => {
   const now = Date.now();
   const previous = readOtpCooldown(purpose, identifier);
   const stillOnCooldown =
     previous !== null && now - previous.sentAt < result.resendAfter * 1000;
   const sentAt = stillOnCooldown ? previous.sentAt : now;
+  const devCode = result.devCode ?? (stillOnCooldown ? previous.devCode : undefined);
 
   writeOtpCooldown(purpose, identifier, {
     sentAt,
     resendAfter: result.resendAfter,
     expiresIn: result.expiresIn,
+    ...(devCode !== undefined ? { devCode } : {}),
   });
 
   return sentAt;

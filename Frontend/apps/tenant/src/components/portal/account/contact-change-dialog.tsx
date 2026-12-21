@@ -4,6 +4,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Loader2, Mail, Phone, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { getApiErrorMessage } from "@repo/api-client";
+import { DevOtpHint } from "@repo/ui";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/providers/toast-provider";
 import {
@@ -51,6 +52,7 @@ export function ContactChangeDialog({
   const [target, setTarget] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [otpCode, setOtpCode] = useState("");
+  const [devCode, setDevCode] = useState<string | undefined>();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [resendIn, setResendIn] = useState(0);
 
@@ -112,7 +114,9 @@ export function ContactChangeDialog({
     setErrors({});
 
     try {
-      await requestChange.mutateAsync(parsed.data);
+      const result = await requestChange.mutateAsync(parsed.data);
+      setDevCode(result.devCode);
+      setOtpCode(result.devCode ?? "");
       setStep("confirm");
       setErrors({});
       setResendIn(60);
@@ -128,11 +132,13 @@ export function ContactChangeDialog({
 
   const handleResend = async () => {
     try {
-      await requestChange.mutateAsync({
+      const result = await requestChange.mutateAsync({
         channel,
         target: target.trim(),
         currentPassword,
       });
+      setDevCode(result.devCode);
+      setOtpCode(result.devCode ?? "");
       setResendIn(60);
       toast({ title: "Đã gửi lại mã xác thực", variant: "success" });
     } catch (resendError) {
@@ -346,6 +352,7 @@ export function ContactChangeDialog({
                     errors.otpCode !== undefined ? fieldError : fieldNormal,
                   )}
                 />
+                {devCode ? <DevOtpHint code={devCode} className="mt-2" /> : null}
                 {errors.otpCode !== undefined && (
                   <p
                     id="contact-otp-error"
@@ -382,6 +389,7 @@ export function ContactChangeDialog({
                     onClick={() => {
                       setStep("request");
                       setOtpCode("");
+                      setDevCode(undefined);
                       setErrors({});
                     }}
                     disabled={confirmChange.isPending}

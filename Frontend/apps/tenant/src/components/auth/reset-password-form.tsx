@@ -1,8 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
+import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   detectIdentifierType,
@@ -32,13 +39,14 @@ import {
   type TurnstileWidgetHandle,
 } from "./turnstile-widget";
 import { cn } from "@/lib/utils";
-import { useCountdown } from "@repo/ui";
+import { DevOtpHint, useCountdown } from "@repo/ui";
 import { passwordScoreMeta } from "@/lib/validation";
 import { ApiError } from "@repo/api-client";
 import {
   extractValidationIssues,
   getApiErrorMessage,
   PASSWORD_RESET_OTP_PURPOSE,
+  readOtpDevCode,
   requestPasswordReset,
   resetPassword,
   writeOtpCooldown,
@@ -62,6 +70,10 @@ const isResetField = (value: string): value is ResetFieldName =>
 
 const OTP_ERROR_CODES = new Set(["OTP_INVALID", "OTP_EXPIRED", "OTP_TOO_MANY_ATTEMPTS"]);
 
+const resetPasswordResolver = zodResolver(resetPasswordSchema);
+const subscribeToStoredDevCode = () => () => {};
+const getServerStoredDevCode = (): string | undefined => undefined;
+
 export function ResetPasswordForm({
   identifier,
   expiresIn = 300,
@@ -70,7 +82,17 @@ export function ResetPasswordForm({
   next,
 }: ResetPasswordFormProps) {
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
-  const [otp, setOtp] = useState("");
+  const storedDevCode = useSyncExternalStore(
+    subscribeToStoredDevCode,
+    () => readOtpDevCode(PASSWORD_RESET_OTP_PURPOSE, identifier),
+    getServerStoredDevCode,
+  );
+  const [devCodeOverride, setDevCodeOverride] = useState<{
+    value: string | undefined;
+  } | null>(null);
+  const devCode = devCodeOverride === null ? storedDevCode : devCodeOverride.value;
+  const [otpDraft, setOtpDraft] = useState<string | null>(null);
+  const otp = otpDraft ?? devCode ?? "";
   const { formError, formErrorKey, setFormError } = useFormError();
   const { secondsLeft, restart: restartResendCountdown } = useCountdown(resendAfter, {
     startedAt: sentAt,
@@ -89,15 +111,27 @@ export function ResetPasswordForm({
   useEffect(() => {
     if (sentAt === undefined) return;
 
+    const storedDevCode = readOtpDevCode(PASSWORD_RESET_OTP_PURPOSE, identifier);
     writeOtpCooldown(PASSWORD_RESET_OTP_PURPOSE, identifier, {
       sentAt,
       resendAfter,
       expiresIn,
+      ...(storedDevCode !== undefined ? { devCode: storedDevCode } : {}),
     });
   }, [identifier, sentAt, resendAfter, expiresIn]);
 
+  const resolver = useMemo<Resolver<ResetPasswordInput>>(
+    () => (values, context, options) =>
+      resetPasswordResolver(
+        { ...values, otpCode: values.otpCode.length === 6 ? values.otpCode : otp },
+        context,
+        options,
+      ),
+    [otp],
+  );
+
   const form = useForm<ResetPasswordInput>({
-    resolver: zodResolver(resetPasswordSchema),
+    resolver,
     defaultValues: {
       identifier,
       otpCode: "",
@@ -136,11 +170,13 @@ export function ResetPasswordForm({
           sentAt: sentAtMs,
           resendAfter: result.resendAfter,
           expiresIn: result.expiresIn,
+          ...(result.devCode !== undefined ? { devCode: result.devCode } : {}),
         });
         setOtpExpiresIn(result.expiresIn);
         restartResendCountdown(result.resendAfter);
-        setOtp("");
-        form.setValue("otpCode", "", { shouldValidate: false });
+        setDevCodeOverride({ value: result.devCode });
+        setOtpDraft(null);
+        form.setValue("otpCode", result.devCode ?? "", { shouldValidate: false });
         form.clearErrors("otpCode");
 
         const url = new URL(window.location.href);
@@ -307,12 +343,13 @@ export function ResetPasswordForm({
           <OtpField
             value={otp}
             onChange={(value) => {
-              setOtp(value);
+              setOtpDraft(value);
               form.setValue("otpCode", value, { shouldValidate: value.length === 6 });
             }}
             error={Boolean(errors.otpCode)}
             disabled={status === "loading"}
           />
+          {devCode ? <DevOtpHint code={devCode} /> : null}
           {errors.otpCode && (
             <p role="alert" className="text-xs font-medium text-destructive">
               {errors.otpCode.message}

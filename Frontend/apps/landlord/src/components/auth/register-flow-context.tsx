@@ -18,6 +18,8 @@ export interface PendingRegistration {
   expiresIn: number;
   resendAfter: number;
   sentAt: number;
+  /** Mã OTP backend trả về ở dev khi gửi SMS qua provider console. */
+  devCode?: string;
   /** Đường dẫn nội bộ cần quay lại sau khi hoàn tất đăng ký. */
   next?: string;
 }
@@ -48,7 +50,8 @@ function isPendingRegistration(value: unknown): value is PendingRegistration {
     typeof candidate.targetMasked === "string" &&
     typeof candidate.expiresIn === "number" &&
     typeof candidate.resendAfter === "number" &&
-    typeof candidate.sentAt === "number"
+    typeof candidate.sentAt === "number" &&
+    (candidate.devCode === undefined || typeof candidate.devCode === "string")
   );
 }
 

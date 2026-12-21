@@ -4,6 +4,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Loader2, Mail, Phone, ShieldCheck, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { getApiErrorMessage } from "@repo/api-client";
+import { DevOtpHint } from "@repo/ui";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/providers/toast-provider";
 import { useSession } from "@/hooks/use-session";
@@ -59,6 +60,7 @@ export function ContactVerifyDialog({
   const [currentPassword, setCurrentPassword] = useState("");
   const [pendingRequest, setPendingRequest] = useState<PendingRequest | null>(null);
   const [otpCode, setOtpCode] = useState("");
+  const [devCode, setDevCode] = useState<string | undefined>();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [resendIn, setResendIn] = useState(0);
 
@@ -130,8 +132,10 @@ export function ContactVerifyDialog({
       : {};
 
     try {
-      await requestVerify.mutateAsync(parsed.data);
+      const result = await requestVerify.mutateAsync(parsed.data);
       setPendingRequest(nextPending);
+      setDevCode(result.devCode);
+      setOtpCode(result.devCode ?? "");
       setStep("confirm");
       setResendIn(60);
       toast({
@@ -146,7 +150,9 @@ export function ContactVerifyDialog({
 
   const handleResend = async () => {
     try {
-      await requestVerify.mutateAsync({ channel, ...(pendingRequest ?? {}) });
+      const result = await requestVerify.mutateAsync({ channel, ...(pendingRequest ?? {}) });
+      setDevCode(result.devCode);
+      setOtpCode(result.devCode ?? "");
       setResendIn(60);
       toast({ title: "Đã gửi lại mã xác thực", variant: "success" });
     } catch (resendError) {
@@ -374,6 +380,7 @@ export function ContactVerifyDialog({
                     errors.otpCode !== undefined ? fieldError : fieldNormal,
                   )}
                 />
+                {devCode ? <DevOtpHint code={devCode} className="mt-2" /> : null}
                 {errors.otpCode !== undefined && (
                   <p
                     id="contact-verify-otp-error"
@@ -410,6 +417,7 @@ export function ContactVerifyDialog({
                     onClick={() => {
                       setStep("request");
                       setOtpCode("");
+                      setDevCode(undefined);
                       setErrors({});
                     }}
                     disabled={confirmVerify.isPending}

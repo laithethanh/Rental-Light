@@ -19,7 +19,7 @@ import {
   isTurnstileEnabled,
   type TurnstileWidgetHandle,
 } from "./turnstile-widget";
-import { useCountdown } from "@repo/ui";
+import { useCountdown, DevOtpHint } from "@repo/ui";
 import { cn } from "@/lib/utils";
 import { ApiError, setAccessToken } from "@repo/api-client";
 import {
@@ -46,7 +46,7 @@ export function RegisterVerifyForm({ next }: RegisterVerifyFormProps) {
   const { toast } = useToast();
   const { pending, hydrated, setPending, clearPending } = useRegisterFlow();
   const effectiveNext = pending?.next ?? next;
-  const [otp, setOtp] = useState("");
+  const [otpDraft, setOtpDraft] = useState<string | null>(null);
   const [otpError, setOtpError] = useState<string | undefined>();
   const { formError, formErrorKey, setFormError } = useFormError();
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
@@ -61,6 +61,7 @@ export function RegisterVerifyForm({ next }: RegisterVerifyFormProps) {
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const resendingRef = useRef(false);
   const verifyingRef = useRef(false);
+  const otp = otpDraft ?? pending?.devCode ?? "";
 
   useEffect(() => {
     if (!hydrated) return;
@@ -98,9 +99,10 @@ export function RegisterVerifyForm({ next }: RegisterVerifyFormProps) {
           expiresIn: result.expiresIn,
           resendAfter: result.resendAfter,
           sentAt: Date.now(),
+          devCode: result.devCode,
         });
         restartResendCountdown(result.resendAfter);
-        setOtp("");
+        setOtpDraft(null);
         setOtpError(undefined);
       } catch (error) {
         if (error instanceof ApiError && error.retryAfterSeconds !== undefined) {
@@ -265,12 +267,13 @@ export function RegisterVerifyForm({ next }: RegisterVerifyFormProps) {
             <OtpField
               value={otp}
               onChange={(value) => {
-                setOtp(value);
+                setOtpDraft(value);
                 if (otpError) setOtpError(undefined);
               }}
               error={Boolean(otpError)}
               disabled={status === "loading"}
             />
+            {pending.devCode ? <DevOtpHint code={pending.devCode} /> : null}
             {otpError && (
               <p role="alert" className="text-xs font-medium text-destructive">
                 {otpError}

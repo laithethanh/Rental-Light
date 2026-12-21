@@ -92,6 +92,8 @@ export interface ForgotPasswordInput {
 export interface ForgotPasswordResult {
   expiresIn: number;
   resendAfter: number;
+  /** Xem `SendOtpResult.devCode`: chỉ có ở dev khi gửi SMS qua provider console. */
+  devCode?: string;
 }
 
 export interface ResetPasswordInput {
@@ -532,6 +534,7 @@ export const forgotPassword = async (
   clientApp?: ClientApp | null,
 ): Promise<ForgotPasswordResult> => {
   const user = await findUserByIdentifier(input.identifier, input.identifierType);
+  let devCode: string | undefined;
 
   if (
     user !== null &&
@@ -545,7 +548,12 @@ export const forgotPassword = async (
       const channel = input.identifierType === 'phone' ? 'sms' : 'email';
 
       try {
-        await sendPasswordResetOtp({ channel, target: input.identifier, userId: user.id });
+        const result = await sendPasswordResetOtp({
+          channel,
+          target: input.identifier,
+          userId: user.id,
+        });
+        devCode = result.devCode;
       } catch {
         logger.error('password_reset_otp_delivery_failed', { channel });
       }
@@ -555,6 +563,7 @@ export const forgotPassword = async (
   return {
     expiresIn: env.auth.otp.ttlSeconds,
     resendAfter: env.auth.otp.resendCooldownSeconds,
+    ...(devCode !== undefined ? { devCode } : {}),
   };
 };
 

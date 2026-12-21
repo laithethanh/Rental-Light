@@ -16,6 +16,7 @@ export {
   formatRetryAfter,
   getApiErrorMessage,
   PASSWORD_RESET_OTP_PURPOSE,
+  readOtpDevCode,
   resolveOtpSentAt,
   writeOtpCooldown,
 } from "@repo/api-client";

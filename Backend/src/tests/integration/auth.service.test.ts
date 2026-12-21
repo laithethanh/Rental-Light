@@ -498,6 +498,33 @@ describe('forgotPassword', () => {
     })).toMatchObject({ userId, purpose: 'reset_password' });
   });
 
+  it('echoes the dev OTP code when resetting by SMS through the console provider', async () => {
+    const userId = await createVerifiedUser({
+      phone: '0901234567',
+      email: 'reset-phone@example.com',
+    });
+
+    const result = await forgotPassword({
+      identifier: '0901234567',
+      identifierType: 'phone',
+    });
+    const sentCode = String(mocks.sendOtpSms.mock.calls.at(-1)?.[1]);
+
+    expect(result).toEqual({
+      expiresIn: env.auth.otp.ttlSeconds,
+      resendAfter: env.auth.otp.resendCooldownSeconds,
+      devCode: sentCode,
+    });
+    expect(mocks.sendOtpSms).toHaveBeenCalledTimes(1);
+    expect(mocks.sendOtpEmail).not.toHaveBeenCalled();
+    expect(await getTestOtp({
+      userId,
+      target: '0901234567',
+      channel: 'sms',
+      purpose: 'reset_password',
+    })).toMatchObject({ userId, purpose: 'reset_password' });
+  });
+
   it('does not reveal unknown identifiers', async () => {
     await expect(
       forgotPassword({ identifier: 'nobody@example.com', identifierType: 'email' }),

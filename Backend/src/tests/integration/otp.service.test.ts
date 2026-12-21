@@ -17,6 +17,7 @@ import {
   sendOtp,
   sendRegistrationOtp,
   reserveValidOtp,
+  shouldExposeDevOtpCode,
 } from '../../services/otp.service';
 import type { OtpChallenge } from '../../services/otp.store';
 import { hashOtpCode, maskOtpTarget } from '../../utils/otp';
@@ -91,6 +92,7 @@ describe('sendOtp', () => {
       targetMasked: maskOtpTarget('sms', '0901234567'),
       expiresIn: env.auth.otp.ttlSeconds,
       resendAfter: env.auth.otp.resendCooldownSeconds,
+      devCode: sentCode,
     });
     expect(mocks.sendOtpSms).toHaveBeenCalledWith(
       '0901234567',
@@ -101,13 +103,19 @@ describe('sendOtp', () => {
   });
 
   it('delivers via email when requested', async () => {
-    await sendOtp({
+    const result = await sendOtp({
       purpose: OTP_PURPOSE_RESET_PASSWORD,
       channel: 'email',
       target: 'user@example.com',
       userId: null,
     });
 
+    expect(result).toEqual({
+      channel: 'email',
+      targetMasked: maskOtpTarget('email', 'user@example.com'),
+      expiresIn: env.auth.otp.ttlSeconds,
+      resendAfter: env.auth.otp.resendCooldownSeconds,
+    });
     expect(mocks.sendOtpEmail).toHaveBeenCalledWith(
       'user@example.com',
       codeFromLastEmailSend(),
@@ -115,6 +123,30 @@ describe('sendOtp', () => {
       OTP_PURPOSE_RESET_PASSWORD,
     );
     expect(mocks.sendOtpSms).not.toHaveBeenCalled();
+  });
+
+  it('exposes devCode only for SMS sent through the console provider outside production', () => {
+    expect(shouldExposeDevOtpCode('sms')).toBe(true);
+    expect(shouldExposeDevOtpCode('email')).toBe(false);
+
+    const mutableEnv = env as unknown as {
+      isProduction: boolean;
+      sms: { provider: 'console' | 'speedsms' };
+    };
+    const originalProvider = mutableEnv.sms.provider;
+    const originalIsProduction = mutableEnv.isProduction;
+
+    try {
+      mutableEnv.sms.provider = 'speedsms';
+      expect(shouldExposeDevOtpCode('sms')).toBe(false);
+
+      mutableEnv.sms.provider = originalProvider;
+      mutableEnv.isProduction = true;
+      expect(shouldExposeDevOtpCode('sms')).toBe(false);
+    } finally {
+      mutableEnv.sms.provider = originalProvider;
+      mutableEnv.isProduction = originalIsProduction;
+    }
   });
 
   it('enforces the resend cooldown for the same owner and challenge scope', async () => {

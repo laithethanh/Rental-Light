@@ -47,6 +47,7 @@ export interface RegistrationOtpResult {
   targetMasked: string;
   expiresIn: number;
   resendAfter: number;
+  devCode?: string;
 }
 
 export interface RegisterTenantPayload {
@@ -72,6 +73,7 @@ export interface RequestPasswordResetPayload {
 export interface PasswordResetOtpResult {
   expiresIn: number;
   resendAfter: number;
+  devCode?: string;
 }
 
 export interface ResetPasswordPayload {

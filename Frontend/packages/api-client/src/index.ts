@@ -6,6 +6,7 @@ export {
   normalizeOtpIdentifier,
   PASSWORD_RESET_OTP_PURPOSE,
   readOtpCooldown,
+  readOtpDevCode,
   resolveOtpSentAt,
   writeOtpCooldown,
 } from "./otp-cooldown";

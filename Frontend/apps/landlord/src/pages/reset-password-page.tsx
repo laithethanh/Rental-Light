@@ -5,11 +5,17 @@ import {
   formatRetryAfter,
   getApiErrorMessage,
   PASSWORD_RESET_OTP_PURPOSE,
+  readOtpDevCode,
   resolveOtpSentAt,
   writeOtpCooldown,
 } from "@repo/api-client";
 import { passwordSchema } from "@repo/contracts";
-import { TurnstileWidget, useCountdown, type TurnstileWidgetHandle } from "@repo/ui";
+import {
+  DevOtpHint,
+  TurnstileWidget,
+  useCountdown,
+  type TurnstileWidgetHandle,
+} from "@repo/ui";
 import {
   ArrowLeft,
   ArrowRight,
@@ -118,7 +124,10 @@ export function ResetPasswordPage() {
   const sentAt = readTimestamp(searchParams.get("sentAt"));
 
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
-  const [otp, setOtp] = useState("");
+  const [devCode, setDevCode] = useState<string | undefined>(() =>
+    readOtpDevCode(PASSWORD_RESET_OTP_PURPOSE, identifier),
+  );
+  const [otp, setOtp] = useState(() => devCode ?? "");
   const [otpExpiresIn, setOtpExpiresIn] = useState(initialExpiresIn);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,7 +143,7 @@ export function ResetPasswordPage() {
 
   const form = useForm<ResetPasswordValues>({
     resolver: zodResolver(resetPasswordFormSchema),
-    defaultValues: { otpCode: "", newPassword: "", confirmNewPassword: "" },
+    defaultValues: { otpCode: devCode ?? "", newPassword: "", confirmNewPassword: "" },
     mode: "onTouched",
   });
 
@@ -147,8 +156,9 @@ export function ResetPasswordPage() {
       sentAt,
       resendAfter,
       expiresIn: otpExpiresIn,
+      ...(devCode !== undefined ? { devCode } : {}),
     });
-  }, [identifier, sentAt, resendAfter, otpExpiresIn]);
+  }, [identifier, sentAt, resendAfter, otpExpiresIn, devCode]);
 
   const resetTurnstile = () => {
     setTurnstileToken(null);
@@ -187,8 +197,9 @@ export function ResetPasswordPage() {
 
         setOtpExpiresIn(result.expiresIn);
         restartResendCountdown(result.resendAfter);
-        setOtp("");
-        form.setValue("otpCode", "", { shouldValidate: false });
+        setDevCode(result.devCode);
+        setOtp(result.devCode ?? "");
+        form.setValue("otpCode", result.devCode ?? "", { shouldValidate: false });
         form.clearErrors("otpCode");
 
         const params = new URLSearchParams(searchParams);
@@ -377,6 +388,7 @@ export function ResetPasswordPage() {
                 invalid={Boolean(form.formState.errors.otpCode)}
                 autoFocus
               />
+              {devCode ? <DevOtpHint code={devCode} /> : null}
               {form.formState.errors.otpCode ? (
                 <p role="alert" className="text-center text-xs font-medium text-destructive">
                   {form.formState.errors.otpCode.message}

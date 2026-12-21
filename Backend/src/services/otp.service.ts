@@ -47,6 +47,11 @@ export interface SendOtpResult {
   targetMasked: string;
   expiresIn: number;
   resendAfter: number;
+  /**
+   * Mã OTP dạng rõ chỉ trả về ở môi trường dev khi gửi SMS qua provider
+   * `console` để giao diện hiển thị và tự điền mã. Không bao giờ có ở production.
+   */
+  devCode?: string;
 }
 
 export interface SendRegistrationOtpInput {
@@ -108,6 +113,9 @@ const assertTargetAvailable = async (
     throw appError('EMAIL_ALREADY_REGISTERED');
   }
 };
+
+export const shouldExposeDevOtpCode = (channel: SendOtpResult['channel']): boolean =>
+  !env.isProduction && channel === 'sms' && env.sms.provider === 'console';
 
 const deliverOtp = async (
   channel: 'sms' | 'email',
@@ -179,6 +187,7 @@ export const sendOtp = async (input: SendOtpInput): Promise<SendOtpResult> => {
     targetMasked: maskOtpTarget(input.channel, input.target),
     expiresIn: env.auth.otp.ttlSeconds,
     resendAfter: env.auth.otp.resendCooldownSeconds,
+    ...(shouldExposeDevOtpCode(input.channel) ? { devCode: code } : {}),
   };
 };
 

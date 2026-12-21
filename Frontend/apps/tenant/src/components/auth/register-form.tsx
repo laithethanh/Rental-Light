@@ -179,6 +179,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
           expiresIn: result.expiresIn,
           resendAfter: result.resendAfter,
           sentAt: Date.now(),
+          devCode: result.devCode,
           next: nextPath,
         });
 

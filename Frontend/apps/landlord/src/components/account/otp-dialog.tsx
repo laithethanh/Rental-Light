@@ -1,6 +1,6 @@
-import { Button, Modal, useCountdown } from "@repo/ui";
+import { Button, DevOtpHint, Modal, useCountdown } from "@repo/ui";
 import { RefreshCw, ShieldCheck } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { OtpInput } from "../auth/otp-input";
 
 export interface OtpCodeFieldProps {
@@ -15,6 +15,8 @@ export interface OtpCodeFieldProps {
   sentAt?: number;
   onResend?: () => void;
   resending?: boolean;
+  /** Mã OTP backend trả về ở dev khi gửi SMS qua provider console. */
+  devCode?: string | null;
 }
 
 export function OtpCodeField({
@@ -29,11 +31,25 @@ export function OtpCodeField({
   sentAt,
   onResend,
   resending = false,
+  devCode,
 }: OtpCodeFieldProps) {
   const { secondsLeft, isActive } = useCountdown(resendAfterSeconds, {
     startedAt: sentAt,
     seedFromStartedAt: sentAt !== undefined,
   });
+  const autoFilledDevCode = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (devCode === undefined || devCode === null || devCode === "") {
+      autoFilledDevCode.current = null;
+      return;
+    }
+
+    if (autoFilledDevCode.current === devCode) return;
+
+    autoFilledDevCode.current = devCode;
+    onChange(devCode);
+  }, [devCode, onChange]);
 
   return (
     <div className="space-y-2.5">
@@ -46,6 +62,10 @@ export function OtpCodeField({
           autoFocus={autoFocus}
         />
       </div>
+
+      {devCode !== undefined && devCode !== null && devCode !== "" ? (
+        <DevOtpHint code={devCode} />
+      ) : null}
 
       {error !== undefined && error !== null ? (
         <p role="alert" className="text-center text-xs font-medium text-destructive">
@@ -100,6 +120,8 @@ export interface OtpDialogProps {
   sentAt?: number;
   onResend?: () => void;
   resending?: boolean;
+  /** Mã OTP backend trả về ở dev khi gửi SMS qua provider console. */
+  devCode?: string | null;
   children?: ReactNode;
 }
 
@@ -117,6 +139,7 @@ export function OtpDialog({
   sentAt,
   onResend,
   resending = false,
+  devCode,
   children,
 }: OtpDialogProps) {
   const [code, setCode] = useState("");
@@ -176,6 +199,7 @@ export function OtpDialog({
           sentAt={sentAt}
           onResend={onResend}
           resending={resending}
+          devCode={devCode}
         />
       </form>
     </Modal>

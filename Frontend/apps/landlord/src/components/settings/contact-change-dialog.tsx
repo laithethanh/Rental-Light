@@ -284,6 +284,7 @@ export function ContactChangeDialog({
           sentAt={challenge?.sentAt}
           onResend={() => void resend()}
           resending={busy}
+          devCode={challenge?.devCode}
         />
       )}
     </Modal>

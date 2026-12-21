@@ -185,6 +185,7 @@ export function RegisterPage() {
           expiresIn: result.expiresIn,
           resendAfter: result.resendAfter,
           sentAt: Date.now(),
+          devCode: result.devCode,
           next: nextPath,
         });
 

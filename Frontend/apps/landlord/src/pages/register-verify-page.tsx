@@ -4,7 +4,7 @@ import {
   getApiErrorMessage,
   setAccessToken,
 } from "@repo/api-client";
-import { TurnstileWidget, useCountdown, type TurnstileWidgetHandle } from "@repo/ui";
+import { DevOtpHint, TurnstileWidget, useCountdown, type TurnstileWidgetHandle } from "@repo/ui";
 import { useSession } from "@repo/ui/vite";
 import {
   ArrowLeft,
@@ -16,7 +16,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthShell } from "../components/auth/auth-shell";
 import {
@@ -78,6 +78,13 @@ export function RegisterVerifyPage() {
     { startedAt: pending?.sentAt, seedFromStartedAt: true },
   );
 
+  const pendingDevCode = pending?.devCode;
+  useEffect(() => {
+    if (pendingDevCode === undefined) return;
+    setOtp(pendingDevCode);
+    setOtpError(undefined);
+  }, [pendingDevCode]);
+
   const resetTurnstile = () => {
     setTurnstileToken(null);
     turnstileRef.current?.reset();
@@ -120,9 +127,10 @@ export function RegisterVerifyPage() {
           expiresIn: result.expiresIn,
           resendAfter: result.resendAfter,
           sentAt: Date.now(),
+          devCode: result.devCode,
         });
         restartResendCountdown(result.resendAfter);
-        setOtp("");
+        setOtp(result.devCode ?? "");
         setOtpError(undefined);
       } catch (otpError) {
         if (otpError instanceof ApiError && otpError.retryAfterSeconds !== undefined) {
@@ -308,6 +316,7 @@ export function RegisterVerifyPage() {
                 invalid={Boolean(otpError)}
                 autoFocus
               />
+              {pending.devCode ? <DevOtpHint code={pending.devCode} /> : null}
               {otpError ? (
                 <p role="alert" className="text-center text-xs font-medium text-destructive">
                   {otpError}

@@ -97,6 +97,7 @@ export {
   type UseImageCropResult,
 } from "./components/image-crop-dialog";
 export { cn } from "./lib/cn";
+export { DevOtpHint, type DevOtpHintProps } from "./components/dev-otp-hint";
 export {
   PageHeader,
   type PageHeaderProps,

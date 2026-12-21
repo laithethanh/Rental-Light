@@ -382,6 +382,7 @@ export function BankAccountsPage() {
         resendAfterSeconds={challenge?.resendAfter ?? 0}
         sentAt={challenge?.sentAt}
         resending={requestingOtp}
+        devCode={challenge?.devCode}
         onResend={() => {
           if (pending !== null) void requestOtp(pending);
         }}
