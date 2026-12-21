@@ -110,13 +110,18 @@ export function TodayActions() {
 
     const at = dayjs(rental.appointmentDate);
     const isToday = at.isValid() && at.isSame(now, "day");
+    const isPast = at.isValid() && at.isBefore(now, "day");
     const when = at.isValid() ? at.format("HH:mm · DD/MM") : "Sắp tới";
 
     items.push({
       key: `rental-${rental.id}`,
       tone: "info",
       icon: CalendarClock,
-      title: isToday ? "Lịch xem phòng hôm nay" : "Lịch xem phòng sắp tới",
+      title: isToday
+        ? "Lịch xem phòng hôm nay"
+        : isPast
+          ? "Lịch xem phòng đã qua"
+          : "Lịch xem phòng sắp tới",
       description: `${rental.room.house.name} · Phòng ${rental.room.roomNumber} · ${when}`,
       href: "/tai-khoan/yeu-cau-thue",
       cta: "Xem",

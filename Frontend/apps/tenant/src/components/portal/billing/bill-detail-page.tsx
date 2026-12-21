@@ -10,6 +10,7 @@ import {
   Wallet,
   Zap,
 } from "lucide-react";
+import Decimal from "decimal.js";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -33,6 +34,7 @@ import { BankTransferInfo } from "@/components/portal/lease/bank-transfer-info";
 import {
   formatDate,
   formatDateTime,
+  formatDecimal,
   formatMoney,
   formatMonthYear,
 } from "@/lib/format";
@@ -121,7 +123,10 @@ export function BillDetailPage({ billId }: { billId: number }) {
   }
 
   const { bill, details, usage } = query.data;
-  const remaining = remainingOf(bill.totalAmount, bill.paidAmount);
+  const isVoidBill = bill.status === "canceled" || bill.status === "draft";
+  const remaining = isVoidBill
+    ? new Decimal(0)
+    : remainingOf(bill.totalAmount, bill.paidAmount);
   const payable = isPayable(bill, user?.id);
   const isOccupantViewing =
     user !== null &&
@@ -257,6 +262,10 @@ export function BillDetailPage({ billId }: { billId: number }) {
   );
 }
 
+function formatReading(value: string | number | null | undefined): string {
+  return formatDecimal(value).replace(/,00$/, "");
+}
+
 function BreakdownSection({
   bill,
   details,
@@ -289,7 +298,8 @@ function BreakdownSection({
                   {formatMoney(detail.unitPrice, { withSymbol: false })}
                   {detail.oldValue !== null && detail.newValue !== null && (
                     <span className="ml-1">
-                      · chỉ số {detail.oldValue} → {detail.newValue}
+                      · chỉ số {formatReading(detail.oldValue)} →{" "}
+                      {formatReading(detail.newValue)}
                     </span>
                   )}
                 </p>
@@ -313,6 +323,12 @@ function BreakdownSection({
         {bill.lateFee !== "0.00" && (
           <AmountRow label="Phạt trễ" value={bill.lateFee} />
         )}
+        <div className="mt-2 flex items-center justify-between gap-3 border-t border-border/70 pt-2.5">
+          <dt className="font-semibold text-foreground">Tổng phải trả</dt>
+          <dd className="text-base font-extrabold tabular-nums text-foreground">
+            <Money value={bill.totalAmount} />
+          </dd>
+        </div>
       </dl>
     </SectionShell>
   );
@@ -340,13 +356,14 @@ function UsageSection({ usage }: { usage: BillUsageRow[] }) {
                   {row.serviceName}
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Cũ {row.oldValue} → mới {row.newValue}
+                  Cũ {formatReading(row.oldValue)} → mới{" "}
+                  {formatReading(row.newValue)}
                   {row.isMeterReset ? " (thay đồng hồ)" : ""}
                 </p>
               </div>
             </div>
             <p className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
-              {row.usageValue} {row.unit}
+              {formatReading(row.usageValue)} {row.unit}
             </p>
           </li>
         ))}
@@ -437,9 +454,14 @@ function SummarySection({
       </div>
       <div className="space-y-2.5 px-4 py-4">
         <div className="flex items-center justify-between gap-3 text-sm">
-          <span className="text-muted-foreground">Tổng cộng</span>
+          <span className="text-muted-foreground">Tổng phải trả</span>
           <Money value={bill.totalAmount} className="font-semibold text-foreground" />
         </div>
+        {bill.lateFee !== "0.00" && (
+          <p className="text-xs text-muted-foreground">
+            Đã bao gồm phí trễ hạn {formatMoney(bill.lateFee)}. Nếu có thắc mắc, hãy liên hệ chủ trọ trước khi thanh toán.
+          </p>
+        )}
         <div className="flex items-center justify-between gap-3 text-sm">
           <span className="text-muted-foreground">Đã trả</span>
           <Money

@@ -29,6 +29,8 @@ export interface RentalRequestTenantRow {
   updatedAt: Date;
   roomNumber: string;
   priceRoom: string;
+  roomStatus: import('../models').RoomStatus;
+  depositAmount: string;
   houseId: number;
   houseName: string;
   houseSlug: string;
@@ -51,6 +53,8 @@ export interface RentalRequestHouseRow {
   updatedAt: Date;
   roomNumber: string;
   priceRoom: string;
+  roomStatus: import('../models').RoomStatus;
+  depositAmount: string;
   houseId: number;
   houseName: string;
   houseSlug: string;
@@ -111,7 +115,7 @@ const baseSelect = `
   SELECT rr.id, rr.roomId, rr.appointmentDate, rr.quantityPeople,
          rr.expectedMoveInDate, rr.note, rr.status, rr.rejectReason,
          rr.handledBy, rr.handledAt, rr.createdAt, rr.updatedAt,
-         r.roomNumber, r.priceRoom, r.houseId,
+         r.roomNumber, r.priceRoom, r.status AS roomStatus, r.depositAmount, r.houseId,
          h.name AS houseName, h.slug AS houseSlug, h.address AS houseAddress,
          h.allowDirectPayment
     FROM rental_requests rr
@@ -143,7 +147,7 @@ export const listRentalRequestsForHouse = async (
     `SELECT rr.id, rr.roomId, rr.appointmentDate, rr.quantityPeople,
             rr.expectedMoveInDate, rr.note, rr.status, rr.rejectReason,
             rr.handledBy, rr.handledAt, rr.createdAt, rr.updatedAt,
-            r.roomNumber, r.priceRoom, r.houseId,
+            r.roomNumber, r.priceRoom, r.status AS roomStatus, r.depositAmount, r.houseId,
             h.name AS houseName, h.slug AS houseSlug, h.address AS houseAddress,
             h.allowDirectPayment,
             rr.userId AS tenantId, u.fullName AS tenantName,

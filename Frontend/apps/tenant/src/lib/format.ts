@@ -7,6 +7,7 @@ export {
   formatMoney,
   formatMonthYear,
   formatPercent,
+  formatPhone,
   formatRelativeTime,
   formatStatusLabel,
   getStatusMeta,

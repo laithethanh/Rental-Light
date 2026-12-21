@@ -7,6 +7,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import type { DepositDetail, DepositStatus } from "@repo/types";
 import { getApiErrorMessage } from "@repo/api-client";
 import { InfoRow } from "@/components/data/info-row";
@@ -257,9 +258,30 @@ function DepositDetailContent({
 
       {activePayment !== null && (
         <Alert variant="info" title="Đang chờ chủ trọ xác nhận">
-          Bạn đã báo thanh toán {formatMoney(activePayment.amount)} cho khoản cọc
-          này. Vui lòng chờ chủ trọ kiểm tra và xác nhận.
+          <p>
+            Bạn đã báo thanh toán {formatMoney(activePayment.amount)} cho khoản cọc
+            này (giao dịch{" "}
+            <span className="font-semibold">{activePayment.paymentCode}</span>).
+            Vui lòng chờ chủ trọ kiểm tra và xác nhận.
+          </p>
+          <p className="mt-2">
+            <Link
+              href={`/tai-khoan/thanh-toan/${activePayment.id}`}
+              className="font-semibold underline underline-offset-4"
+            >
+              Xem trạng thái giao dịch
+            </Link>
+          </p>
         </Alert>
+      )}
+
+      {deposit.contractId !== null && (
+        <Link
+          href={`/tai-khoan/hop-dong/${deposit.contractId}`}
+          className="inline-flex w-full items-center justify-center rounded-xl border border-border bg-surface-raised px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-muted"
+        >
+          Xem hợp đồng liên quan
+        </Link>
       )}
 
       {isPending && deposit.paymentInstruction !== null && activePayment === null && (
@@ -343,9 +365,12 @@ function DepositDetailContent({
                 className="flex items-center justify-between gap-3 px-3.5 py-2.5"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-foreground">
+                  <Link
+                    href={`/tai-khoan/thanh-toan/${payment.id}`}
+                    className="truncate text-sm font-medium text-primary underline-offset-4 hover:underline"
+                  >
                     {payment.paymentCode}
-                  </p>
+                  </Link>
                   <p className="text-xs text-muted-foreground">
                     {formatDateTime(payment.createdAt)}
                   </p>

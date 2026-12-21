@@ -23,7 +23,7 @@ import {
   getSimilarListings,
 } from "@/lib/listing-data";
 import { categoryTheme } from "@/lib/listing-categories";
-import { formatArea, formatDate } from "@/lib/format";
+import { formatArea, formatDate, formatMoney, formatPhone } from "@/lib/format";
 import { ListingCard } from "@/components/marketplace/listing-card";
 import { cn } from "@/lib/utils";
 
@@ -54,7 +54,7 @@ export async function generateMetadata({
   const detail = await getListingDetail(slug);
 
   if (detail === null) {
-    return { title: "Không tìm thấy tin đăng | NhaTro" };
+    return { title: "Không tìm thấy tin đăng · Rental Light" };
   }
 
   const location = [
@@ -67,7 +67,7 @@ export async function generateMetadata({
   const description = detail.listing.description.slice(0, 180);
 
   return {
-    title: `${detail.listing.title} | NhaTro`,
+    title: `${detail.listing.title} · Rental Light`,
     description,
     alternates: { canonical: `${SITE_URL}/tin/${detail.listing.slug}` },
     openGraph: {
@@ -75,7 +75,7 @@ export async function generateMetadata({
       description,
       type: "article",
       locale: "vi_VN",
-      siteName: "NhaTro",
+      siteName: "Rental Light",
       url: `${SITE_URL}/tin/${detail.listing.slug}`,
       images:
         detail.images[0]?.url === undefined || detail.images[0]?.url === null
@@ -97,8 +97,16 @@ export default async function ListingDetailPage({
 
   const { listing, room, images, amenities } = detail;
   const theme = categoryTheme(listing.category);
-  const primary = images.find((image) => image.isPrimary) ?? images[0];
-  const gallery = images.filter((image) => image.id !== primary?.id).slice(0, 4);
+  const primary =
+    images.find((image) => image.isPrimary && image.url !== null) ??
+    images.find((image) => image.url !== null) ??
+    images[0];
+  const gallery = images
+    .filter(
+      (image) =>
+        image.id !== primary?.id && image.url !== null && image.url !== "",
+    )
+    .slice(0, 4);
   const locationText = [
     listing.location.address,
     listing.location.wardName,
@@ -207,7 +215,7 @@ export default async function ListingDetailPage({
                 <Wallet className="size-4" aria-hidden />
                 {listing.depositAmount === null
                   ? "Thỏa thuận"
-                  : `${Number(listing.depositAmount).toLocaleString("vi-VN")} đ`}
+                  : formatMoney(listing.depositAmount)}
               </p>
             </div>
             <div className="rounded-xl border border-border bg-surface-raised p-3">
@@ -333,7 +341,7 @@ export default async function ListingDetailPage({
                     className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
                   >
                     <Phone className="size-4" aria-hidden />
-                    {listing.contact.phone}
+                    {formatPhone(listing.contact.phone)}
                   </a>
                   <p className="mt-2 text-center text-xs text-muted-foreground">
                     Bấm để gọi trực tiếp

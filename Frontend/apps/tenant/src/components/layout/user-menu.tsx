@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useSession } from "@/hooks/use-session";
+import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const initialsOf = (name: string): string =>
@@ -66,7 +67,7 @@ export function UserMenu({ className }: { className?: string }) {
           <Menu.Popup className="min-w-56 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-pop outline-none">
             <div className="px-2.5 py-2">
               <p className="truncate text-sm font-semibold">{user.fullName}</p>
-              <p className="truncate text-xs text-muted-foreground">{user.phone}</p>
+              <p className="truncate text-xs text-muted-foreground">{formatPhone(user.phone)}</p>
             </div>
             <div className="my-1 h-px bg-border" />
             <Menu.Item
@@ -88,7 +89,7 @@ export function UserMenu({ className }: { className?: string }) {
               onClick={() => router.push("/tai-khoan/yeu-thich")}
             >
               <Heart className="size-4" aria-hidden />
-              Phòng đã lưu
+              Tin đã lưu
             </Menu.Item>
             <Menu.Item
               className={itemClass}

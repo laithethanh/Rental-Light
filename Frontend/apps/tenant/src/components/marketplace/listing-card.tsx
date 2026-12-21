@@ -4,7 +4,7 @@ import type { ListingCard as ListingCardType } from "@repo/types";
 import { SaveButton } from "@/components/property/detail/save-button";
 import { ImageWithFallback } from "@/components/property/image-with-fallback";
 import { PriceTag } from "@/components/property/price-tag";
-import { formatArea } from "@/lib/format";
+import { formatArea, formatMoney } from "@/lib/format";
 import { categoryLabel, categoryTheme } from "@/lib/listing-categories";
 import { cn } from "@/lib/utils";
 
@@ -121,10 +121,10 @@ export function ListingCard({
           </div>
           {listing.depositAmount !== null && (
             <span className="text-right text-[11px] text-muted-foreground">
-              Cọc
+              Tiền cọc
               <br />
               <span className="text-xs font-semibold text-foreground">
-                {Number(listing.depositAmount).toLocaleString("vi-VN")} đ
+                {formatMoney(listing.depositAmount)}
               </span>
             </span>
           )}

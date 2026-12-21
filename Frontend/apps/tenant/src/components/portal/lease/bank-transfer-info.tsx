@@ -3,21 +3,52 @@ import type { BankTransferInstruction } from "@repo/types";
 import { formatMoney } from "@/lib/format";
 import { CopyValue } from "./copy-value";
 
+function previewQrUrl(
+  originalUrl: string,
+  amount: string,
+  transferContent: string,
+): string {
+  if (originalUrl === "") {
+    return "";
+  }
+
+  try {
+    const url = new URL(originalUrl);
+    url.searchParams.set("amount", amount);
+    url.searchParams.set("addInfo", transferContent);
+    return url.toString();
+  } catch {
+    return originalUrl;
+  }
+}
+
 export function BankTransferInfo({
   instruction,
+  amountOverride,
+  transferContentOverride,
 }: {
   instruction: BankTransferInstruction;
+  amountOverride?: string;
+  transferContentOverride?: string;
 }) {
+  const displayAmount = amountOverride ?? instruction.amount;
+  const displayContent = transferContentOverride ?? instruction.transferContent;
+  const qrImageUrl = previewQrUrl(
+    instruction.qrImageUrl,
+    displayAmount,
+    displayContent,
+  );
+
   return (
     <div className="rounded-xl border border-border bg-surface-sunken p-4">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         Thông tin chuyển khoản
       </p>
       <div className="mt-3 flex flex-col gap-4">
-        {instruction.qrImageUrl !== "" && (
+        {qrImageUrl !== "" && (
           <div className="mx-auto shrink-0 self-start rounded-lg border border-border bg-white p-1.5">
             <Image
-              src={instruction.qrImageUrl}
+              src={qrImageUrl}
               alt="Mã QR chuyển khoản"
               width={168}
               height={168}
@@ -29,13 +60,13 @@ export function BankTransferInfo({
         <div className="min-w-0 flex-1">
           <CopyValue
             label="Số tiền"
-            value={formatMoney(instruction.amount)}
-            copyValue={instruction.amount}
+            value={formatMoney(displayAmount)}
+            copyValue={displayAmount}
           />
           <CopyValue
             label="Nội dung"
-            value={instruction.transferContent}
-            copyValue={instruction.transferContent}
+            value={displayContent}
+            copyValue={displayContent}
           />
           <CopyValue
             label="Số tài khoản"

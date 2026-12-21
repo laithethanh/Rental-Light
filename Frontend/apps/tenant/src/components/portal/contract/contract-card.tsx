@@ -14,6 +14,7 @@ import { formatDateRange, formatMoney } from "@/lib/format";
 
 export function ContractCard({ contract }: { contract: ContractSummary }) {
   const needsSignature = contract.status === "pending_signature";
+  const isDraft = contract.status === "draft";
 
   return (
     <article className="rounded-2xl border border-border bg-surface-raised p-4 shadow-card transition-shadow hover:shadow-pop sm:p-5">
@@ -58,6 +59,13 @@ export function ContractCard({ contract }: { contract: ContractSummary }) {
           </p>
         </div>
       </div>
+
+      {isDraft && (
+        <div className="mt-3 flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground">
+          <FileText className="size-4 shrink-0" aria-hidden />
+          Hợp đồng đang soạn thảo — chưa có hiệu lực.
+        </div>
+      )}
 
       {needsSignature && (
         <div className="mt-3 flex items-center gap-2 rounded-xl bg-status-yellow-bg px-3 py-2 text-xs font-semibold text-status-yellow-fg">

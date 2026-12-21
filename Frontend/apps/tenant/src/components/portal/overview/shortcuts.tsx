@@ -3,6 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 import { LogOut, Phone, ReceiptText, Wrench } from "lucide-react";
 import Link from "next/link";
+import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useActiveContract } from "./queries";
 
@@ -76,7 +77,7 @@ export function Shortcuts() {
   if (callHref !== null) {
     shortcuts.push({
       label: "Liên hệ chủ nhà",
-      hint: phone ?? "Gọi cho chủ nhà",
+      hint: formatPhone(phone),
       href: callHref,
       icon: Phone,
       external: true,

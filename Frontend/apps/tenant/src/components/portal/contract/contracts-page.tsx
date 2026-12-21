@@ -55,7 +55,7 @@ export function ContractsPage() {
         <p className="text-sm text-muted-foreground">
           {query.data === undefined
             ? "Đang tải…"
-            : `${items.length}${query.hasNextPage ? "+" : ""} hợp đồng`}
+            : `Đã hiển thị ${items.length} hợp đồng${query.hasNextPage ? " · còn nữa, bấm “Tải thêm” bên dưới" : ""}`}
         </p>
         <StatusFilter
           id="contract-status"

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PaymentResultScreen } from "@/components/marketplace/payment-result-screen";
 
 export const metadata: Metadata = {
-  title: "Kết quả thanh toán | NhaTro",
+  title: "Kết quả thanh toán · Rental Light",
   description: "Xác minh kết quả thanh toán gói đăng tin qua VNPay.",
   robots: { index: false, follow: false },
 };

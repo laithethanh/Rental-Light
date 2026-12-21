@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { useSession } from "@/hooks/use-session";
 import { GalleryLightbox } from "@/components/property/detail/gallery-lightbox";
 import { updateMeSchema } from "@/lib/validation";
+import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   useDeleteAvatar,
@@ -335,7 +336,7 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
               Số điện thoại
             </p>
             <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
-              {user.phone}
+              {formatPhone(user.phone)}
               <VerifiedBadge verified={phoneVerified} />
             </p>
             {!phoneVerified && (

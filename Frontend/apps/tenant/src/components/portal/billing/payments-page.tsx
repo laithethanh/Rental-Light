@@ -82,7 +82,7 @@ export function PaymentsPage() {
         <p className="text-sm text-muted-foreground">
           {query.data === undefined
             ? "Đang tải…"
-            : `${items.length}${query.hasNextPage ? "+" : ""} giao dịch`}
+            : `Đã hiển thị ${items.length} giao dịch${query.hasNextPage ? " · còn nữa, bấm “Tải thêm” bên dưới" : ""}`}
         </p>
         <label htmlFor="payment-status" className="sr-only">
           Lọc giao dịch theo trạng thái

@@ -98,7 +98,7 @@ export function MaintenanceListPage() {
         <p className="text-sm text-muted-foreground">
           {query.data === undefined
             ? "Đang tải…"
-            : `${items.length}${query.hasNextPage ? "+" : ""} sự cố`}
+            : `Đã hiển thị ${items.length} sự cố${query.hasNextPage ? " · còn nữa, bấm “Tải thêm” bên dưới" : ""}`}
         </p>
 
         <div className="flex flex-wrap items-center gap-2">

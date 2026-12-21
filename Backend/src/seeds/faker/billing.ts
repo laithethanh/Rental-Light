@@ -31,6 +31,7 @@ export interface BillingSeedResult {
 }
 
 interface BillRow extends BillRef {
+  billCode: string;
   month: number;
   year: number;
   paidAmount: string;
@@ -151,6 +152,7 @@ const seedBills = async (
   await insertRows(Bill, rows);
   const dbRows = await sequelize.query<{
     id: number;
+    billCode: string;
     contractId: number;
     landlordId: number;
     month: number;
@@ -159,7 +161,7 @@ const seedBills = async (
     paidAmount: string;
     status: string;
   }>(
-    `SELECT id, contractId, landlordId, month, year, totalAmount, paidAmount, status
+    `SELECT id, billCode, contractId, landlordId, month, year, totalAmount, paidAmount, status
        FROM bills ORDER BY id ASC`,
     { type: QueryTypes.SELECT },
   );
@@ -167,6 +169,7 @@ const seedBills = async (
   const contractById = new Map(contracts.map((contract) => [contract.id, contract]));
   const seedRows = dbRows.map((row) => ({
     id: Number(row.id),
+    billCode: row.billCode,
     contractId: Number(row.contractId),
     landlordId: Number(row.landlordId),
     month: Number(row.month),
@@ -356,7 +359,7 @@ const seedBillPayments = async (
       amount: bill.paidAmount,
       method,
       receiverBankAccountId: house?.defaultBankAccountId ?? null,
-      transferContent: `Thanh toan hoa don ${bill.id}`,
+      transferContent: `TT ${bill.billCode}`,
       proofImageMediaId: auth.media.paymentProof[0] ?? null,
       status: 'success',
       idempotencyKey: `seed-bill-payment-${bill.id}`,
@@ -398,7 +401,7 @@ const seedBillPayments = async (
         amount,
         method,
         receiverBankAccountId: null,
-        transferContent: `Thanh toan thu nghiem ${bill.id}`,
+        transferContent: `TT ${bill.billCode}`,
         proofImageMediaId: auth.media.paymentProof[0] ?? null,
         status: spec.status,
         idempotencyKey: `seed-extra-payment-${spec.status}-${bill.id}-${count}`,

@@ -23,7 +23,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = "Xác nhận",
-  cancelLabel = "Hủy",
+  cancelLabel = "Huỷ",
   destructive = false,
   loading = false,
   onConfirm,

@@ -16,7 +16,7 @@ import type {
 } from "@repo/types";
 import type { ReactNode } from "react";
 import { Timeline, type TimelineItem } from "@/components/data/timeline";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney, formatPhone } from "@/lib/format";
 
 const telHref = (phone: string | null | undefined): string | null => {
   if (typeof phone !== "string") {
@@ -253,7 +253,7 @@ function OccupantRow({ occupant }: { occupant: ContractOccupant }) {
               href={telHref(occupant.phone) ?? undefined}
               className="underline-offset-4 hover:underline"
             >
-              {occupant.phone}
+              {formatPhone(occupant.phone)}
             </a>
           )}
         </p>

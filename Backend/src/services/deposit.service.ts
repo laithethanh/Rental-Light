@@ -105,12 +105,21 @@ const decodeCursor = (cursor: string): repository.DepositCursor => {
 const isDirectPaymentAllowed = (row: repository.DepositRow): boolean =>
   row.allowDirectPayment === true || Number(row.allowDirectPayment) === 1;
 
-const toListView = (row: repository.DepositRow) => ({
+const toPaymentView = (payment: repository.DepositPaymentRow) => ({
+  ...payment,
+  amount: formatMoney(payment.amount),
+});
+
+const toListView = (
+  row: repository.DepositRow,
+  activePayment: repository.DepositPaymentRow | null = null,
+) => ({
   id: row.id,
   depositCode: row.depositCode,
   amount: formatMoney(row.amount),
   status: row.status,
   allowDirectPayment: isDirectPaymentAllowed(row),
+  contractId: row.contractId,
   expiredAt: row.expiredAt,
   refundAmount: formatMoney(row.refundAmount),
   forfeitedAmount: formatMoney(row.forfeitedAmount),
@@ -119,6 +128,7 @@ const toListView = (row: repository.DepositRow) => ({
   refundedBy: row.refundedBy,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
+  activePayment: activePayment === null ? null : toPaymentView(activePayment),
   room: {
     id: row.roomId,
     roomNumber: row.roomNumber,
@@ -623,6 +633,23 @@ export const createHouseDeposit = async (
   return buildDetailView(row);
 };
 
+const buildListItems = async (rows: repository.DepositRow[]) => {
+  const activePayments = await repository.listActiveDepositPayments(
+    rows.map((row) => row.id),
+  );
+  const activeByDepositId = new Map<number, repository.DepositPaymentRow>();
+
+  for (const payment of activePayments) {
+    if (!activeByDepositId.has(payment.depositId)) {
+      activeByDepositId.set(payment.depositId, payment);
+    }
+  }
+
+  return rows.map((row) =>
+    toListView(row, activeByDepositId.get(row.id) ?? null),
+  );
+};
+
 export const listMyDeposits = async (
   userId: number,
   filter: { cursor?: string; status?: DepositStatus; limit: number },
@@ -638,7 +665,7 @@ export const listMyDeposits = async (
   const last = items[items.length - 1];
 
   return {
-    items: items.map(toListView),
+    items: await buildListItems(items),
     nextCursor:
       hasMore && last !== undefined ? encodeCursor(last.createdAt, last.id) : null,
   };
@@ -659,7 +686,7 @@ export const listHouseDeposits = async (
   const last = items[items.length - 1];
 
   return {
-    items: items.map(toListView),
+    items: await buildListItems(items),
     nextCursor:
       hasMore && last !== undefined ? encodeCursor(last.createdAt, last.id) : null,
   };

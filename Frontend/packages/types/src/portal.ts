@@ -11,6 +11,7 @@ import type {
   PaymentMethod,
   PaymentStatus,
   RentalRequestStatus,
+  RoomStatus,
   SettlementStatus,
 } from "./enums";
 import type { PublicImage } from "./public";
@@ -140,6 +141,8 @@ export interface RentalRequest {
     id: number;
     roomNumber: string;
     priceRoom: string;
+    status: RoomStatus;
+    depositAmount: string;
     house: HouseRef;
   };
   appointmentDate: string;
@@ -161,6 +164,7 @@ export interface Deposit {
   amount: string;
   status: DepositStatus;
   allowDirectPayment: boolean;
+  contractId: number | null;
   expiredAt: string;
   refundAmount: string;
   forfeitedAmount: string;
@@ -169,6 +173,7 @@ export interface Deposit {
   refundedBy: number | null;
   createdAt: string;
   updatedAt: string;
+  activePayment: DepositPayment | null;
   room: {
     id: number;
     roomNumber: string;

@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, ReceiptText, UserRound, Wrench } from "lucide-react";
+import { Home, ReceiptText, Settings, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
   { label: "Tổng quan", href: "/tai-khoan", icon: Home, exact: true },
   { label: "Hóa đơn", href: "/tai-khoan/hoa-don", icon: ReceiptText },
   { label: "Sự cố", href: "/tai-khoan/su-co", icon: Wrench },
-  { label: "Tài khoản", href: "/tai-khoan/cai-dat", icon: UserRound },
+  { label: "Cài đặt", href: "/tai-khoan/cai-dat", icon: Settings },
 ];
 
 export function MobileTabBar() {

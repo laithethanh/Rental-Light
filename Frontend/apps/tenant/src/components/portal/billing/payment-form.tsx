@@ -19,6 +19,7 @@ import { formatMoney } from "@/lib/format";
 import { METHOD_LABEL } from "./labels";
 import {
   amountInputToAmount,
+  amountInWords,
   formatAmountInput,
   initialAmountInput,
   isValidAmountInput,
@@ -84,6 +85,16 @@ export function PaymentForm({
   const [error, setError] = useState<string | undefined>();
   const [submitting, setSubmitting] = useState(false);
   const [idempotencyKey] = useState(createIdempotencyKey);
+  const amountValid = lockAmount || isValidAmountInput(rawAmount);
+  const effectiveAmount = lockAmount
+    ? remaining.toFixed(2)
+    : isValidAmountInput(rawAmount)
+      ? amountInputToAmount(rawAmount)
+      : "";
+  const remainingAfter =
+    effectiveAmount === ""
+      ? remaining
+      : new Decimal(amountDue).minus(effectiveAmount);
 
   const handleSubmit = async () => {
     let amount: string;
@@ -159,7 +170,30 @@ export function PaymentForm({
   return (
     <div className="space-y-4">
       {instruction !== undefined && instruction !== null && (
-        <BankTransferInfo instruction={instruction} />
+        <>
+          {!lockAmount && effectiveAmount !== "" && (
+            <div className="rounded-xl border border-primary/30 bg-secondary/60 px-3.5 py-2.5 text-sm text-foreground">
+              Bạn đang báo trả{" "}
+              <span className="font-bold">{formatMoney(effectiveAmount)}</span>
+              {remainingAfter.greaterThan(0) && (
+                <>
+                  {" "}
+                  / còn nợ{" "}
+                  <span className="font-bold">
+                    {formatMoney(remainingAfter.toFixed(2))}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+          <BankTransferInfo
+            instruction={instruction}
+            amountOverride={amountValid && !lockAmount ? effectiveAmount : undefined}
+            transferContentOverride={
+              content.trim() === "" ? undefined : content.trim()
+            }
+          />
+        </>
       )}
 
       <div className="rounded-xl border border-border bg-surface-sunken px-3.5 py-3">
@@ -182,7 +216,7 @@ export function PaymentForm({
           <div className="relative">
             <input
               id={`${idPrefix}-amount`}
-              inputMode="decimal"
+              inputMode="numeric"
               autoComplete="off"
               value={formatAmountInput(rawAmount)}
               onChange={(event) => {
@@ -190,6 +224,7 @@ export function PaymentForm({
                 setError(undefined);
               }}
               disabled={submitting}
+              aria-invalid={!isValidAmountInput(rawAmount)}
               className="h-11 w-full rounded-lg border border-border bg-surface-raised px-3 pr-9 text-right text-base font-semibold tabular-nums text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             />
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
@@ -199,6 +234,11 @@ export function PaymentForm({
           <p className="mt-1 text-xs text-muted-foreground">
             Có thể đóng một phần, tối đa bằng số còn nợ.
           </p>
+          {amountValid && (
+            <p className="mt-1 text-xs font-medium text-foreground">
+              Bằng chữ: {amountInWords(rawAmount)}
+            </p>
+          )}
         </div>
       )}
 
@@ -267,6 +307,12 @@ export function PaymentForm({
         />
         Chỉ gửi sau khi bạn đã chuyển khoản đúng số tiền và nội dung.
       </div>
+
+      {file === null && (
+        <p className="text-xs text-muted-foreground">
+          Bạn cần đính kèm ảnh chứng từ chuyển khoản để gửi xác nhận.
+        </p>
+      )}
 
       <Button
         className="h-11 w-full"

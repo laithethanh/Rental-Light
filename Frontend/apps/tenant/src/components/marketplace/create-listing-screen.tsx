@@ -37,6 +37,7 @@ import { useSession } from "@/hooks/use-session";
 import { listingApi, publicApi, uploadApi } from "@/lib/api-domains";
 import { loginHref } from "@/lib/auth-redirect";
 import { getActionErrorMessage } from "@/lib/errors";
+import { formatMoney } from "@/lib/format";
 import { LISTING_CATEGORY_META } from "@/lib/listing-categories";
 import { saveListingOrder } from "@/lib/listing-order-storage";
 import { cn } from "@/lib/utils";
@@ -69,9 +70,6 @@ const createIdempotencyKey = (): string => {
 
   return key.slice(0, 64);
 };
-
-const formatVnd = (value: string): string =>
-  `${Math.round(Number(value)).toLocaleString("vi-VN")} đ`;
 
 const toInputNumber = (value: string | null): string => {
   if (value === null) return "";
@@ -871,7 +869,7 @@ export function CreateListingScreen({
                     {pkg.isVip ? "Tự động duyệt" : "Chờ kiểm duyệt"}
                   </p>
                   <p className="mt-4 text-2xl font-extrabold text-foreground">
-                    {formatVnd(pkg.price)}
+                    {formatMoney(pkg.price)}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     + {catalog.vatPercent}% VAT
@@ -1034,7 +1032,7 @@ export function CreateListingScreen({
                         <option key={room.id} value={room.id}>
                           Phòng {room.roomNumber}
                           {room.floor === null ? "" : ` · Tầng ${room.floor}`} ·{" "}
-                          {formatVnd(room.priceRoom)}
+                          {formatMoney(room.priceRoom)}
                         </option>
                       ))}
                     </optgroup>
@@ -1348,7 +1346,7 @@ export function CreateListingScreen({
             href="/tai-khoan/tin-dang"
             className="text-sm font-medium text-muted-foreground hover:text-foreground"
           >
-            Hủy
+            Huỷ
           </Link>
           <button
             type="submit"

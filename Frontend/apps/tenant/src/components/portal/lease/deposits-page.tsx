@@ -100,7 +100,7 @@ export function DepositsPage() {
         <p className="text-sm text-muted-foreground">
           {query.data === undefined
             ? "Đang tải…"
-            : `${items.length}${query.hasNextPage ? "+" : ""} khoản cọc`}
+            : `Đã hiển thị ${items.length} khoản cọc${query.hasNextPage ? " · còn nữa, bấm “Tải thêm” bên dưới" : ""}`}
         </p>
         <StatusFilter
           id="deposit-status"
@@ -227,6 +227,8 @@ function DepositCard({
   const isPending = deposit.status === "pending";
   const expired = isPastMoment(deposit.expiredAt);
   const displayStatus = isPending && expired ? "expired" : deposit.status;
+  const activePayment = isPending && !expired ? deposit.activePayment : null;
+  const awaitingConfirmation = activePayment !== null;
 
   return (
     <li>
@@ -240,8 +242,21 @@ function DepositCard({
               <h2 className="text-sm font-bold text-foreground">
                 Phòng {deposit.room.roomNumber} — {deposit.room.house.name}
               </h2>
-              <StatusBadge domain="deposit" status={displayStatus} />
+              {awaitingConfirmation ? (
+                <StatusBadge
+                  domain="payment"
+                  status="awaiting_confirmation"
+                  withDot
+                />
+              ) : (
+                <StatusBadge domain="deposit" status={displayStatus} />
+              )}
             </div>
+            {awaitingConfirmation && (
+              <p className="mt-1 text-xs font-medium text-status-indigo-fg">
+                Đã báo thanh toán – chờ xác nhận
+              </p>
+            )}
             <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted-foreground">
               <MapPin className="size-3.5 shrink-0" aria-hidden />
               {deposit.room.house.address}
@@ -254,7 +269,11 @@ function DepositCard({
                   {formatMoney(deposit.amount)}
                 </p>
               </div>
-              {isPending && !expired ? (
+              {awaitingConfirmation ? (
+                <span className="text-xs text-muted-foreground">
+                  Chờ chủ trọ xác nhận thanh toán
+                </span>
+              ) : isPending && !expired ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-status-yellow-bg px-2.5 py-1 text-xs font-semibold text-status-yellow-fg">
                   <Clock className="size-3.5" aria-hidden />
                   <DepositCountdown expiredAt={deposit.expiredAt} />
@@ -268,28 +287,43 @@ function DepositCard({
 
             <p className="mt-2 text-xs text-muted-foreground">
               Mã cọc <span className="font-medium">{deposit.depositCode}</span>
+              {activePayment !== null && (
+                <>
+                  {" "}
+                  · Giao dịch{" "}
+                  <span className="font-medium">{activePayment.paymentCode}</span>
+                </>
+              )}
             </p>
           </div>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-          <Button variant="outline" size="lg" className="h-9" onClick={onOpen}>
-            Xem chi tiết
-          </Button>
-          {isPending && !expired && deposit.allowDirectPayment && (
-            <Button size="lg" className="h-9" onClick={onPay}>
-              Thanh toán cọc
+          {awaitingConfirmation ? (
+            <Button size="lg" className="h-9" onClick={onOpen}>
+              Xem trạng thái
             </Button>
-          )}
-          {isPending && (
-            <Button
-              variant="destructive"
-              size="lg"
-              className="h-9"
-              onClick={onCancel}
-            >
-              Huỷ cọc
-            </Button>
+          ) : (
+            <>
+              <Button variant="outline" size="lg" className="h-9" onClick={onOpen}>
+                Xem chi tiết
+              </Button>
+              {isPending && !expired && deposit.allowDirectPayment && (
+                <Button size="lg" className="h-9" onClick={onPay}>
+                  Thanh toán cọc
+                </Button>
+              )}
+              {isPending && (
+                <Button
+                  variant="destructive"
+                  size="lg"
+                  className="h-9"
+                  onClick={onCancel}
+                >
+                  Huỷ cọc
+                </Button>
+              )}
+            </>
           )}
         </div>
       </article>

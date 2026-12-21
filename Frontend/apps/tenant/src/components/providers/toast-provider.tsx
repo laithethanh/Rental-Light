@@ -13,16 +13,26 @@ import { cn } from "@/lib/utils";
 
 type ToastVariant = "success" | "error" | "info";
 
+interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 interface ToastOptions {
   title: string;
   description?: string;
   variant?: ToastVariant;
   durationMs?: number;
+  action?: ToastAction;
 }
 
-interface ToastItem extends Required<Omit<ToastOptions, "description">> {
+interface ToastItem {
   id: string;
+  title: string;
   description?: string;
+  variant: ToastVariant;
+  durationMs: number;
+  action?: ToastAction;
 }
 
 interface ToastContextValue {
@@ -67,10 +77,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       description,
       variant = "info",
       durationMs = 4000,
+      action,
     }: ToastOptions) => {
       const id = createId();
 
-      setItems((current) => [...current, { id, title, description, variant, durationMs }]);
+      setItems((current) => [
+        ...current,
+        { id, title, description, variant, durationMs, action },
+      ]);
       window.setTimeout(() => dismiss(id), durationMs);
     },
     [dismiss],
@@ -104,6 +118,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <p className="text-sm font-semibold">{item.title}</p>
                 {item.description !== undefined && (
                   <p className="mt-0.5 text-sm opacity-90">{item.description}</p>
+                )}
+                {item.action !== undefined && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      item.action?.onClick();
+                      dismiss(item.id);
+                    }}
+                    className="mt-1.5 rounded-md px-2 py-1 text-sm font-semibold underline underline-offset-2 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {item.action.label}
+                  </button>
                 )}
               </div>
               <button

@@ -234,6 +234,7 @@ export function ContractDetailPage({ contractId }: { contractId: number }) {
                       size="lg"
                       className="h-10 w-full justify-center"
                       variant="default"
+                      notFoundMessage="Hợp đồng chưa có bản PDF, vui lòng liên hệ chủ trọ."
                     />
                   )}
                   {canRequestMoveOut && (

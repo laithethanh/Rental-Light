@@ -82,7 +82,7 @@ export function FavoriteListingCard({
             <PriceTag amount={listing.price} size="md" />
             {listing.depositAmount !== null && (
               <span className="text-xs font-medium text-muted-foreground">
-                Cọc {formatMoney(listing.depositAmount)}
+                Tiền cọc {formatMoney(listing.depositAmount)}
               </span>
             )}
           </div>

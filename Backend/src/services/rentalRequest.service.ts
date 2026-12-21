@@ -68,6 +68,8 @@ export interface RentalRequestView {
     id: number;
     roomNumber: string;
     priceRoom: string;
+    status: string;
+    depositAmount: string;
     house: {
       id: number;
       name: string;
@@ -128,6 +130,8 @@ const toView = (row: repository.RentalRequestTenantRow): RentalRequestView => ({
     id: row.roomId,
     roomNumber: row.roomNumber,
     priceRoom: row.priceRoom,
+    status: row.roomStatus,
+    depositAmount: row.depositAmount,
     house: {
       id: row.houseId,
       name: row.houseName,
@@ -214,7 +218,7 @@ const loadContext = async (
   transaction: Transaction,
 ): Promise<{ room: RoomInstance; house: HouseInstance }> => {
   const room = (await Room.findByPk(request.roomId, {
-    attributes: ['id', 'roomNumber', 'houseId', 'priceRoom'],
+    attributes: ['id', 'roomNumber', 'houseId', 'priceRoom', 'status', 'depositAmount'],
     transaction,
   })) as RoomInstance | null;
 
@@ -327,6 +331,8 @@ export const createRentalRequest = async (
       ...(createdRequest.get({ plain: true }) as RentalRequestAttributes),
       roomNumber: room.roomNumber,
       priceRoom: room.priceRoom,
+      roomStatus: room.status,
+      depositAmount: room.depositAmount,
       houseId: room.houseId,
       houseName: house.name,
       houseSlug: house.slug,
@@ -479,6 +485,8 @@ const applyTransition = async (
       ...(request.get({ plain: true }) as RentalRequestAttributes),
       roomNumber: room.roomNumber,
       priceRoom: room.priceRoom,
+      roomStatus: room.status,
+      depositAmount: room.depositAmount,
       houseId: room.houseId,
       houseName: house.name,
       houseSlug: house.slug,

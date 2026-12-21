@@ -1,7 +1,9 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import type { NotificationItem } from "@repo/types";
 import { formatRelativeTime } from "@/lib/format";
+import { notificationHref } from "@/lib/notification-routes";
 import { cn } from "@/lib/utils";
 import { getNotificationTypeMeta } from "./notification-meta";
 
@@ -14,6 +16,7 @@ export function NotificationRow({ notification, onOpen }: NotificationRowProps) 
   const meta = getNotificationTypeMeta(notification.type);
   const Icon = meta.icon;
   const unread = !notification.isRead;
+  const hasDestination = notificationHref(notification) !== null;
 
   return (
     <li>
@@ -76,6 +79,13 @@ export function NotificationRow({ notification, onOpen }: NotificationRowProps) 
             {unread && <span className="sr-only">Chưa đọc</span>}
           </span>
         </span>
+
+        {hasDestination && (
+          <ChevronRight
+            className="mt-1 size-4 shrink-0 text-muted-foreground"
+            aria-hidden
+          />
+        )}
       </button>
     </li>
   );

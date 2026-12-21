@@ -426,7 +426,7 @@ export function MyListingsPage() {
                       {listing.title}
                     </h2>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {Number(listing.price).toLocaleString("vi-VN")} đ/tháng ·{" "}
+                      {formatMoney(listing.price, { unit: "tháng" })} ·{" "}
                       {listing.address}
                     </p>
                     <p className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">

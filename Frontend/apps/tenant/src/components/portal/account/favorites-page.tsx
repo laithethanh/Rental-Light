@@ -12,12 +12,13 @@ import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { FavoriteListingCard } from "./favorite-listing-card";
 import { getActionErrorMessage } from "@/lib/errors";
-import { useRemoveFavorite } from "./mutations";
+import { useAddFavorite, useRemoveFavorite } from "./mutations";
 import { useFavorites } from "./queries";
 
 export function FavoritesPage() {
   const favorites = useFavorites();
   const removeFavorite = useRemoveFavorite();
+  const addFavorite = useAddFavorite();
   const { toast } = useToast();
 
   const listings = favorites.data?.listings ?? [];
@@ -29,6 +30,32 @@ export function FavoritesPage() {
         title: "Đã bỏ lưu tin",
         description: `Tin "${listing.title}" không còn trong danh sách đã lưu.`,
         variant: "success",
+        durationMs: 5000,
+        action: {
+          label: "Hoàn tác",
+          onClick: () => {
+            void addFavorite.mutateAsync(listing.id).then(
+              () => {
+                toast({
+                  title: "Đã lưu lại tin",
+                  description: `Tin "${listing.title}" đã được đưa trở lại danh sách.`,
+                  variant: "success",
+                });
+              },
+              (error: unknown) => {
+                toast({
+                  title: "Không lưu lại được",
+                  description: getActionErrorMessage(
+                    error,
+                    "Không thể lưu lại tin",
+                    "tin đăng",
+                  ),
+                  variant: "error",
+                });
+              },
+            );
+          },
+        },
       });
     } catch (error) {
       toast({

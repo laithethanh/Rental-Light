@@ -34,6 +34,10 @@ export function buildMaintenanceTimeline(
       title: "Đang xử lý",
       state: isProcessing ? "current" : "done",
     });
+  } else if (isAssigned) {
+    items.push({ title: "Chờ nhân viên xử lý", state: "current" });
+  } else if (!isCanceled && !isRejected) {
+    items.push({ title: "Chờ tiếp nhận", state: "current" });
   }
 
   if (isFixed) {
@@ -42,8 +46,6 @@ export function buildMaintenanceTimeline(
       time: request.resolvedAt === null ? undefined : formatDateTime(request.resolvedAt),
       state: "done",
     });
-  } else if (!isCanceled && !isRejected) {
-    items.push({ title: "Đã sửa xong", state: "pending" });
   }
 
   if (isRejected) {

@@ -125,7 +125,7 @@ export function DeleteAccountDialog({ onClose }: DeleteAccountDialogProps) {
 
             <div className="flex justify-end gap-2">
               <Dialog.Close render={<Button variant="outline" type="button" />}>
-                Hủy
+                Huỷ
               </Dialog.Close>
               <Button
                 type="submit"

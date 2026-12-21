@@ -329,7 +329,7 @@ export function ContactChangeDialog({
 
               <div className="flex justify-end gap-2 pt-1">
                 <Dialog.Close render={<Button variant="outline" type="button" />}>
-                  Hủy
+                  Huỷ
                 </Dialog.Close>
                 <Button type="submit" disabled={busy}>
                   {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}

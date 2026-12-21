@@ -13,6 +13,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { toApiError, getApiErrorMessage } from "@repo/api-client";
+import type { MaintenanceImage } from "@repo/types";
 import { EmptyState } from "@/components/data/empty-state";
 import { Money } from "@/components/data/money";
 import { StatusBadge } from "@/components/data/status-badge";
@@ -98,11 +99,18 @@ export function MaintenanceDetailPage({ requestId }: { requestId: number }) {
       request.status === "processing") &&
     request.images.length < 10;
   const timeline = buildMaintenanceTimeline(request);
-  const lightboxImages: LightboxImage[] = request.images.map((image, index) => ({
-    id: image.id,
-    url: image.url,
-    alt: `Ảnh sự cố ${index + 1}`,
-  }));
+  const lightboxImages: LightboxImage[] = request.images.flatMap(
+    (image, index) =>
+      image.url === null
+        ? []
+        : [
+            {
+              id: image.id,
+              url: image.url,
+              alt: `Ảnh sự cố ${index + 1}`,
+            },
+          ],
+  );
   const hasCost =
     request.estimatedCost !== null || request.actualCost !== null;
 
@@ -277,31 +285,20 @@ export function MaintenanceDetailPage({ requestId }: { requestId: number }) {
                 <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                   {request.images.map((image, index) => (
                     <li key={image.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLightboxIndex(index);
-                          setLightboxOpen(true);
+                      <MaintenanceImageTile
+                        image={image}
+                        index={index}
+                        onOpen={() => {
+                          const target = lightboxImages.findIndex(
+                            (item) => item.id === image.id,
+                          );
+
+                          if (target >= 0) {
+                            setLightboxIndex(target);
+                            setLightboxOpen(true);
+                          }
                         }}
-                        aria-label={`Xem ảnh ${index + 1}`}
-                        className="group relative block aspect-square w-full overflow-hidden rounded-lg border border-border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {image.url !== null ? (
-                          <Image
-                            src={image.url}
-                            alt={`Ảnh sự cố ${index + 1}`}
-                            fill
-                            sizes="(max-width: 640px) 33vw, 200px"
-                            unoptimized
-                            className="object-cover transition-transform duration-300 group-hover:scale-105"
-                          />
-                        ) : (
-                          <span className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground">
-                            <ImageOff className="size-5" aria-hidden />
-                            <span className="text-[10px]">Không có ảnh</span>
-                          </span>
-                        )}
-                      </button>
+                      />
                     </li>
                   ))}
                 </ul>
@@ -470,6 +467,50 @@ function HeaderSkeletonBreadcrumb() {
       <div className="h-4 w-40 animate-pulse rounded bg-muted" />
       <div className="h-8 w-64 animate-pulse rounded bg-muted" />
     </div>
+  );
+}
+
+function MaintenanceImageTile({
+  image,
+  index,
+  onOpen,
+}: {
+  image: MaintenanceImage;
+  index: number;
+  onOpen: () => void;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (image.url === null || failed) {
+    return (
+      <div
+        role="img"
+        aria-label={`Ảnh sự cố ${index + 1} không tải được`}
+        className="flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-lg border border-border bg-muted px-1 text-center text-muted-foreground"
+      >
+        <ImageOff className="size-5" aria-hidden />
+        <span className="text-[10px] leading-tight">Ảnh không tải được</span>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`Xem ảnh ${index + 1}`}
+      className="group relative block aspect-square w-full overflow-hidden rounded-lg border border-border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Image
+        src={image.url}
+        alt={`Ảnh sự cố ${index + 1}`}
+        fill
+        sizes="(max-width: 640px) 33vw, 200px"
+        unoptimized
+        onError={() => setFailed(true)}
+        className="object-cover transition-transform duration-300 group-hover:scale-105"
+      />
+    </button>
   );
 }
 

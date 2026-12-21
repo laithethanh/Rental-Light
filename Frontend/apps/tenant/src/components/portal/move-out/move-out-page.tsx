@@ -344,7 +344,7 @@ export function MoveOutPage({ initialContractId }: MoveOutPageProps) {
               onValueChange={(value) => handleSelect(Number(value))}
               options={contracts.map((contract) => ({
                 value: String(contract.id),
-                label: `Phòng ${contract.room.roomNumber} — ${contract.room.house.name}`,
+                label: `${contract.contractCode} · Phòng ${contract.room.roomNumber} — ${contract.room.house.name}`,
               }))}
             />
           </div>

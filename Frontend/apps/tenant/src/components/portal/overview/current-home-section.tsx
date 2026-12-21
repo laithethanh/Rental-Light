@@ -1,5 +1,6 @@
 "use client";
 
+import dayjs from "dayjs";
 import type { ContractSummary, Deposit, RentalRequest } from "@repo/types";
 import {
   ArrowRight,
@@ -155,11 +156,19 @@ function UpcomingCard({ deposit, rental }: { deposit?: Deposit; rental?: RentalR
   const status = isDeposit ? deposit.status : rental?.status;
   const domain = isDeposit ? "deposit" : "rental_request";
 
+  const appointmentPast =
+    rental !== undefined &&
+    rental.appointmentDate !== "" &&
+    dayjs(rental.appointmentDate).isValid() &&
+    dayjs(rental.appointmentDate).isBefore(dayjs(), "day");
+
   const nextStep = isDeposit
     ? deposit.status === "held"
       ? "Bạn đã giữ phòng. Chủ nhà sẽ liên hệ để hoàn tất hợp đồng."
       : "Hoàn tất thanh toán cọc để chính thức giữ phòng."
-    : "Lịch xem phòng đã được xác nhận. Hãy có mặt đúng giờ.";
+    : appointmentPast
+      ? "Lịch xem phòng đã qua. Vui lòng liên hệ chủ trọ để đặt lịch mới hoặc xem trạng thái yêu cầu."
+      : "Lịch xem phòng đã được xác nhận. Hãy có mặt đúng giờ.";
 
   const href = isDeposit ? "/tai-khoan/coc" : "/tai-khoan/yeu-cau-thue";
   const cta = isDeposit ? "Xem cọc" : "Xem yêu cầu";

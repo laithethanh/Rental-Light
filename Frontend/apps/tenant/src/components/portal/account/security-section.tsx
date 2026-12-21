@@ -16,7 +16,7 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/hooks/use-session";
-import { formatRelativeTime } from "@/lib/format";
+import { formatDate, formatRelativeTime } from "@/lib/format";
 import { getActionErrorMessage } from "@/lib/errors";
 import { useMySessions } from "./queries";
 import { useLogoutAll, useRevokeSession } from "./mutations";
@@ -54,6 +54,19 @@ function describeDevice(ua: string | null): { os: string; browser: string } {
           : "";
 
   return { os, browser };
+}
+
+function describeRevokeDescription(ua: string | null): string {
+  const { os, browser } = describeDevice(ua);
+  const knownOs = os !== "Thiết bị không xác định" && os !== "Thiết bị khác";
+
+  if (!knownOs && browser === "") {
+    return "Phiên đăng nhập này sẽ bị đăng xuất khỏi tài khoản của bạn.";
+  }
+
+  const label = browser !== "" && knownOs ? `${browser} · ${os}` : browser || os;
+
+  return `Phiên trên ${label} sẽ bị đăng xuất khỏi tài khoản của bạn.`;
 }
 
 interface SecuritySectionProps {
@@ -189,11 +202,15 @@ export function SecuritySection({
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
-                      {device.os}
-                      {device.browser !== "" && (
-                        <span className="text-xs font-normal text-muted-foreground">
-                          · {device.browser}
-                        </span>
+                      {device.browser !== "" ? (
+                        <>
+                          {device.browser}
+                          <span className="text-xs font-normal text-muted-foreground">
+                            · {device.os}
+                          </span>
+                        </>
+                      ) : (
+                        device.os
                       )}
                       {session.isCurrent && (
                         <span className="rounded-full bg-status-green-bg px-2 py-0.5 text-[11px] font-semibold text-status-green-fg">
@@ -202,9 +219,10 @@ export function SecuritySection({
                       )}
                     </p>
                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      Đăng nhập {formatDate(session.createdAt)}
                       {session.lastUsedAt !== null
-                        ? `Hoạt động ${formatRelativeTime(session.lastUsedAt)}`
-                        : "Chưa có hoạt động"}
+                        ? ` · hoạt động ${formatRelativeTime(session.lastUsedAt)}`
+                        : ""}
                       {session.ipAddress !== null && ` · ${session.ipAddress}`}
                     </p>
                   </div>
@@ -267,7 +285,7 @@ export function SecuritySection({
         title="Thu hồi phiên đăng nhập?"
         description={
           target !== null
-            ? `Thiết bị ${describeDevice(target.userAgent).os} sẽ bị đăng xuất khỏi tài khoản của bạn.`
+            ? describeRevokeDescription(target.userAgent)
             : undefined
         }
         confirmLabel="Thu hồi"
@@ -288,7 +306,7 @@ export function SecuritySection({
         title="Đăng xuất khỏi tất cả thiết bị?"
         description="Tất cả phiên đăng nhập trên mọi thiết bị, kể cả thiết bị này, sẽ bị thu hồi. Bạn sẽ cần đăng nhập lại."
         confirmLabel="Đăng xuất tất cả"
-        cancelLabel="Hủy"
+        cancelLabel="Huỷ"
         destructive
         loading={logoutAll.isPending}
         onConfirm={() => {

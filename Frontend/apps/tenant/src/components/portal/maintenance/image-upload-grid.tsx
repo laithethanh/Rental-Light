@@ -53,11 +53,11 @@ export function ImageUploadGrid({
   };
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files;
+    const selected = Array.from(event.target.files ?? []);
     event.target.value = "";
 
-    if (files !== null && files.length > 0) {
-      onFiles(Array.from(files));
+    if (selected.length > 0) {
+      onFiles(selected);
     }
   };
 

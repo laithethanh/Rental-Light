@@ -486,7 +486,10 @@ export function MaintenanceCreatePage() {
             htmlFor="maintenance-description"
             className="text-sm font-medium text-foreground"
           >
-            Mô tả chi tiết
+            Mô tả chi tiết{" "}
+            <span className="font-normal text-muted-foreground">
+              (không bắt buộc)
+            </span>
           </label>
           <textarea
             id="maintenance-description"

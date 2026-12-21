@@ -28,6 +28,7 @@ const CONDITION_LABEL: Record<string, string> = {
   new: "Mới",
   good: "Tốt",
   used: "Đã qua sử dụng",
+  needs_repair: "Cần sửa chữa",
   damaged: "Hư hỏng",
   broken: "Hỏng",
   missing: "Thiếu",

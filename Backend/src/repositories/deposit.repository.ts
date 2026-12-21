@@ -170,6 +170,28 @@ export const listRefundTransfers = async (
     { replacements: { depositId }, type: QueryTypes.SELECT },
   );
 
+export interface ActiveDepositPaymentRow extends DepositPaymentRow {
+  depositId: number;
+}
+
+export const listActiveDepositPayments = async (
+  depositIds: number[],
+): Promise<ActiveDepositPaymentRow[]> => {
+  if (depositIds.length === 0) {
+    return [];
+  }
+
+  return sequelize.query<ActiveDepositPaymentRow>(
+    `SELECT id, depositId, paymentCode, amount, method, status,
+            confirmedAt, rejectReason, createdAt
+       FROM payments
+      WHERE depositId IN (:depositIds)
+        AND status IN ('pending', 'awaiting_confirmation')
+      ORDER BY createdAt DESC, id DESC`,
+    { replacements: { depositIds }, type: QueryTypes.SELECT },
+  );
+};
+
 export const listDepositPayments = async (depositId: number): Promise<DepositPaymentRow[]> =>
   sequelize.query<DepositPaymentRow>(
     `SELECT id, paymentCode, amount, method, status,

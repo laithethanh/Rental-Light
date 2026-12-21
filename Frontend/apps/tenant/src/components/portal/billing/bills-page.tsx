@@ -158,7 +158,7 @@ export function BillsPage() {
           <span>
             {query.data === undefined
               ? "Đang tải…"
-              : `${items.length}${query.hasNextPage ? "+" : ""} hóa đơn`}
+              : `Đã hiển thị ${items.length} hóa đơn${query.hasNextPage ? " · còn nữa, bấm “Tải thêm” bên dưới" : ""}`}
           </span>
           {items.length > 0 && (
             <span className="inline-flex items-center gap-1.5">
@@ -324,7 +324,10 @@ function BillCard({
   onToggleSelect: () => void;
 }) {
   const { user } = useSession();
-  const remaining = remainingOf(bill.totalAmount, bill.paidAmount);
+  const isVoid = bill.status === "canceled" || bill.status === "draft";
+  const remaining = isVoid
+    ? new Decimal(0)
+    : remainingOf(bill.totalAmount, bill.paidAmount);
   const payable = isPayable(bill, user?.id);
   const isOverdue = bill.status === "overdue";
 
@@ -375,23 +378,25 @@ function BillCard({
 
             <div className="mt-3 flex flex-wrap items-end gap-x-6 gap-y-2">
               <div>
-                <p className="text-xs text-muted-foreground">Tổng cộng</p>
+                <p className="text-xs text-muted-foreground">Tổng phải trả</p>
                 <Money
                   value={bill.totalAmount}
                   className="text-base font-extrabold text-foreground"
                 />
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Còn nợ</p>
-                <Money
-                  value={remaining.toFixed(2)}
-                  className={
-                    remaining.greaterThan(0)
-                      ? "text-base font-bold text-status-yellow-fg"
-                      : "text-base font-bold text-status-green-fg"
-                  }
-                />
-              </div>
+              {!isVoid && (
+                <div>
+                  <p className="text-xs text-muted-foreground">Còn nợ</p>
+                  <Money
+                    value={remaining.toFixed(2)}
+                    className={
+                      remaining.greaterThan(0)
+                        ? "text-base font-bold text-status-yellow-fg"
+                        : "text-base font-bold text-status-green-fg"
+                    }
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>

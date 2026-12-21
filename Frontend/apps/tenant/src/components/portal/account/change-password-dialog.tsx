@@ -341,7 +341,7 @@ export function ChangePasswordDialog({ onClose }: ChangePasswordDialogProps) {
 
             <div className="flex justify-end gap-2 pt-1">
               <Dialog.Close render={<Button variant="outline" type="button" disabled={submitting} />}>
-                Hủy
+                Huỷ
               </Dialog.Close>
               <Button type="submit" disabled={submitting}>
                 {submitting && <Loader2 className="size-4 animate-spin" aria-hidden />}

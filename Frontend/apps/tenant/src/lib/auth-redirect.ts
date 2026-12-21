@@ -83,7 +83,7 @@ export function nextIntentMessage(next: string): string {
   }
 
   if (next.startsWith("/dang-tin")) {
-    return "Đăng nhập để đăng tin cho thuê.";
+    return "Bạn muốn cho thuê? Đăng nhập để đăng tin cho thuê.";
   }
 
   if (next.startsWith("/tai-khoan")) {

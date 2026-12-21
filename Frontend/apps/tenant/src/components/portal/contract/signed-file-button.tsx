@@ -2,7 +2,7 @@
 
 import { FileDown, Image as ImageIcon, Loader2 } from "lucide-react";
 import { useState, type ComponentProps } from "react";
-import { getActionErrorMessage } from "@/lib/errors";
+import { getActionErrorMessage, toApiError } from "@/lib/errors";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { fileApi } from "@/lib/api-domains";
@@ -14,6 +14,7 @@ interface SignedFileButtonProps {
   size?: ComponentProps<typeof Button>["size"];
   className?: string;
   kind?: "file" | "image";
+  notFoundMessage?: string;
 }
 
 export function SignedFileButton({
@@ -23,6 +24,7 @@ export function SignedFileButton({
   size = "default",
   className,
   kind = "file",
+  notFoundMessage,
 }: SignedFileButtonProps) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
@@ -34,13 +36,16 @@ export function SignedFileButton({
       const file = await fileApi.getSignedUrl(mediaId);
       window.open(file.url, "_blank", "noopener,noreferrer");
     } catch (error) {
+      const apiError = toApiError(error);
+      const description =
+        apiError.status === 404
+          ? (notFoundMessage ??
+            "Tệp chưa được tải lên hoặc không còn tồn tại. Vui lòng liên hệ chủ trọ.")
+          : getActionErrorMessage(error, "Không thể mở tệp", "tệp");
+
       toast({
-        title: "Không tải được tệp",
-        description: getActionErrorMessage(
-          error,
-          "Không thể mở tệp",
-          "tệp",
-        ),
+        title: apiError.status === 404 ? "Chưa có tệp" : "Không tải được tệp",
+        description,
         variant: "error",
       });
     } finally {

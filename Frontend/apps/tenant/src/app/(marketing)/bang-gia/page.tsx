@@ -3,20 +3,18 @@ import Link from "next/link";
 import { BadgeCheck, Crown, Info, Sparkles } from "lucide-react";
 import { getListingPackages } from "@/lib/listing-data";
 import { getCategoryIcon } from "@/lib/listing-category-icons";
+import { formatMoney } from "@/lib/format";
 import { LISTING_CATEGORY_META } from "@/lib/listing-categories";
 import { cn } from "@/lib/utils";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
 export const metadata: Metadata = {
-  title: "Bảng giá đăng tin cho thuê | NhaTro",
+  title: "Bảng giá đăng tin cho thuê · Rental Light",
   description:
     "Bảng giá đăng tin phòng trọ, căn hộ, nhà nguyên căn. Mỗi loại tin có màu nhận diện riêng, gói tin thường và tin VIP, thời hạn linh hoạt, đã bao gồm VAT.",
   alternates: { canonical: `${SITE_URL}/bang-gia` },
 };
-
-const formatVnd = (value: number): string =>
-  `${Math.round(value).toLocaleString("vi-VN")} đ`;
 
 export default async function PricingPage() {
   let catalog: Awaited<ReturnType<typeof getListingPackages>> | null = null;
@@ -200,7 +198,7 @@ export default async function PricingPage() {
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-bold text-foreground">
-                      {formatVnd(Number(item.price))}
+                      {formatMoney(item.price)}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
                       +{vatPercent}% VAT
@@ -244,7 +242,7 @@ export default async function PricingPage() {
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-bold text-foreground">
-                      {formatVnd(Number(item.price))}
+                      {formatMoney(item.price)}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
                       +{vatPercent}% VAT

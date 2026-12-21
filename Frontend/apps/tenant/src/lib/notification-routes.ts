@@ -33,6 +33,10 @@ function routeFor(key: string, id: number | null): string | null {
       return "/tai-khoan/tra-phong";
     case "contact_verification":
       return "/tai-khoan/cai-dat#ho-so";
+    case "security":
+    case "security_alert":
+    case "session":
+      return "/tai-khoan/cai-dat#bao-mat";
     default:
       return null;
   }

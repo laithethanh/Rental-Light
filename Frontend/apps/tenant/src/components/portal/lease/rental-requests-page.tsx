@@ -64,9 +64,31 @@ const toStatus = (value: string): RentalRequestStatus | undefined =>
 const canCancelRequest = (status: RentalRequestStatus): boolean =>
   status === "pending" || status === "confirmed" || status === "viewed";
 
+const isDepositStage = (status: RentalRequestStatus): boolean =>
+  status === "confirmed" || status === "viewed";
+
+const depositBlockedReason = (request: RentalRequest): string | null => {
+  if (!isDepositStage(request.status)) {
+    return null;
+  }
+
+  if (!request.allowDirectPayment) {
+    return "Chủ trọ đang tắt đặt cọc trực tuyến cho nhà này. Vui lòng liên hệ chủ trọ để được hướng dẫn giữ phòng.";
+  }
+
+  if (request.room.status === "partially_rented") {
+    return "Phòng đang ở ghép nên chưa thể đặt cọc trực tuyến. Hãy đặt lịch xem để chủ trọ thêm bạn vào hợp đồng hiện có.";
+  }
+
+  if (request.room.status !== "available") {
+    return "Phòng hiện không còn trống để đặt cọc trực tuyến. Vui lòng liên hệ chủ trọ để được hướng dẫn.";
+  }
+
+  return null;
+};
+
 const canDepositRequest = (request: RentalRequest): boolean =>
-  (request.status === "confirmed" || request.status === "viewed") &&
-  request.allowDirectPayment;
+  depositBlockedReason(request) === null && isDepositStage(request.status);
 
 export function RentalRequestsPage() {
   const [statusValue, setStatusValue] = useState("");
@@ -78,6 +100,9 @@ export function RentalRequestsPage() {
   const createDeposit = useCreateDeposit();
   const [detail, setDetail] = useState<RentalRequest | null>(null);
   const [cancelTarget, setCancelTarget] = useState<RentalRequest | null>(null);
+  const [depositTarget, setDepositTarget] = useState<RentalRequest | null>(
+    null,
+  );
 
   const items = useMemo(
     () => query.data?.pages.flatMap((page) => page.items) ?? [],
@@ -123,6 +148,7 @@ export function RentalRequestsPage() {
           "Tiếp tục thanh toán tiền cọc để chủ trọ xác nhận giữ phòng cho bạn.",
         variant: "success",
       });
+      setDepositTarget(null);
       setDetail(null);
       router.push("/tai-khoan/coc");
     } catch (error) {
@@ -149,7 +175,7 @@ export function RentalRequestsPage() {
         <p className="text-sm text-muted-foreground">
           {query.data === undefined
             ? "Đang tải…"
-            : `${items.length}${query.hasNextPage ? "+" : ""} yêu cầu`}
+            : `Đã hiển thị ${items.length} yêu cầu${query.hasNextPage ? " · còn nữa, bấm “Tải thêm” bên dưới" : ""}`}
         </p>
         <StatusFilter
           id="rental-request-status"
@@ -201,9 +227,7 @@ export function RentalRequestsPage() {
                 request={request}
                 onOpen={() => setDetail(request)}
                 onCancel={() => setCancelTarget(request)}
-                onDeposit={() => {
-                  void handleDeposit(request);
-                }}
+                onDeposit={() => setDepositTarget(request)}
                 depositLoading={createDeposit.isPending}
               />
             ))}
@@ -224,12 +248,33 @@ export function RentalRequestsPage() {
           request={detail}
           onClose={() => setDetail(null)}
           onRequestCancel={(request) => setCancelTarget(request)}
-          onDeposit={() => {
-            void handleDeposit(detail);
-          }}
+          onDeposit={() => setDepositTarget(detail)}
           depositLoading={createDeposit.isPending}
         />
       )}
+
+      <ConfirmDialog
+        open={depositTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDepositTarget(null);
+          }
+        }}
+        title="Đặt cọc giữ phòng?"
+        description={
+          depositTarget === null
+            ? ""
+            : `Bạn sắp đặt cọc ${formatMoney(depositTarget.room.depositAmount)} cho phòng ${depositTarget.room.roomNumber} — ${depositTarget.room.house.name}. Sau khi tạo, bạn cần thanh toán trong thời hạn giữ phòng.`
+        }
+        confirmLabel="Đặt cọc"
+        cancelLabel="Xem lại"
+        loading={createDeposit.isPending}
+        onConfirm={() => {
+          if (depositTarget !== null) {
+            void handleDeposit(depositTarget);
+          }
+        }}
+      />
 
       <ConfirmDialog
         open={cancelTarget !== null}
@@ -265,6 +310,8 @@ function RentalRequestCard({
   onDeposit: () => void;
   depositLoading: boolean;
 }) {
+  const blockedReason = depositBlockedReason(request);
+
   return (
     <li>
       <article className="rounded-2xl border border-border bg-surface-raised p-4 shadow-card transition-shadow hover:shadow-pop sm:p-5">
@@ -308,6 +355,12 @@ function RentalRequestCard({
             )}
           </div>
         </div>
+
+        {blockedReason !== null && (
+          <p className="mt-3 rounded-lg border border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+            {blockedReason}
+          </p>
+        )}
 
         <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
           <Button variant="outline" size="lg" className="h-9" onClick={onOpen}>
@@ -482,7 +535,10 @@ function RentalRequestDetailDialog({
                   : formatDate(request.expectedMoveInDate)
               }
             />
-            <InfoRow label="Giá thuê" value={formatMoney(request.room.priceRoom)} />
+            <InfoRow
+              label="Giá thuê"
+              value={formatMoney(request.room.priceRoom, { unit: "tháng" })}
+            />
             <InfoRow label="Địa chỉ" value={request.room.house.address} />
           </div>
 
@@ -502,13 +558,11 @@ function RentalRequestDetailDialog({
             <Timeline items={buildTimeline(request)} />
           </div>
 
-          {(request.status === "confirmed" || request.status === "viewed") &&
-            !request.allowDirectPayment && (
-              <p className="mt-4 rounded-xl border border-border bg-muted/60 px-3.5 py-3 text-xs text-muted-foreground">
-                Chủ trọ đang tắt đặt cọc trực tuyến cho nhà này. Vui lòng liên hệ
-                chủ trọ để được hướng dẫn giữ phòng.
-              </p>
-            )}
+          {depositBlockedReason(request) !== null && (
+            <p className="mt-4 rounded-xl border border-border bg-muted/60 px-3.5 py-3 text-xs text-muted-foreground">
+              {depositBlockedReason(request)}
+            </p>
+          )}
 
           {canDepositRequest(request) && (
             <Button
