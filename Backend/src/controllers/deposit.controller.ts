@@ -24,6 +24,9 @@ const requireAuth = (req: Request) => {
 
 const numberParam = (req: Request, name: string): number => Number(req.params[name]);
 
+const idempotencyKeyOf = (req: Request): string =>
+  req.header('Idempotency-Key') ?? '';
+
 export const createRoomDeposit = async (req: Request, res: Response): Promise<void> => {
   const auth = requireAuth(req);
   const body = req.body as z.infer<typeof createRoomDepositSchema>;
@@ -110,14 +113,22 @@ export const createRefundTransfer = async (
 ): Promise<void> => {
   const auth = requireAuth(req);
   const body = req.body as z.infer<typeof createRefundTransferSchema>;
-  const transfer = await depositService.createRefundTransfer(
+  const result = await depositService.createRefundTransfer(
     auth.userId,
     numberParam(req, 'depositId'),
     body,
+    idempotencyKeyOf(req),
     getRequestContext(req),
   );
 
-  ApiResponse.success(res, { transfer }, 'Đã ghi nhận lệnh hoàn cọc.', 201);
+  ApiResponse.success(
+    res,
+    { transfer: result.transfer, replayed: result.replayed },
+    result.replayed
+      ? 'Yêu cầu đã được xử lý trước đó.'
+      : 'Đã ghi nhận lệnh hoàn cọc.',
+    result.replayed ? 200 : 201,
+  );
 };
 
 export const updateRefundTransfer = async (

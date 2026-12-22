@@ -410,6 +410,7 @@ describe('Deposit hold and direct payment API', () => {
     const first = await landlord.agent
       .post(`/api/deposits/${depositId}/refund-transfers`)
       .set('Authorization', bearer(landlord.accessToken))
+      .set('Idempotency-Key', `refund-a-${nextSequence()}`)
       .send({
         amount: '800.00',
         transferMethod: 'bank_transfer',
@@ -420,6 +421,7 @@ describe('Deposit hold and direct payment API', () => {
     const blocked = await landlord.agent
       .post(`/api/deposits/${depositId}/refund-transfers`)
       .set('Authorization', bearer(landlord.accessToken))
+      .set('Idempotency-Key', `refund-b-${nextSequence()}`)
       .send({
         amount: '800.00',
         transferMethod: 'bank_transfer',
@@ -441,6 +443,7 @@ describe('Deposit hold and direct payment API', () => {
     const rest = await landlord.agent
       .post(`/api/deposits/${depositId}/refund-transfers`)
       .set('Authorization', bearer(landlord.accessToken))
+      .set('Idempotency-Key', `refund-c-${nextSequence()}`)
       .send({
         amount: '200.00',
         transferMethod: 'bank_transfer',
@@ -472,6 +475,7 @@ describe('Deposit hold and direct payment API', () => {
     const created = await landlord.agent
       .post(`/api/deposits/${depositId}/refund-transfers`)
       .set('Authorization', bearer(landlord.accessToken))
+      .set('Idempotency-Key', `refund-fail-${nextSequence()}`)
       .send({
         amount: '400.00',
         transferMethod: 'bank_transfer',
@@ -522,6 +526,7 @@ describe('Deposit hold and direct payment API', () => {
     const transfer = await landlord.agent
       .post(`/api/deposits/${depositId}/refund-transfers`)
       .set('Authorization', bearer(landlord.accessToken))
+      .set('Idempotency-Key', `refund-full-${nextSequence()}`)
       .send({
         amount: '1000.00',
         transferMethod: 'bank_transfer',
@@ -554,6 +559,7 @@ describe('Deposit hold and direct payment API', () => {
     const partial = await landlord.agent
       .post(`/api/deposits/${depositId}/refund-transfers`)
       .set('Authorization', bearer(landlord.accessToken))
+      .set('Idempotency-Key', `refund-part-${nextSequence()}`)
       .send({
         amount: '800.00',
         transferMethod: 'bank_transfer',
@@ -747,5 +753,185 @@ describe('Deposit hold and direct payment API', () => {
 
     expect(heldDetail.body.data.deposit.status).toBe('held');
     expect(heldDetail.body.data.deposit.paymentInstruction).toBeNull();
+  });
+
+  it('requires an Idempotency-Key when creating a refund transfer', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const roomId = await createRoom(sequelize, houseId);
+    const depositId = await createDeposit(
+      sequelize,
+      { userId: tenant.userId, roomId },
+      { amount: '1000.00', status: 'held' },
+    );
+
+    const denied = await landlord.agent
+      .post(`/api/deposits/${depositId}/refund-transfers`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .send({
+        amount: '400.00',
+        transferMethod: 'bank_transfer',
+      })
+      .expect(400);
+
+    expect(denied.body.code).toBe('IDEMPOTENCY_KEY_REQUIRED');
+    expect(
+      await countRows(
+        'SELECT COUNT(*) AS total FROM deposit_refund_transfers WHERE depositId = ?',
+        [depositId],
+      ),
+    ).toBe(0);
+  });
+
+  it('replays a refund transfer for a repeated idempotency key without side effects', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const roomId = await createRoom(sequelize, houseId);
+    const depositId = await createDeposit(
+      sequelize,
+      { userId: tenant.userId, roomId },
+      { amount: '1000.00', status: 'held' },
+    );
+    const idempotencyKey = `refund-replay-${nextSequence()}`;
+    const payload = {
+      amount: '400.00',
+      transferMethod: 'bank_transfer',
+      transferCode: `TRF-REPLAY-${nextSequence()}`,
+    };
+
+    const first = await landlord.agent
+      .post(`/api/deposits/${depositId}/refund-transfers`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .set('Idempotency-Key', idempotencyKey)
+      .send(payload)
+      .expect(201);
+
+    expect(first.body.data.replayed).toBe(false);
+
+    const replay = await landlord.agent
+      .post(`/api/deposits/${depositId}/refund-transfers`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .set('Idempotency-Key', idempotencyKey)
+      .send(payload)
+      .expect(200);
+
+    expect(replay.body.data.replayed).toBe(true);
+    expect(replay.body.data.transfer.id).toBe(first.body.data.transfer.id);
+    expect(
+      await countRows(
+        'SELECT COUNT(*) AS total FROM deposit_refund_transfers WHERE depositId = ?',
+        [depositId],
+      ),
+    ).toBe(1);
+    expect(
+      await countRows(
+        `SELECT COUNT(*) AS total FROM activity_logs
+          WHERE actionType = 'deposit.refund_transfer.create' AND entityType = 'deposit_refund_transfer'`,
+        [],
+      ),
+    ).toBe(1);
+    expect(
+      await countRows(
+        `SELECT COUNT(*) AS total FROM notifications
+          WHERE relatedType = 'deposit' AND relatedId = ?`,
+        [depositId],
+      ),
+    ).toBe(1);
+  });
+
+  it('rejects reusing a refund transfer idempotency key for a different request', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const roomId = await createRoom(sequelize, houseId);
+    const depositId = await createDeposit(
+      sequelize,
+      { userId: tenant.userId, roomId },
+      { amount: '1000.00', status: 'held' },
+    );
+    const idempotencyKey = `refund-reuse-${nextSequence()}`;
+    const payload = {
+      amount: '300.00',
+      transferMethod: 'bank_transfer',
+      transferCode: `TRF-REUSE-${nextSequence()}`,
+    };
+
+    await landlord.agent
+      .post(`/api/deposits/${depositId}/refund-transfers`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .set('Idempotency-Key', idempotencyKey)
+      .send(payload)
+      .expect(201);
+
+    const differentPayload = await landlord.agent
+      .post(`/api/deposits/${depositId}/refund-transfers`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .set('Idempotency-Key', idempotencyKey)
+      .send({ ...payload, amount: '200.00' })
+      .expect(422);
+
+    expect(differentPayload.body.code).toBe('IDEMPOTENCY_KEY_REUSED');
+
+    const secondRoomId = await createRoom(sequelize, houseId);
+    const secondDepositId = await createDeposit(
+      sequelize,
+      { userId: tenant.userId, roomId: secondRoomId },
+      { amount: '1000.00', status: 'held' },
+    );
+
+    const differentDeposit = await landlord.agent
+      .post(`/api/deposits/${secondDepositId}/refund-transfers`)
+      .set('Authorization', bearer(landlord.accessToken))
+      .set('Idempotency-Key', idempotencyKey)
+      .send(payload)
+      .expect(422);
+
+    expect(differentDeposit.body.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    expect(
+      await countRows(
+        'SELECT COUNT(*) AS total FROM deposit_refund_transfers WHERE depositId IN (?, ?)',
+        [depositId, secondDepositId],
+      ),
+    ).toBe(1);
+  });
+
+  it('deduplicates concurrent refund transfer requests with the same idempotency key', async () => {
+    const landlord = await makeAccount('landlord');
+    const tenant = await makeAccount('tenant');
+    const houseId = await createHouse(sequelize, landlord.userId);
+    const roomId = await createRoom(sequelize, houseId);
+    const depositId = await createDeposit(
+      sequelize,
+      { userId: tenant.userId, roomId },
+      { amount: '1000.00', status: 'held' },
+    );
+    const idempotencyKey = `refund-race-${nextSequence()}`;
+    const payload = {
+      amount: '500.00',
+      transferMethod: 'bank_transfer',
+      transferCode: `TRF-RACE-${nextSequence()}`,
+    };
+
+    const send = () =>
+      landlord.agent
+        .post(`/api/deposits/${depositId}/refund-transfers`)
+        .set('Authorization', bearer(landlord.accessToken))
+        .set('Idempotency-Key', idempotencyKey)
+        .send(payload);
+
+    const [first, second] = await Promise.all([send(), send()]);
+
+    expect([first.status, second.status].sort((a, b) => a - b)).toEqual([200, 201]);
+    expect(second.body.data.transfer.id ?? first.body.data.transfer.id).toBe(
+      first.body.data.transfer.id,
+    );
+    expect(
+      await countRows(
+        'SELECT COUNT(*) AS total FROM deposit_refund_transfers WHERE depositId = ?',
+        [depositId],
+      ),
+    ).toBe(1);
   });
 });

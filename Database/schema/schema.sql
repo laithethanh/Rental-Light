@@ -741,6 +741,7 @@ CREATE TABLE deposit_refund_transfers (
     transferCode    VARCHAR(100) NULL COMMENT 'Mã giao dịch ngân hàng / nội dung chuyển khoản',
     receiverAccount VARCHAR(100) NULL COMMENT 'TK nhận hoàn cọc (của người thuê)',
     status          ENUM('pending','success','failed','canceled') NOT NULL DEFAULT 'pending',
+    idempotencyKey  VARCHAR(64) NULL,
     confirmedBy     BIGINT UNSIGNED NULL,
     confirmedAt     DATETIME NULL,
     note            VARCHAR(255) NULL,
@@ -751,6 +752,7 @@ CREATE TABLE deposit_refund_transfers (
     FOREIGN KEY (depositId) REFERENCES deposits(id) ON DELETE RESTRICT,
     FOREIGN KEY (confirmedBy) REFERENCES users(id) ON DELETE SET NULL,
     UNIQUE KEY uq_refund_transfer_method_code (transferMethod, transferCode),
+    UNIQUE KEY uq_refund_transfer_idempotency (idempotencyKey),
     KEY idx_refund_transfer_deposit (depositId, createdAt)
 ) ENGINE=InnoDB COMMENT 'Nguồn sự thật duy nhất cho tiền hoàn cọc thực tế. deposits.refundAmount phải được tính từ SUM(amount WHERE status=\'success\') của bảng này.';
 

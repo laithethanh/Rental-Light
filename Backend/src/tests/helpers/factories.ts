@@ -459,6 +459,7 @@ export interface RefundTransferOverrides {
   amount?: string;
   transferMethod?: 'cash' | 'bank_transfer';
   transferCode?: string | null;
+  idempotencyKey?: string | null;
   status?: 'pending' | 'success' | 'failed' | 'canceled';
   confirmedAt?: Date | null;
 }
@@ -476,6 +477,7 @@ export const createRefundTransfer = async (
     amount: overrides.amount ?? '1000000.00',
     transferMethod: overrides.transferMethod ?? 'bank_transfer',
     transferCode: overrides.transferCode === undefined ? `TRF-${n}` : overrides.transferCode,
+    idempotencyKey: overrides.idempotencyKey === undefined ? null : overrides.idempotencyKey,
     status,
     confirmedAt:
       overrides.confirmedAt === undefined

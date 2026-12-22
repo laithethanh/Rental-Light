@@ -447,6 +447,7 @@ export interface DepositRefundTransferAttributes extends Timestamps {
   transferCode: string | null;
   receiverAccount: string | null;
   status: RefundTransferStatus;
+  idempotencyKey: string | null;
   confirmedBy: number | null;
   confirmedAt: Date | null;
   note: string | null;
@@ -454,7 +455,7 @@ export interface DepositRefundTransferAttributes extends Timestamps {
 
 export type DepositRefundTransferCreationAttributes = CreationOf<
   DepositRefundTransferAttributes,
-  'id' | 'transferMethod' | 'status' | 'createdAt' | 'updatedAt'
+  'id' | 'transferMethod' | 'status' | 'idempotencyKey' | 'createdAt' | 'updatedAt'
 >;
 
 export const DepositRefundTransfer = defineModel<
@@ -479,6 +480,7 @@ export const DepositRefundTransfer = defineModel<
       allowNull: false,
       defaultValue: 'pending',
     },
+    idempotencyKey: { type: DataTypes.STRING(64), allowNull: true, unique: true },
     confirmedBy: { type: DataTypes.BIGINT.UNSIGNED, allowNull: true },
     confirmedAt: { type: DataTypes.DATE, allowNull: true },
     note: { type: DataTypes.STRING(255), allowNull: true },

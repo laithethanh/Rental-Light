@@ -637,6 +637,26 @@ describe('deposit_refund_transfers constraints', () => {
       createRefundTransfer(sequelize, deposit, { transferCode }),
     );
   });
+
+  it('rejects a duplicate idempotency key', async () => {
+    const deposit = await createHeldDeposit();
+    const idempotencyKey = 'refund-transfer-idem-001';
+    await createRefundTransfer(sequelize, deposit, { idempotencyKey });
+
+    await expectDuplicateEntry(() =>
+      createRefundTransfer(sequelize, deposit, { idempotencyKey }),
+    );
+  });
+
+  it('allows multiple refund transfers without an idempotency key', async () => {
+    const deposit = await createHeldDeposit();
+
+    const first = await createRefundTransfer(sequelize, deposit, { status: 'failed' });
+    const second = await createRefundTransfer(sequelize, deposit, { status: 'canceled' });
+
+    expect(first).toBeGreaterThan(0);
+    expect(second).toBeGreaterThan(first);
+  });
 });
 
 describe('bills constraints', () => {

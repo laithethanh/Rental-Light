@@ -713,6 +713,7 @@ Table deposit_refund_transfers {
   transferCode varchar(100) [note: 'Mã giao dịch ngân hàng / nội dung chuyển khoản']
   receiverAccount varchar(100) [note: 'TK nhận hoàn cọc (của người thuê)']
   status enum('pending','success','failed','canceled') [not null, default: 'pending']
+  idempotencyKey varchar(64)
   confirmedBy "bigint unsigned"
   confirmedAt datetime
   note varchar(255)
@@ -721,6 +722,7 @@ Table deposit_refund_transfers {
 
   indexes {
     (transferMethod, transferCode) [unique, name: 'uq_refund_transfer_method_code']
+    (idempotencyKey) [unique, name: 'uq_refund_transfer_idempotency']
     (depositId, createdAt) [name: 'idx_refund_transfer_deposit']
   }
 

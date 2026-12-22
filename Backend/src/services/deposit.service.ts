@@ -35,6 +35,7 @@ import { generateBusinessCode } from '../utils/businessCode';
 import { formatMoney, formatVnd, isPositiveMoneyString, toMoney } from '../utils/money';
 import { normalizeVietnamesePhone } from '../utils/phone';
 import { mapUniqueConstraintError } from '../utils/sequelizeErrors';
+import { normalizeIdempotencyKey } from '../utils/idempotency';
 import { withTransactionRetry } from '../utils/transaction';
 import { buildVietQrImageUrl } from '../utils/vietqr';
 import { logger } from '../utils/logger';
@@ -911,48 +912,96 @@ export const forfeitDeposit = async (
   return getDepositDetail(depositId);
 };
 
+const serializeRefundTransfer = (transfer: RefundTransferInstance) => {
+  const plain = transfer.get({ plain: true });
+
+  return {
+    id: plain.id,
+    depositId: plain.depositId,
+    amount: formatMoney(plain.amount),
+    transferMethod: plain.transferMethod,
+    transferCode: plain.transferCode,
+    receiverAccount: plain.receiverAccount,
+    status: plain.status,
+    confirmedBy: plain.confirmedBy,
+    confirmedAt: plain.confirmedAt,
+    note: plain.note,
+    createdAt: plain.createdAt,
+    updatedAt: plain.updatedAt,
+  };
+};
+
+const replayRefundTransfer = (
+  existing: RefundTransferInstance,
+  depositId: number,
+  input: CreateRefundTransferInput,
+) => {
+  const samePayload =
+    existing.depositId === depositId &&
+    toMoney(existing.amount).equals(toMoney(input.amount)) &&
+    existing.transferMethod === input.transferMethod &&
+    (existing.transferCode ?? null) === (input.transferCode ?? null) &&
+    (existing.receiverAccount ?? null) === (input.receiverAccount ?? null) &&
+    (existing.note ?? null) === (input.note ?? null);
+
+  if (!samePayload) {
+    throw appError('IDEMPOTENCY_KEY_REUSED');
+  }
+
+  return { transfer: serializeRefundTransfer(existing), replayed: true };
+};
+
 export const createRefundTransfer = async (
   actorId: number,
   depositId: number,
   input: CreateRefundTransferInput,
+  rawIdempotencyKey: string,
   context: RequestContext,
 ) => {
-  const transferId = await withTransactionRetry(async (transaction) => {
-    const deposit = (await Deposit.findByPk(depositId, {
-      transaction,
-      lock: Transaction.LOCK.UPDATE,
-    })) as DepositInstance | null;
+  const idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
 
-    if (deposit === null) {
-      throw appError('DEPOSIT_NOT_FOUND');
-    }
+  const existing = (await DepositRefundTransfer.findOne({
+    where: { idempotencyKey },
+  })) as RefundTransferInstance | null;
 
-    if (!REFUNDABLE_STATUSES.includes(deposit.status as (typeof REFUNDABLE_STATUSES)[number])) {
-      throw appError('DEPOSIT_INVALID_STATE');
-    }
+  if (existing !== null) {
+    return replayRefundTransfer(existing, depositId, input);
+  }
 
-    const pending = (await DepositRefundTransfer.sum('amount', {
-      where: {
-        depositId,
-        status: { [Op.in]: ['pending', 'success'] },
-      },
-      transaction,
-    })) as number | string | null;
-    const requested = toMoney(input.amount);
-    const total = toMoney(pending ?? 0).plus(requested).plus(
-      toMoney(deposit.forfeitedAmount),
-    );
+  try {
+    const transferId = await withTransactionRetry(async (transaction) => {
+      const deposit = (await Deposit.findByPk(depositId, {
+        transaction,
+        lock: Transaction.LOCK.UPDATE,
+      })) as DepositInstance | null;
 
-    if (total.greaterThan(toMoney(deposit.amount))) {
-      throw appError('DEPOSIT_REFUND_EXCEEDS_AMOUNT');
-    }
+      if (deposit === null) {
+        throw appError('DEPOSIT_NOT_FOUND');
+      }
 
-    const { room, house } = await loadRoomAndHouse(deposit.roomId, transaction);
+      if (!REFUNDABLE_STATUSES.includes(deposit.status as (typeof REFUNDABLE_STATUSES)[number])) {
+        throw appError('DEPOSIT_INVALID_STATE');
+      }
 
-    let transfer: RefundTransferInstance;
+      const pending = (await DepositRefundTransfer.sum('amount', {
+        where: {
+          depositId,
+          status: { [Op.in]: ['pending', 'success'] },
+        },
+        transaction,
+      })) as number | string | null;
+      const requested = toMoney(input.amount);
+      const total = toMoney(pending ?? 0).plus(requested).plus(
+        toMoney(deposit.forfeitedAmount),
+      );
 
-    try {
-      transfer = (await DepositRefundTransfer.create(
+      if (total.greaterThan(toMoney(deposit.amount))) {
+        throw appError('DEPOSIT_REFUND_EXCEEDS_AMOUNT');
+      }
+
+      const { room, house } = await loadRoomAndHouse(deposit.roomId, transaction);
+
+      const transfer = (await DepositRefundTransfer.create(
         {
           depositId,
           amount: requested.toFixed(2),
@@ -960,64 +1009,71 @@ export const createRefundTransfer = async (
           transferCode: input.transferCode ?? null,
           receiverAccount: input.receiverAccount ?? null,
           status: 'pending',
+          idempotencyKey,
           confirmedBy: null,
           confirmedAt: null,
           note: input.note ?? null,
         },
         { transaction },
       )) as RefundTransferInstance;
-    } catch (error) {
-      if (error instanceof UniqueConstraintError) {
-        throw mapUniqueConstraintError(error);
-      }
-      throw error;
+
+      await notify(
+        deposit.userId,
+        'deposit',
+        'Có lệnh hoàn cọc',
+        `Chủ trọ đã ghi nhận hoàn ${requested.toFixed(2)} cho cọc giữ phòng ` +
+          `${room.roomNumber} tại ${house.name}.`,
+        'deposit',
+        deposit.id,
+        ['in_app'],
+        { transaction },
+      );
+
+      await recordActivity(
+        {
+          userId: actorId,
+          actionType: 'deposit.refund_transfer.create',
+          entityType: 'deposit_refund_transfer',
+          entityId: transfer.id,
+          description: `Ghi nhận hoàn cọc ${requested.toFixed(2)} cho phòng ${room.roomNumber}.`,
+          newData: {
+            depositId,
+            amount: requested.toFixed(2),
+            transferMethod: input.transferMethod,
+            transferCode: input.transferCode ?? null,
+          },
+          context,
+        },
+        { transaction },
+      );
+
+      return transfer.id;
+    });
+
+    const transfer = (await DepositRefundTransfer.findByPk(transferId)) as
+      | RefundTransferInstance
+      | null;
+
+    if (transfer === null) {
+      throw appError('REFUND_TRANSFER_NOT_FOUND');
     }
 
-    await notify(
-      deposit.userId,
-      'deposit',
-      'Có lệnh hoàn cọc',
-      `Chủ trọ đã ghi nhận hoàn ${requested.toFixed(2)} cho cọc giữ phòng ` +
-        `${room.roomNumber} tại ${house.name}.`,
-      'deposit',
-      deposit.id,
-      ['in_app'],
-      { transaction },
-    );
+    return { transfer: serializeRefundTransfer(transfer), replayed: false };
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) {
+      const replay = (await DepositRefundTransfer.findOne({
+        where: { idempotencyKey },
+      })) as RefundTransferInstance | null;
 
-    await recordActivity(
-      {
-        userId: actorId,
-        actionType: 'deposit.refund_transfer.create',
-        entityType: 'deposit_refund_transfer',
-        entityId: transfer.id,
-        description: `Ghi nhận hoàn cọc ${requested.toFixed(2)} cho phòng ${room.roomNumber}.`,
-        newData: {
-          depositId,
-          amount: requested.toFixed(2),
-          transferMethod: input.transferMethod,
-          transferCode: input.transferCode ?? null,
-        },
-        context,
-      },
-      { transaction },
-    );
+      if (replay !== null) {
+        return replayRefundTransfer(replay, depositId, input);
+      }
 
-    return transfer.id;
-  });
+      throw mapUniqueConstraintError(error);
+    }
 
-  const transfer = await DepositRefundTransfer.findByPk(transferId);
-
-  if (transfer === null) {
-    throw appError('REFUND_TRANSFER_NOT_FOUND');
+    throw error;
   }
-
-  const plain = transfer.get({ plain: true });
-
-  return {
-    ...plain,
-    amount: formatMoney(plain.amount),
-  };
 };
 
 export const updateRefundTransfer = async (

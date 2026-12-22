@@ -87,6 +87,10 @@ export const mapUniqueConstraintError = (error: UniqueConstraintError) => {
     return appError('PAYMENT_CODE_TAKEN');
   }
 
+  if (matches(compact, ['uqrefundtransferidempotency'])) {
+    return appError('IDEMPOTENCY_IN_PROGRESS');
+  }
+
   if (matches(compact, ['refundtransfer'])) {
     return appError('REFUND_TRANSFER_DUPLICATE');
   }
