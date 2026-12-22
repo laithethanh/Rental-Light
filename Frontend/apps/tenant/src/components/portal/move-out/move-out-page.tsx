@@ -52,6 +52,12 @@ const ACTIVE_STATUSES: MoveOutRequest["status"][] = ["pending", "approved"];
 const isActiveRequest = (request: MoveOutRequest): boolean =>
   ACTIVE_STATUSES.includes(request.status);
 
+const addDaysDateOnly = (value: string, days: number): string => {
+  const date = new Date(`${value}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
 function SectionPanel({
   id,
   title,
@@ -135,7 +141,11 @@ export function MoveOutPage({ initialContractId }: MoveOutPageProps) {
   const today = new Date().toLocaleDateString("en-CA");
   const contractStart =
     selectedContract !== null ? selectedContract.startDate.slice(0, 10) : today;
-  const minDate = contractStart > today ? contractStart : today;
+  const noticeDays = Math.max(0, selectedContract?.noticeDays ?? 30);
+  const earliestMoveOutDate = addDaysDateOnly(today, noticeDays);
+  const minDate =
+    contractStart > earliestMoveOutDate ? contractStart : earliestMoveOutDate;
+  const moveOutDateError = `Ngày trả phòng phải cách hôm nay ít nhất ${noticeDays} ngày báo trước (từ ${formatDate(earliestMoveOutDate)}).`;
 
   const handleSelect = (id: number) => {
     setSelectedId(id);
@@ -160,6 +170,8 @@ export function MoveOutPage({ initialContractId }: MoveOutPageProps) {
       next.date = "Ngày trả phòng không được trước hôm nay.";
     } else if (date < contractStart) {
       next.date = "Ngày trả phòng phải từ ngày bắt đầu hợp đồng trở đi.";
+    } else if (date < earliestMoveOutDate) {
+      next.date = moveOutDateError;
     }
 
     const parsed = createMoveOutRequestSchema.safeParse({
@@ -201,9 +213,7 @@ export function MoveOutPage({ initialContractId }: MoveOutPageProps) {
       const code = toApiError(error).code;
 
       if (code === "MOVE_OUT_DATE_INVALID") {
-        setErrors({
-          date: "Ngày trả phòng không hợp lệ. Chọn ngày từ hôm nay và từ ngày bắt đầu hợp đồng trở đi.",
-        });
+        setErrors({ date: moveOutDateError });
         return;
       }
 
@@ -469,8 +479,8 @@ export function MoveOutPage({ initialContractId }: MoveOutPageProps) {
                     className="flex items-center gap-1.5 text-xs text-muted-foreground"
                   >
                     <Clock className="size-3.5 shrink-0" aria-hidden />
-                    Nên báo trước ít nhất {selectedContract?.noticeDays ?? 30}{" "}
-                    ngày để chủ nhà sắp xếp.
+                    Phải báo trước ít nhất {noticeDays} ngày (từ{" "}
+                    {formatDate(earliestMoveOutDate)}).
                   </p>
                 )}
               </div>

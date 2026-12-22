@@ -32,7 +32,9 @@ export const enqueueNotificationDelivery = async (notification: {
   message: string | null;
   channels: NotificationChannel[];
 }): Promise<void> => {
-  const channels = notification.channels.filter((channel) => channel !== 'in_app');
+  const channels = notification.channels.filter(
+    (channel) => channel !== 'in_app' && channel !== 'push',
+  );
 
   if (channels.length === 0) {
     return;

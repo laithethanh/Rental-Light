@@ -1,4 +1,4 @@
-import { QueryTypes } from 'sequelize';
+﻿import { QueryTypes } from 'sequelize';
 import { sequelize, type DepositStatus } from '../models';
 
 export interface DepositCursor {
@@ -149,6 +149,65 @@ export const listDepositsForHouse = async (
     },
   );
 
+export interface DepositAdminListFilter {
+  status?: DepositStatus;
+  houseId?: number;
+  limit: number;
+  offset: number;
+}
+
+const adminDepositWhere = (
+  filter: DepositAdminListFilter,
+): { clause: string; replacements: Record<string, string | number> } => {
+  const conditions: string[] = [];
+  const replacements: Record<string, string | number> = {};
+
+  if (filter.status !== undefined) {
+    conditions.push('d.status = :status');
+    replacements.status = filter.status;
+  }
+  if (filter.houseId !== undefined) {
+    conditions.push('r.houseId = :houseId');
+    replacements.houseId = filter.houseId;
+  }
+
+  return {
+    clause: conditions.length === 0 ? '' : `WHERE ${conditions.join(' AND ')}`,
+    replacements,
+  };
+};
+
+export const listDepositsForAdmin = async (
+  filter: DepositAdminListFilter,
+): Promise<{ rows: DepositRow[]; total: number }> => {
+  const where = adminDepositWhere(filter);
+  const rows = await sequelize.query<DepositRow>(
+    `${detailSelect}
+      ${where.clause}
+      ORDER BY d.createdAt DESC, d.id DESC
+      LIMIT :limit OFFSET :offset`,
+    {
+      replacements: {
+        ...where.replacements,
+        limit: filter.limit,
+        offset: filter.offset,
+      },
+      type: QueryTypes.SELECT,
+    },
+  );
+
+  const [count] = await sequelize.query<{ total: number | string }>(
+    `SELECT COUNT(*) AS total
+       FROM deposits d
+       JOIN rooms r ON r.id = d.roomId AND r.deletedAt IS NULL
+       JOIN houses h ON h.id = r.houseId AND h.deletedAt IS NULL
+       ${where.clause}`,
+    { replacements: where.replacements, type: QueryTypes.SELECT },
+  );
+
+  return { rows, total: Number(count?.total ?? 0) };
+};
+
 export const countDepositsByStatusForHouse = async (
   houseId: number,
 ): Promise<Array<{ status: DepositStatus; count: number }>> =>
@@ -230,3 +289,4 @@ export const listDepositPayments = async (depositId: number): Promise<DepositPay
       ORDER BY createdAt DESC, id DESC`,
     { replacements: { depositId }, type: QueryTypes.SELECT },
   );
+

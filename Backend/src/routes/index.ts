@@ -1,5 +1,6 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import adminRoutes from './admin.routes';
+import adminOperationsRoutes from './adminOperations.routes';
 import adminPropertyRoutes from './adminProperty.routes';
 import authRoutes from './auth.routes';
 import billingRoutes from './billing.routes';
@@ -49,6 +50,8 @@ router.use(adminPropertyRoutes);
 router.use(settingsRoutes);
 router.use(supportRoutes);
 router.use(adminRoutes);
+router.use(adminOperationsRoutes);
 router.use('/health', healthRoutes);
 
 export default router;
+

@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+﻿import Decimal from 'decimal.js';
 import {
   Op,
   QueryTypes,
@@ -117,6 +117,26 @@ interface RentSegment {
   amount: Decimal;
 }
 
+const monthIndex = (year: number, month: number): number => year * 12 + (month - 1);
+
+const monthFromIndex = (index: number): { year: number; month: number } => ({
+  year: Math.floor(index / 12),
+  month: (index % 12) + 1,
+});
+
+const monthBounds = (
+  year: number,
+  month: number,
+): { periodStart: string; periodEnd: string } => ({
+  periodStart: `${year}-${pad(month)}-01`,
+  periodEnd: `${year}-${pad(month)}-${pad(daysInMonth(year, month))}`,
+});
+
+const dateOnlyMonthIndex = (value: string): number => {
+  const [year, month] = value.split('-').map(Number);
+  return monthIndex(year, month);
+};
+
 type ComputeResult =
   | { status: 'ok'; bill: ComputedBill }
   | { status: 'no_period' }
@@ -126,6 +146,7 @@ type ProcessResult =
   | { status: 'created'; bill: GeneratedBill }
   | { status: 'exists' }
   | { status: 'no_period' }
+  | { status: 'not_cycle_end' }
   | { status: 'missing'; missingServices: string[] };
 
 const BILLABLE_CONTRACT_STATUSES = new Set([
@@ -161,7 +182,7 @@ export interface GeneratedBill {
 export interface SkippedBill {
   contractId: number;
   roomNumber: string;
-  reason: 'exists' | 'no_period' | 'missing_meter_reading' | 'error';
+  reason: 'exists' | 'no_period' | 'not_cycle_end' | 'missing_meter_reading' | 'error';
   missingServices?: string[];
   message?: string;
 }
@@ -577,8 +598,6 @@ const processContract = async (
   contract: repository.ContractBillingRow,
   year: number,
   month: number,
-  periodStart: string,
-  periodEnd: string,
   transaction: import('sequelize').Transaction,
   persist: boolean,
 ): Promise<ProcessResult> => {
@@ -590,6 +609,7 @@ const processContract = async (
       'endDate',
       'terminatedAt',
       'monthlyRent',
+      'paymentCycle',
       'paymentDueDay',
     ],
     transaction,
@@ -601,6 +621,7 @@ const processContract = async (
     endDate: string | null;
     terminatedAt: Date | null;
     monthlyRent: string;
+    paymentCycle: number;
     paymentDueDay: number;
   } | null;
 
@@ -614,8 +635,31 @@ const processContract = async (
     endDate: locked.endDate,
     terminatedAt: locked.terminatedAt,
     monthlyRent: locked.monthlyRent,
+    paymentCycle: locked.paymentCycle,
     paymentDueDay: locked.paymentDueDay,
   };
+
+  const paymentCycle = Math.min(12, Math.max(1, Math.trunc(Number(locked.paymentCycle) || 1)));
+  const targetIndex = monthIndex(year, month);
+  const startIndex = dateOnlyMonthIndex(lockedContract.startDate);
+  if (targetIndex < startIndex) {
+    return { status: 'no_period' };
+  }
+
+  const contractEnd = contractEndDate(lockedContract);
+  const contractEndMonthIndex = contractEnd !== null ? dateOnlyMonthIndex(contractEnd) : null;
+  if (contractEndMonthIndex !== null && targetIndex > contractEndMonthIndex) {
+    return { status: 'no_period' };
+  }
+
+  const offset = targetIndex - startIndex;
+  const isNaturalCycleEnd = offset % paymentCycle === paymentCycle - 1;
+  const isFinalPartialCycleEnd =
+    contractEndMonthIndex !== null && targetIndex === contractEndMonthIndex;
+
+  if (!isNaturalCycleEnd && !isFinalPartialCycleEnd) {
+    return { status: 'not_cycle_end' };
+  }
 
   const existing = (await Bill.findOne({
     where: {
@@ -633,38 +677,95 @@ const processContract = async (
     return { status: 'exists' };
   }
 
-  const computed = await computeBill(
-    lockedContract,
-    year,
-    month,
-    periodStart,
-    periodEnd,
-    transaction,
-  );
+  const cycleStartIndex = startIndex + Math.floor(offset / paymentCycle) * paymentCycle;
+  const details: BillDetailDraft[] = [];
+  const usageIds: number[] = [];
+  const missingServices: string[] = [];
+  let periodStart = '';
+  let periodEnd = '';
+  let roomAmount = new Decimal(0);
+  let serviceAmount = new Decimal(0);
+  let otherAmount = new Decimal(0);
+  let discountAmount = new Decimal(0);
+  let lateFee = new Decimal(0);
 
-  if (computed.status === 'no_period') {
+  for (let index = cycleStartIndex; index <= targetIndex; index += 1) {
+    const current = monthFromIndex(index);
+    const bounds = monthBounds(current.year, current.month);
+    const computed = await computeBill(
+      lockedContract,
+      current.year,
+      current.month,
+      bounds.periodStart,
+      bounds.periodEnd,
+      transaction,
+    );
+
+    if (computed.status === 'no_period') {
+      continue;
+    }
+
+    if (computed.status === 'missing') {
+      missingServices.push(...computed.missingServices);
+      continue;
+    }
+
+    if (periodStart === '') {
+      periodStart = computed.bill.periodStart;
+    }
+    periodEnd = computed.bill.periodEnd;
+    details.push(...computed.bill.details);
+    for (const usageId of computed.bill.usageIds) {
+      if (!usageIds.includes(usageId)) {
+        usageIds.push(usageId);
+      }
+    }
+    roomAmount = roomAmount.plus(computed.bill.roomAmount);
+    serviceAmount = serviceAmount.plus(computed.bill.serviceAmount);
+    otherAmount = otherAmount.plus(computed.bill.otherAmount);
+    discountAmount = discountAmount.plus(computed.bill.discountAmount);
+    lateFee = lateFee.plus(computed.bill.lateFee);
+  }
+
+  if (missingServices.length > 0) {
+    return { status: 'missing', missingServices: [...new Set(missingServices)] };
+  }
+
+  if (periodStart === '') {
     return { status: 'no_period' };
   }
 
-  if (computed.status === 'missing') {
-    return { status: 'missing', missingServices: computed.missingServices };
-  }
+  const bill: ComputedBill = {
+    periodStart,
+    periodEnd,
+    dueDate: dueDateForPeriod(lockedContract.paymentDueDay, year, month),
+    roomAmount: round2(roomAmount),
+    serviceAmount: round2(serviceAmount),
+    otherAmount: round2(otherAmount),
+    discountAmount: round2(discountAmount),
+    lateFee: round2(lateFee),
+    totalAmount: round2(
+      roomAmount.plus(serviceAmount).plus(otherAmount).minus(discountAmount).plus(lateFee),
+    ),
+    details,
+    usageIds,
+  };
 
   if (!persist) {
-    return { status: 'created', bill: await summaryOf(lockedContract, computed.bill) };
+    return { status: 'created', bill: await summaryOf(lockedContract, bill) };
   }
 
   const sequenceNumber =
     (await repository.maxBillSequence(
       lockedContract.contractId,
       'monthly',
-      computed.bill.periodStart,
+      bill.periodStart,
     )) + 1;
   const created = await insertBill(
     lockedContract,
     year,
     month,
-    computed.bill,
+    bill,
     sequenceNumber,
     transaction,
   );
@@ -672,7 +773,7 @@ const processContract = async (
   return {
     status: 'created',
     bill: {
-      ...(await summaryOf(lockedContract, computed.bill)),
+      ...(await summaryOf(lockedContract, bill)),
       billId: created.id,
       billCode: created.billCode,
     },
@@ -716,8 +817,6 @@ export const generateMonthlyBills = async (
             contract,
             year,
             month,
-            periodStart,
-            periodEnd,
             transaction,
             false,
           );
@@ -730,8 +829,6 @@ export const generateMonthlyBills = async (
             contract,
             year,
             month,
-            periodStart,
-            periodEnd,
             transaction,
             true,
           ),
@@ -753,6 +850,13 @@ export const generateMonthlyBills = async (
           roomNumber: contract.roomNumber,
           reason: 'no_period',
           message: 'Hợp đồng không có ngày hiệu lực trong kỳ này.',
+        });
+      } else if (result.status === 'not_cycle_end') {
+        skipped.push({
+          contractId: contract.contractId,
+          roomNumber: contract.roomNumber,
+          reason: 'not_cycle_end',
+          message: 'Chưa đến kỳ thanh toán theo chu kỳ trả tiền của hợp đồng.',
         });
       } else {
         skipped.push({
@@ -838,6 +942,28 @@ export const listHouseBills = async (
     contractId: query.contractId,
     month: query.month,
     year: query.year,
+    limit: query.limit,
+    offset: (query.page - 1) * query.limit,
+  });
+
+  return { items: rows.map(mapBill), page: query.page, limit: query.limit, total };
+};
+
+export const listAdminBills = async (query: {
+  status?: repository.BillRow['status'];
+  contractId?: number;
+  month?: number;
+  year?: number;
+  houseId?: number;
+  page: number;
+  limit: number;
+}): Promise<{ items: repository.BillRow[]; page: number; limit: number; total: number }> => {
+  const { rows, total } = await repository.listBillsForAdmin({
+    status: query.status,
+    contractId: query.contractId,
+    month: query.month,
+    year: query.year,
+    houseId: query.houseId,
     limit: query.limit,
     offset: (query.page - 1) * query.limit,
   });
@@ -1129,7 +1255,7 @@ export const issueBill = async (
         `Hóa đơn ${bill.billCode} với tổng tiền ${formatVnd(bill.totalAmount)} đã được phát hành.`,
         'bill',
         billId,
-        ['in_app', 'push'],
+        ['in_app'],
         { transaction },
       );
     }
@@ -1278,7 +1404,7 @@ export const cancelBill = async (
           (reason !== undefined && reason.trim() !== '' ? ` Lý do: ${reason}` : ''),
         'bill',
         billId,
-        ['in_app', 'push'],
+        ['in_app'],
         { transaction },
       );
     }
@@ -1500,7 +1626,7 @@ export const createAdhocBill = async (
         `Hóa đơn ${billCode} với tổng tiền ${formatVnd(totalAmount)} đã được phát hành.`,
         'bill',
         createdId,
-        ['in_app', 'push'],
+        ['in_app'],
         { transaction },
       );
     }
@@ -1525,3 +1651,4 @@ export const createAdhocBill = async (
     ? run(existingTransaction)
     : withTransactionRetry(run);
 };
+

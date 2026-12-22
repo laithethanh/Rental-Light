@@ -1,4 +1,4 @@
-import { Op, type Transaction } from 'sequelize';
+﻿import { Op, type Transaction } from 'sequelize';
 import {
   Contract,
   ContractOccupant,
@@ -367,6 +367,29 @@ const houseIdOfRoom = async (
   return room.houseId;
 };
 
+export const listAdminMaintenanceRequests = async (query: {
+  page: number;
+  limit: number;
+  status?: MaintenanceStatus;
+  priority?: MaintenancePriority;
+  houseId?: number;
+}): Promise<MaintenanceListResult> => {
+  const { rows, total } = await repository.listForAdmin({
+    page: query.page,
+    limit: query.limit,
+    status: query.status,
+    priority: query.priority,
+    houseId: query.houseId,
+  });
+
+  return {
+    items: rows.map(mapView),
+    page: query.page,
+    limit: query.limit,
+    total,
+  };
+};
+
 export const assignMaintenanceRequest = async (
   actorId: number,
   requestId: number,
@@ -412,7 +435,7 @@ export const assignMaintenanceRequest = async (
       `Yêu cầu "${request.title}"${room === null ? '' : ` - phòng ${room.roomNumber}`} đã được giao cho bạn.`,
       'maintenance_request',
       requestId,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -423,7 +446,7 @@ export const assignMaintenanceRequest = async (
       `Yêu cầu "${request.title}" đã được giao cho nhân viên xử lý.`,
       'maintenance_request',
       requestId,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -522,7 +545,7 @@ export const updateMaintenanceStatus = async (
       messageByStatus[input.status],
       'maintenance_request',
       requestId,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -688,7 +711,7 @@ export const addMaintenanceComment = async (
         `Có bình luận mới về "${request.title}": ${input.message.slice(0, 200)}`,
         'maintenance_request',
         requestId,
-        ['in_app', 'push'],
+        ['in_app'],
         { transaction },
       );
     }
@@ -829,3 +852,4 @@ export const chargeMaintenanceToTenant = async (
     return { billId, created: true };
   });
 };
+

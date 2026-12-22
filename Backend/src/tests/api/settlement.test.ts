@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+﻿import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { sequelize } from '../../config/database';
 import { hashPassword } from '../../services/password.service';
@@ -74,7 +74,7 @@ describe('Move-out & settlement API', () => {
     const created = await tenant.agent
       .post(`/api/contracts/${contract}/move-out-requests`)
       .set('Authorization', bearer(tenant.accessToken))
-      .send({ expectedMoveOutDate: vnDate(10), reason: 'Chuyển công tác' })
+      .send({ expectedMoveOutDate: vnDate(35), reason: 'Chuyển công tác' })
       .expect(201);
 
     const requestId = created.body.data.request.id as number;

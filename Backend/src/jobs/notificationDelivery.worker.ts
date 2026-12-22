@@ -45,13 +45,6 @@ const deliver = async (job: NotificationDeliveryJob): Promise<void> => {
       await sendNotificationSms(user.phone, content);
       continue;
     }
-
-    if (channel === 'push') {
-      logger.info('notification_push_skipped', {
-        channel: 'push',
-        reason: 'provider_unavailable',
-      });
-    }
   }
 };
 

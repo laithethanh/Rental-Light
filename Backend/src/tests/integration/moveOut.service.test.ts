@@ -1,4 +1,4 @@
-import { QueryTypes } from 'sequelize';
+﻿import { QueryTypes } from 'sequelize';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { sequelize } from '../../config/database';
@@ -13,6 +13,7 @@ import {
   completeSettlement,
   confirmSettlement,
   createSettlement,
+  getContractSettlement,
 } from '../../services/settlement.service';
 import type { RequestContext } from '../../services/session.service';
 import { resetDatabase } from '../helpers/database';
@@ -77,7 +78,7 @@ afterAll(async () => {
 describe('moveOut.service', () => {
   it('lets the tenant create a move-out request and blocks duplicates', async () => {
     const { tenant, contract } = await setup();
-    const expectedMoveOutDate = vnDate(10);
+    const expectedMoveOutDate = vnDate(35);
 
     const request = await createMoveOutRequest(
       tenant,
@@ -109,17 +110,25 @@ describe('moveOut.service', () => {
     ).rejects.toMatchObject({ code: 'MOVE_OUT_DATE_INVALID' });
   });
 
+  it('rejects a move-out date shorter than the contract notice period', async () => {
+    const { tenant, contract } = await setup();
+
+    await expect(
+      createMoveOutRequest(tenant, contract, { expectedMoveOutDate: vnDate(10) }, context),
+    ).rejects.toMatchObject({ code: 'MOVE_OUT_DATE_INVALID' });
+  });
+
   it('forbids a stranger from creating or cancelling a request', async () => {
     const { tenant, stranger, contract } = await setup();
     const request = await createMoveOutRequest(
       tenant,
       contract,
-      { expectedMoveOutDate: vnDate(10) },
+      { expectedMoveOutDate: vnDate(35) },
       context,
     );
 
     await expect(
-      createMoveOutRequest(stranger, contract, { expectedMoveOutDate: vnDate(10) }, context),
+      createMoveOutRequest(stranger, contract, { expectedMoveOutDate: vnDate(35) }, context),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
 
     await expect(
@@ -148,13 +157,13 @@ describe('moveOut.service', () => {
     });
 
     await expect(
-      createMoveOutRequest(occupant, contract, { expectedMoveOutDate: vnDate(10) }, context),
+      createMoveOutRequest(occupant, contract, { expectedMoveOutDate: vnDate(35) }, context),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
 
     const request = await createMoveOutRequest(
       representative,
       contract,
-      { expectedMoveOutDate: vnDate(10) },
+      { expectedMoveOutDate: vnDate(35) },
       context,
     );
     expect(request.requestedBy).toBe(representative);
@@ -162,7 +171,7 @@ describe('moveOut.service', () => {
     const tenantRequest = await createMoveOutRequest(
       tenant,
       contract,
-      { expectedMoveOutDate: vnDate(10) },
+      { expectedMoveOutDate: vnDate(35) },
       context,
     ).catch((error: { code?: string }) => error);
     expect(tenantRequest).toMatchObject({ code: 'MOVE_OUT_REQUEST_EXISTS' });
@@ -173,12 +182,16 @@ describe('moveOut.service', () => {
     const request = await createMoveOutRequest(
       tenant,
       contract,
-      { expectedMoveOutDate: vnDate(10) },
+      { expectedMoveOutDate: vnDate(35) },
       context,
     );
 
     const approved = await approveMoveOutRequest(landlord, request.id, context);
     expect(approved.status).toBe('approved');
+    expect(await getContractSettlement(contract)).toMatchObject({
+      contractId: contract,
+      status: 'draft',
+    });
 
     await expect(
       approveMoveOutRequest(landlord, request.id, context),
@@ -190,7 +203,7 @@ describe('moveOut.service', () => {
     const request = await createMoveOutRequest(
       tenant,
       contract,
-      { expectedMoveOutDate: vnDate(10) },
+      { expectedMoveOutDate: vnDate(35) },
       context,
     );
 
@@ -210,7 +223,7 @@ describe('moveOut.service', () => {
     const cancellable = await createMoveOutRequest(
       tenant,
       contract,
-      { expectedMoveOutDate: vnDate(10) },
+      { expectedMoveOutDate: vnDate(35) },
       context,
     );
     const canceled = await cancelMoveOutRequest(tenant, cancellable.id, context);

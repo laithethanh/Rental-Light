@@ -1,4 +1,4 @@
-import type { NotificationChannel, NotificationType } from '../models';
+﻿import type { NotificationChannel, NotificationType } from '../models';
 import { formatVietnamDateTime } from '../utils/dateTime';
 import { formatVnd } from '../utils/money';
 
@@ -160,7 +160,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Khách đã đặt lịch xem phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       `vào ${appointmentText(payload)}.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'rental_request.confirmed': (payload) => ({
@@ -169,7 +169,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Chủ trọ đã xác nhận lịch xem phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       `vào ${appointmentText(payload)}.`,
-    channels: ['in_app', 'push', 'sms'],
+    channels: ['in_app', 'sms'],
   }),
 
   'rental_request.rejected': (payload) => ({
@@ -179,7 +179,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
       `Lịch xem phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       `vào ${appointmentText(payload)} đã bị từ chối.` +
       reasonSuffix(payload.rejectReason),
-    channels: ['in_app', 'push', 'sms'],
+    channels: ['in_app', 'sms'],
   }),
 
   'rental_request.canceled': (payload) => ({
@@ -188,7 +188,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Lịch xem phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       `vào ${appointmentText(payload)} đã bị người thuê hủy.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'rental_request.expired': (payload) => ({
@@ -198,7 +198,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
       `Yêu cầu xem phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       `vào ${appointmentText(payload)} đã tự động hủy vì chủ trọ chưa xử lý trong 48 giờ. ` +
       'Bạn có thể đặt lại lịch mới.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'deposit.created': (payload) => ({
@@ -207,7 +207,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Phòng ${payload.roomNumber} tại ${payload.houseName} đã được giữ chỗ ` +
       `với tiền cọc ${formatVnd(payload.amount)}.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'deposit.refunded': (payload) => ({
@@ -216,7 +216,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Đã hoàn ${formatVnd(payload.amount)} tiền cọc cho phòng ${payload.roomNumber} ` +
       `tại ${payload.houseName}.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'deposit.forfeited': (payload) => ({
@@ -226,7 +226,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
       `${formatVnd(payload.amount)} tiền cọc của phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       `đã bị khấu trừ.` +
       reasonSuffix(payload.reason),
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'deposit.expired': (payload) => ({
@@ -235,7 +235,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Thời gian giữ chỗ phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       'đã hết hạn. Vui lòng đặt lại nếu bạn vẫn muốn thuê.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'payment.submitted': (payload) => ({
@@ -244,7 +244,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Đã ghi nhận thanh toán ${formatVnd(payload.amount)} cho phòng ${payload.roomNumber} ` +
       `tại ${payload.houseName} và đang chờ xác nhận.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'payment.confirmed': (payload) => ({
@@ -253,7 +253,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Thanh toán ${formatVnd(payload.amount)} cho phòng ${payload.roomNumber} ` +
       `tại ${payload.houseName} đã được xác nhận.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'payment.rejected': (payload) => ({
@@ -263,7 +263,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
       `Thanh toán ${formatVnd(payload.amount)} cho phòng ${payload.roomNumber} ` +
       `tại ${payload.houseName} đã bị từ chối.` +
       reasonSuffix(payload.reason),
-    channels: ['in_app', 'push', 'sms'],
+    channels: ['in_app', 'sms'],
   }),
 
   'bill.issued': (payload) => ({
@@ -272,7 +272,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Hóa đơn phòng ${payload.roomNumber} tại ${payload.houseName}: ` +
       `${formatVnd(payload.amount)}, hạn thanh toán ${payload.dueDate}.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'bill.reminder': (payload) => ({
@@ -281,7 +281,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Hóa đơn tháng ${pad(payload.month)}/${payload.year} của phòng ${payload.roomNumber} ` +
       `tại ${payload.houseName} (${formatVnd(payload.amount)}) đến hạn ngày ${payload.dueDate}.`,
-    channels: ['in_app', 'push', 'sms'],
+    channels: ['in_app', 'sms'],
   }),
 
   'bill.overdue': (payload) => ({
@@ -290,7 +290,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Hóa đơn tháng ${pad(payload.month)}/${payload.year} của phòng ${payload.roomNumber} ` +
       `tại ${payload.houseName} (${formatVnd(payload.amount)}) đã quá hạn từ ${payload.dueDate}.`,
-    channels: ['in_app', 'push', 'sms'],
+    channels: ['in_app', 'sms'],
   }),
 
   'bill.paid': (payload) => ({
@@ -299,7 +299,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Hóa đơn tháng ${pad(payload.month)}/${payload.year} của phòng ${payload.roomNumber} ` +
       `tại ${payload.houseName} (${formatVnd(payload.amount)}) đã được thanh toán đầy đủ.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'contract.pending_signature': (payload) => ({
@@ -308,7 +308,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Hợp đồng ${payload.contractCode} cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       'đã được gửi và đang chờ ký.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'contract.activated': (payload) => ({
@@ -317,7 +317,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Hợp đồng ${payload.contractCode} cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       'đã có hiệu lực.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'contract.finished': (payload) => ({
@@ -326,7 +326,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Hợp đồng ${payload.contractCode} cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       'đã kết thúc.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'contract.terminated': (payload) => ({
@@ -336,7 +336,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
       `Hợp đồng ${payload.contractCode} cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       'đã chấm dứt.' +
       reasonSuffix(payload.reason),
-    channels: ['in_app', 'push', 'sms'],
+    channels: ['in_app', 'sms'],
   }),
 
   'contract.liquidated': (payload) => ({
@@ -345,7 +345,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Hợp đồng ${payload.contractCode} cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       'đã được thanh lý.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'maintenance.created': (payload) => ({
@@ -354,7 +354,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Yêu cầu "${payload.requestTitle}" cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       'đã được tiếp nhận.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'maintenance.assigned': (payload) => ({
@@ -363,7 +363,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Yêu cầu "${payload.requestTitle}" cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       'đã được phân công xử lý.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'maintenance.processing': (payload) => ({
@@ -372,7 +372,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Yêu cầu "${payload.requestTitle}" cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       'đang được xử lý.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'maintenance.fixed': (payload) => ({
@@ -381,7 +381,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Yêu cầu "${payload.requestTitle}" cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       'đã được khắc phục.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'maintenance.rejected': (payload) => ({
@@ -391,7 +391,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
       `Yêu cầu "${payload.requestTitle}" cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       'đã bị từ chối.' +
       reasonSuffix(payload.reason),
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'maintenance.canceled': (payload) => ({
@@ -400,7 +400,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Yêu cầu "${payload.requestTitle}" cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       'đã bị hủy.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'move_out.created': (payload) => ({
@@ -408,7 +408,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     title: 'Đã tiếp nhận yêu cầu trả phòng',
     message:
       `Yêu cầu trả phòng ${payload.roomNumber} tại ${payload.houseName} đã được tiếp nhận.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'move_out.approved': (payload) => ({
@@ -417,7 +417,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Yêu cầu trả phòng ${payload.roomNumber} tại ${payload.houseName} đã được duyệt` +
       (payload.scheduledDate ? `, dự kiến ngày ${payload.scheduledDate}.` : '.'),
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'move_out.completed': (payload) => ({
@@ -425,7 +425,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     title: 'Trả phòng đã hoàn tất',
     message:
       `Việc trả phòng ${payload.roomNumber} tại ${payload.houseName} đã hoàn tất.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'move_out.rejected': (payload) => ({
@@ -434,7 +434,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Yêu cầu trả phòng ${payload.roomNumber} tại ${payload.houseName} đã bị từ chối.` +
       reasonSuffix(payload.reason),
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'move_out.canceled': (payload) => ({
@@ -442,7 +442,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     title: 'Yêu cầu trả phòng đã bị hủy',
     message:
       `Yêu cầu trả phòng ${payload.roomNumber} tại ${payload.houseName} đã bị hủy.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'settlement.created': (payload) => ({
@@ -451,7 +451,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Bản quyết toán cho phòng ${payload.roomNumber} tại ${payload.houseName} đã được lập, ` +
       `số tiền quyết toán ${formatVnd(payload.amount)}.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'settlement.confirmed': (payload) => ({
@@ -460,7 +460,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Bản quyết toán cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       `(${formatVnd(payload.amount)}) đã được xác nhận.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'settlement.completed': (payload) => ({
@@ -469,7 +469,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Bản quyết toán cho phòng ${payload.roomNumber} tại ${payload.houseName} ` +
       `(${formatVnd(payload.amount)}) đã hoàn tất.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'subscription.invoice_created': (payload) => ({
@@ -478,7 +478,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Hóa đơn phí quản lý tháng ${payload.monthLabel} của ${payload.houseName}: ` +
       `${formatVnd(payload.amount)}, hạn thanh toán ${payload.dueDate}.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'subscription.payment_success': (payload) => ({
@@ -487,7 +487,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Đã ghi nhận thanh toán ${formatVnd(payload.amount)} cho hóa đơn tháng ${payload.monthLabel} ` +
       `của ${payload.houseName}.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'subscription.warning': (payload) => ({
@@ -496,7 +496,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Hóa đơn phí quản lý tháng ${payload.monthLabel} (${formatVnd(payload.amount)}) của ` +
       `${payload.houseName} sẽ đến hạn ngày ${payload.dueDate}.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'subscription.locked': (payload) => ({
@@ -505,49 +505,49 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Hóa đơn phí quản lý tháng ${payload.monthLabel} (${formatVnd(payload.amount)}) của ` +
       `${payload.houseName} đã quá hạn ngày ${payload.dueDate}.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'subscription.paused': (payload) => ({
     type: 'payment',
     title: 'Tạm dừng phí quản lý',
     message: `${payload.houseName} hiện không còn phòng quản lý nên phí quản lý đã tạm dừng.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'listing.submitted': (payload) => ({
     type: 'system',
     title: 'Tin đăng đã được gửi duyệt',
     message: `Tin "${payload.listingTitle}" đã được gửi và đang chờ duyệt.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'listing.approved': (payload) => ({
     type: 'system',
     title: 'Tin đăng đã được duyệt',
     message: `Tin "${payload.listingTitle}" đã được duyệt và đang hiển thị công khai.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'listing.rejected': (payload) => ({
     type: 'system',
     title: 'Tin đăng bị từ chối',
     message: `Tin "${payload.listingTitle}" đã bị từ chối.` + reasonSuffix(payload.reason),
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'listing.expired': (payload) => ({
     type: 'system',
     title: 'Tin đăng đã hết hạn',
     message: `Tin "${payload.listingTitle}" đã hết hạn. Gia hạn để tiếp tục hiển thị.`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'listing.order_paid': (payload) => ({
     type: 'payment',
     title: 'Thanh toán tin đăng thành công',
     message: `Đã ghi nhận thanh toán cho tin "${payload.listingTitle}".`,
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'listing.order_failed': (payload) => ({
@@ -556,21 +556,21 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
     message:
       `Thanh toán cho tin "${payload.listingTitle}" không thành công.` +
       reasonSuffix(payload.reason),
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'account.kyc_approved': () => ({
     type: 'system',
     title: 'Hồ sơ chủ trọ đã được duyệt',
     message: 'Hồ sơ xác minh chủ trọ của bạn đã được phê duyệt.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 
   'account.kyc_rejected': (payload) => ({
     type: 'system',
     title: 'Hồ sơ chủ trọ bị từ chối',
     message: 'Hồ sơ xác minh chủ trọ của bạn bị từ chối.' + reasonSuffix(payload.reason),
-    channels: ['in_app', 'push', 'sms'],
+    channels: ['in_app', 'sms'],
   }),
 
   'account.role_changed': (payload) => ({
@@ -580,7 +580,7 @@ const templates: { [K in NotificationEventKey]: TemplateBuilder<K> } = {
       'Vai trò tài khoản của bạn đã được cập nhật' +
       (payload.roleName ? ` thành ${payload.roleName}` : '') +
       '.',
-    channels: ['in_app', 'push'],
+    channels: ['in_app'],
   }),
 };
 

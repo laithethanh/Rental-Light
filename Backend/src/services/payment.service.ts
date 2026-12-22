@@ -1,4 +1,4 @@
-import { Op, Transaction, UniqueConstraintError } from 'sequelize';
+﻿import { Op, Transaction, UniqueConstraintError } from 'sequelize';
 import { env } from '../config/env';
 import {
   AppSetting,
@@ -287,7 +287,7 @@ const toViews = async (rows: repository.PaymentRow[]) => {
   );
 };
 
-const loadPaymentView = async (paymentId: number) => {
+const loadPaymentViewWithRow = async (paymentId: number) => {
   const row = await repository.findPaymentRow(paymentId);
 
   if (row === null) {
@@ -296,11 +296,30 @@ const loadPaymentView = async (paymentId: number) => {
 
   const allocations = await repository.listAllocationsForPayment(row.id);
 
-  return toView(
+  return {
     row,
-    allocations.length > 0 ? allocations : legacyAllocationOf(row),
-    await proofUrlOf(row.proofImageMediaId),
-  );
+    view: toView(
+      row,
+      allocations.length > 0 ? allocations : legacyAllocationOf(row),
+      await proofUrlOf(row.proofImageMediaId),
+    ),
+  };
+};
+
+const loadPaymentView = async (paymentId: number) =>
+  (await loadPaymentViewWithRow(paymentId)).view;
+
+export const getAdminPaymentDetail = async (paymentId: number) => {
+  const { row, view } = await loadPaymentViewWithRow(paymentId);
+
+  return {
+    ...view,
+    landlord: {
+      id: row.landlordId,
+      fullName: row.landlordName,
+      phone: row.landlordPhone,
+    },
+  };
 };
 
 const isIdempotencyKeyConflict = (error: UniqueConstraintError): boolean => {
@@ -1169,6 +1188,47 @@ export const listHousePayments = async (
   };
 };
 
+export const listAdminPayments = async (query: {
+  status?: PaymentStatus;
+  houseId?: number;
+  landlordId?: number;
+  page: number;
+  limit: number;
+}) => {
+  const { rows, total } = await repository.listPaymentsForAdmin({
+    status: query.status,
+    houseId: query.houseId,
+    landlordId: query.landlordId,
+    limit: query.limit,
+    offset: (query.page - 1) * query.limit,
+  });
+  const views = await toViews(rows);
+  const landlordByPaymentId = new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        id: row.landlordId,
+        fullName: row.landlordName,
+        phone: row.landlordPhone,
+      },
+    ]),
+  );
+
+  return {
+    items: views.map((view) => ({
+      ...view,
+      landlord: landlordByPaymentId.get(view.id) ?? {
+        id: view.landlordId,
+        fullName: null,
+        phone: null,
+      },
+    })),
+    page: query.page,
+    limit: query.limit,
+    total,
+  };
+};
+
 export const getPaymentDetail = async (paymentId: number) => loadPaymentView(paymentId);
 
 export const confirmPayment = async (
@@ -1279,7 +1339,7 @@ export const confirmPayment = async (
       `Thanh toán ${formatVnd(payment.amount)} đã được chủ trọ xác nhận.`,
       'payment',
       payment.id,
-      ['in_app', 'push', 'sms'],
+      ['in_app', 'sms'],
       { transaction },
     );
 
@@ -1343,7 +1403,7 @@ export const rejectPayment = async (
       `Thanh toán ${formatVnd(payment.amount)} đã bị từ chối. Lý do: ${input.rejectReason}`,
       'payment',
       payment.id,
-      ['in_app', 'push', 'sms'],
+      ['in_app', 'sms'],
       { transaction },
     );
 
@@ -1515,7 +1575,7 @@ export const createCashPayment = async (
         `Chủ trọ đã ghi nhận thanh toán tiền mặt ${formatVnd(target.amount)}.`,
         'payment',
         payment.id,
-        ['in_app', 'push'],
+        ['in_app'],
         { transaction },
       );
 
@@ -1631,7 +1691,7 @@ export const createBillCashPayment = async (
         `Chủ trọ đã ghi nhận thanh toán tiền mặt ${formatVnd(input.amount)} cho hóa đơn ${target.transferContent}.`,
         'payment',
         payment.id,
-        ['in_app', 'push'],
+        ['in_app'],
         { transaction },
       );
 
@@ -1894,3 +1954,4 @@ export const stopPaymentReminderJob = (): void => {
     reminderTimer = undefined;
   }
 };
+

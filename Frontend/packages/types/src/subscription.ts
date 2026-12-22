@@ -81,3 +81,10 @@ export interface SubscriptionPaymentResult {
   payment: SubscriptionPayment;
   paymentUrl: string | null;
 }
+
+export interface SubscriptionPaymentReturnResult {
+  valid: boolean;
+  paymentCode: string | null;
+  status: SubscriptionPaymentStatus | null;
+  success: boolean;
+}

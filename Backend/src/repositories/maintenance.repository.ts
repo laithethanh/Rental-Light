@@ -1,4 +1,4 @@
-import { QueryTypes, type Transaction } from 'sequelize';
+﻿import { QueryTypes, type Transaction } from 'sequelize';
 import { sequelize } from '../config/database';
 import type {
   MaintenancePriority,
@@ -10,6 +10,7 @@ export interface MaintenanceListFilter {
   limit: number;
   status?: MaintenanceStatus;
   priority?: MaintenancePriority;
+  houseId?: number;
 }
 
 export interface MaintenanceRequestRow {
@@ -60,7 +61,7 @@ interface WhereParts {
 }
 
 const buildWhere = (
-  owner: 'tenant' | 'house',
+  owner: 'tenant' | 'house' | 'admin',
   ownerId: number,
   filter: MaintenanceListFilter,
 ): WhereParts => {
@@ -75,9 +76,12 @@ const buildWhere = (
        WHERE co.userId = :tenantId AND co.moveOutDate IS NULL
     ))`);
     replacements.tenantId = ownerId;
-  } else {
+  } else if (owner === 'house') {
     conditions.push('r.houseId = :houseId');
     replacements.houseId = ownerId;
+  } else if (filter.houseId !== undefined) {
+    conditions.push('r.houseId = :houseId');
+    replacements.houseId = filter.houseId;
   }
 
   if (filter.status !== undefined) {
@@ -95,6 +99,8 @@ const buildWhere = (
     replacements,
   };
 };
+
+
 
 const listJoin = `
   FROM maintenance_requests mr
@@ -117,7 +123,7 @@ const listSelect = `
 `;
 
 const listRows = async (
-  owner: 'tenant' | 'house',
+  owner: 'tenant' | 'house' | 'admin',
   ownerId: number,
   filter: MaintenanceListFilter,
 ): Promise<MaintenanceRequestRow[]> => {
@@ -141,7 +147,7 @@ const listRows = async (
 };
 
 const countRows = async (
-  owner: 'tenant' | 'house',
+  owner: 'tenant' | 'house' | 'admin',
   ownerId: number,
   filter: MaintenanceListFilter,
 ): Promise<number> => {
@@ -173,6 +179,17 @@ export const listForHouse = async (
   const [rows, total] = await Promise.all([
     listRows('house', houseId, filter),
     countRows('house', houseId, filter),
+  ]);
+
+  return { rows, total };
+};
+
+export const listForAdmin = async (
+  filter: MaintenanceListFilter,
+): Promise<{ rows: MaintenanceRequestRow[]; total: number }> => {
+  const [rows, total] = await Promise.all([
+    listRows('admin', 0, filter),
+    countRows('admin', 0, filter),
   ]);
 
   return { rows, total };
@@ -272,3 +289,4 @@ export const findCommentRow = async (
 
   return rows[0] ?? null;
 };
+

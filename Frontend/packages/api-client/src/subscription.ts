@@ -4,6 +4,7 @@ import type {
   LandlordSubscription,
   SubscriptionInvoiceStatus,
   SubscriptionPaymentResult,
+  SubscriptionPaymentReturnResult,
   SubscriptionPricing,
   SubscriptionStatus,
 } from "@repo/types";
@@ -81,6 +82,14 @@ export const createSubscriptionApi = (api: ApiClient) => ({
       undefined,
       { idempotencyKey },
     ),
+  verifyVnpayReturn: (
+    query: Record<string, string>,
+  ): Promise<SubscriptionPaymentReturnResult> =>
+    api.get<SubscriptionPaymentReturnResult>("/public/payments/vnpay/return", {
+      params: query,
+      skipAuth: true,
+      skipRefresh: true,
+    }),
 });
 
 export type SubscriptionApi = ReturnType<typeof createSubscriptionApi>;

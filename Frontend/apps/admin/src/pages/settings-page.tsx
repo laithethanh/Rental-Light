@@ -30,8 +30,10 @@ import Decimal from "decimal.js";
 import {
   AlertTriangle,
   CheckCircle2,
+  Globe2,
   Percent,
   Save,
+  Settings2,
   Undo2,
   Wallet,
 } from "lucide-react";
@@ -42,11 +44,38 @@ import { settingsApi } from "../lib/settings-api";
 import { useUpdateSettingsMutation } from "../lib/settings-mutations";
 
 const FIELD_BY_PATH = {
+  appName: "appName",
+  logoMediaId: "logoMediaId",
+  supportPhone: "supportPhone",
+  supportEmail: "supportEmail",
+  currency: "currency",
+  timeZone: "timeZone",
+  defaultCommissionPercent: "defaultCommissionPercent",
+  depositHoldHours: "depositHoldHours",
+  lateFeePercent: "lateFeePercent",
+  lateFeeGraceDays: "lateFeeGraceDays",
   vatPercent: "vatPercent",
   subscriptionPricePerRoom: "subscriptionPricePerRoom",
   subscriptionGraceDays: "subscriptionGraceDays",
   subscriptionWarnDaysBefore: "subscriptionWarnDaysBefore",
 } as const;
+
+const PLATFORM_FIELDS = new Set([
+  "appName",
+  "logoMediaId",
+  "supportPhone",
+  "supportEmail",
+  "currency",
+  "timeZone",
+]);
+
+const OPERATION_FIELDS = new Set([
+  "defaultCommissionPercent",
+  "depositHoldHours",
+  "lateFeePercent",
+  "lateFeeGraceDays",
+  "paymentProvider",
+]);
 
 const toDecimalString = (value: string, fractionDigits: number): string => {
   try {
@@ -65,6 +94,20 @@ const toNumber = (value: string): number => {
 };
 
 const toFormValues = (settings: AppSettings): SettingsFormValues => ({
+  appName: settings.appName,
+  logoMediaId:
+    settings.logoMediaId === null ? "" : String(settings.logoMediaId),
+  supportPhone: settings.supportPhone ?? "",
+  supportEmail: settings.supportEmail ?? "",
+  currency: settings.currency,
+  timeZone: settings.timeZone,
+  defaultCommissionPercent: toDecimalString(
+    settings.defaultCommissionPercent,
+    2,
+  ),
+  depositHoldHours: String(settings.depositHoldHours),
+  lateFeePercent: toDecimalString(settings.lateFeePercent, 2),
+  lateFeeGraceDays: String(settings.lateFeeGraceDays),
   vatPercent: toDecimalString(settings.vatPercent, 2),
   subscriptionPricePerRoom: toDecimalString(
     settings.subscriptionPricePerRoom,
@@ -79,6 +122,19 @@ const buildInput = (
   settings: AppSettings,
 ): UpdateAppSettingsInput | null => {
   const input: UpdateAppSettingsInput = {};
+
+  const appName = values.appName.trim();
+  const logoMediaRaw = values.logoMediaId.trim();
+  const logoMediaId =
+    logoMediaRaw === "" ? null : Number(logoMediaRaw);
+  const supportPhone = values.supportPhone.trim();
+  const supportEmail = values.supportEmail.trim();
+  const currency = values.currency.trim().toUpperCase();
+  const timeZone = values.timeZone.trim();
+  const defaultCommissionPercent = toNumber(values.defaultCommissionPercent);
+  const depositHoldHours = toNumber(values.depositHoldHours);
+  const lateFeePercent = toNumber(values.lateFeePercent);
+  const lateFeeGraceDays = toNumber(values.lateFeeGraceDays);
   const vatPercent = toNumber(values.vatPercent);
   const subscriptionPricePerRoom = toNumber(values.subscriptionPricePerRoom);
   const subscriptionGraceDays = toNumber(values.subscriptionGraceDays);
@@ -86,6 +142,39 @@ const buildInput = (
     values.subscriptionWarnDaysBefore,
   );
 
+  if (appName !== settings.appName) {
+    input.appName = appName;
+  }
+  if (logoMediaId !== settings.logoMediaId) {
+    input.logoMediaId = logoMediaId;
+  }
+  if ((supportPhone === "" ? null : supportPhone) !== settings.supportPhone) {
+    input.supportPhone = supportPhone === "" ? null : supportPhone;
+  }
+  if ((supportEmail === "" ? null : supportEmail) !== settings.supportEmail) {
+    input.supportEmail = supportEmail === "" ? null : supportEmail;
+  }
+  if (currency !== settings.currency) {
+    input.currency = currency;
+  }
+  if (timeZone !== settings.timeZone) {
+    input.timeZone = timeZone;
+  }
+  if (
+    defaultCommissionPercent !==
+    toNumber(settings.defaultCommissionPercent)
+  ) {
+    input.defaultCommissionPercent = defaultCommissionPercent;
+  }
+  if (depositHoldHours !== settings.depositHoldHours) {
+    input.depositHoldHours = depositHoldHours;
+  }
+  if (lateFeePercent !== toNumber(settings.lateFeePercent)) {
+    input.lateFeePercent = lateFeePercent;
+  }
+  if (lateFeeGraceDays !== settings.lateFeeGraceDays) {
+    input.lateFeeGraceDays = lateFeeGraceDays;
+  }
   if (vatPercent !== toNumber(settings.vatPercent)) {
     input.vatPercent = vatPercent;
   }
@@ -95,23 +184,42 @@ const buildInput = (
   if (subscriptionGraceDays !== settings.subscriptionGraceDays) {
     input.subscriptionGraceDays = subscriptionGraceDays;
   }
-  if (subscriptionWarnDaysBefore !== settings.subscriptionWarnDaysBefore) {
+  if (
+    subscriptionWarnDaysBefore !== settings.subscriptionWarnDaysBefore
+  ) {
     input.subscriptionWarnDaysBefore = subscriptionWarnDaysBefore;
   }
 
   return Object.keys(input).length === 0 ? null : input;
 };
 
+const hasPlatformChanges = (input: UpdateAppSettingsInput): boolean =>
+  input.appName !== undefined ||
+  input.logoMediaId !== undefined ||
+  input.supportPhone !== undefined ||
+  input.supportEmail !== undefined ||
+  input.currency !== undefined ||
+  input.timeZone !== undefined;
+
+const hasOperationChanges = (input: UpdateAppSettingsInput): boolean =>
+  input.defaultCommissionPercent !== undefined ||
+  input.depositHoldHours !== undefined ||
+  input.lateFeePercent !== undefined ||
+  input.lateFeeGraceDays !== undefined ||
+  input.paymentProvider !== undefined;
+
 const hasSubscriptionChanges = (input: UpdateAppSettingsInput): boolean =>
   input.subscriptionPricePerRoom !== undefined ||
   input.subscriptionGraceDays !== undefined ||
   input.subscriptionWarnDaysBefore !== undefined;
 
-type SettingsSectionKey = "vat" | "subscription";
+type SettingsSectionKey = "platform" | "operations" | "vat" | "subscription";
 
 type SettingsSectionErrors = Record<SettingsSectionKey, string | null>;
 
 const emptySectionErrors = (): SettingsSectionErrors => ({
+  platform: null,
+  operations: null,
   vat: null,
   subscription: null,
 });
@@ -121,6 +229,8 @@ const changedSettingsSections = (
 ): SettingsSectionKey[] => {
   const sections: SettingsSectionKey[] = [];
 
+  if (hasPlatformChanges(input)) sections.push("platform");
+  if (hasOperationChanges(input)) sections.push("operations");
   if (input.vatPercent !== undefined) sections.push("vat");
   if (hasSubscriptionChanges(input)) sections.push("subscription");
 
@@ -130,6 +240,8 @@ const changedSettingsSections = (
 const sectionForIssuePath = (path: string): SettingsSectionKey | undefined => {
   if (path === "vatPercent") return "vat";
   if (path.startsWith("subscription")) return "subscription";
+  if (PLATFORM_FIELDS.has(path)) return "platform";
+  if (OPERATION_FIELDS.has(path)) return "operations";
 
   return undefined;
 };
@@ -138,6 +250,16 @@ const SETTINGS_SAVE_COPY: Record<
   SettingsSectionKey | "all",
   { fallback: string; conflictFallback: string }
 > = {
+  platform: {
+    fallback: "Không thể cập nhật thông tin nền tảng. Vui lòng thử lại.",
+    conflictFallback:
+      "Không thể cập nhật thông tin nền tảng vì cấu hình vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+  },
+  operations: {
+    fallback: "Không thể cập nhật cấu hình vận hành. Vui lòng thử lại.",
+    conflictFallback:
+      "Không thể cập nhật cấu hình vận hành vì cấu hình vừa được thay đổi ở nơi khác. Dữ liệu đã được làm mới, vui lòng kiểm tra lại.",
+  },
   vat: {
     fallback: "Không thể cập nhật thuế VAT. Vui lòng thử lại.",
     conflictFallback:
@@ -238,7 +360,9 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
     const issues = extractValidationIssues(error);
     const changed = changedSettingsSections(attemptedInput);
     const targetSections: readonly SettingsSectionKey[] =
-      changed.length > 0 ? changed : ["vat", "subscription"];
+      changed.length > 0
+        ? changed
+        : ["platform", "operations", "vat", "subscription"];
     const sectionMessages = emptySectionErrors();
     const rootMessages: string[] = [];
     let hasFieldIssue = false;
@@ -293,7 +417,12 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
       }
     }
 
-    if (sectionMessages.vat !== null || sectionMessages.subscription !== null) {
+    if (
+      sectionMessages.platform !== null ||
+      sectionMessages.operations !== null ||
+      sectionMessages.vat !== null ||
+      sectionMessages.subscription !== null
+    ) {
       setSectionErrors(sectionMessages);
     }
   };
@@ -322,7 +451,7 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
             "Đã lưu cấu hình nhưng chưa đồng bộ được kỳ phí. Hệ thống sẽ tự thử lại.",
         });
       } else {
-        setBanner({ tone: "success", message: "Đã lưu cấu hình." });
+        setBanner({ tone: "success", message: "Đã lưu cấu hình hệ thống." });
       }
     } catch (error) {
       handleSaveError(error, nextInput);
@@ -377,6 +506,178 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
         {banner !== null ? (
           <NoticeBanner tone={banner.tone} message={banner.message} />
         ) : null}
+
+        <SettingsSection
+          icon={<Globe2 className="size-4" strokeWidth={1.9} aria-hidden />}
+          title="Thông tin nền tảng"
+          description="Tên hiển thị, logo, kênh hỗ trợ và định dạng khu vực."
+          error={sectionErrors.platform}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <TextField
+                label="Tên nền tảng"
+                required
+                type="text"
+                autoComplete="off"
+                placeholder="Rental Management System"
+                disabled={saving}
+                hint="Dùng cho tiêu đề, email và nội dung thông báo."
+                error={errors.appName?.message}
+                {...form.register("appName")}
+              />
+            </div>
+
+            <TextField
+              label="ID file logo"
+              optional
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Để trống nếu không dùng logo"
+              disabled={saving}
+              hint="ID media của logo đã tải lên hệ thống."
+              error={errors.logoMediaId?.message}
+              {...form.register("logoMediaId")}
+            />
+
+            <TextField
+              label="Mã tiền tệ"
+              required
+              type="text"
+              autoComplete="off"
+              maxLength={3}
+              placeholder="VND"
+              disabled={saving}
+              hint="Mã ISO 4217 gồm 3 chữ cái."
+              error={errors.currency?.message}
+              {...form.register("currency")}
+            />
+
+            <TextField
+              label="Số điện thoại hỗ trợ"
+              optional
+              type="text"
+              inputMode="tel"
+              autoComplete="off"
+              placeholder="1900 1234"
+              disabled={saving}
+              hint="Hiển thị cho người dùng khi cần liên hệ."
+              error={errors.supportPhone?.message}
+              {...form.register("supportPhone")}
+            />
+
+            <TextField
+              label="Email hỗ trợ"
+              optional
+              type="email"
+              autoComplete="off"
+              placeholder="support@example.com"
+              disabled={saving}
+              hint="Hiển thị cho người dùng khi cần liên hệ."
+              error={errors.supportEmail?.message}
+              {...form.register("supportEmail")}
+            />
+
+            <div className="sm:col-span-2">
+              <TextField
+                label="Múi giờ"
+                required
+                type="text"
+                autoComplete="off"
+                placeholder="Asia/Ho_Chi_Minh"
+                disabled={saving}
+                hint="Dữ liệu vẫn lưu theo UTC; múi giờ dùng cho hiển thị."
+                error={errors.timeZone?.message}
+                {...form.register("timeZone")}
+              />
+            </div>
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
+          icon={<Settings2 className="size-4" strokeWidth={1.9} aria-hidden />}
+          title="Vận hành & tài chính"
+          description="Thời gian giữ chỗ, hoa hồng mặc định, phí trễ hạn và cổng thanh toán."
+          error={sectionErrors.operations}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label="Hoa hồng mặc định"
+              required
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0.00"
+              rightSlot={
+                <span className="pr-2 text-xs text-muted-foreground">%</span>
+              }
+              disabled={saving}
+              hint="Áp dụng khi chủ trọ chưa có hoa hồng riêng."
+              error={errors.defaultCommissionPercent?.message}
+              {...form.register("defaultCommissionPercent")}
+            />
+
+            <TextField
+              label="Thời gian giữ chỗ"
+              required
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="24"
+              rightSlot={
+                <span className="pr-2 text-xs text-muted-foreground">giờ</span>
+              }
+              disabled={saving}
+              hint="Thời hạn thanh toán cọc trước khi hết hạn giữ phòng."
+              error={errors.depositHoldHours?.message}
+              {...form.register("depositHoldHours")}
+            />
+
+            <TextField
+              label="Phí trễ hạn"
+              required
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0.00"
+              rightSlot={
+                <span className="pr-2 text-xs text-muted-foreground">%</span>
+              }
+              disabled={saving}
+              hint="Tính trên tổng hóa đơn khi quá hạn thanh toán."
+              error={errors.lateFeePercent?.message}
+              {...form.register("lateFeePercent")}
+            />
+
+            <TextField
+              label="Số ngày miễn phí trễ hạn"
+              required
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="0"
+              rightSlot={
+                <span className="pr-2 text-xs text-muted-foreground">ngày</span>
+              }
+              disabled={saving}
+              hint="Số ngày sau hạn thanh toán trước khi tính phí trễ."
+              error={errors.lateFeeGraceDays?.message}
+              {...form.register("lateFeeGraceDays")}
+            />
+
+            <div className="sm:col-span-2">
+              <TextField
+                label="Cổng thanh toán nền tảng"
+                type="text"
+                value="VNPay (vnpay)"
+                readOnly
+                disabled
+                hint="Hiện hệ thống chỉ hỗ trợ VNPay và cấu hình đang dùng giá trị vnpay."
+              />
+            </div>
+          </div>
+        </SettingsSection>
 
         <SettingsSection
           icon={<Percent className="size-4" strokeWidth={1.9} aria-hidden />}
@@ -665,6 +966,27 @@ function SettingsSkeleton() {
       <div className="rounded-xl border border-border bg-card p-4 shadow-card sm:p-5">
         <Skeleton className="h-4 w-40" />
         <Skeleton className="mt-2 h-3 w-64 max-w-full" />
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <Skeleton className="h-10 w-full sm:col-span-2" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      </div>
+      <div className="rounded-xl border border-border bg-card p-4 shadow-card sm:p-5">
+        <Skeleton className="h-4 w-48" />
+        <Skeleton className="mt-2 h-3 w-72 max-w-full" />
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      </div>
+      <div className="rounded-xl border border-border bg-card p-4 shadow-card sm:p-5">
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="mt-2 h-3 w-56 max-w-full" />
         <Skeleton className="mt-5 h-10 w-full max-w-sm" />
       </div>
       <div className="rounded-xl border border-border bg-card p-4 shadow-card sm:p-5">

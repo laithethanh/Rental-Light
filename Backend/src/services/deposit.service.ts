@@ -1,4 +1,4 @@
-import { Op, Transaction, UniqueConstraintError } from 'sequelize';
+﻿import { Op, Transaction, UniqueConstraintError } from 'sequelize';
 import { bankAccountCipher } from '../config/fieldEncryption';
 import {
   AppSetting,
@@ -601,7 +601,7 @@ export const createHouseDeposit = async (
         'Vui lòng thanh toán trong thời hạn giữ phòng.',
       'deposit',
       deposit.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -717,6 +717,27 @@ export const listHouseDeposits = async (
   };
 };
 
+export const listAdminDeposits = async (query: {
+  status?: DepositStatus;
+  houseId?: number;
+  page: number;
+  limit: number;
+}) => {
+  const { rows, total } = await repository.listDepositsForAdmin({
+    status: query.status,
+    houseId: query.houseId,
+    limit: query.limit,
+    offset: (query.page - 1) * query.limit,
+  });
+
+  return {
+    items: await buildListItems(rows),
+    page: query.page,
+    limit: query.limit,
+    total,
+  };
+};
+
 export const getDepositDetail = async (depositId: number) => {
   const row = await repository.findDepositRow(depositId);
 
@@ -779,7 +800,7 @@ export const cancelDeposit = async (
         `Chủ trọ đã hủy cọc giữ phòng ${room.roomNumber} tại ${house.name}.`,
         'deposit',
         deposit.id,
-        ['in_app', 'push'],
+        ['in_app'],
         { transaction },
       );
     }
@@ -861,7 +882,7 @@ export const forfeitDeposit = async (
         `${room.roomNumber} tại ${house.name}. Lý do: ${input.refundReason}`,
       'deposit',
       deposit.id,
-      ['in_app', 'push', 'sms'],
+      ['in_app', 'sms'],
       { transaction },
     );
 
@@ -960,7 +981,7 @@ export const createRefundTransfer = async (
         `${room.roomNumber} tại ${house.name}.`,
       'deposit',
       deposit.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -1100,7 +1121,7 @@ export const updateRefundTransfer = async (
         : `Lệnh hoàn ${formatVnd(transfer.amount)} cọc tại ${house.name} thất bại.`,
       'deposit',
       deposit.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -1193,7 +1214,7 @@ export const expireDeposits = async (now = new Date()): Promise<number> => {
             `Cọc giữ phòng ${room.roomNumber} tại ${house.name} đã hết hạn vì chưa thanh toán.`,
             'deposit',
             deposit.id,
-            ['in_app', 'push'],
+            ['in_app'],
             { transaction },
           );
 
@@ -1258,3 +1279,4 @@ export const stopDepositExpiryJob = (): void => {
     expiryTimer = undefined;
   }
 };
+

@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+﻿import Decimal from 'decimal.js';
 import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import {
   AppSetting,
@@ -350,7 +350,7 @@ const createPayoutInTransaction = async (
     `Kỳ chi trả ${payout.payoutCode} đã được tạo với số tiền thực nhận ${formatVnd(netAmount)}.`,
     'landlord_payout',
     payout.id,
-    ['in_app', 'push'],
+    ['in_app'],
     { transaction },
   );
 
@@ -657,7 +657,7 @@ const cancelPendingPayout = async (
     `Kỳ chi trả ${payout.payoutCode} đã bị hủy. Các giao dịch sẽ được đưa vào kỳ chi trả tiếp theo.`,
     'landlord_payout',
     payout.id,
-    ['in_app', 'push'],
+    ['in_app'],
     { transaction },
   );
 
@@ -756,7 +756,7 @@ export const updateLandlordPayoutStatus = async (
       message,
       'landlord_payout',
       payout.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 

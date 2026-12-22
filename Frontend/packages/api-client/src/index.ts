@@ -1,4 +1,4 @@
-export { createApiClient, DEFAULT_API_BASE_URL } from "./client";
+﻿export { createApiClient, DEFAULT_API_BASE_URL } from "./client";
 export type { ApiClient, CreateApiClientOptions } from "./client";
 export {
   ApiError,
@@ -204,6 +204,11 @@ export { createFileApi } from "./files";
 export type { FileApi, SignedFileResult } from "./files";
 export { createAdminApi } from "./admin";
 export type { AdminApi } from "./admin";
+export { createAdminOperationsApi } from "./adminOperations";
+export type {
+  AdminOperationsApi,
+  AdminOperationsListQuery,
+} from "./adminOperations";
 export { createAdminPropertyApi } from "./adminProperty";
 export type { AdminPropertyApi } from "./adminProperty";
 export { createSupportApi } from "./support";
@@ -216,3 +221,4 @@ export type {
   ListPayoutRecoveriesQuery,
   ListPayoutsQuery,
 } from "./finance";
+

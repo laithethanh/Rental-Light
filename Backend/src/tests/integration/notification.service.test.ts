@@ -123,8 +123,8 @@ describe('notification templates', () => {
     expect(refunded).toEqual({
       type: 'deposit',
       title: 'Đã hoàn tiền cọc',
-      message: 'Đã hoàn 1500000.00 đ tiền cọc cho phòng A101 tại Nhà Mẫu.',
-      channels: ['in_app', 'push'],
+      message: 'Đã hoàn 1.500.000 ₫ tiền cọc cho phòng A101 tại Nhà Mẫu.',
+      channels: ['in_app'],
     });
 
     const rejected = buildNotificationContent('payment.rejected', {
@@ -135,7 +135,7 @@ describe('notification templates', () => {
     });
     expect(rejected.type).toBe('payment');
     expect(rejected.message).toContain('Ảnh chứng từ bị mờ');
-    expect(rejected.channels).toEqual(['in_app', 'push', 'sms']);
+    expect(rejected.channels).toEqual(['in_app', 'sms']);
   });
 
   it('renders bill and contract reminders with business dates', () => {

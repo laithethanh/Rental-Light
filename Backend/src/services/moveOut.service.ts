@@ -1,4 +1,4 @@
-import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
+﻿import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import {
   Contract,
   ContractOccupant,
@@ -13,6 +13,7 @@ import { getVietnamTimeParts } from '../utils/dateTime';
 import { withTransactionRetry } from '../utils/transaction';
 import { recordActivity } from './activityLog.service';
 import { notify, notifyHouseMembers } from './notification.service';
+import { createSettlement } from './settlement.service';
 import type { RequestContext } from './session.service';
 import type {
   CreateMoveOutRequestInput,
@@ -24,6 +25,12 @@ const ACTIVE_REQUEST_STATUSES = ['pending', 'approved'] as const;
 const todayDateOnly = (): string => {
   const { year, month, day } = getVietnamTimeParts(new Date());
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+};
+
+const addDaysDateOnly = (value: string, days: number): string => {
+  const date = new Date(`${value}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
 };
 
 const mapMoveOutRequest = (row: MoveOutRequestAttributes) => ({
@@ -138,6 +145,15 @@ export const createMoveOutRequest = async (
       input.expectedMoveOutDate < todayDateOnly()
     ) {
       throw appError('MOVE_OUT_DATE_INVALID');
+    }
+
+    const noticeDays = Math.max(0, Number(contract.noticeDays) || 0);
+    const earliestMoveOutDate = addDaysDateOnly(todayDateOnly(), noticeDays);
+
+    if (input.expectedMoveOutDate < earliestMoveOutDate) {
+      throw appError('MOVE_OUT_DATE_INVALID', {
+        message: `Ngày trả phòng phải cách hôm nay ít nhất ${noticeDays} ngày báo trước (từ ${earliestMoveOutDate}).`,
+      });
     }
 
     const existing = await MoveOutRequest.count({
@@ -302,10 +318,10 @@ export const approveMoveOutRequest = async (
       request.requestedBy,
       'contract',
       'Yêu cầu trả phòng đã được duyệt',
-      `Yêu cầu trả phòng hợp đồng ${contract.contractCode} đã được duyệt.`,
+      `Yêu cầu trả phòng hợp đồng ${contract.contractCode} đã được duyệt. Vui lòng phối hợp lập biên bản bàn giao trả phòng và quyết toán để hoàn tất.`,
       'move_out_request',
       requestId,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -324,7 +340,15 @@ export const approveMoveOutRequest = async (
     );
   });
 
-  return getRequest(requestId);
+  const approved = await getRequest(requestId);
+
+  try {
+    await createSettlement(actorId, approved.contractId, {}, context);
+  } catch {
+    // Draft settlement is only a head start for the next step; approval already succeeded.
+  }
+
+  return approved;
 };
 
 export const rejectMoveOutRequest = async (
@@ -363,7 +387,7 @@ export const rejectMoveOutRequest = async (
       `Yêu cầu trả phòng hợp đồng ${contract.contractCode} bị từ chối. Lý do: ${input.rejectReason}`,
       'move_out_request',
       requestId,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 

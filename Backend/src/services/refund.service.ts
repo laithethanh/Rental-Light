@@ -1,4 +1,4 @@
-import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
+﻿import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import {
   Bill,
   LandlordPayout,
@@ -505,7 +505,7 @@ export const updatePaymentRefundStatus = async (
         `Đã hoàn ${formatVnd(refund.amount)} cho giao dịch ${payment.paymentCode}.`,
         'payment_refund',
         refund.id,
-        ['in_app', 'push'],
+        ['in_app'],
         { transaction },
       );
 

@@ -1,4 +1,4 @@
-import {
+﻿import {
   Op,
   UniqueConstraintError,
   type Transaction,
@@ -1243,7 +1243,7 @@ export const sendContractForSignature = async (
       `Hợp đồng ${contract.contractCode} đã được gửi để bạn ký.`,
       'contract',
       contract.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -1472,7 +1472,7 @@ export const activateContract = async (
       `Hợp đồng ${contract.contractCode} đã được kích hoạt.`,
       'contract',
       contract.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -1584,7 +1584,7 @@ export const cancelContract = async (
       `Hợp đồng ${contract.contractCode} đã bị hủy.`,
       'contract',
       contract.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -1641,7 +1641,7 @@ export const finishContract = async (
       `Hợp đồng ${contract.contractCode} đã kết thúc.`,
       'contract',
       contract.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -1703,7 +1703,7 @@ export const terminateContract = async (
       `Hợp đồng ${contract.contractCode} đã chấm dứt.`,
       'contract',
       contract.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -1763,7 +1763,7 @@ export const liquidateContract = async (
       `Hợp đồng ${contract.contractCode} đã được thanh lý.`,
       'contract',
       contract.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -1841,7 +1841,7 @@ export const expireContracts = async (now = new Date()): Promise<number> => {
             `Hợp đồng ${contract.contractCode} đã hết hạn.`,
             'contract',
             contract.id,
-            ['in_app', 'push'],
+            ['in_app'],
             { transaction },
           );
 
@@ -1882,7 +1882,7 @@ export const expireContracts = async (now = new Date()): Promise<number> => {
             message,
             'contract',
             contract.id,
-            ['in_app', 'push'],
+            ['in_app'],
             { transaction, dedupePerDay: true },
           );
 
@@ -2007,7 +2007,7 @@ export const extendContract = async (
       `Hợp đồng ${contract.contractCode} đã được gia hạn đến ${input.endDate}.`,
       'contract',
       contract.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -2393,7 +2393,7 @@ export const acceptRentalRequestAsOccupant = async (
       `Chủ trọ đã thêm bạn làm người ở cho phòng ${room.roomNumber}.`,
       'rental_request',
       request.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -2773,7 +2773,7 @@ export const createRentChange = async (
       `Hợp đồng ${contract.contractCode} áp dụng giá thuê mới từ ${input.effectiveFrom}.`,
       'contract',
       contract.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -2988,7 +2988,7 @@ export const createHandover = async (
         `Biên bản bàn giao hợp đồng ${contract.contractCode} đã được lập.`,
         'contract',
         contract.id,
-        ['in_app', 'push'],
+        ['in_app'],
         { transaction },
       );
     }
@@ -3089,7 +3089,7 @@ export const signHandover = async (
         'Chủ nhà đã xác nhận biên bản bàn giao.',
         'contract',
         contract.id,
-        ['in_app', 'push'],
+        ['in_app'],
         { transaction },
       );
     } else {
@@ -3100,7 +3100,7 @@ export const signHandover = async (
         'Người thuê đã xác nhận biên bản bàn giao.',
         'contract',
         contract.id,
-        ['in_app', 'push'],
+        ['in_app'],
         { transaction },
       );
     }

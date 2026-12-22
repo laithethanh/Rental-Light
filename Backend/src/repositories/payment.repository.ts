@@ -1,4 +1,4 @@
-import { QueryTypes } from 'sequelize';
+﻿import { QueryTypes } from 'sequelize';
 import { sequelize, type PaymentStatus } from '../models';
 
 export interface PaymentCursor {
@@ -10,6 +10,14 @@ export interface PaymentListFilter {
   cursor?: PaymentCursor;
   status?: PaymentStatus;
   limit: number;
+}
+
+export interface PaymentAdminListFilter {
+  status?: PaymentStatus;
+  houseId?: number;
+  landlordId?: number;
+  limit: number;
+  offset: number;
 }
 
 export interface PaymentRow {
@@ -40,6 +48,8 @@ export interface PaymentRow {
   houseAddress: string | null;
   payerName: string | null;
   payerPhone: string | null;
+  landlordName: string | null;
+  landlordPhone: string | null;
   legacyBillStatus: string | null;
   legacyPeriodStart: string | Date | null;
   legacyPeriodEnd: string | Date | null;
@@ -126,6 +136,7 @@ const detailSelect = `
          d.depositCode, b.billCode, r.roomNumber,
          r.houseId, h.name AS houseName, h.slug AS houseSlug, h.address AS houseAddress,
          u.fullName AS payerName, u.phone AS payerPhone,
+         l.fullName AS landlordName, l.phone AS landlordPhone,
          b.status AS legacyBillStatus, b.periodStart AS legacyPeriodStart,
          b.periodEnd AS legacyPeriodEnd, b.dueDate AS legacyDueDate,
          b.totalAmount AS legacyTotalAmount, b.paidAmount AS legacyPaidAmount
@@ -145,6 +156,7 @@ const detailSelect = `
     LEFT JOIN rooms r ON r.id = COALESCE(d.roomId, c.roomId, ac.roomId) AND r.deletedAt IS NULL
     LEFT JOIN houses h ON h.id = r.houseId AND h.deletedAt IS NULL
     LEFT JOIN users u ON u.id = p.payerId AND u.deletedAt IS NULL
+    LEFT JOIN users l ON l.id = p.landlordId AND l.deletedAt IS NULL
 `;
 
 export const listPaymentsForPayer = async (
@@ -178,6 +190,70 @@ export const listPaymentsForHouse = async (
       type: QueryTypes.SELECT,
     },
   );
+
+const adminWhere = (
+  filter: PaymentAdminListFilter,
+): { clause: string; replacements: Record<string, string | number> } => {
+  const conditions: string[] = [];
+  const replacements: Record<string, string | number> = {};
+
+  if (filter.status !== undefined) {
+    conditions.push('p.status = :status');
+    replacements.status = filter.status;
+  }
+  if (filter.houseId !== undefined) {
+    conditions.push('r.houseId = :houseId');
+    replacements.houseId = filter.houseId;
+  }
+  if (filter.landlordId !== undefined) {
+    conditions.push('p.landlordId = :landlordId');
+    replacements.landlordId = filter.landlordId;
+  }
+
+  return {
+    clause: conditions.length === 0 ? '' : `WHERE ${conditions.join(' AND ')}`,
+    replacements,
+  };
+};
+
+export const listPaymentsForAdmin = async (
+  filter: PaymentAdminListFilter,
+): Promise<{ rows: PaymentRow[]; total: number }> => {
+  const where = adminWhere(filter);
+  const rows = await sequelize.query<PaymentRow>(
+    `${detailSelect}
+      ${where.clause}
+      ORDER BY p.createdAt DESC, p.id DESC
+      LIMIT :limit OFFSET :offset`,
+    {
+      replacements: {
+        ...where.replacements,
+        limit: filter.limit,
+        offset: filter.offset,
+      },
+      type: QueryTypes.SELECT,
+    },
+  );
+
+  const [count] = await sequelize.query<{ total: number | string }>(
+    `SELECT COUNT(*) AS total
+       FROM payments p
+       LEFT JOIN deposits d ON d.id = p.depositId
+       LEFT JOIN bills b ON b.id = p.billId
+       LEFT JOIN contracts c ON c.id = b.contractId
+       LEFT JOIN payment_allocations pamin ON pamin.id = (
+         SELECT pa.id FROM payment_allocations pa
+          WHERE pa.paymentId = p.id ORDER BY pa.billId ASC LIMIT 1
+       )
+       LEFT JOIN bills ab ON ab.id = pamin.billId
+       LEFT JOIN contracts ac ON ac.id = ab.contractId
+       LEFT JOIN rooms r ON r.id = COALESCE(d.roomId, c.roomId, ac.roomId) AND r.deletedAt IS NULL
+       ${where.clause}`,
+    { replacements: where.replacements, type: QueryTypes.SELECT },
+  );
+
+  return { rows, total: Number(count?.total ?? 0) };
+};
 
 export const findPaymentRow = async (paymentId: number): Promise<PaymentRow | null> => {
   const rows = await sequelize.query<PaymentRow>(
@@ -344,3 +420,4 @@ export const sumReceivablesForHouse = async (
 
   return rows[0] ?? { totalDue: '0.00', overdueDue: '0.00' };
 };
+

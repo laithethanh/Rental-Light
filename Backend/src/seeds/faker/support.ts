@@ -1,4 +1,4 @@
-import { QueryTypes } from 'sequelize';
+﻿import { QueryTypes } from 'sequelize';
 import {
   ActivityLog,
   Conversation,
@@ -277,7 +277,7 @@ const seedNotifications = async (auth: AuthSeedResult): Promise<number> => {
   ] as const;
   const channels = [
     ['in_app'],
-    ['in_app', 'push'],
+    ['in_app'],
     ['email'],
     ['sms'],
     ['in_app', 'email'],

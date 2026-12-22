@@ -1,4 +1,4 @@
-import Decimal from 'decimal.js';
+﻿import Decimal from 'decimal.js';
 import { Op } from 'sequelize';
 import { AppSetting, Bill, Contract } from '../models';
 import * as repository from '../repositories/billing.repository';
@@ -60,7 +60,7 @@ const notifyTenant = async (
     message,
     'bill',
     billId,
-    ['in_app', 'push'],
+    ['in_app'],
     options,
   );
 

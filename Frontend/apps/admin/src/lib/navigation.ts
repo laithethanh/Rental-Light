@@ -3,8 +3,10 @@ import {
   Banknote,
   Building2,
   ClipboardCheck,
+  FileCheck2,
   FileText,
   Flag,
+  HandCoins,
   LayoutDashboard,
   LayoutList,
   Package,
@@ -17,6 +19,7 @@ import {
   Undo2,
   Users,
   Wallet,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 
@@ -118,6 +121,47 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
         label: "Thu hồi",
         icon: Undo2,
         permission: PERMISSION_CODES.PAYOUT_VIEW,
+      },
+    ],
+  },
+  {
+    label: "Vận hành",
+    items: [
+      {
+        to: "/payments",
+        label: "Giao dịch thanh toán",
+        icon: HandCoins,
+        permission: PERMISSION_CODES.PAYMENT_VIEW,
+      },
+      {
+        to: "/contracts",
+        label: "Hợp đồng",
+        icon: FileCheck2,
+        permission: PERMISSION_CODES.CONTRACT_VIEW,
+      },
+      {
+        to: "/deposits",
+        label: "Tiền cọc",
+        icon: Banknote,
+        permission: PERMISSION_CODES.DEPOSIT_VIEW,
+      },
+      {
+        to: "/settlements",
+        label: "Quyết toán",
+        icon: ClipboardCheck,
+        permission: PERMISSION_CODES.CONTRACT_VIEW,
+      },
+      {
+        to: "/maintenance",
+        label: "Bảo trì",
+        icon: Wrench,
+        permission: PERMISSION_CODES.MAINTENANCE_VIEW,
+      },
+      {
+        to: "/bills",
+        label: "Hóa đơn",
+        icon: Receipt,
+        permission: PERMISSION_CODES.BILL_VIEW,
       },
     ],
   },

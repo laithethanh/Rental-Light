@@ -35,6 +35,7 @@ import { RegisterPage } from "./pages/register-page";
 import { RegisterVerifyPage } from "./pages/register-verify-page";
 import { ResetPasswordPage } from "./pages/reset-password-page";
 import { SubscriptionBillingPage } from "./pages/subscription-billing-page";
+import { SubscriptionPaymentResultPage } from "./pages/subscription-payment-result-page";
 
 function RegisterFlowLayout() {
   return (
@@ -54,6 +55,10 @@ export default function App() {
         </Route>
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route
+          path="/subscription/payment-result"
+          element={<SubscriptionPaymentResultPage />}
+        />
 
         <Route element={<LandlordLayout />}>
           <Route index element={<Navigate to="/dashboard" replace />} />

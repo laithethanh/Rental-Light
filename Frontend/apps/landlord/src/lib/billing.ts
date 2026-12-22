@@ -41,6 +41,7 @@ export const BILL_ITEM_TYPE_HINT: Partial<Record<BillItemType, string>> = {
 export const SKIPPED_REASON_LABEL: Record<SkippedBillReason, string> = {
   exists: "Đã có hóa đơn cho kỳ này",
   no_period: "Không có kỳ thuê hợp lệ",
+  not_cycle_end: "Chưa đến kỳ thanh toán theo chu kỳ",
   missing_meter_reading: "Thiếu chỉ số điện/nước",
   error: "Lỗi khi tạo hóa đơn",
 };

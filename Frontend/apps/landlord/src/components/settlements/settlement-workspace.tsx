@@ -24,7 +24,8 @@ import {
   Wallet,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useContractDetail } from "../../hooks/use-contracts";
+import { Link } from "react-router-dom";
+import { useContractActions, useContractDetail } from "../../hooks/use-contracts";
 import {
   useContractBillOptions,
   useContractSettlement,
@@ -94,10 +95,12 @@ export function SettlementWorkspace({
   const settlementQuery = useContractSettlement(contractId);
   const billsQuery = useContractBillOptions(houseId, contractId);
   const actions = useSettlementActions(houseId);
+  const contractActions = useContractActions(contractId);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
+  const [finishOpen, setFinishOpen] = useState(false);
 
   if (permissions.isLoading || contractQuery.isLoading) {
     return <LoadingBlock label="Đang tải thông tin quyết toán..." />;
@@ -126,6 +129,7 @@ export function SettlementWorkspace({
 
   const contract = contractQuery.data;
   const canManage = permissions.has(PERMISSION_CODES.SETTLEMENT_MANAGE);
+  const canFinishContract = permissions.has(PERMISSION_CODES.CONTRACT_MANAGE);
 
   if (settlementQuery.isLoading) {
     return <LoadingBlock label="Đang tải bản quyết toán..." />;
@@ -188,6 +192,10 @@ export function SettlementWorkspace({
           }}
           onConfirm={() => setConfirmOpen(true)}
           onComplete={() => setCompleteOpen(true)}
+          canFinishContract={canFinishContract}
+          finishPending={contractActions.finish.isPending}
+          onFinish={() => setFinishOpen(true)}
+          handoversHref={`/houses/${houseId}/contracts/${contractId}?tab=handovers&action=handover`}
         />
       )}
 
@@ -269,6 +277,23 @@ export function SettlementWorkspace({
               </p>
             </div>
           </ConfirmDialog>
+
+          <ConfirmDialog
+            open={finishOpen}
+            onOpenChange={setFinishOpen}
+            title="Kết thúc hợp đồng?"
+            description="Bản quyết toán đã được xác nhận. Kết thúc hợp đồng để chuyển sang bước ký biên bản bàn giao trả phòng và hoàn tất quyết toán."
+            confirmLabel="Kết thúc hợp đồng"
+            loading={contractActions.finish.isPending}
+            onConfirm={async () => {
+              try {
+                await contractActions.finish.mutateAsync({ contractId, houseId });
+                setFinishOpen(false);
+              } catch {
+                return;
+              }
+            }}
+          />
         </>
       ) : null}
     </div>
@@ -310,21 +335,29 @@ function SettlementDetail({
   contract,
   bills,
   canManage,
+  canFinishContract,
   savePending,
+  finishPending,
   confirmPending,
   onSave,
   onConfirm,
   onComplete,
+  onFinish,
+  handoversHref,
 }: {
   settlement: Settlement;
   contract: ContractDetail;
   bills: Bill[];
   canManage: boolean;
+  canFinishContract: boolean;
   savePending: boolean;
+  finishPending: boolean;
   confirmPending: boolean;
   onSave: (input: SettlementInput) => Promise<void>;
   onConfirm: () => void;
   onComplete: () => void;
+  onFinish: () => void;
+  handoversHref: string;
 }) {
   const writable = canManage && settlement.status === "draft";
   const contractReadyForCompletion =
@@ -445,6 +478,18 @@ function SettlementDetail({
                   </Button>
                 </>
               ) : null}
+              {settlement.status === "confirmed" &&
+              contract.status === "active" &&
+              canFinishContract ? (
+                <Button
+                  variant="outline"
+                  loading={finishPending}
+                  leftIcon={<CheckCircle2 />}
+                  onClick={onFinish}
+                >
+                  Kết thúc hợp đồng
+                </Button>
+              ) : null}
               {showCompleteButton ? (
                 <Button
                   variant="destructive"
@@ -454,6 +499,11 @@ function SettlementDetail({
                 >
                   Hoàn tất quyết toán
                 </Button>
+              ) : null}
+              {completionAvailable && !handoverSigned ? (
+                <Link to={handoversHref}>
+                  <Button variant="outline">Bàn giao trả phòng</Button>
+                </Link>
               ) : null}
             </div>
           ) : null}
@@ -474,7 +524,9 @@ function SettlementDetail({
         (contract.status === "active" ||
           contract.status === "liquidated") ? (
           <p className="mt-3 rounded-lg bg-status-yellow-bg/50 px-3 py-2 text-xs text-status-yellow-fg">
-            Cần kết thúc hoặc chấm dứt hợp đồng trước khi hoàn tất quyết toán.
+            {contract.status === "active" && canFinishContract
+              ? "Bản quyết toán đã xác nhận. Nhấn “Kết thúc hợp đồng” để chuyển hợp đồng sang trạng thái kết thúc, sau đó ký biên bản bàn giao trả phòng và hoàn tất quyết toán."
+              : "Cần kết thúc hoặc chấm dứt hợp đồng trước khi hoàn tất quyết toán."}
           </p>
         ) : null}
         {canManage && completionAvailable && !handoverSigned ? (

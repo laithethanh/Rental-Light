@@ -16,10 +16,21 @@ const SETTINGS_ID = 1;
 type SettingInstance = ModelInstance<AppSettingAttributes, AppSettingCreationAttributes>;
 
 const serializeSettings = (row: AppSettingAttributes) => ({
+  appName: row.appName,
+  logoMediaId: row.logoMediaId,
+  supportPhone: row.supportPhone,
+  supportEmail: row.supportEmail,
+  currency: row.currency,
+  timeZone: row.timeZone,
+  defaultCommissionPercent: formatMoney(row.defaultCommissionPercent),
+  depositHoldHours: row.depositHoldHours,
+  lateFeePercent: formatMoney(row.lateFeePercent),
+  lateFeeGraceDays: row.lateFeeGraceDays,
   vatPercent: formatMoney(row.vatPercent),
   subscriptionPricePerRoom: formatMoney(row.subscriptionPricePerRoom),
   subscriptionGraceDays: row.subscriptionGraceDays,
   subscriptionWarnDaysBefore: row.subscriptionWarnDaysBefore,
+  paymentProvider: row.paymentProvider,
   updatedAt: row.updatedAt,
 });
 
@@ -33,13 +44,48 @@ const loadRow = async (): Promise<SettingInstance> => {
 
 export const getSettings = async () => serializeSettings(await loadRow());
 
+type SettingsChanges = Partial<{
+  appName: string;
+  logoMediaId: number | null;
+  supportPhone: string | null;
+  supportEmail: string | null;
+  currency: string;
+  timeZone: string;
+  defaultCommissionPercent: string;
+  depositHoldHours: number;
+  lateFeePercent: string;
+  lateFeeGraceDays: number;
+  vatPercent: string;
+  subscriptionPricePerRoom: string;
+  subscriptionGraceDays: number;
+  subscriptionWarnDaysBefore: number;
+  paymentProvider: 'vnpay';
+}>;
+
+const normalizeNullableText = (value: string | null): string | null => {
+  if (value === null) return null;
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+};
+
 export const updateSettings = async (input: {
   adminId: number;
   values: {
+    appName?: string;
+    logoMediaId?: number | null;
+    supportPhone?: string | null;
+    supportEmail?: string | null;
+    currency?: string;
+    timeZone?: string;
+    defaultCommissionPercent?: number;
+    depositHoldHours?: number;
+    lateFeePercent?: number;
+    lateFeeGraceDays?: number;
     vatPercent?: number;
     subscriptionPricePerRoom?: number;
     subscriptionGraceDays?: number;
     subscriptionWarnDaysBefore?: number;
+    paymentProvider?: 'vnpay';
   };
   context?: RequestContext;
 }) => {
@@ -51,24 +97,56 @@ export const updateSettings = async (input: {
 
     if (row === null) throw appError('NOT_FOUND');
 
-    const changes: Partial<{
-      vatPercent: string;
-      subscriptionPricePerRoom: string;
-      subscriptionGraceDays: number;
-      subscriptionWarnDaysBefore: number;
-    }> = {};
+    const changes: SettingsChanges = {};
 
+    if (input.values.appName !== undefined) {
+      changes.appName = input.values.appName.trim();
+    }
+    if (input.values.logoMediaId !== undefined) {
+      changes.logoMediaId = input.values.logoMediaId;
+    }
+    if (input.values.supportPhone !== undefined) {
+      changes.supportPhone = normalizeNullableText(input.values.supportPhone);
+    }
+    if (input.values.supportEmail !== undefined) {
+      changes.supportEmail = normalizeNullableText(input.values.supportEmail);
+    }
+    if (input.values.currency !== undefined) {
+      changes.currency = input.values.currency.trim().toUpperCase();
+    }
+    if (input.values.timeZone !== undefined) {
+      changes.timeZone = input.values.timeZone.trim();
+    }
+    if (input.values.defaultCommissionPercent !== undefined) {
+      changes.defaultCommissionPercent = formatMoney(
+        input.values.defaultCommissionPercent,
+      );
+    }
+    if (input.values.depositHoldHours !== undefined) {
+      changes.depositHoldHours = input.values.depositHoldHours;
+    }
+    if (input.values.lateFeePercent !== undefined) {
+      changes.lateFeePercent = formatMoney(input.values.lateFeePercent);
+    }
+    if (input.values.lateFeeGraceDays !== undefined) {
+      changes.lateFeeGraceDays = input.values.lateFeeGraceDays;
+    }
     if (input.values.vatPercent !== undefined) {
       changes.vatPercent = formatMoney(input.values.vatPercent);
     }
     if (input.values.subscriptionPricePerRoom !== undefined) {
-      changes.subscriptionPricePerRoom = formatMoney(input.values.subscriptionPricePerRoom);
+      changes.subscriptionPricePerRoom = formatMoney(
+        input.values.subscriptionPricePerRoom,
+      );
     }
     if (input.values.subscriptionGraceDays !== undefined) {
       changes.subscriptionGraceDays = input.values.subscriptionGraceDays;
     }
     if (input.values.subscriptionWarnDaysBefore !== undefined) {
       changes.subscriptionWarnDaysBefore = input.values.subscriptionWarnDaysBefore;
+    }
+    if (input.values.paymentProvider !== undefined) {
+      changes.paymentProvider = input.values.paymentProvider;
     }
 
     if (Object.keys(changes).length === 0) {

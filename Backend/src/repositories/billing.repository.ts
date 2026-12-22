@@ -1,4 +1,4 @@
-import { QueryTypes } from 'sequelize';
+﻿import { QueryTypes } from 'sequelize';
 import { sequelize } from '../models';
 import type { BillStatus, MeterReadingType, ServiceCalcType } from '../models';
 
@@ -7,6 +7,7 @@ export interface BillListFilter {
   contractId?: number;
   month?: number;
   year?: number;
+  houseId?: number;
   limit: number;
   offset: number;
 }
@@ -111,6 +112,7 @@ export interface ContractBillingRow {
   endDate: string | null;
   terminatedAt: Date | string | null;
   monthlyRent: string;
+  paymentCycle: number;
   paymentDueDay: number;
   roomNumber: string;
   houseId: number;
@@ -151,6 +153,7 @@ const billFilterSql = (filter: BillListFilter): string => {
   if (filter.contractId !== undefined) conditions.push('b.contractId = :contractId');
   if (filter.month !== undefined) conditions.push('b.month = :month');
   if (filter.year !== undefined) conditions.push('b.year = :year');
+  if (filter.houseId !== undefined) conditions.push('r.houseId = :houseId');
 
   return conditions.length === 0 ? '' : `AND ${conditions.join(' AND ')}`;
 };
@@ -165,6 +168,7 @@ const billFilterReplacements = (
   if (filter.contractId !== undefined) replacements.contractId = filter.contractId;
   if (filter.month !== undefined) replacements.month = filter.month;
   if (filter.year !== undefined) replacements.year = filter.year;
+  if (filter.houseId !== undefined) replacements.houseId = filter.houseId;
 
   return replacements;
 };
@@ -175,6 +179,35 @@ export const listBillsForHouse = async (
 ): Promise<{ rows: BillRow[]; total: number }> => {
   const whereSql = `WHERE r.houseId = :houseId ${billFilterSql(filter)}`;
   const replacements = billFilterReplacements(filter, { houseId });
+
+  const rows = await sequelize.query<BillRow>(
+    `${billSelect}
+      ${whereSql}
+      ORDER BY b.dueDate DESC, b.id DESC
+      LIMIT :limit OFFSET :offset`,
+    {
+      replacements: { ...replacements, limit: filter.limit, offset: filter.offset },
+      type: QueryTypes.SELECT,
+    },
+  );
+
+  const [count] = await sequelize.query<{ total: number | string }>(
+    `SELECT COUNT(*) AS total
+       FROM bills b
+       JOIN contracts c ON c.id = b.contractId
+       JOIN rooms r ON r.id = c.roomId
+      ${whereSql}`,
+    { replacements, type: QueryTypes.SELECT },
+  );
+
+  return { rows, total: Number(count?.total ?? 0) };
+};
+
+export const listBillsForAdmin = async (
+  filter: BillListFilter,
+): Promise<{ rows: BillRow[]; total: number }> => {
+  const whereSql = `WHERE 1 = 1 ${billFilterSql(filter)}`;
+  const replacements = billFilterReplacements(filter, {});
 
   const rows = await sequelize.query<BillRow>(
     `${billSelect}
@@ -367,7 +400,7 @@ export const listContractsForBilling = async (
 
   return sequelize.query<ContractBillingRow>(
     `SELECT c.id AS contractId, c.roomId, c.landlordId, c.tenantId, c.startDate,
-            c.endDate, c.terminatedAt, c.monthlyRent, c.paymentDueDay, r.roomNumber,
+            c.endDate, c.terminatedAt, c.monthlyRent, c.paymentCycle, c.paymentDueDay, r.roomNumber,
             r.houseId, h.name AS houseName
        FROM contracts c
        JOIN rooms r ON r.id = c.roomId
@@ -455,3 +488,4 @@ export const listHouseIdsForBillingPeriod = async (
 
   return rows.map((row) => Number(row.houseId));
 };
+

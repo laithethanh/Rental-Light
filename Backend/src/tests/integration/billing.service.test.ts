@@ -42,6 +42,7 @@ interface SetupOptions {
   startDate?: string;
   endDate?: string | null;
   monthlyRent?: string;
+  paymentCycle?: number;
   paymentDueDay?: number;
 }
 
@@ -62,6 +63,7 @@ const setup = async (options: SetupOptions = {}) => {
       startDate: options.startDate ?? '2026-01-01',
       endDate: options.endDate === undefined ? '2026-12-31' : options.endDate,
       monthlyRent: options.monthlyRent ?? '3000000.00',
+      paymentCycle: options.paymentCycle ?? 1,
       paymentDueDay: options.paymentDueDay ?? 5,
     },
   );
@@ -124,6 +126,91 @@ describe('billing.service', () => {
     );
     expect(rerun.created).toHaveLength(0);
     expect(rerun.skipped.map((item) => item.reason)).toEqual(['exists']);
+  });
+
+  it('generates a bill only at the end of a multi-month payment cycle', async () => {
+    const { landlord, house, contract } = await setup({
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      paymentCycle: 3,
+    });
+
+    const firstMonth = await generateMonthlyBills(
+      landlord,
+      house,
+      { month: 1, year: 2026 },
+      context,
+    );
+    expect(firstMonth.created).toHaveLength(0);
+    expect(firstMonth.skipped).toEqual([
+      expect.objectContaining({ contractId: contract, reason: 'not_cycle_end' }),
+    ]);
+
+    const cycleEnd = await generateMonthlyBills(
+      landlord,
+      house,
+      { month: 3, year: 2026 },
+      context,
+    );
+    expect(cycleEnd.created).toHaveLength(1);
+    expect(cycleEnd.created[0]).toMatchObject({
+      contractId: contract,
+      periodStart: '2026-01-01',
+      periodEnd: '2026-03-31',
+      dueDate: '2026-04-05',
+      roomAmount: '9000000.00',
+      totalAmount: '9000000.00',
+    });
+
+    const nextCycleStart = await generateMonthlyBills(
+      landlord,
+      house,
+      { month: 4, year: 2026 },
+      context,
+    );
+    expect(nextCycleStart.created).toHaveLength(0);
+    expect(nextCycleStart.skipped.map((item) => item.reason)).toEqual([
+      'not_cycle_end',
+    ]);
+
+    const nextCycleEnd = await generateMonthlyBills(
+      landlord,
+      house,
+      { month: 6, year: 2026 },
+      context,
+    );
+    expect(nextCycleEnd.created).toHaveLength(1);
+    expect(nextCycleEnd.created[0]).toMatchObject({
+      contractId: contract,
+      periodStart: '2026-04-01',
+      periodEnd: '2026-06-30',
+      roomAmount: '9000000.00',
+      totalAmount: '9000000.00',
+    });
+  });
+
+  it('prorates the final partial cycle of a multi-month contract', async () => {
+    const { landlord, house, contract } = await setup({
+      startDate: '2026-01-01',
+      endDate: '2026-05-20',
+      paymentCycle: 3,
+    });
+
+    const result = await generateMonthlyBills(
+      landlord,
+      house,
+      { month: 5, year: 2026 },
+      context,
+    );
+
+    expect(result.created).toHaveLength(1);
+    expect(result.created[0]).toMatchObject({
+      contractId: contract,
+      periodStart: '2026-04-01',
+      periodEnd: '2026-05-20',
+      roomAmount: '4935483.87',
+      totalAmount: '4935483.87',
+    });
   });
 
   it('rejects generating bills for a future period', async () => {

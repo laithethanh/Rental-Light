@@ -96,6 +96,7 @@ export interface GeneratedBill {
 export type SkippedBillReason =
   | "exists"
   | "no_period"
+  | "not_cycle_end"
   | "missing_meter_reading"
   | "error";
 

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+﻿import { randomBytes } from 'node:crypto';
 import { UniqueConstraintError } from 'sequelize';
 import { sequelize } from '../config/database';
 import { env } from '../config/env';
@@ -46,7 +46,7 @@ const buildPaymentUrlFor = (
     totalAmount: payment.amount,
     orderInfo: `Thanh toan phi quan ly hoa don ${payment.invoiceId}`,
     ipAddress,
-    returnUrl: `${env.public.landlordWebBaseUrl}/`,
+    returnUrl: `${env.public.landlordWebBaseUrl}/subscription/payment-result`,
   });
 
 const paymentUrlResponse = (
@@ -318,7 +318,7 @@ export const handleVnpayIpn = async (
         (isAdjustment ? '' : ' Gói quản lý đã hoạt động trở lại.'),
       'subscription_invoice',
       invoice.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 

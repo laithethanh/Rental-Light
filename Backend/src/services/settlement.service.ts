@@ -1,4 +1,4 @@
-import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
+﻿import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
 import type Decimal from 'decimal.js';
 import {
   Bill,
@@ -18,6 +18,7 @@ import {
   type DepositAttributes,
   type RoomAttributes,
 } from '../models';
+import * as settlementRepository from '../repositories/settlement.repository';
 import { appError } from '../utils/AppError';
 import { generateBusinessCode } from '../utils/businessCode';
 import { getVietnamTimeParts } from '../utils/dateTime';
@@ -283,6 +284,49 @@ const getSettlementById = async (settlementId: number) => {
   }
 
   return mapSettlement(settlement);
+};
+
+const formatAdminSettlement = (
+  row: settlementRepository.SettlementAdminRow,
+) => ({
+  ...row,
+  depositHeld: formatMoney(row.depositHeld),
+  damageDeduction: formatMoney(row.damageDeduction),
+  unpaidDeduction: formatMoney(row.unpaidDeduction),
+  otherDeduction: formatMoney(row.otherDeduction),
+  refundAmount: formatMoney(row.refundAmount),
+  amountDue: formatMoney(row.amountDue),
+});
+
+export const listAdminSettlements = async (query: {
+  status?: ContractSettlementAttributes['status'];
+  houseId?: number;
+  page: number;
+  limit: number;
+}) => {
+  const { rows, total } = await settlementRepository.listSettlementsForAdmin({
+    status: query.status,
+    houseId: query.houseId,
+    limit: query.limit,
+    offset: (query.page - 1) * query.limit,
+  });
+
+  return {
+    items: rows.map(formatAdminSettlement),
+    page: query.page,
+    limit: query.limit,
+    total,
+  };
+};
+
+export const getAdminSettlementDetail = async (settlementId: number) => {
+  const row = await settlementRepository.findSettlementAdminRow(settlementId);
+
+  if (row === null) {
+    throw appError('SETTLEMENT_NOT_FOUND');
+  }
+
+  return formatAdminSettlement(row);
 };
 
 export const getContractSettlement = async (contractId: number) => {
@@ -895,7 +939,7 @@ export const completeSettlement = async (
       `Hợp đồng ${contract.contractCode} đã được quyết toán. Hoàn cọc: ${formatVnd(settlement.refundAmount)}, còn phải trả: ${formatVnd(settlement.amountDue)}.`,
       'contract_settlement',
       settlementId,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
 
@@ -936,3 +980,4 @@ export const completeSettlement = async (
 
   return getSettlementById(settlementId);
 };
+

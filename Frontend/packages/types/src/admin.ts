@@ -1,5 +1,17 @@
-import type { House, HouseDetail } from "./landlord";
-import type { SessionInfo } from "./portal";
+﻿import type { House, HouseDetail } from "./landlord";
+import type {
+  Bill,
+  BillDetailResponse,
+  ContractDetail,
+  ContractSummary,
+  Deposit,
+  DepositDetail,
+  MaintenanceRequest,
+  MaintenanceRequestDetail,
+  Payment,
+  SessionInfo,
+  Settlement,
+} from "./portal";
 
 export interface RoleAssignmentSummary {
   id: number;
@@ -194,3 +206,37 @@ export interface SystemReport {
     newUsers: number;
   };
 }
+
+export interface AdminPaymentListItem extends Payment {
+  landlord: {
+    id: number;
+    fullName: string | null;
+    phone: string | null;
+  };
+}
+
+export type AdminPaymentDetail = AdminPaymentListItem;
+export type AdminContractListItem = ContractSummary;
+export type AdminContractDetail = ContractDetail;
+export type AdminDepositListItem = Deposit;
+export type AdminDepositDetail = DepositDetail;
+export type AdminMaintenanceListItem = MaintenanceRequest;
+export type AdminMaintenanceDetail = MaintenanceRequestDetail;
+export type AdminBillListItem = Bill;
+export type AdminBillDetail = BillDetailResponse;
+
+export interface AdminSettlementListItem extends Settlement {
+  contractCode: string;
+  tenantId: number;
+  landlordId: number;
+  roomNumber: string;
+  houseId: number;
+  houseName: string;
+  tenantName: string;
+  tenantPhone: string | null;
+  landlordName: string;
+  landlordPhone: string | null;
+  settlerName: string | null;
+}
+
+export type AdminSettlementDetail = AdminSettlementListItem;

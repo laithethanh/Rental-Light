@@ -1,4 +1,4 @@
-import { type Transaction } from 'sequelize';
+﻿import { type Transaction } from 'sequelize';
 import {
   House,
   Notification,
@@ -303,7 +303,7 @@ export const notifyHouseMembers = async (
       input.message,
       input.relatedType,
       input.relatedId,
-      input.channels ?? ['in_app', 'push'],
+      input.channels ?? ['in_app'],
       options,
     );
 

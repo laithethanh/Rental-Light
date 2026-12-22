@@ -1,4 +1,4 @@
-import { UniqueConstraintError, type Transaction } from 'sequelize';
+﻿import { UniqueConstraintError, type Transaction } from 'sequelize';
 import Decimal from 'decimal.js';
 import { AppSetting, House, Room, User } from '../models';
 import type { LandlordSubscriptionAttributes } from '../models';
@@ -207,7 +207,7 @@ const notifySubscriptionEvent = async (
   invoice?: repository.SubscriptionInvoiceInstance,
 ): Promise<void> => {
   const type = 'payment' as const;
-  const channels = ['in_app', 'push'] as const;
+  const channels = ['in_app'] as const;
 
   if (event === 'created' && invoice !== undefined) {
     const monthLabel = monthLabelOf(invoice.periodStart);
@@ -306,7 +306,7 @@ const deactivateSubscription = async (
       'Nhà hiện không còn phòng quản lý nên phí quản lý đã tạm dừng. Phí sẽ được tính lại khi bạn thêm phòng mới.',
       SUBSCRIPTION_RELATED_TYPE,
       subscription.id,
-      ['in_app', 'push'],
+      ['in_app'],
       { transaction },
     );
   }

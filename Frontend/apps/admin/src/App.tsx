@@ -3,6 +3,7 @@ import { Route, Routes } from "react-router-dom";
 import { AdminShell } from "./components/admin-shell";
 import { RequirePermission } from "./components/require-permission";
 import { ActivityLogsPage } from "./pages/activity-logs-page";
+import { AdminOperationsPage } from "./pages/admin-operations-page";
 import { AdminOrdersPage } from "./pages/admin-orders-page";
 import { AdminPackagesPage } from "./pages/admin-packages-page";
 import { AdminSubscriptionInvoicesPage } from "./pages/admin-subscription-invoices-page";
@@ -167,6 +168,54 @@ export default function App() {
           element={
             <RequirePermission code={PERMISSION_CODES.PAYOUT_VIEW}>
               <PayoutRecoveriesPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="payments"
+          element={
+            <RequirePermission code={PERMISSION_CODES.PAYMENT_VIEW}>
+              <AdminOperationsPage resource="payments" />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="contracts"
+          element={
+            <RequirePermission code={PERMISSION_CODES.CONTRACT_VIEW}>
+              <AdminOperationsPage resource="contracts" />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="deposits"
+          element={
+            <RequirePermission code={PERMISSION_CODES.DEPOSIT_VIEW}>
+              <AdminOperationsPage resource="deposits" />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="settlements"
+          element={
+            <RequirePermission code={PERMISSION_CODES.CONTRACT_VIEW}>
+              <AdminOperationsPage resource="settlements" />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="maintenance"
+          element={
+            <RequirePermission code={PERMISSION_CODES.MAINTENANCE_VIEW}>
+              <AdminOperationsPage resource="maintenance" />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="bills"
+          element={
+            <RequirePermission code={PERMISSION_CODES.BILL_VIEW}>
+              <AdminOperationsPage resource="bills" />
             </RequirePermission>
           }
         />
