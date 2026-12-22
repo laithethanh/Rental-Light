@@ -114,50 +114,52 @@ describe('contact verification notification backfill', () => {
 });
 
 describe('notification templates', () => {
-  it('renders deposit and payment events with the expected channels', () => {
-    const refunded = buildNotificationContent('deposit.refunded', {
-      roomNumber: 'A101',
-      houseName: 'Nhà Mẫu',
-      amount: '1500000.00',
-    });
-    expect(refunded).toEqual({
-      type: 'deposit',
-      title: 'Đã hoàn tiền cọc',
-      message: 'Đã hoàn 1.500.000 ₫ tiền cọc cho phòng A101 tại Nhà Mẫu.',
-      channels: ['in_app'],
-    });
+  const basePayload = {
+    roomNumber: 'A101',
+    houseName: 'Nhà Mẫu',
+    appointmentDate: new Date('2026-03-10T02:00:00.000Z'),
+  };
 
-    const rejected = buildNotificationContent('payment.rejected', {
-      roomNumber: 'A101',
-      houseName: 'Nhà Mẫu',
-      amount: '500000.00',
-      reason: 'Ảnh chứng từ bị mờ',
-    });
-    expect(rejected.type).toBe('payment');
-    expect(rejected.message).toContain('Ảnh chứng từ bị mờ');
-    expect(rejected.channels).toEqual(['in_app', 'sms']);
+  it('renders rental request lifecycle events with the expected channels', () => {
+    const created = buildNotificationContent(
+      'rental_request.created',
+      basePayload,
+    );
+    expect(created.type).toBe('request');
+    expect(created.title).toBe('Có lịch xem phòng mới');
+    expect(created.message).toContain('phòng A101 tại Nhà Mẫu');
+    expect(created.channels).toEqual(['in_app']);
+
+    const confirmed = buildNotificationContent(
+      'rental_request.confirmed',
+      basePayload,
+    );
+    expect(confirmed.title).toBe('Lịch xem phòng đã được xác nhận');
+    expect(confirmed.channels).toEqual(['in_app', 'sms']);
+
+    const canceled = buildNotificationContent(
+      'rental_request.canceled',
+      basePayload,
+    );
+    expect(canceled.title).toBe('Lịch xem phòng đã bị hủy');
+    expect(canceled.channels).toEqual(['in_app']);
+
+    const expired = buildNotificationContent(
+      'rental_request.expired',
+      basePayload,
+    );
+    expect(expired.title).toBe('Lịch xem phòng đã hết hạn');
+    expect(expired.message).toContain('48 giờ');
+    expect(expired.channels).toEqual(['in_app']);
   });
 
-  it('renders bill and contract reminders with business dates', () => {
-    const bill = buildNotificationContent('bill.overdue', {
-      roomNumber: 'B202',
-      houseName: 'Nhà Mẫu',
-      month: 3,
-      year: 2026,
-      amount: '3200000.00',
-      dueDate: '2026-03-10',
+  it('includes the rejection reason and sms channel when rejected', () => {
+    const rejected = buildNotificationContent('rental_request.rejected', {
+      ...basePayload,
+      rejectReason: 'Phòng đã được giữ',
     });
-    expect(bill.title).toBe('Hóa đơn đã quá hạn');
-    expect(bill.message).toContain('tháng 03/2026');
-
-    const terminated = buildNotificationContent('contract.terminated', {
-      contractCode: 'HD-2026-001',
-      houseName: 'Nhà Mẫu',
-      roomNumber: 'B202',
-      reason: 'Vi phạm điều khoản',
-    });
-    expect(terminated.type).toBe('contract');
-    expect(terminated.message).toContain('Vi phạm điều khoản');
-    expect(terminated.channels).toContain('sms');
+    expect(rejected.type).toBe('request');
+    expect(rejected.message).toContain('Lý do: Phòng đã được giữ');
+    expect(rejected.channels).toEqual(['in_app', 'sms']);
   });
 });
