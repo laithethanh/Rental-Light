@@ -20,11 +20,13 @@ import { SaveButton } from "@/components/property/detail/save-button";
 import {
   categoryLabel,
   getListingDetail,
+  getPublicListingReviews,
   getSimilarListings,
 } from "@/lib/listing-data";
 import { categoryTheme } from "@/lib/listing-categories";
 import { formatArea, formatDate, formatMoney, formatPhone } from "@/lib/format";
 import { ListingCard } from "@/components/marketplace/listing-card";
+import { PublicReviewsSection } from "@/components/portal/reviews/public-reviews-section";
 import { cn } from "@/lib/utils";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -46,6 +48,12 @@ const similarHref = (slug: string, page: number): string =>
   page <= 1
     ? `/tin/${slug}#tin-tuong-tu`
     : `/tin/${slug}?similarPage=${page}#tin-tuong-tu`;
+
+const readReviewPage = (params: SearchParams): number => {
+  const raw = params.page;
+  const value = Number(Array.isArray(raw) ? raw[0] : raw);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 1;
+};
 
 export async function generateMetadata({
   params,
@@ -116,12 +124,17 @@ export default async function ListingDetailPage({
     .filter((part): part is string => part !== null && part !== "")
     .join(", ");
 
-  const similarPage = readSimilarPage(await searchParams);
+  const query = await searchParams;
+  const similarPage = readSimilarPage(query);
   const similarResult = await getSimilarListings(listing.slug, similarPage, 9);
   const similarItems = similarResult.ok ? similarResult.data.items : [];
   const similarTotalPages = similarResult.ok
     ? similarResult.data.pagination.totalPages
     : 1;
+
+  const reviewPage = readReviewPage(query);
+  const reviews = await getPublicListingReviews(listing.slug, reviewPage, 5);
+  const reviewTotalPages = Math.max(1, reviews.pagination.totalPages);
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:py-10">
@@ -292,6 +305,16 @@ export default async function ListingDetailPage({
               <li>• Thỏa thuận rõ giá thuê, tiền cọc, điện nước và thời hạn hợp đồng.</li>
             </ul>
           </section>
+
+          <PublicReviewsSection
+            slug={listing.slug}
+            listingId={listing.id}
+            listingTitle={listing.title}
+            items={reviews.items}
+            summary={reviews.summary}
+            page={Math.min(reviewPage, reviewTotalPages)}
+            totalPages={reviewTotalPages}
+          />
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">

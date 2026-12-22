@@ -104,6 +104,75 @@ export const vietnamTimeToUtc = (input: string): Date => {
 export const nowInVietnam = (): VietnamDateTimeParts => getVietnamTimeParts(new Date());
 
 
+const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+const parseDateOnlyUtc = (value: string): Date => {
+  const match = DATE_ONLY_PATTERN.exec(value);
+
+  if (match === null) {
+    throw new RangeError(`Invalid date-only input: ${value}`);
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    throw new RangeError(`Invalid date-only input: ${value}`);
+  }
+
+  return date;
+};
+
+const formatUtcDateOnly = (date: Date): string =>
+  `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+
+export const toVietnamDateOnly = (input: DateInput): string => {
+  const { year, month, day } = getVietnamTimeParts(input);
+  return `${year}-${pad(month)}-${pad(day)}`;
+};
+
+export const addDaysToVietnamDate = (dateOnly: string, days: number): string => {
+  const date = parseDateOnlyUtc(dateOnly);
+  date.setUTCDate(date.getUTCDate() + days);
+  return formatUtcDateOnly(date);
+};
+
+export const viVietnamDateStartUtc = (dateOnly: string): Date => {
+  parseDateOnlyUtc(dateOnly);
+  return toValidDate(`${dateOnly}T00:00:00${VIETNAM_UTC_OFFSET}`);
+};
+
+export interface PreviousVietnamWeekRange {
+  periodStart: string;
+  periodEnd: string;
+  currentWeekStart: string;
+  periodCutoff: Date;
+}
+
+export const getPreviousVietnamWeekRange = (
+  now: DateInput = new Date(),
+): PreviousVietnamWeekRange => {
+  const today = toVietnamDateOnly(now);
+  const weekday = parseDateOnlyUtc(today).getUTCDay();
+  const daysSinceMonday = (weekday + 6) % 7;
+  const currentWeekStart = addDaysToVietnamDate(today, -daysSinceMonday);
+  const periodStart = addDaysToVietnamDate(currentWeekStart, -7);
+  const periodEnd = addDaysToVietnamDate(currentWeekStart, -1);
+
+  return {
+    periodStart,
+    periodEnd,
+    currentWeekStart,
+    periodCutoff: viVietnamDateStartUtc(currentWeekStart),
+  };
+};
+
 export const isFutureVietnamPeriod = (
   year: number,
   month: number,

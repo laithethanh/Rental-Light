@@ -4,6 +4,8 @@ import type {
   ListingDetail,
   ListingPackageCatalog,
   ListingSearchQuery,
+  PublicReview,
+  ReviewSummary,
 } from "@repo/types";
 import { cacheLife } from "next/cache";
 import { API_BASE_URL, type LoadResult } from "@/lib/public-data";
@@ -22,6 +24,7 @@ interface Envelope<T> {
   message?: string;
   data?: T;
   pagination?: Pagination;
+  summary?: ReviewSummary;
 }
 
 async function requestEnvelope<T>(
@@ -157,6 +160,45 @@ export async function getSimilarListings(
     };
   } catch {
     return { ok: false };
+  }
+}
+
+export interface PublicListingReviewsResult {
+  items: PublicReview[];
+  summary: ReviewSummary;
+  pagination: Pagination;
+}
+
+export async function getPublicListingReviews(
+  slug: string,
+  page = 1,
+  limit = 5,
+): Promise<PublicListingReviewsResult> {
+  try {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+    });
+    const body = await requestEnvelope<PublicReview[]>(
+      `/public/listings/${encodeURIComponent(slug)}/reviews?${params.toString()}`,
+    );
+
+    return {
+      items: body.data ?? [],
+      summary: body.summary ?? { averageRating: 0, reviewCount: 0 },
+      pagination: body.pagination ?? {
+        page,
+        limit,
+        total: body.data?.length ?? 0,
+        totalPages: 1,
+      },
+    };
+  } catch {
+    return {
+      items: [],
+      summary: { averageRating: 0, reviewCount: 0 },
+      pagination: { page, limit, total: 0, totalPages: 1 },
+    };
   }
 }
 

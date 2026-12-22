@@ -148,6 +148,18 @@ export {
   RatingStars,
   type RatingStarsProps,
 } from "./components/rating-stars";
+export {
+  RatingInput,
+  type RatingInputProps,
+} from "./components/rating-input";
+export {
+  ReviewCard,
+  type ReviewCardProps,
+} from "./components/review-card";
+export {
+  ReportDialog,
+  type ReportDialogProps,
+} from "./components/report-dialog";
 export { JsonDiff, type JsonDiffProps } from "./components/json-diff";
 export {
   JsonViewer,

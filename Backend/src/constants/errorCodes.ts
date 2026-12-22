@@ -260,6 +260,18 @@ export const ERROR_CODES = {
   REPORT_TARGET_INVALID: { http: 422, message: "Đối tượng báo cáo không hợp lệ." },
   // Nhóm O. Giao dịch thanh toán trực tiếp
   PAYMENT_RECEIPT_UNAVAILABLE: { http: 409, message: "Chỉ có thể lấy biên lai cho giao dịch đã thanh toán thành công." },
+  PAYMENT_REFUND_NOT_FOUND: { http: 404, message: "Không tìm thấy yêu cầu hoàn tiền." },
+  PAYMENT_REFUND_NOT_ELIGIBLE: { http: 422, message: "Giao dịch không đủ điều kiện hoàn tiền toàn phần." },
+  PAYMENT_REFUND_INVALID_STATE: { http: 409, message: "Trạng thái hoàn tiền không cho phép thao tác này." },
+  PAYMENT_REFUND_PAYOUT_LOCKED: { http: 409, message: "Giao dịch đang nằm trong kỳ chi trả chưa hoàn tất, cần hủy kỳ chi trả trước." },
+  PAYMENT_REFUND_ALREADY_EXISTS: { http: 409, message: "Giao dịch đã có yêu cầu hoàn tiền đang xử lý hoặc đã hoàn tiền." },
+  LANDLORD_PAYOUT_NOT_FOUND: { http: 404, message: "Không tìm thấy kỳ chi trả." },
+  LANDLORD_PAYOUT_INVALID_STATE: { http: 409, message: "Trạng thái kỳ chi trả không cho phép thao tác này." },
+  LANDLORD_PAYOUT_NO_ELIGIBLE_PAYMENTS: { http: 422, message: "Không có giao dịch nào đủ điều kiện để tạo kỳ chi trả." },
+  LANDLORD_PAYOUT_BANK_ACCOUNT_REQUIRED: { http: 422, message: "Chủ trọ cần có tài khoản ngân hàng đang hoạt động để nhận chi trả." },
+  PAYOUT_RECOVERY_NOT_FOUND: { http: 404, message: "Không tìm thấy khoản thu hồi." },
+  PAYOUT_RECOVERY_INVALID_STATE: { http: 409, message: "Trạng thái khoản thu hồi không cho phép thao tác này." },
+  PAYOUT_RECOVERY_AMOUNT_EXCEEDS_OUTSTANDING: { http: 422, message: "Số tiền thu hồi vượt quá số còn phải thu." },
     // Nhóm P. Quản trị hệ thống: 3 mã
   SETTINGS_INVALID: { http: 422, message: "Giá trị cấu hình không hợp lệ." },
   SETTINGS_SINGLETON_VIOLATION: { http: 500, message: "Đã xảy ra lỗi hệ thống." },

@@ -14,6 +14,70 @@ const pageQuery = {
 
 export const reportIdParamSchema = z.object({ reportId: positiveId });
 export const reviewIdParamSchema = z.object({ reviewId: positiveId });
+export const houseIdParamSchema = z.object({ houseId: positiveId });
+export const listingSlugParamSchema = z.object({ slug: z.string().trim().min(1).max(280) });
+
+const reviewCommentSchema = z
+  .string()
+  .trim()
+  .max(2000, 'Nội dung đánh giá tối đa 2000 ký tự.')
+  .nullable()
+  .optional()
+  .transform((value) => (value === undefined ? undefined : value === null || value === '' ? null : value));
+
+export const createReviewSchema = z.object({
+  contractId: positiveId,
+  rating: z.coerce.number().int().min(1, 'Điểm đánh giá từ 1 đến 5.').max(5, 'Điểm đánh giá từ 1 đến 5.'),
+  comment: reviewCommentSchema,
+});
+
+export const updateReviewSchema = z
+  .object({
+    rating: z.coerce
+      .number()
+      .int()
+      .min(1, 'Điểm đánh giá từ 1 đến 5.')
+      .max(5, 'Điểm đánh giá từ 1 đến 5.')
+      .optional(),
+    comment: reviewCommentSchema,
+  })
+  .refine((value) => value.rating !== undefined || value.comment !== undefined, {
+    message: 'Cần cung cấp ít nhất một trường để cập nhật đánh giá.',
+  });
+
+export const replyReviewSchema = z.object({
+  message: z
+    .string()
+    .trim()
+    .min(1, 'Vui lòng nhập nội dung phản hồi.')
+    .max(2000, 'Nội dung phản hồi tối đa 2000 ký tự.'),
+});
+
+export const listMyReviewsQuerySchema = z.object({
+  ...pageQuery,
+});
+
+export const listHouseReviewsQuerySchema = z.object({
+  ...pageQuery,
+  status: z.enum(REVIEW_STATUSES).optional(),
+});
+
+export const listPublicReviewsQuerySchema = z.object({
+  ...pageQuery,
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const createReportSchema = z.object({
+  targetType: z.enum(REPORT_TARGET_TYPES),
+  targetId: positiveId,
+  reason: z.enum(REPORT_REASONS),
+  description: z
+    .string()
+    .trim()
+    .max(1000, 'Mô tả tối đa 1000 ký tự.')
+    .optional()
+    .transform((value) => (value === undefined || value === '' ? null : value)),
+});
 
 export const listAdminReportsQuerySchema = z.object({
   ...pageQuery,
@@ -76,5 +140,12 @@ export type ListAdminReportsQuery = z.infer<typeof listAdminReportsQuerySchema>;
 export type UpdateReportStatusInput = z.infer<typeof updateReportStatusSchema>;
 export type ListAdminReviewsQuery = z.infer<typeof listAdminReviewsQuerySchema>;
 export type ModerateReviewInput = z.infer<typeof moderateReviewSchema>;
+export type CreateReviewInput = z.infer<typeof createReviewSchema>;
+export type UpdateReviewInput = z.infer<typeof updateReviewSchema>;
+export type ReplyReviewInput = z.infer<typeof replyReviewSchema>;
+export type ListMyReviewsQuery = z.infer<typeof listMyReviewsQuerySchema>;
+export type ListHouseReviewsQuery = z.infer<typeof listHouseReviewsQuerySchema>;
+export type ListPublicReviewsQuery = z.infer<typeof listPublicReviewsQuerySchema>;
+export type CreateReportInput = z.infer<typeof createReportSchema>;
 export type ListActivityLogsQuery = z.infer<typeof listActivityLogsQuerySchema>;
 export type SystemReportQuery = z.infer<typeof systemReportQuerySchema>;

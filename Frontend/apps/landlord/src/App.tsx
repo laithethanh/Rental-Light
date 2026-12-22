@@ -22,7 +22,9 @@ import { HousesPage } from "./pages/houses-page";
 import { NotificationsPage } from "./pages/notifications-page";
 import { PaymentReceiptPage } from "./pages/payment-receipt-page";
 import { PaymentsPage } from "./pages/payments-page";
+import { PayoutsPage } from "./pages/payouts-page";
 import { ProfilePage } from "./pages/profile-page";
+import { ReviewsPage } from "./pages/reviews-page";
 import { ReceivablesPage } from "./pages/receivables-page";
 import { RequestsPage } from "./pages/requests-page";
 import { SettingsPage } from "./pages/settings-page";
@@ -82,6 +84,7 @@ export default function App() {
           <Route path="maintenance" element={<MaintenancePage />} />
           <Route path="move-outs" element={<MoveOutsPage />} />
           <Route path="settlements" element={<SettlementsPage />} />
+          <Route path="reviews" element={<ReviewsPage />} />
 
           <Route path="houses" element={<HousesPage />} />
           <Route path="houses/:houseId/requests" element={<RequestsPage />} />
@@ -132,6 +135,10 @@ export default function App() {
             path="houses/:houseId/settlements"
             element={<SettlementsPage />}
           />
+          <Route
+            path="houses/:houseId/reviews"
+            element={<ReviewsPage />}
+          />
           <Route path="houses/:houseId" element={<HouseWorkspacePage />} />
           <Route
             path="houses/:houseId/:section"
@@ -155,6 +162,7 @@ export default function App() {
           <Route path="listing-packages" element={<ListingPackagesPage />} />
 
           <Route path="subscription" element={<SubscriptionBillingPage />} />
+          <Route path="payouts" element={<PayoutsPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="bank-accounts" element={<BankAccountsPage />} />

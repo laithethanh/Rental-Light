@@ -26,6 +26,7 @@ import { withTransactionRetry } from '../utils/transaction';
 import { recordActivity } from './activityLog.service';
 import { createAdhocBill } from './bill.service';
 import { notify, notifyHouseMembers } from './notification.service';
+import { markDepositPaymentsRefunded } from './payment.service';
 import type { RequestContext } from './session.service';
 import type {
   CreateSettlementInput,
@@ -818,6 +819,7 @@ export const completeSettlement = async (
         },
         { where: { id: deposit.id }, transaction },
       );
+      await markDepositPaymentsRefunded(deposit.id, transaction);
     }
 
     await MoveOutRequest.update(

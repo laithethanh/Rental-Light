@@ -8,6 +8,11 @@ import { AdminPackagesPage } from "./pages/admin-packages-page";
 import { AdminSubscriptionInvoicesPage } from "./pages/admin-subscription-invoices-page";
 import { AdminSubscriptionsPage } from "./pages/admin-subscriptions-page";
 import { DashboardPage } from "./pages/dashboard-page";
+import {
+  PaymentRefundsPage,
+  PayoutRecoveriesPage,
+  PayoutsPage,
+} from "./pages/finance-pages";
 import { HouseDetailPage } from "./pages/house-detail-page";
 import { HousesPage } from "./pages/houses-page";
 import { LandlordApplicationDetailPage } from "./pages/landlord-application-detail-page";
@@ -138,6 +143,30 @@ export default function App() {
           element={
             <RequirePermission code={PERMISSION_CODES.SUBSCRIPTION_MANAGE}>
               <AdminSubscriptionInvoicesPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="payment-refunds"
+          element={
+            <RequirePermission code={PERMISSION_CODES.PAYMENT_REFUND}>
+              <PaymentRefundsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="payouts"
+          element={
+            <RequirePermission code={PERMISSION_CODES.PAYOUT_VIEW}>
+              <PayoutsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="payout-recoveries"
+          element={
+            <RequirePermission code={PERMISSION_CODES.PAYOUT_VIEW}>
+              <PayoutRecoveriesPage />
             </RequirePermission>
           }
         />

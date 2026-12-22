@@ -5,6 +5,7 @@ import * as repository from '../repositories/listing.repository';
 import { cleanupAuth } from './authCleanup.service';
 import * as listingService from './listing.service';
 import { notify } from './notification.service';
+import { runWeeklyPayoutJob } from './payout.service';
 import * as subscriptionPaymentService from './subscriptionPayment.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -12,17 +13,20 @@ const RECONCILE_INTERVAL_MS = 10 * 60 * 1000;
 const RETRY_WEBHOOKS_INTERVAL_MS = 5 * 60 * 1000;
 const REMINDER_INTERVAL_MS = 60 * 60 * 1000;
 const AUTH_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+const PAYOUT_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const REMIND_BEFORE_DAYS = 3;
 
 let reconcileTimer: NodeJS.Timeout | undefined;
 let retryTimer: NodeJS.Timeout | undefined;
 let reminderTimer: NodeJS.Timeout | undefined;
 let authCleanupTimer: NodeJS.Timeout | undefined;
+let payoutTimer: NodeJS.Timeout | undefined;
 
 let reconcileBusy = false;
 let retryBusy = false;
 let reminderBusy = false;
 let authCleanupBusy = false;
+let payoutBusy = false;
 
 const runReconcile = async (): Promise<void> => {
   if (reconcileBusy) return;
@@ -138,6 +142,24 @@ const runAuthCleanup = async (): Promise<void> => {
   }
 };
 
+const runPayoutJob = async (): Promise<void> => {
+  if (payoutBusy) return;
+  payoutBusy = true;
+
+  try {
+    const result = await runWeeklyPayoutJob();
+    if (result.failed > 0) {
+      console.error(
+        `[platform-jobs] payout job finished with ${result.failed} failed landlord(s)`,
+      );
+    }
+  } catch (error) {
+    console.error('[platform-jobs] payout job failed', error);
+  } finally {
+    payoutBusy = false;
+  }
+};
+
 export const startPlatformJobs = (): void => {
   if (reconcileTimer !== undefined) return;
 
@@ -145,6 +167,7 @@ export const startPlatformJobs = (): void => {
   void runRetryWebhooks();
   void runListingReminders();
   void runAuthCleanup();
+  void runPayoutJob();
 
   reconcileTimer = setInterval(() => {
     void runReconcile();
@@ -158,11 +181,15 @@ export const startPlatformJobs = (): void => {
   authCleanupTimer = setInterval(() => {
     void runAuthCleanup();
   }, AUTH_CLEANUP_INTERVAL_MS);
+  payoutTimer = setInterval(() => {
+    void runPayoutJob();
+  }, PAYOUT_INTERVAL_MS);
 
   reconcileTimer.unref();
   retryTimer.unref();
   reminderTimer.unref();
   authCleanupTimer.unref();
+  payoutTimer.unref();
 };
 
 export const stopPlatformJobs = (): void => {
@@ -181,5 +208,9 @@ export const stopPlatformJobs = (): void => {
   if (authCleanupTimer !== undefined) {
     clearInterval(authCleanupTimer);
     authCleanupTimer = undefined;
+  }
+  if (payoutTimer !== undefined) {
+    clearInterval(payoutTimer);
+    payoutTimer = undefined;
   }
 };

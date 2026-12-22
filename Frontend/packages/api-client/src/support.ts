@@ -2,11 +2,100 @@ import type {
   AdminActivityLog,
   AdminReport,
   AdminReview,
+  CreatedReport,
+  CreateReportInput,
+  CreateReviewInput,
+  HouseReview,
+  HouseReviewPage,
+  OwnReview,
+  ReviewPage,
   SystemReport,
+  UpdateReviewInput,
 } from "@repo/types";
 import type { ApiClient } from "./client";
+import type { PaginatedResult } from "./types";
 
 export const createSupportApi = (api: ApiClient) => ({
+  createReview: async (input: CreateReviewInput): Promise<OwnReview> => {
+    const response = await api.post<{ review: OwnReview }>("/reviews", input);
+
+    return response.review;
+  },
+  updateReview: async (
+    reviewId: number,
+    input: UpdateReviewInput,
+  ): Promise<OwnReview> => {
+    const response = await api.patch<{ review: OwnReview }>(
+      `/reviews/${reviewId}`,
+      input,
+    );
+
+    return response.review;
+  },
+  replyReview: async (reviewId: number, message: string): Promise<HouseReview> => {
+    const response = await api.post<{ review: HouseReview }>(
+      `/reviews/${reviewId}/reply`,
+      { message },
+    );
+
+    return response.review;
+  },
+  listMyReviews: (query: { page?: number; limit?: number } = {}) =>
+    api.paginated<OwnReview>({
+      method: "GET",
+      url: "/me/reviews",
+      params: query,
+    }),
+  listHouseReviews: async (
+    houseId: number,
+    query: { page?: number; limit?: number; status?: "visible" | "hidden" } = {},
+  ): Promise<{
+    data: HouseReview[];
+    pagination: PaginatedResult<HouseReview>["pagination"];
+    summary: HouseReviewPage["summary"];
+  }> => {
+    const raw = await api.instance.get(`/houses/${houseId}/reviews`, {
+      params: query,
+    });
+    const envelope = raw.data as {
+      data?: HouseReview[];
+      pagination?: PaginatedResult<HouseReview>["pagination"];
+      summary?: HouseReviewPage["summary"];
+    };
+
+    return {
+      data: envelope.data ?? [],
+      pagination: envelope.pagination ?? null,
+      summary: envelope.summary ?? { averageRating: 0, reviewCount: 0 },
+    };
+  },
+  listPublicListingReviews: async (
+    slug: string,
+    query: { page?: number; limit?: number } = {},
+  ): Promise<
+    ReviewPage & { pagination: PaginatedResult<unknown>["pagination"] }
+  > => {
+    const raw = await api.instance.get(
+      `/public/listings/${encodeURIComponent(slug)}/reviews`,
+      { params: query },
+    );
+    const envelope = raw.data as {
+      data?: ReviewPage["items"];
+      pagination?: PaginatedResult<unknown>["pagination"];
+      summary?: ReviewPage["summary"];
+    };
+
+    return {
+      items: envelope.data ?? [],
+      pagination: envelope.pagination ?? null,
+      summary: envelope.summary ?? { averageRating: 0, reviewCount: 0 },
+    };
+  },
+  createReport: async (input: CreateReportInput): Promise<CreatedReport> => {
+    const response = await api.post<{ report: CreatedReport }>("/reports", input);
+
+    return response.report;
+  },
   listReports: (query: {
     page?: number;
     limit?: number;

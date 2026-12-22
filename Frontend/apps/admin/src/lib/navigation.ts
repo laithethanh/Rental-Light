@@ -1,5 +1,6 @@
 import { PERMISSION_CODES } from "@repo/types";
 import {
+  Banknote,
   Building2,
   ClipboardCheck,
   FileText,
@@ -8,10 +9,12 @@ import {
   LayoutList,
   Package,
   Receipt,
+  RotateCcw,
   ScrollText,
   Settings,
   ShieldCheck,
   Star,
+  Undo2,
   Users,
   Wallet,
   type LucideIcon,
@@ -92,6 +95,29 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
         label: "Hóa đơn phí",
         icon: FileText,
         permission: PERMISSION_CODES.SUBSCRIPTION_MANAGE,
+      },
+    ],
+  },
+  {
+    label: "Tài chính",
+    items: [
+      {
+        to: "/payment-refunds",
+        label: "Hoàn tiền",
+        icon: RotateCcw,
+        permission: PERMISSION_CODES.PAYMENT_REFUND,
+      },
+      {
+        to: "/payouts",
+        label: "Chi trả chủ trọ",
+        icon: Banknote,
+        permission: PERMISSION_CODES.PAYOUT_VIEW,
+      },
+      {
+        to: "/payout-recoveries",
+        label: "Thu hồi",
+        icon: Undo2,
+        permission: PERMISSION_CODES.PAYOUT_VIEW,
       },
     ],
   },

@@ -12,6 +12,7 @@ import {
   createPaymentApi,
   createPublicApi,
   createRentalRequestApi,
+  createSupportApi,
   createUploadApi,
 } from "@repo/api-client";
 import { api } from "./api";
@@ -30,3 +31,4 @@ export const paymentApi = createPaymentApi(api);
 export const maintenanceApi = createMaintenanceApi(api);
 export const listingApi = createListingApi(api);
 export const uploadApi = createUploadApi(api);
+export const supportApi = createSupportApi(api);

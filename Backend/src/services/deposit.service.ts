@@ -40,6 +40,7 @@ import { buildVietQrImageUrl } from '../utils/vietqr';
 import { logger } from '../utils/logger';
 import { recordActivity } from './activityLog.service';
 import { notify, notifyHouseMembers } from './notification.service';
+import { markDepositPaymentsRefunded } from './payment.service';
 import { completeRentalRequestFromBooking } from './rentalRequest.service';
 import type { RequestContext } from './session.service';
 import type {
@@ -849,6 +850,7 @@ export const forfeitDeposit = async (
       { transaction },
     );
 
+    await markDepositPaymentsRefunded(deposit.id, transaction);
     await releaseRoomIfIdle(deposit.roomId, transaction);
 
     await notify(
@@ -1083,6 +1085,7 @@ export const updateRefundTransfer = async (
     }
 
     if (isSettled) {
+      await markDepositPaymentsRefunded(deposit.id, transaction);
       await releaseRoomIfIdle(deposit.roomId, transaction);
     }
 

@@ -25,6 +25,7 @@ import {
 import { HandoversSection } from "./handover-section";
 import { useContractDetail } from "./queries";
 import { SignedFileButton } from "./signed-file-button";
+import { ContractReviewSection } from "../reviews/contract-review-section";
 
 function DetailSkeleton() {
   return (
@@ -210,6 +211,14 @@ export function ContractDetailPage({ contractId }: { contractId: number }) {
             <OccupantsSection contract={contract} />
             <RentChangesSection contract={contract} />
             <HandoversSection contract={contract} />
+            <ContractReviewSection
+              contractId={contract.id}
+              contractStatus={contract.status}
+              houseId={contract.room.house.id}
+              houseName={contract.room.house.name}
+              landlordId={contract.landlord.id}
+              landlordName={contract.landlord.fullName}
+            />
           </div>
 
           {showActions && (

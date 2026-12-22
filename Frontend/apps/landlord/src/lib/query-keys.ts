@@ -155,6 +155,14 @@ export const queryKeys = {
     category === undefined
       ? (["landlord", "listing-packages", "all"] as const)
       : (["landlord", "listing-packages", category] as const),
+  houseReviews: (houseId: number, params?: Record<string, unknown>) =>
+    ["landlord", "house", houseId, "reviews", params ?? {}] as const,
+  myPayouts: (params?: Record<string, unknown>) =>
+    ["landlord", "me", "payouts", params ?? {}] as const,
+  myPayout: (payoutId: number) =>
+    ["landlord", "me", "payout", payoutId] as const,
+  myPayoutRecoveries: (params?: Record<string, unknown>) =>
+    ["landlord", "me", "payout-recoveries", params ?? {}] as const,
   notifications: (userId: number | null) =>
     ["landlord", "notifications", userId] as const,
   notificationsUnread: (userId: number | null) =>

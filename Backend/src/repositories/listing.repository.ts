@@ -491,6 +491,7 @@ export interface PublicListingRow {
   userId?: number;
   roomId?: number | null;
   houseId?: number | null;
+  effectiveHouseId?: number | null;
   roomNumber?: string | null;
   roomFloor?: number | null;
   roomStatus?: string | null;
@@ -754,6 +755,7 @@ export const getPublicListingBySlug = async (
   const rows = await sequelize.query<PublicListingRow>(
     `SELECT l.id, l.userId, l.slug, l.title, l.category, l.description,
             l.roomId, l.houseId,
+            COALESCE(r.houseId, l.houseId) AS effectiveHouseId,
             r.roomNumber, r.floor AS roomFloor, r.status AS roomStatus,
             r.maxPeople AS roomMaxPeople, r.currentPeople AS roomCurrentPeople,
             h.name AS houseName, h.slug AS houseSlug, h.allowDirectPayment,

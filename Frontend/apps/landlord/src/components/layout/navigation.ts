@@ -1,4 +1,5 @@
 import {
+  Banknote,
   Bell,
   Building2,
   CreditCard,
@@ -14,6 +15,7 @@ import {
   ReceiptText,
   Scale,
   Settings,
+  Star,
   UserRound,
   Wallet,
   Wrench,
@@ -119,6 +121,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         group: "business",
         permission: PERMISSION_CODES.SETTLEMENT_MANAGE,
       },
+      {
+        label: "Đánh giá",
+        path: "reviews",
+        icon: Star,
+        group: "business",
+        permission: PERMISSION_CODES.REVIEW_REPLY,
+      },
     ],
   },
   {
@@ -164,6 +173,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: ReceiptText,
         group: "account",
         permission: PERMISSION_CODES.SUBSCRIPTION_VIEW,
+      },
+      {
+        label: "Chi trả & thu hồi",
+        path: "payouts",
+        icon: Banknote,
+        group: "account",
+        permission: PERMISSION_CODES.PAYOUT_VIEW,
       },
       {
         label: "Thông báo",

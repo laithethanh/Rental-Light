@@ -91,5 +91,29 @@ export const mapUniqueConstraintError = (error: UniqueConstraintError) => {
     return appError('REFUND_TRANSFER_DUPLICATE');
   }
 
+  if (matches(compact, ['uqpaymentrefundactivepayment', 'activepaymentkey'])) {
+    return appError('PAYMENT_REFUND_ALREADY_EXISTS');
+  }
+
+  if (matches(compact, ['uqpaymentrefundidempotency', 'uqlandlordpayoutidempotency'])) {
+    return appError('IDEMPOTENCY_IN_PROGRESS');
+  }
+
+  if (matches(compact, ['uqpaymentrefundcode', 'refundcode'])) {
+    return appError('DUPLICATE_RESOURCE', { details: 'Mã hoàn tiền đã tồn tại.' });
+  }
+
+  if (matches(compact, ['uqlandlordpayoutcode', 'payoutcode'])) {
+    return appError('DUPLICATE_RESOURCE', { details: 'Mã kỳ chi trả đã tồn tại.' });
+  }
+
+  if (matches(compact, ['uqpayoutitemactivepayment', 'payoutitemactivekey'])) {
+    return appError('CONFLICT', { details: 'Giao dịch đã thuộc một kỳ chi trả khác.' });
+  }
+
+  if (matches(compact, ['uqpayoutrecoveryrefund', 'uqpayoutrecoveryitem'])) {
+    return appError('PAYOUT_RECOVERY_INVALID_STATE');
+  }
+
   return appError('CONFLICT', { details: 'Dữ liệu đã tồn tại.' });
 };

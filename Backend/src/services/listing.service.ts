@@ -36,6 +36,7 @@ import { isLandlordApproved } from './landlordAccess.service';
 import { isHouseSubscriptionLocked } from './subscription.service';
 import type { RequestContext } from './session.service';
 import { bumpPublicCatalogCache } from './publicCatalogCache.service';
+import { getHouseReviewSummary } from './review.service';
 import {
   amountMatches,
   buildPaymentUrl,
@@ -1433,12 +1434,13 @@ export const getPublicListingDetail = async (
   );
   if (row === null) throw appError('LISTING_NOT_FOUND');
 
-  const [images, amenities, isFavorite] = await Promise.all([
+  const [images, amenities, isFavorite, reviewSummary] = await Promise.all([
     repository.listListingImages(row.id),
     repository.listListingAmenities(row.id),
     viewerId === undefined
       ? Promise.resolve(false)
       : repository.findListingFavorite(viewerId, row.id).then((item) => item !== null),
+    getHouseReviewSummary(row.effectiveHouseId ?? null),
   ]);
 
   const urls = await resolveMediaUrls(images.map((image) => image.mediaId));
@@ -1507,6 +1509,7 @@ export const getPublicListingDetail = async (
       name: amenity.name,
       icon: amenity.icon,
     })),
+    reviewSummary,
   };
 };
 

@@ -1384,3 +1384,145 @@ CREATE TABLE subscription_payments (
     FOREIGN KEY (subscriptionId) REFERENCES landlord_subscriptions(id) ON DELETE CASCADE,
     FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
+
+-- =====================================================================
+-- PHẦN 13: HOÀN TIỀN HÓA ĐƠN, CHI TRẢ CHỦ TRỌ & THU HỒI
+-- =====================================================================
+
+-- Hoàn tiền TOÀN PHẦN cho một giao dịch thanh toán hóa đơn đã thành công.
+-- payment_refunds chỉ áp dụng cho payment không gắn cọc và không phải deposit_offset.
+CREATE TABLE payment_refunds (
+    id               BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    refundCode       VARCHAR(30) NOT NULL,
+    paymentId        BIGINT UNSIGNED NOT NULL,
+    amount           DECIMAL(15,2) NOT NULL,
+    reason           VARCHAR(500) NOT NULL,
+    status           ENUM('pending','processing','success','failed','canceled') NOT NULL DEFAULT 'pending',
+    idempotencyKey   VARCHAR(64) NOT NULL,
+    requestedBy      BIGINT UNSIGNED NOT NULL,
+    processedBy      BIGINT UNSIGNED NULL,
+    processedAt      DATETIME NULL,
+    completedAt      DATETIME NULL,
+    note             VARCHAR(500) NULL,
+    activePaymentKey BIGINT UNSIGNED AS (IF(status IN ('pending','processing','success'), paymentId, NULL)) STORED,
+    createdAt        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_payment_refund_code (refundCode),
+    UNIQUE KEY uq_payment_refund_idempotency (idempotencyKey),
+    UNIQUE KEY uq_payment_refund_active_payment (activePaymentKey),
+    KEY idx_payment_refund_payment (paymentId, status),
+    KEY idx_payment_refund_status (status, createdAt),
+    CONSTRAINT chk_payment_refund_amount CHECK (amount > 0),
+    FOREIGN KEY (paymentId) REFERENCES payments(id) ON DELETE RESTRICT,
+    FOREIGN KEY (requestedBy) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (processedBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Kỳ chi trả cho chủ trọ. Số tiền là snapshot tại thời điểm tạo kỳ chi trả.
+CREATE TABLE landlord_payouts (
+    id                     BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    payoutCode             VARCHAR(30) NOT NULL,
+    landlordId             BIGINT UNSIGNED NOT NULL,
+    periodStart            DATE NOT NULL,
+    periodEnd              DATE NOT NULL,
+    grossAmount            DECIMAL(15,2) NOT NULL DEFAULT 0,
+    commissionAmount       DECIMAL(15,2) NOT NULL DEFAULT 0,
+    recoveryDeduction      DECIMAL(15,2) NOT NULL DEFAULT 0,
+    netAmount              DECIMAL(15,2) NOT NULL DEFAULT 0,
+    status                 ENUM('pending','processing','paid','failed','canceled') NOT NULL DEFAULT 'pending',
+    idempotencyKey         VARCHAR(64) NOT NULL,
+    receiverBankAccountId  BIGINT UNSIGNED NULL,
+    receiverBankName       VARCHAR(100) NULL,
+    receiverBankBin        VARCHAR(10) NULL,
+    receiverAccountNumber  VARCHAR(255) NULL COMMENT 'Bản sao đã mã hóa của số tài khoản tại thời điểm tạo kỳ',
+    receiverAccountHolder  VARCHAR(100) NULL,
+    requestedBy            BIGINT UNSIGNED NULL COMMENT 'NULL nếu do job tự động tạo',
+    processedBy            BIGINT UNSIGNED NULL,
+    paidAt                 DATETIME NULL,
+    failedAt               DATETIME NULL,
+    canceledAt             DATETIME NULL,
+    note                   VARCHAR(500) NULL,
+    createdAt              DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt              DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_landlord_payout_code (payoutCode),
+    UNIQUE KEY uq_landlord_payout_idempotency (idempotencyKey),
+    KEY idx_payout_landlord (landlordId, status, periodEnd),
+    KEY idx_payout_status_period (status, periodEnd),
+    CONSTRAINT chk_landlord_payout_period CHECK (periodEnd >= periodStart),
+    CONSTRAINT chk_landlord_payout_amounts CHECK (
+        grossAmount > 0 AND commissionAmount >= 0 AND recoveryDeduction >= 0 AND netAmount >= 0
+        AND netAmount = grossAmount - commissionAmount - recoveryDeduction
+    ),
+    FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (receiverBankAccountId) REFERENCES bank_accounts(id) ON DELETE SET NULL,
+    FOREIGN KEY (requestedBy) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (processedBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Chi tiết từng payment được gom vào kỳ chi trả.
+CREATE TABLE payout_items (
+    id                BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    payoutId          BIGINT UNSIGNED NOT NULL,
+    paymentId         BIGINT UNSIGNED NOT NULL,
+    amount            DECIMAL(15,2) NOT NULL,
+    commissionPercent DECIMAL(5,2) NOT NULL DEFAULT 0,
+    commissionAmount  DECIMAL(15,2) NOT NULL DEFAULT 0,
+    netAmount         DECIMAL(15,2) NOT NULL,
+    releasedAt        DATETIME NULL COMMENT 'Set khi kỳ chi trả bị hủy để payment có thể vào kỳ sau',
+    activePaymentKey  BIGINT UNSIGNED AS (IF(releasedAt IS NULL, paymentId, NULL)) STORED,
+    createdAt         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_payout_item_payment (payoutId, paymentId),
+    UNIQUE KEY uq_payout_item_active_payment (activePaymentKey),
+    KEY idx_payout_item_payout (payoutId),
+    KEY idx_payout_item_payment (paymentId),
+    CONSTRAINT chk_payout_item_amount CHECK (amount > 0 AND commissionPercent BETWEEN 0 AND 100),
+    CONSTRAINT chk_payout_item_net CHECK (
+        commissionAmount >= 0 AND netAmount >= 0
+        AND netAmount = amount - commissionAmount
+    ),
+    FOREIGN KEY (payoutId) REFERENCES landlord_payouts(id) ON DELETE RESTRICT,
+    FOREIGN KEY (paymentId) REFERENCES payments(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- Khoản thu hồi phát sinh khi payment trong một kỳ chi trả đã 'paid' bị hoàn tiền.
+CREATE TABLE payout_refund_recoveries (
+    id               BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    payoutItemId     BIGINT UNSIGNED NOT NULL,
+    paymentId        BIGINT UNSIGNED NOT NULL,
+    refundId         BIGINT UNSIGNED NOT NULL,
+    landlordId       BIGINT UNSIGNED NOT NULL,
+    amount           DECIMAL(15,2) NOT NULL,
+    recoveredAmount  DECIMAL(15,2) NOT NULL DEFAULT 0,
+    status           ENUM('pending','recovered','failed','canceled') NOT NULL DEFAULT 'pending',
+    processedBy      BIGINT UNSIGNED NULL,
+    processedAt      DATETIME NULL,
+    note             VARCHAR(500) NULL,
+    createdAt        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedAt        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_payout_recovery_refund (refundId),
+    UNIQUE KEY uq_payout_recovery_item (payoutItemId),
+    KEY idx_payout_recovery_landlord (landlordId, status),
+    KEY idx_payout_recovery_payment (paymentId, status),
+    CONSTRAINT chk_payout_recovery_amount CHECK (
+        amount > 0 AND recoveredAmount >= 0 AND recoveredAmount <= amount
+    ),
+    FOREIGN KEY (payoutItemId) REFERENCES payout_items(id) ON DELETE RESTRICT,
+    FOREIGN KEY (paymentId) REFERENCES payments(id) ON DELETE RESTRICT,
+    FOREIGN KEY (refundId) REFERENCES payment_refunds(id) ON DELETE RESTRICT,
+    FOREIGN KEY (landlordId) REFERENCES users(id) ON DELETE RESTRICT,
+    FOREIGN KEY (processedBy) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Phân bổ số tiền đã khấu trừ thu hồi vào từng kỳ chi trả (dùng để hoàn tác khi hủy kỳ).
+CREATE TABLE payout_recovery_items (
+    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    payoutId    BIGINT UNSIGNED NOT NULL,
+    recoveryId  BIGINT UNSIGNED NOT NULL,
+    amount      DECIMAL(15,2) NOT NULL,
+    createdAt   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_payout_recovery_item_pair (payoutId, recoveryId),
+    KEY idx_payout_recovery_item_recovery (recoveryId),
+    CONSTRAINT chk_payout_recovery_item_amount CHECK (amount > 0),
+    FOREIGN KEY (payoutId) REFERENCES landlord_payouts(id) ON DELETE RESTRICT,
+    FOREIGN KEY (recoveryId) REFERENCES payout_refund_recoveries(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;

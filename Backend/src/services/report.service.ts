@@ -1,11 +1,15 @@
-import { Op, type Transaction } from 'sequelize';
-import { Report, User } from '../models';
-import type { ReportAttributes, ReportStatus } from '../models';
+import { Op, UniqueConstraintError, type Transaction } from 'sequelize';
+import { House, Listing, Report, Review, Room, User } from '../models';
+import type { ReportAttributes, ReportStatus, ReportTargetType } from '../models';
 import { appError } from '../utils/AppError';
 import { withTransactionRetry } from '../utils/transaction';
 import { recordActivity } from './activityLog.service';
 import type { RequestContext } from './session.service';
-import type { ListAdminReportsQuery, UpdateReportStatusInput } from '../validators/support.validator';
+import type {
+  CreateReportInput,
+  ListAdminReportsQuery,
+  UpdateReportStatusInput,
+} from '../validators/support.validator';
 
 const REPORT_TRANSITIONS: Record<ReportStatus, ReportStatus[]> = {
   open: ['reviewing'],
@@ -67,6 +71,102 @@ const findReportWithUsers = async (reportId: number) => {
 export const getReport = async (reportId: number) => {
   const row = await findReportWithUsers(reportId);
   return serializeReport(row);
+};
+
+const validateReportTarget = async (
+  targetType: ReportTargetType,
+  targetId: number,
+  reporterId: number,
+  transaction: Transaction,
+): Promise<void> => {
+  if (targetType === 'user' && targetId === reporterId) {
+    throw appError('REPORT_TARGET_INVALID');
+  }
+
+  let exists = false;
+
+  switch (targetType) {
+    case 'house':
+      exists = (await House.findByPk(targetId, { attributes: ['id'], transaction })) !== null;
+      break;
+    case 'room':
+      exists = (await Room.findByPk(targetId, { attributes: ['id'], transaction })) !== null;
+      break;
+    case 'review':
+      exists = (await Review.findByPk(targetId, { attributes: ['id'], transaction })) !== null;
+      break;
+    case 'user':
+      exists = (await User.findByPk(targetId, { attributes: ['id'], transaction })) !== null;
+      break;
+    case 'listing':
+      exists =
+        (await Listing.findByPk(targetId, {
+          attributes: ['id'],
+          transaction,
+        })) !== null;
+      break;
+  }
+
+  if (!exists) {
+    throw appError('REPORT_TARGET_INVALID');
+  }
+};
+
+export const createReport = async (reporterId: number, input: CreateReportInput) => {
+  let reportId: number;
+
+  try {
+    reportId = await withTransactionRetry(async (transaction: Transaction) => {
+      await validateReportTarget(input.targetType, input.targetId, reporterId, transaction);
+
+      const existing = await Report.findOne({
+        where: {
+          reporterId,
+          targetType: input.targetType,
+          targetId: input.targetId,
+        },
+        transaction,
+      });
+      if (existing !== null) throw appError('REPORT_ALREADY_SUBMITTED');
+
+      const report = await Report.create(
+        {
+          reporterId,
+          targetType: input.targetType,
+          targetId: input.targetId,
+          reason: input.reason,
+          description: input.description,
+          status: 'open',
+          handledBy: null,
+          handledAt: null,
+        },
+        { transaction },
+      );
+
+      return Number(report.get('id'));
+    });
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) {
+      throw appError('REPORT_ALREADY_SUBMITTED');
+    }
+    throw error;
+  }
+
+  const report = await Report.findByPk(reportId);
+  if (report === null) throw appError('REPORT_NOT_FOUND');
+
+  return {
+    id: report.get('id') as number,
+    reporterId: report.get('reporterId') as number,
+    targetType: report.get('targetType') as ReportTargetType,
+    targetId: report.get('targetId') as number,
+    reason: report.get('reason') as string,
+    description: report.get('description') as string | null,
+    status: report.get('status') as ReportStatus,
+    handledBy: report.get('handledBy') as number | null,
+    handledAt: report.get('handledAt') as Date | null,
+    createdAt: report.get('createdAt') as Date,
+  };
 };
 
 export const listReports = async (query: ListAdminReportsQuery) => {

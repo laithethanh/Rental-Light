@@ -1792,6 +1792,21 @@ export const listHouseReceivables = async (
   };
 };
 
+export const markDepositPaymentsRefunded = async (
+  depositId: number,
+  transaction: Transaction,
+): Promise<number> => {
+  const [affected] = await Payment.update(
+    { status: 'refunded' },
+    {
+      where: { depositId, status: 'success' },
+      transaction,
+    },
+  );
+
+  return affected;
+};
+
 export const remindStalePayments = async (now = new Date()): Promise<number> => {
   const threshold = new Date(now.getTime() - REMINDER_THRESHOLD_MS);
   const stale = (await Payment.findAll({

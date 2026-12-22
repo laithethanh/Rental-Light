@@ -22,7 +22,8 @@ export class ApiResponse {
     page: number,
     limit: number,
     total: number,
-    message: string = 'Lấy danh sách thành công'
+    message: string = 'Lấy danh sách thành công',
+    extra: Record<string, unknown> = {}
   ): void {
     res.status(200).json({
       success: true,
@@ -34,6 +35,7 @@ export class ApiResponse {
         total,
         totalPages: Math.ceil(total / limit),
       },
+      ...extra,
     });
   }
 }

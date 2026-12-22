@@ -86,7 +86,10 @@ INSERT INTO permissions (id, code, module, action, description) VALUES
 (52, 'listing:moderate',             'listing', 'moderate', 'Kiểm duyệt tin cho thuê'),
 (53, 'listing:price_manage',         'listing', 'price_manage', 'Quản lý bảng giá tin đăng'),
 (54, 'subscription:manage',          'subscription', 'manage', 'Quản lý phí quản lý và khóa tài khoản chủ trọ'),
-(55, 'subscription:view',            'subscription', 'view', 'Xem tình trạng phí quản lý');
+(55, 'subscription:view',            'subscription', 'view', 'Xem tình trạng phí quản lý'),
+(56, 'payment:refund',               'payment', 'refund', 'Tạo và xử lý hoàn tiền hóa đơn'),
+(57, 'payout:view',                  'payout', 'view', 'Xem kỳ chi trả chủ trọ'),
+(58, 'payout:manage',                'payout', 'manage', 'Tạo và xử lý chi trả chủ trọ, thu hồi');
 
 -- Gán quyền theo TÊN role và MÃ permission (không hard-code id)
 INSERT INTO role_permissions (roleId, permissionId)
@@ -144,6 +147,12 @@ SELECT r.id, p.id FROM (
     SELECT 'admin' AS rn, 'subscription:manage' AS pc
     UNION ALL
     SELECT 'admin' AS rn, 'subscription:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'payment:refund' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'payout:view' AS pc
+    UNION ALL
+    SELECT 'admin' AS rn, 'payout:manage' AS pc
     UNION ALL
     SELECT 'landlord' AS rn, 'accounts:view' AS pc
     UNION ALL
@@ -206,6 +215,8 @@ SELECT r.id, p.id FROM (
     SELECT 'landlord' AS rn, 'listing:view' AS pc
     UNION ALL
     SELECT 'landlord' AS rn, 'subscription:view' AS pc
+    UNION ALL
+    SELECT 'landlord' AS rn, 'payout:view' AS pc
     UNION ALL
     SELECT 'tenant' AS rn, 'accounts:view' AS pc
     UNION ALL

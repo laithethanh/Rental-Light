@@ -208,3 +208,11 @@ export { createAdminPropertyApi } from "./adminProperty";
 export type { AdminPropertyApi } from "./adminProperty";
 export { createSupportApi } from "./support";
 export type { SupportApi } from "./support";
+export { createFinanceApi } from "./finance";
+export type {
+  FinanceApi,
+  ListMyPayoutRecoveriesQuery,
+  ListPaymentRefundsQuery,
+  ListPayoutRecoveriesQuery,
+  ListPayoutsQuery,
+} from "./finance";

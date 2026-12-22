@@ -55,6 +55,13 @@ import {
 } from './support.models';
 import { MediaAsset } from './media.models';
 import {
+  LandlordPayout,
+  PaymentRefund,
+  PayoutItem,
+  PayoutRecoveryItem,
+  PayoutRefundRecovery,
+} from './finance.models';
+import {
   LandlordSubscription,
   Listing,
   ListingAmenity,
@@ -75,6 +82,7 @@ export * from './lease.models';
 export * from './billing.models';
 export * from './support.models';
 export * from './media.models';
+export * from './finance.models';
 export * from './listing.models';
 export { sequelize } from '../config/database';
 
@@ -502,3 +510,52 @@ User.hasMany(SubscriptionPayment, {
   as: 'subscriptionPayments',
 });
 SubscriptionPayment.belongsTo(User, { foreignKey: 'landlordId', as: 'landlord' });
+
+Payment.hasMany(PaymentRefund, { foreignKey: 'paymentId', as: 'refunds' });
+PaymentRefund.belongsTo(Payment, { foreignKey: 'paymentId', as: 'payment' });
+User.hasMany(PaymentRefund, { foreignKey: 'requestedBy', as: 'requestedPaymentRefunds' });
+PaymentRefund.belongsTo(User, { foreignKey: 'requestedBy', as: 'requester' });
+User.hasMany(PaymentRefund, { foreignKey: 'processedBy', as: 'processedPaymentRefunds' });
+PaymentRefund.belongsTo(User, { foreignKey: 'processedBy', as: 'processor' });
+
+User.hasMany(LandlordPayout, { foreignKey: 'landlordId', as: 'payouts' });
+LandlordPayout.belongsTo(User, { foreignKey: 'landlordId', as: 'landlord' });
+BankAccount.hasMany(LandlordPayout, {
+  foreignKey: 'receiverBankAccountId',
+  as: 'payouts',
+});
+LandlordPayout.belongsTo(BankAccount, {
+  foreignKey: 'receiverBankAccountId',
+  as: 'receiverBankAccount',
+});
+User.hasMany(LandlordPayout, { foreignKey: 'requestedBy', as: 'requestedPayouts' });
+LandlordPayout.belongsTo(User, { foreignKey: 'requestedBy', as: 'requester' });
+User.hasMany(LandlordPayout, { foreignKey: 'processedBy', as: 'processedPayouts' });
+LandlordPayout.belongsTo(User, { foreignKey: 'processedBy', as: 'processor' });
+
+LandlordPayout.hasMany(PayoutItem, { foreignKey: 'payoutId', as: 'items' });
+PayoutItem.belongsTo(LandlordPayout, { foreignKey: 'payoutId', as: 'payout' });
+Payment.hasMany(PayoutItem, { foreignKey: 'paymentId', as: 'payoutItems' });
+PayoutItem.belongsTo(Payment, { foreignKey: 'paymentId', as: 'payment' });
+
+PayoutItem.hasOne(PayoutRefundRecovery, { foreignKey: 'payoutItemId', as: 'recovery' });
+PayoutRefundRecovery.belongsTo(PayoutItem, { foreignKey: 'payoutItemId', as: 'payoutItem' });
+Payment.hasMany(PayoutRefundRecovery, { foreignKey: 'paymentId', as: 'payoutRecoveries' });
+PayoutRefundRecovery.belongsTo(Payment, { foreignKey: 'paymentId', as: 'payment' });
+PaymentRefund.hasOne(PayoutRefundRecovery, { foreignKey: 'refundId', as: 'recovery' });
+PayoutRefundRecovery.belongsTo(PaymentRefund, { foreignKey: 'refundId', as: 'refund' });
+User.hasMany(PayoutRefundRecovery, { foreignKey: 'landlordId', as: 'payoutRecoveries' });
+PayoutRefundRecovery.belongsTo(User, { foreignKey: 'landlordId', as: 'landlord' });
+User.hasMany(PayoutRefundRecovery, { foreignKey: 'processedBy', as: 'processedRecoveries' });
+PayoutRefundRecovery.belongsTo(User, { foreignKey: 'processedBy', as: 'processor' });
+
+LandlordPayout.hasMany(PayoutRecoveryItem, { foreignKey: 'payoutId', as: 'recoveryItems' });
+PayoutRecoveryItem.belongsTo(LandlordPayout, { foreignKey: 'payoutId', as: 'payout' });
+PayoutRefundRecovery.hasMany(PayoutRecoveryItem, {
+  foreignKey: 'recoveryId',
+  as: 'payoutItems',
+});
+PayoutRecoveryItem.belongsTo(PayoutRefundRecovery, {
+  foreignKey: 'recoveryId',
+  as: 'recovery',
+});

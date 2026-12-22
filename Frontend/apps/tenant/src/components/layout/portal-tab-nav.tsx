@@ -14,6 +14,7 @@ const TABS = [
   { label: "Yêu cầu thuê", href: "/tai-khoan/yeu-cau-thue" },
   { label: "Cọc", href: "/tai-khoan/coc" },
   { label: "Hợp đồng", href: "/tai-khoan/hop-dong" },
+  { label: "Đánh giá", href: "/tai-khoan/danh-gia" },
   { label: "Trả phòng", href: "/tai-khoan/tra-phong" },
   { label: "Hóa đơn", href: "/tai-khoan/hoa-don" },
   { label: "Lịch sử thanh toán", href: "/tai-khoan/thanh-toan" },

@@ -152,6 +152,29 @@ const REVIEW: Record<string, StatusMeta> = {
   hidden: { label: "Đang ẩn", variant: "gray" },
 };
 
+const PAYMENT_REFUND: Record<string, StatusMeta> = {
+  pending: { label: "Chờ xử lý", variant: "yellow" },
+  processing: { label: "Đang xử lý", variant: "indigo" },
+  success: { label: "Đã hoàn tiền", variant: "green" },
+  failed: { label: "Thất bại", variant: "red" },
+  canceled: { label: "Đã hủy", variant: "gray" },
+};
+
+const LANDLORD_PAYOUT: Record<string, StatusMeta> = {
+  pending: { label: "Chờ xử lý", variant: "yellow" },
+  processing: { label: "Đang chuyển", variant: "indigo" },
+  paid: { label: "Đã chi trả", variant: "green" },
+  failed: { label: "Thất bại", variant: "red" },
+  canceled: { label: "Đã hủy", variant: "gray" },
+};
+
+const PAYOUT_RECOVERY: Record<string, StatusMeta> = {
+  pending: { label: "Chờ thu hồi", variant: "yellow" },
+  recovered: { label: "Đã thu đủ", variant: "green" },
+  failed: { label: "Thất bại", variant: "red" },
+  canceled: { label: "Đã hủy", variant: "gray" },
+};
+
 const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   bill: BILL,
   payment: PAYMENT,
@@ -172,6 +195,9 @@ const REGISTRY: Record<StatusDomain, Record<string, StatusMeta>> = {
   user: USER,
   report: REPORT,
   review: REVIEW,
+  payment_refund: PAYMENT_REFUND,
+  landlord_payout: LANDLORD_PAYOUT,
+  payout_recovery: PAYOUT_RECOVERY,
 };
 
 export function getStatusMeta(domain: StatusDomain, status: string): StatusMeta {
