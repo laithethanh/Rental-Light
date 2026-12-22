@@ -4,6 +4,7 @@ import { ResendEmailProvider } from './resend-email.provider';
 import { SmtpEmailProvider } from './smtp-email.provider';
 import type { EmailProvider } from './email.types';
 import type { OtpPurpose } from '../../models/auth.models';
+import { getRuntimeSettings } from '../runtimeSettings.service';
 
 let emailProvider: EmailProvider | undefined;
 
@@ -44,7 +45,14 @@ export const sendOtpEmail = (
   code: string,
   ttlSeconds: number,
   purpose: OtpPurpose = 'register',
-): Promise<void> => getEmailProvider().sendOtp(to, code, ttlSeconds, purpose);
+): Promise<void> =>
+  getEmailProvider().sendOtp(
+    to,
+    code,
+    ttlSeconds,
+    purpose,
+    getRuntimeSettings().appName,
+  );
 
 export const sendNotificationEmail = (
   to: string,

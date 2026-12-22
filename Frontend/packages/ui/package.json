@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./brand": "./src/brand.tsx",
+    "./public-settings": "./src/public-settings.tsx",
     "./pagination": "./src/lib/pagination.ts",
     "./styles.css": "./src/styles/theme.css",
     "./console.css": "./src/styles/console.css",

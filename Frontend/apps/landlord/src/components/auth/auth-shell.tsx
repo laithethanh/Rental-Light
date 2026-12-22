@@ -1,5 +1,5 @@
 import { Moon, Sun } from "lucide-react";
-import { BRAND_NAME } from "@repo/ui/brand";
+import { usePublicSettings } from "@repo/ui/public-settings";
 import { useTheme } from "@repo/ui/vite";
 import type { ReactNode } from "react";
 import { AuthBrand } from "./brand";
@@ -31,6 +31,8 @@ function ThemeToggle() {
 }
 
 export function AuthShell({ children }: { children: ReactNode }) {
+  const { settings } = usePublicSettings();
+
   return (
     <div className="relative min-h-[100dvh] w-full bg-background lg:grid lg:grid-cols-[minmax(0,1.06fr)_minmax(0,1fr)]">
       <LandlordBrandPanel />
@@ -58,7 +60,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
 
         <footer className="relative px-5 pb-6 sm:px-8">
           <div className="mx-auto flex w-full max-w-[460px] flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>© {CURRENT_YEAR} {BRAND_NAME}</span>
+            <span>© {CURRENT_YEAR} {settings.appName}</span>
             <a
               href={`${TENANT_APP_URL}/login`}
               className="font-medium text-primary transition-colors hover:text-primary-hover hover:underline"

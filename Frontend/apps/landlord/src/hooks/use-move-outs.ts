@@ -44,7 +44,13 @@ export function useMoveOutActions(houseId: number | null) {
         queryKey: queryKeys.contract(contractId),
       }),
       queryClient.invalidateQueries({
+        queryKey: queryKeys.contractSettlement(contractId),
+      }),
+      queryClient.invalidateQueries({
         queryKey: queryKeys.houseMoveOutAggregate(id),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.houseSettlementAggregate(id),
       }),
       queryClient.invalidateQueries({ queryKey: queryKeys.houseDashboard(id) }),
     ]);

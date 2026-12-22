@@ -8,6 +8,8 @@ import { appError } from '../utils/AppError';
 import { formatMoney } from '../utils/money';
 import { withTransactionRetry } from '../utils/transaction';
 import { recordActivity } from './activityLog.service';
+import { bumpPublicCatalogCache } from './publicCatalogCache.service';
+import { applyRuntimeSettings } from './runtimeSettings.service';
 import type { RequestContext } from './session.service';
 import { syncSubscriptions } from './subscription.service';
 
@@ -187,6 +189,9 @@ export const updateSettings = async (input: {
   if (!result.changed) {
     return { settings: serializeSettings(result.row), synced: null as number | null };
   }
+
+  applyRuntimeSettings(result.row);
+  await bumpPublicCatalogCache();
 
   let synced: number | null = null;
 

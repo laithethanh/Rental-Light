@@ -51,10 +51,11 @@ export class SmtpEmailProvider implements EmailProvider {
     code: string,
     ttlSeconds: number,
     purpose: OtpPurpose = 'register',
+    appName?: string,
   ): Promise<void> {
     const { subject, text, html } = getOtpEmailContent(
       purpose,
-      this.options.appName,
+      appName ?? this.options.appName,
       code,
       ttlSeconds,
     );

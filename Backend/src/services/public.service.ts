@@ -1,7 +1,24 @@
 import { env } from '../config/env';
 import * as repository from '../repositories/public.repository';
+import { resolveMediaUrl } from './media/media.service';
 import { getOrSetPublicCache } from './publicCatalogCache.service';
 import { getRegionCatalog } from './region.service';
+import { getSettings } from './settings.service';
+
+export const getPublicSettings = async () =>
+  getOrSetPublicCache('settings', async () => {
+    const settings = await getSettings();
+
+    return {
+      appName: settings.appName,
+      logoUrl: await resolveMediaUrl(settings.logoMediaId),
+      supportPhone: settings.supportPhone,
+      supportEmail: settings.supportEmail,
+      currency: settings.currency,
+      timeZone: settings.timeZone,
+      paymentProvider: settings.paymentProvider,
+    };
+  });
 
 export const listAmenities = async () =>
   getOrSetPublicCache('amenities', async () => {

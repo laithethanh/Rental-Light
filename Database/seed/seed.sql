@@ -1,10 +1,12 @@
 -- DỮ LIỆU KHỞI TẠO TỐI THIỂU
 -- =====================================================================
 
-INSERT INTO app_settings (id, appName, currency, timeZone, defaultCommissionPercent, depositHoldHours,
-                          lateFeePercent, lateFeeGraceDays, vatPercent, subscriptionPricePerRoom,
+INSERT INTO app_settings (id, appName, supportPhone, supportEmail, currency, timeZone,
+                          defaultCommissionPercent, depositHoldHours, lateFeePercent,
+                          lateFeeGraceDays, vatPercent, subscriptionPricePerRoom,
                           subscriptionGraceDays, subscriptionWarnDaysBefore)
-VALUES (1, 'Rental Management System', 'VND', 'Asia/Ho_Chi_Minh', 0, 24, 0, 0, 8, 10000, 7, 3);
+VALUES (1, 'Rental Light', '1900 0000', 'hotro@rentallight.vn', 'VND', 'Asia/Ho_Chi_Minh',
+        0, 24, 0, 0, 8, 10000, 7, 3);
 
 INSERT INTO amenities (name, icon) VALUES
     ('Điều hòa', 'air-conditioner'),

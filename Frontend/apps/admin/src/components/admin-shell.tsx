@@ -7,7 +7,8 @@ import {
   Sheet,
   Skeleton,
 } from "@repo/ui";
-import { BrandMark } from "@repo/ui/brand";
+import { BrandEmblem } from "@repo/ui/brand";
+import { useBrandIdentity } from "@repo/ui/public-settings";
 import {
   LogoutConfirmDialog,
   usePermissions,
@@ -70,13 +71,16 @@ function SidebarContent({
   onLogout,
   onClose,
 }: SidebarContentProps) {
+  const { appName, lead, accent, logoUrl } = useBrandIdentity();
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2.5 px-4 py-4">
-        <BrandMark className="size-9 shrink-0" />
+        <BrandEmblem logoUrl={logoUrl} className="size-9 shrink-0" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-white">
-            Rental <span className="text-admin-accent">Light</span>
+          <p className="text-sm font-semibold text-white" aria-label={appName}>
+            {lead !== "" && `${lead} `}
+            <span className="text-admin-accent">{accent}</span>
           </p>
           <p className="truncate text-[11px] text-sidebar-foreground">
             Trung tâm điều hành nền tảng
@@ -172,16 +176,19 @@ function SidebarContent({
 }
 
 function SessionLoadingSplash() {
+  const { appName, lead, accent, logoUrl } = useBrandIdentity();
+
   return (
     <div
       role="status"
       aria-live="polite"
       className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4"
     >
-      <div className="flex items-center gap-2.5">
-        <BrandMark className="size-10 shrink-0" />
+      <div className="flex items-center gap-2.5" aria-label={appName}>
+        <BrandEmblem logoUrl={logoUrl} className="size-10 shrink-0" />
         <span className="text-lg font-semibold tracking-tight text-foreground">
-          Rental <span className="text-admin-accent-strong">Light</span>
+          {lead !== "" && `${lead} `}
+          <span className="text-admin-accent-strong">{accent}</span>
         </span>
       </div>
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -238,15 +245,20 @@ interface BlockedScreenProps {
 
 function BlockedScreen({ title, description }: BlockedScreenProps) {
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const { appName, lead, accent, logoUrl } = useBrandIdentity();
 
   return (
     <>
       <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
         <div className="w-full max-w-lg">
-          <div className="mb-5 flex items-center justify-center gap-2.5">
-            <BrandMark className="size-10" />
+          <div
+            className="mb-5 flex items-center justify-center gap-2.5"
+            aria-label={appName}
+          >
+            <BrandEmblem logoUrl={logoUrl} className="size-10" />
             <span className="text-base font-semibold text-foreground">
-              Rental <span className="text-admin-accent-strong">Light</span>
+              {lead !== "" && `${lead} `}
+              <span className="text-admin-accent-strong">{accent}</span>
             </span>
           </div>
           <div

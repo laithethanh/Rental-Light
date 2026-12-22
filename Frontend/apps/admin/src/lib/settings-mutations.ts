@@ -10,6 +10,7 @@ export function useUpdateSettingsMutation() {
     mutationFn: (input: UpdateAppSettingsInput) => settingsApi.update(input),
     onSuccess: (result) => {
       queryClient.setQueryData(adminKeys.settings(), result.settings);
+      void queryClient.invalidateQueries({ queryKey: ["public-settings"] });
       void queryClient.invalidateQueries({
         queryKey: adminKeys.dashboard({}).slice(0, 2),
       });

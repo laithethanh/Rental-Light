@@ -5,6 +5,19 @@ export interface FormatMoneyOptions {
   withSymbol?: boolean;
 }
 
+const DEFAULT_CURRENCY = "VND";
+
+let currentCurrency = DEFAULT_CURRENCY;
+
+export function setFormatCurrency(currency: string): void {
+  const normalized = currency.trim().toUpperCase();
+  currentCurrency = normalized === "" ? DEFAULT_CURRENCY : normalized;
+}
+
+export function getFormatCurrency(): string {
+  return currentCurrency;
+}
+
 const groupThousands = (digits: string): string =>
   digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
@@ -36,7 +49,12 @@ export function formatMoney(
   const fraction =
     fractionPart === "00" ? "" : `,${fractionPart}`;
   const digits = groupThousands(integerPart);
-  const symbol = options.withSymbol === false ? "" : " ₫";
+  const symbol =
+    options.withSymbol === false
+      ? ""
+      : currentCurrency === "VND"
+        ? " ₫"
+        : ` ${currentCurrency}`;
   const rawUnit = options.unit?.trim() ?? "";
   const unit =
     rawUnit === ""

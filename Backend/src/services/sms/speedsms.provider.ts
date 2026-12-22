@@ -20,8 +20,14 @@ export class SpeedSmsProvider implements SmsProvider {
     code: string,
     ttlSeconds: number,
     purpose: OtpPurpose = 'register',
+    appName?: string,
   ): Promise<void> {
-    const content = getOtpSmsContent(purpose, this.options.appName, code, ttlSeconds);
+    const content = getOtpSmsContent(
+      purpose,
+      appName ?? this.options.appName,
+      code,
+      ttlSeconds,
+    );
     const payload = {
       to: [toVietnameseLocalPhone(phone)],
       content,

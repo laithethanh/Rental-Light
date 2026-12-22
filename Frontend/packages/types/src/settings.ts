@@ -1,3 +1,13 @@
+export interface PublicAppSettings {
+  appName: string;
+  logoUrl: string | null;
+  supportPhone: string | null;
+  supportEmail: string | null;
+  currency: string;
+  timeZone: string;
+  paymentProvider: "vnpay";
+}
+
 export interface AppSettings {
   appName: string;
   logoMediaId: number | null;

@@ -3,6 +3,7 @@ import { ConsoleSmsProvider } from './console-sms.provider';
 import { SpeedSmsProvider } from './speedsms.provider';
 import type { SmsProvider } from './sms.types';
 import type { OtpPurpose } from '../../models/auth.models';
+import { getRuntimeSettings } from '../runtimeSettings.service';
 
 let smsProvider: SmsProvider | undefined;
 
@@ -33,7 +34,14 @@ export const sendOtpSms = (
   code: string,
   ttlSeconds: number,
   purpose: OtpPurpose = 'register',
-): Promise<void> => getSmsProvider().sendOtp(phone, code, ttlSeconds, purpose);
+): Promise<void> =>
+  getSmsProvider().sendOtp(
+    phone,
+    code,
+    ttlSeconds,
+    purpose,
+    getRuntimeSettings().appName,
+  );
 
 export const sendNotificationSms = (phone: string, content: string): Promise<void> =>
   getSmsProvider().sendMessage(phone, content);

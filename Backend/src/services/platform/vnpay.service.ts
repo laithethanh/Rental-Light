@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import Decimal from 'decimal.js';
 import { env } from '../../config/env';
 import { appError } from '../../utils/AppError';
+import { getRuntimeSettings } from '../runtimeSettings.service';
 
 const VNPAY_VERSION = '2.1.0';
 const VNPAY_COMMAND = 'pay';
@@ -67,6 +68,12 @@ export const buildPaymentUrl = (input: BuildPaymentUrlInput): string => {
   if (!isVnpayConfigured()) {
     throw appError('FEATURE_DISABLED', {
       message: 'Cổng thanh toán VNPay chưa được cấu hình.',
+    });
+  }
+
+  if (getRuntimeSettings().currency !== VNPAY_CURRENCY) {
+    throw appError('FEATURE_DISABLED', {
+      message: 'Cổng thanh toán VNPay chỉ hỗ trợ tiền tệ VND.',
     });
   }
 

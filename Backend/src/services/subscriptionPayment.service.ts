@@ -8,6 +8,7 @@ import { appError } from '../utils/AppError';
 import { formatMoney, formatVnd } from '../utils/money';
 import { logger } from '../utils/logger';
 import { notify } from './notification.service';
+import { getRuntimeSettings } from './runtimeSettings.service';
 import {
   amountMatches,
   buildPaymentUrl,
@@ -52,13 +53,21 @@ const buildPaymentUrlFor = (
 const paymentUrlResponse = (
   payment: repository.SubscriptionPaymentInstance,
   ipAddress: string,
-): { payment: ReturnType<typeof serializePayment>; paymentUrl: string | null } => ({
-  payment: serializePayment(payment),
-  paymentUrl:
-    payment.status === 'pending' && payment.provider === 'vnpay' && isVnpayConfigured()
-      ? buildPaymentUrlFor(payment, ipAddress)
-      : null,
-});
+): { payment: ReturnType<typeof serializePayment>; paymentUrl: string | null } => {
+  const runtime = getRuntimeSettings();
+
+  return {
+    payment: serializePayment(payment),
+    paymentUrl:
+      payment.status === 'pending' &&
+      payment.provider === runtime.paymentProvider &&
+      runtime.paymentProvider === 'vnpay' &&
+      runtime.currency === 'VND' &&
+      isVnpayConfigured()
+        ? buildPaymentUrlFor(payment, ipAddress)
+        : null,
+  };
+};
 
 export const payInvoice = async (input: {
   landlordId: number;
@@ -76,9 +85,17 @@ export const payInvoice = async (input: {
     return paymentUrlResponse(existing, input.ipAddress);
   }
 
-  if (!isVnpayConfigured()) {
+  const runtime = getRuntimeSettings();
+
+  if (runtime.paymentProvider !== 'vnpay' || !isVnpayConfigured()) {
     throw appError('FEATURE_DISABLED', {
       message: 'Cổng thanh toán VNPay chưa được cấu hình.',
+    });
+  }
+
+  if (runtime.currency !== 'VND') {
+    throw appError('FEATURE_DISABLED', {
+      message: 'Cổng thanh toán VNPay chỉ hỗ trợ tiền tệ VND.',
     });
   }
 
@@ -144,7 +161,7 @@ export const payInvoice = async (input: {
           subscriptionId: subscription.id,
           landlordId: input.landlordId,
           amount: formatMoney(invoice.totalAmount),
-          provider: 'vnpay',
+          provider: runtime.paymentProvider,
           idempotencyKey: input.idempotencyKey,
           expiresAt: new Date(now.getTime() + PAYMENT_TTL_MS),
         },

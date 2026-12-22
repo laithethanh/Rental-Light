@@ -1,4 +1,4 @@
-import { BRAND_NAME } from "@repo/ui/brand";
+import { usePublicSettings } from "@repo/ui/public-settings";
 import { useTheme } from "@repo/ui/vite";
 import { Moon, Sun } from "lucide-react";
 import type { ReactNode } from "react";
@@ -37,6 +37,8 @@ function ThemeToggle() {
 }
 
 export function AuthShell({ children }: { children: ReactNode }) {
+  const { settings } = usePublicSettings();
+
   return (
     <div className="relative min-h-[100dvh] w-full bg-background lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
       <AdminBrandPanel />
@@ -68,7 +70,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
         <footer className="relative z-10 px-5 pb-6 sm:px-8">
           <div className="mx-auto flex w-full max-w-[460px] flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>
-              © {CURRENT_YEAR} {BRAND_NAME}
+              © {CURRENT_YEAR} {settings.appName}
             </span>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <a

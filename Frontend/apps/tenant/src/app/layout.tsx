@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro } from "next/font/google";
 import "./globals.css";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { NavigationProgress } from "@/components/providers/navigation-progress";
+import { TenantPublicSettingsProvider } from "@/components/providers/public-settings-provider";
 import { SessionProvider } from "@/components/providers/session-provider";
 import { ToastProvider } from "@/components/providers/toast-provider";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -35,9 +36,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           disableTransitionOnChange
         >
           <QueryProvider>
-            <ToastProvider>
-              <SessionProvider>{children}</SessionProvider>
-            </ToastProvider>
+            <TenantPublicSettingsProvider>
+              <ToastProvider>
+                <SessionProvider>{children}</SessionProvider>
+              </ToastProvider>
+            </TenantPublicSettingsProvider>
           </QueryProvider>
         </ThemeProvider>
       </body>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { BrandPanel } from "@/components/auth/brand-panel";
 import { BrandLogo } from "@/components/auth/brand-logo";
+import { AppName } from "@/components/layout/app-name";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
@@ -43,7 +44,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         </div>
 
         <footer className="relative z-10 px-6 pb-6 text-center text-xs text-muted-foreground">
-          <span className="font-medium text-foreground/80">Rental Light</span>
+          <AppName className="font-medium text-foreground/80" />
           <span aria-hidden className="mx-2 text-border">·</span>
           <Link
             href="/dieu-khoan"

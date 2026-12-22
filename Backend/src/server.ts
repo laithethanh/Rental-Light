@@ -4,6 +4,7 @@ import { createApp } from './app';
 import { appConfig } from './config/appConfig';
 import { closeDatabase, connectDatabase } from './config/database';
 import { closeRedis, connectRedis } from './config/redis';
+import { loadRuntimeSettings } from './services/runtimeSettings.service';
 import {
   startNotificationDeliveryWorker,
   stopNotificationDeliveryWorker,
@@ -45,6 +46,7 @@ const SHUTDOWN_TIMEOUT_MS = 10_000;
 
 const startServer = async (): Promise<void> => {
   await connectDatabase();
+  await loadRuntimeSettings();
   await connectRedis();
   startMediaCleanup();
   startViewCountJob();

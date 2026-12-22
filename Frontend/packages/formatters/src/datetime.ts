@@ -1,6 +1,24 @@
 import dayjs from "dayjs";
+import timezone from "dayjs/plugin/timezone";
+import utc from "dayjs/plugin/utc";
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_TIME_ZONE = "Asia/Ho_Chi_Minh";
+const HAS_TIME_ZONE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+
+let currentTimeZone = DEFAULT_TIME_ZONE;
+
+export function setFormatTimeZone(timeZone: string): void {
+  const normalized = timeZone.trim();
+  currentTimeZone = normalized === "" ? DEFAULT_TIME_ZONE : normalized;
+}
+
+export function getFormatTimeZone(): string {
+  return currentTimeZone;
+}
 
 const toDayjs = (value: string | Date | null | undefined) => {
   if (value === null || value === undefined || value === "") {
@@ -9,7 +27,23 @@ const toDayjs = (value: string | Date | null | undefined) => {
 
   const parsed = dayjs(value);
 
-  return parsed.isValid() ? parsed : null;
+  if (!parsed.isValid()) {
+    return null;
+  }
+
+  const isInstant =
+    value instanceof Date ||
+    (typeof value === "string" && HAS_TIME_ZONE.test(value.trim()));
+
+  if (!isInstant) {
+    return parsed;
+  }
+
+  try {
+    return parsed.tz(currentTimeZone);
+  } catch {
+    return parsed;
+  }
 };
 
 export function formatDate(value: string | Date | null | undefined): string {
@@ -73,7 +107,7 @@ export function formatDateRange(
 export function isPastDate(value: string | Date | null | undefined): boolean {
   const date = toDayjs(value);
 
-  return date !== null && date.isBefore(dayjs(), "day");
+  return date !== null && date.isBefore(dayjs().tz(currentTimeZone), "day");
 }
 
 export function isPastMoment(value: string | Date | null | undefined): boolean {

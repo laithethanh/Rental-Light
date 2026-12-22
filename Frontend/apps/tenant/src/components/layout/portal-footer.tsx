@@ -1,3 +1,6 @@
+"use client";
+
+import { usePublicSettings } from "@repo/ui/public-settings";
 import Link from "next/link";
 import { Container } from "@/components/layout/container";
 
@@ -8,10 +11,12 @@ const LINKS = [
 ];
 
 export function PortalFooter() {
+  const { settings } = usePublicSettings();
+
   return (
     <footer className="border-t border-border bg-surface-sunken">
       <Container className="flex flex-col gap-3 pb-24 pt-6 text-xs text-muted-foreground md:pb-6 sm:flex-row sm:items-center sm:justify-between">
-        <p>© 2026 Rental Light. Thuê nhà nhẹ nhàng.</p>
+        <p>© 2026 {settings.appName}. Thuê nhà nhẹ nhàng.</p>
         <nav
           aria-label="Liên kết chân trang"
           className="flex flex-wrap items-center gap-x-4 gap-y-2"

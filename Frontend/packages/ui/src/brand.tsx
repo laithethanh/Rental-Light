@@ -6,6 +6,46 @@ import { cn } from "./lib/cn";
 export const BRAND_NAME = "Rental Light";
 export const BRAND_TAGLINE = "Thuê nhà nhẹ nhàng";
 
+export function splitBrandName(name: string): {
+  lead: string;
+  accent: string;
+} {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+
+  if (parts.length === 0) {
+    return { lead: "", accent: BRAND_NAME };
+  }
+
+  if (parts.length === 1) {
+    return { lead: "", accent: parts[0]! };
+  }
+
+  return {
+    lead: parts.slice(0, -1).join(" "),
+    accent: parts[parts.length - 1]!,
+  };
+}
+
+export function BrandEmblem({
+  logoUrl,
+  className,
+}: {
+  logoUrl: string | null;
+  className?: string;
+}) {
+  if (logoUrl !== null && logoUrl !== "") {
+    return (
+      <img
+        src={logoUrl}
+        alt=""
+        className={cn("size-6 shrink-0 rounded-lg object-cover", className)}
+      />
+    );
+  }
+
+  return <BrandMark className={className} />;
+}
+
 export function BrandMark({
   className,
   ...props

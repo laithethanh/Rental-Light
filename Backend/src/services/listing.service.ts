@@ -37,6 +37,7 @@ import { isHouseSubscriptionLocked } from './subscription.service';
 import type { RequestContext } from './session.service';
 import { bumpPublicCatalogCache } from './publicCatalogCache.service';
 import { getHouseReviewSummary } from './review.service';
+import { getRuntimeSettings } from './runtimeSettings.service';
 import {
   amountMatches,
   buildPaymentUrl,
@@ -730,8 +731,15 @@ export const updatePackage = async (
 
 const buildOrderResponse = (order: ListingOrderInstance) => {
   let paymentUrl: string | null = null;
+  const runtime = getRuntimeSettings();
 
-  if (order.status === 'pending' && order.provider === 'vnpay' && isVnpayConfigured()) {
+  if (
+    order.status === 'pending' &&
+    order.provider === runtime.paymentProvider &&
+    runtime.currency === 'VND' &&
+    runtime.paymentProvider === 'vnpay' &&
+    isVnpayConfigured()
+  ) {
     paymentUrl = buildPaymentUrl({
       orderCode: order.orderCode,
       totalAmount: order.totalAmount,
@@ -809,6 +817,7 @@ export const createListingOrder = async (input: {
   }
 
   const settings = await readSettings();
+  const runtime = getRuntimeSettings();
   const basePrice = orderType === 'boost' ? boostPrice!.price : pkg.price;
   const durationDays =
     orderType === 'boost' ? boostPrice!.durationDays : pkg.durationDays;
@@ -817,9 +826,15 @@ export const createListingOrder = async (input: {
   const vatAmount = amount.times(vatPercent).div(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
   const totalAmount = amount.plus(vatAmount);
 
-  if (!isVnpayConfigured()) {
+  if (runtime.paymentProvider !== 'vnpay' || !isVnpayConfigured()) {
     throw appError('FEATURE_DISABLED', {
       message: 'Cổng thanh toán VNPay chưa được cấu hình.',
+    });
+  }
+
+  if (runtime.currency !== 'VND') {
+    throw appError('FEATURE_DISABLED', {
+      message: 'Cổng thanh toán VNPay chỉ hỗ trợ tiền tệ VND.',
     });
   }
 
@@ -885,7 +900,7 @@ export const createListingOrder = async (input: {
           vatPercent: toMoney(settings.vatPercent),
           vatAmount: toMoney(vatAmount.toFixed(2)),
           totalAmount: toMoney(totalAmount.toFixed(2)),
-          provider: 'vnpay',
+          provider: runtime.paymentProvider,
           idempotencyKey: input.idempotencyKey,
           expiresAt: new Date(Date.now() + 15 * 60 * 1000),
         },

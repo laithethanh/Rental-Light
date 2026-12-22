@@ -1,3 +1,6 @@
+"use client";
+
+import { usePublicSettings } from "@repo/ui/public-settings";
 import Link from "next/link";
 import { ExternalLink, Mail, Phone } from "lucide-react";
 import { Brand } from "@/components/layout/brand";
@@ -23,6 +26,8 @@ const GROUPS: { title: string; links: { label: string; href: string }[] }[] = [
 ];
 
 export function SiteFooter() {
+  const { settings } = usePublicSettings();
+
   return (
     <footer className="mt-[var(--section-y)] border-t border-border bg-surface-sunken">
       <Container as="div" className="py-12 lg:py-16">
@@ -56,24 +61,28 @@ export function SiteFooter() {
           <div>
             <h2 className="text-sm font-semibold text-foreground">Kết nối</h2>
             <ul className="mt-4 space-y-2.5">
-              <li>
-                <a
-                  href="mailto:hotro@rentallight.vn"
-                  className="inline-flex items-center gap-2 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Mail className="size-4" aria-hidden />
-                  hotro@rentallight.vn
-                </a>
-              </li>
-              <li>
-                <a
-                  href="tel:1900000000"
-                  className="inline-flex items-center gap-2 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Phone className="size-4" aria-hidden />
-                  1900 0000
-                </a>
-              </li>
+              {settings.supportEmail !== null && (
+                <li>
+                  <a
+                    href={`mailto:${settings.supportEmail}`}
+                    className="inline-flex items-center gap-2 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Mail className="size-4" aria-hidden />
+                    {settings.supportEmail}
+                  </a>
+                </li>
+              )}
+              {settings.supportPhone !== null && (
+                <li>
+                  <a
+                    href={`tel:${settings.supportPhone.replace(/[^\d+]/g, "")}`}
+                    className="inline-flex items-center gap-2 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Phone className="size-4" aria-hidden />
+                    {settings.supportPhone}
+                  </a>
+                </li>
+              )}
               <li>
                 <a
                   href="https://facebook.com"
@@ -90,7 +99,7 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 Rental Light. Made in Vietnam.</p>
+          <p>© 2026 {settings.appName}. Made in Vietnam.</p>
           <p>Giá và thông tin hiển thị chỉ mang tính tham khảo.</p>
         </div>
       </Container>

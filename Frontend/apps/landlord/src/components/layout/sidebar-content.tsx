@@ -1,5 +1,6 @@
 import { IconButton } from "@repo/ui";
-import { BRAND_TAGLINE, BrandMark } from "@repo/ui/brand";
+import { BRAND_TAGLINE, BrandEmblem } from "@repo/ui/brand";
+import { useBrandIdentity } from "@repo/ui/public-settings";
 import { ExternalLink, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useLandlordSubscriptions } from "../../hooks/use-landlord-subscriptions";
@@ -28,6 +29,7 @@ export function SidebarContent({
   collapsed = false,
 }: SidebarContentProps) {
   const { selectedHouseId } = useHouseContext();
+  const { appName, lead, accent, logoUrl } = useBrandIdentity();
   const { has, isLoading, isError } = usePermissions();
   const { lockedSubscriptions, warningSubscriptions } =
     useLandlordSubscriptions();
@@ -53,11 +55,15 @@ export function SidebarContent({
           collapsed ? "justify-center px-2" : "gap-2.5 px-4",
         )}
       >
-        <BrandMark className="size-9 shrink-0" />
+        <BrandEmblem logoUrl={logoUrl} className="size-9 shrink-0" />
         {!collapsed ? (
           <span className="flex min-w-0 flex-1 flex-col leading-none">
-            <span className="text-base font-extrabold tracking-tight text-sidebar-accent-foreground">
-              Rental <span className="text-sky-300">Light</span>
+            <span
+              className="text-base font-extrabold tracking-tight text-sidebar-accent-foreground"
+              aria-label={appName}
+            >
+              {lead !== "" && `${lead} `}
+              <span className="text-sky-300">{accent}</span>
             </span>
             <span className="mt-1 truncate text-[11px] font-medium tracking-wide text-sidebar-foreground/80">
               {BRAND_TAGLINE}
