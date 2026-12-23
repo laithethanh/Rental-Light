@@ -7,6 +7,8 @@ const KEEP_TABLES = new Set([
   'permissions',
   'role_permissions',
   'roles',
+  'listing_packages',
+  'listing_boost_prices',
 ]);
 
 interface TableRow {
