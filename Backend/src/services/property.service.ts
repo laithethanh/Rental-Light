@@ -117,13 +117,9 @@ const assertHouseContentEditable = (house: repository.HouseInstance, actorId?: n
     throw appError('STATE_CONFLICT', { message: 'Nhà đang chờ duyệt nên chưa thể chỉnh sửa.' });
   }
 
-  if (house.listingStatus === 'published') {
-    throw appError('STATE_CONFLICT', {
-      message: 'Nhà đang được hiển thị nên chưa thể chỉnh sửa nội dung.',
-    });
-  }
-
-  return { requiresReview: house.listingStatus === 'hidden' };
+  return {
+    requiresReview: house.listingStatus === 'hidden' || house.listingStatus === 'published',
+  };
 };
 
 const resetHouseForReviewIfNeeded = async (

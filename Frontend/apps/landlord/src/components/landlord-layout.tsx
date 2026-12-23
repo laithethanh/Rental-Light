@@ -5,6 +5,11 @@ import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { cn } from "../lib/cn";
 import { HouseProvider } from "../lib/house-context";
+import {
+  clearHouseReReviewNotice,
+  isHouseWorkspacePath,
+  useHouseReReviewNotice,
+} from "../lib/house-review-notice";
 import { ConsoleTopbar } from "./layout/console-topbar";
 import { SidebarContent } from "./layout/sidebar-content";
 
@@ -61,6 +66,15 @@ export function LandlordLayout() {
       // Ignore storage errors (e.g. private mode) — collapse still works.
     }
   }, [sidebarCollapsed]);
+
+  const noticeHouseId = useHouseReReviewNotice();
+
+  useEffect(() => {
+    if (noticeHouseId === null) return;
+    if (!isHouseWorkspacePath(location.pathname, noticeHouseId)) {
+      clearHouseReReviewNotice();
+    }
+  }, [location.pathname, noticeHouseId]);
 
   if (session.status === "loading") {
     return <SessionLoadingScreen />;

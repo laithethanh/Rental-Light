@@ -222,7 +222,11 @@ export function OverviewTab({
           leftIcon={<Send className="size-3.5" strokeWidth={1.9} aria-hidden />}
           onClick={() => submitReview.mutate()}
         >
-          {house.listingStatus === "rejected" ? "Gửi duyệt nhà lại" : "Gửi duyệt nhà"}
+          {house.listingStatus === "rejected"
+            ? "Gửi duyệt nhà lại"
+            : house.reviewedAt !== null
+              ? "Gửi duyệt lại"
+              : "Gửi duyệt nhà"}
         </Button>
       );
     }

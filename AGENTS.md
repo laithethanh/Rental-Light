@@ -74,7 +74,7 @@ Viết một hàm `getHouseIdOf(loại, id)` dùng chung, có cache trong phạm
 | Thực thể | Chuyển trạng thái | Ai thực hiện |
 |---|---|---|
 | `landlord_profiles.kycStatus` | `pending` → `approved` / `rejected`; `approved` ↔ `suspended`; `rejected` → `pending` (nộp lại) | admin |
-| `houses.listingStatus` | `draft` → `pending_review` (chủ gửi); `pending_review` → `published` / `rejected` (admin); `rejected` → `pending_review`; `published` ↔ `hidden` | chủ trọ, admin |
+| `houses.listingStatus` | `draft` → `pending_review` (chủ gửi); `pending_review` → `published` / `rejected` (admin); `rejected` → `pending_review`; `published` ↔ `hidden`; `published`/`hidden` → `draft` (khi chủ trọ sửa nội dung, phải gửi duyệt lại) | chủ trọ, admin |
 | `rental_requests.status` | `pending` → `confirmed` / `rejected` / `canceled`; `confirmed` → `viewed` / `no_show` / `canceled`; `viewed` → `completed` / `canceled` | người thuê, chủ trọ |
 | `deposits.status` | `pending` → `held` (có thanh toán thành công) / `expired` (job) / `canceled`; `held` → `converted` (hợp đồng có hiệu lực) / `refunded` / `forfeited`; `converted` → `refunded` / `forfeited` (khi quyết toán) | hệ thống, chủ trọ |
 | `contracts.status` | `draft` → `pending_signature` → `active` → `finished` → `liquidated`; `draft`/`pending_signature` → `terminated`; `active` → `terminated` → `liquidated` (xem D12) | chủ trọ |

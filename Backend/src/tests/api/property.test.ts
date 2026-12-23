@@ -208,7 +208,7 @@ describe('House API', () => {
     expect(first.body.data.house.listingStatus).toBe('draft');
   });
 
-  it('gets, updates and soft-deletes a draft house; editing a published house is rejected', async () => {
+  it('gets, updates and soft-deletes a draft house', async () => {
     const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'draft' });
 
@@ -346,7 +346,7 @@ describe('House API', () => {
     expect(detail.body.data.house.listingStatus).toBe('pending_review');
   });
 
-  it('rejects content changes while a listing is published', async () => {
+  it('allows content changes while a listing is published and resets it for re-review', async () => {
     const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'published' });
 
@@ -354,17 +354,20 @@ describe('House API', () => {
       .patch(`/api/landlord/houses/${houseId}`)
       .set('Authorization', bearer(landlord.accessToken))
       .send({ name: 'Tên nhà đã đổi' })
-      .expect(409);
-    expectError(updated, 'STATE_CONFLICT');
+      .expect(200);
+    expect(updated.body.data.house).toMatchObject({
+      name: 'Tên nhà đã đổi',
+      listingStatus: 'draft',
+    });
 
     const detail = await landlord.agent
       .get(`/api/landlord/houses/${houseId}`)
       .set('Authorization', bearer(landlord.accessToken))
       .expect(200);
     expect(detail.body.data.house).toMatchObject({
-      listingStatus: 'published',
+      name: 'Tên nhà đã đổi',
+      listingStatus: 'draft',
     });
-    expect(detail.body.data.house.name).not.toBe('Tên nhà đã đổi');
   });
 
   it('allows reusing a house slug and room number after a soft delete', async () => {

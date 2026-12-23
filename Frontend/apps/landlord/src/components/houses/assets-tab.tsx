@@ -117,6 +117,8 @@ export function AssetsTab({ houseId, canManage, locked }: AssetsTabProps) {
   const invalidate = async (roomId: number) => {
     await queryClient.invalidateQueries({ queryKey: queryKeys.roomAssets(roomId) });
     await queryClient.invalidateQueries({ queryKey: queryKeys.room(roomId) });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.house(houseId) });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.houses() });
   };
 
   const saveMutation = useMutation({
