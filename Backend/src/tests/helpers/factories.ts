@@ -267,6 +267,15 @@ export const createRoomImage = async (
     sortOrder: overrides.sortOrder ?? 0,
   });
 
+export const createAmenity = async (
+  sequelize: Sequelize,
+  overrides: { name?: string; icon?: string | null } = {},
+): Promise<number> =>
+  insertRow(sequelize, 'amenities', {
+    name: overrides.name ?? `Amenity ${nextSequence()}`,
+    icon: overrides.icon ?? null,
+  });
+
 export const createRoomAmenity = async (
   sequelize: Sequelize,
   params: { roomId: number; amenityId: number },

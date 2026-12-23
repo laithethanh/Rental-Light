@@ -12,6 +12,7 @@ import {
   ListingPackage,
   PaymentWebhookEvent,
   Room,
+  RoomAmenity,
   User,
 } from '../models';
 import type {
@@ -262,6 +263,19 @@ export const findAmenitiesByIds = (ids: number[], transaction?: Transaction) =>
     where: { id: { [Op.in]: ids } },
     ...(transaction === undefined ? {} : { transaction }),
   });
+
+export const listRoomAmenityIds = async (
+  roomId: number,
+  transaction?: Transaction,
+): Promise<number[]> => {
+  const rows = (await RoomAmenity.findAll({
+    where: { roomId },
+    attributes: ['amenityId'],
+    ...(transaction === undefined ? {} : { transaction }),
+  })) as unknown as Array<{ amenityId: number }>;
+
+  return rows.map((row) => Number(row.amenityId));
+};
 
 export const findListingFavorite = (userId: number, listingId: number) =>
   ListingFavorite.findOne({ where: { userId, listingId } });
@@ -528,6 +542,13 @@ export interface ListingSourceHouseRow {
   longitude: string | null;
   contactName: string | null;
   contactPhone: string | null;
+}
+
+export interface ListingSourceAmenityRow {
+  roomId: number;
+  id: number;
+  name: string;
+  icon: string | null;
 }
 
 const publicListingConditions = (
@@ -841,6 +862,21 @@ export const listMyListingSourceRooms = async (
       ORDER BY r.houseId ASC, r.roomNumber ASC, r.id ASC`,
     { replacements: { userId }, type: QueryTypes.SELECT },
   );
+
+export const listRoomAmenitiesForSource = async (
+  roomIds: number[],
+): Promise<ListingSourceAmenityRow[]> => {
+  if (roomIds.length === 0) return [];
+
+  return sequelize.query<ListingSourceAmenityRow>(
+    `SELECT ra.roomId, a.id, a.name, a.icon
+       FROM room_amenities ra
+       JOIN amenities a ON a.id = ra.amenityId
+      WHERE ra.roomId IN (:roomIds)
+      ORDER BY a.name ASC, a.id ASC`,
+    { replacements: { roomIds }, type: QueryTypes.SELECT },
+  );
+};
 
 export const incrementListingView = async (listingId: number): Promise<void> => {
   await Listing.update({ viewCount: literal('viewCount + 1') }, { where: { id: listingId } });

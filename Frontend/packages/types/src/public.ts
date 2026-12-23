@@ -259,6 +259,7 @@ export interface ListingSourceRoom {
   currentPeople: number;
   status: string;
   propertyType: string;
+  amenities: AmenityListItem[];
 }
 
 export interface ListingSourceHouse {

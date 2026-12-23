@@ -344,7 +344,11 @@ export const createListing = async (userId: number, input: CreateListingInput) =
   const source = await resolveSource(userId, input);
   const mediaIds = input.mediaIds === undefined ? [] : await validateMediaIds(userId, input.mediaIds);
   const amenityIds =
-    input.amenities === undefined ? [] : await validateAmenities(input.amenities);
+    source.roomId !== null
+      ? await repository.listRoomAmenityIds(source.roomId)
+      : input.amenities === undefined
+        ? []
+        : await validateAmenities(input.amenities);
   const slug = await uniqueSlug(input.title);
 
   const listing = await sequelize.transaction(async (transaction) => {
@@ -386,7 +390,11 @@ export const updateListing = async (
   const mediaIds =
     input.mediaIds === undefined ? undefined : await validateMediaIds(userId, input.mediaIds);
   const amenityIds =
-    input.amenities === undefined ? undefined : await validateAmenities(input.amenities);
+    listing.roomId !== null
+      ? await repository.listRoomAmenityIds(listing.roomId)
+      : input.amenities === undefined
+        ? undefined
+        : await validateAmenities(input.amenities);
 
   await sequelize.transaction(async (transaction) => {
     const patch: Partial<ListingAttributes> = {};
@@ -1548,6 +1556,9 @@ export const listListingSources = async (userId: number) => {
     repository.listMyListingSourceHouses(userId),
     repository.listMyListingSourceRooms(userId),
   ]);
+  const roomAmenities = await repository.listRoomAmenitiesForSource(
+    rooms.map((room) => room.id),
+  );
 
   return {
     houses: houses.map((house) => ({
@@ -1565,6 +1576,9 @@ export const listListingSources = async (userId: number) => {
           currentPeople: room.currentPeople,
           status: room.status,
           propertyType: room.propertyType,
+          amenities: roomAmenities
+            .filter((amenity) => Number(amenity.roomId) === room.id)
+            .map((amenity) => ({ id: amenity.id, name: amenity.name, icon: amenity.icon })),
         })),
     })),
   };

@@ -360,6 +360,9 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
           if (room.area !== null && room.area !== "") {
             next.area = moneyInputValue(room.area);
           }
+          next.amenities = room.amenities.map((amenity) => amenity.id);
+        } else if (previous.roomId !== null) {
+          next.amenities = [];
         }
 
         return next;
@@ -423,7 +426,7 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
       provinceName: form.provinceName,
       contactName: form.contactName,
       contactPhone: form.contactPhone,
-      amenities: form.amenities,
+      ...(form.roomId === null ? { amenities: form.amenities } : {}),
       ...(form.depositAmount.trim() === ""
         ? {}
         : { depositAmount: form.depositAmount.trim() }),
@@ -469,7 +472,7 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
     provinceName: form.provinceName.trim(),
     contactName: form.contactName.trim(),
     contactPhone: form.contactPhone.trim(),
-    amenities: form.amenities,
+    ...(form.roomId === null ? { amenities: form.amenities } : {}),
     mediaIds: images.map((item) => item.mediaId),
     ...(form.depositAmount.trim() === ""
       ? {}
@@ -497,7 +500,7 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
     provinceName: form.provinceName.trim(),
     contactName: form.contactName.trim(),
     contactPhone: form.contactPhone.trim(),
-    amenities: form.amenities,
+    ...(form.roomId === null ? { amenities: form.amenities } : {}),
     mediaIds: images.map((item) => item.mediaId),
     depositAmount:
       form.depositAmount.trim() === "" ? null : form.depositAmount.trim(),
@@ -910,6 +913,12 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
     .map((id) => amenities.find((amenity) => amenity.id === id)?.name)
     .filter((name): name is string => name !== undefined);
 
+  const roomAmenitiesForDisplay = selectedRoom?.amenities ?? null;
+  const previewAmenityNames =
+    form.roomId !== null && roomAmenitiesForDisplay !== null
+      ? roomAmenitiesForDisplay.map((amenity) => amenity.name)
+      : amenityNames;
+
   const canSubmitStatus =
     initialStatus === null ||
     initialStatus === "draft" ||
@@ -945,6 +954,7 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
   };
 
   const toggleAmenity = (id: number) => {
+    if (form.roomId !== null) return;
     setForm((previous) => {
       const active = previous.amenities.includes(id);
       if (active) {
@@ -1373,11 +1383,51 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
 
             <Field
               label="Tiện ích"
-              optional
-              hint="Chọn các tiện ích nổi bật của phòng/nhà (tối đa 30)."
+              optional={form.roomId === null}
+              hint={
+                form.roomId !== null
+                  ? "Tiện ích được lấy tự động từ phòng đã chọn. Thay đổi tiện ích tại trang phòng."
+                  : "Chọn các tiện ích nổi bật của phòng/nhà (tối đa 30)."
+              }
               error={errors.amenities}
             >
-              {amenitiesQuery.isLoading ? (
+              {form.roomId !== null ? (
+                roomAmenitiesForDisplay !== null ? (
+                  roomAmenitiesForDisplay.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      Phòng chưa có tiện ích nào.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2 rounded-xl border border-border bg-muted/20 p-3">
+                      {roomAmenitiesForDisplay.map((amenity) => (
+                        <span
+                          key={amenity.id}
+                          className="rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary"
+                        >
+                          {amenity.name}
+                        </span>
+                      ))}
+                    </div>
+                  )
+                ) : previewAmenityNames.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {sourcesQuery.isLoading
+                      ? "Đang tải tiện ích phòng..."
+                      : "Phòng chưa có tiện ích nào."}
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2 rounded-xl border border-border bg-muted/20 p-3">
+                    {previewAmenityNames.map((name) => (
+                      <span
+                        key={name}
+                        className="rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary"
+                      >
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                )
+              ) : amenitiesQuery.isLoading ? (
                 <p className="text-xs text-muted-foreground">
                   Đang tải danh sách tiện ích...
                 </p>
@@ -1525,7 +1575,7 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
               images={images
                 .map((item) => item.url)
                 .filter((url) => url !== "")}
-              amenities={amenityNames}
+              amenities={previewAmenityNames}
             />
           </div>
         </div>
