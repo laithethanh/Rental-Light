@@ -297,11 +297,7 @@ export function AssetsTab({ houseId, canManage, locked }: AssetsTabProps) {
             canAdd ? (
               <Button
                 leftIcon={<Plus className="size-4" strokeWidth={2} aria-hidden />}
-                onClick={() => {
-                  setEditing(null);
-                  setFormRoomId("");
-                  setFormOpen(true);
-                }}
+                onClick={startAdd}
               >
                 Thêm tài sản
               </Button>
