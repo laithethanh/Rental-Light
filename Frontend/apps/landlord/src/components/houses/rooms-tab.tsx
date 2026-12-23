@@ -1,5 +1,5 @@
 import type { CreateRoomInput, UpdateRoomInput } from "@repo/api-client";
-import { formatMoney } from "@repo/formatters";
+import { formatMoney, propertyTypeLabel } from "@repo/formatters";
 import { ROOM_STATUSES, type Room, type RoomStatus } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -427,8 +427,10 @@ function RoomCard({
             <p className="truncate text-sm font-semibold text-foreground">
               Phòng {room.roomNumber}
             </p>
-            <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            <p className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
               {floorLabel(room.floor)}
+              <span aria-hidden>·</span>
+              {propertyTypeLabel(room.propertyType)}
               {room.isListed ? null : (
                 <>
                   <span aria-hidden>·</span>

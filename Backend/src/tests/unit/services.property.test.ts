@@ -30,6 +30,8 @@ const mocks = vi.hoisted(() => ({
   serviceCount: vi.fn(),
   priceHistoryCreate: vi.fn(),
   priceHistoryFindOne: vi.fn(),
+  userFindByPk: vi.fn(),
+  userFindAll: vi.fn(),
   landlordProfileFindByPk: vi.fn(),
   createNotification: vi.fn(),
   mediaUpdate: vi.fn(),
@@ -56,6 +58,7 @@ const mocks = vi.hoisted(() => ({
   listRoomAmenities: vi.fn(),
   listRoomAssets: vi.fn(),
   listRoomServices: vi.fn(),
+  updateRoomsPropertyTypeByHouse: vi.fn(),
   updateRoomVersioned: vi.fn(),
   updateRoomStatusIf: vi.fn(),
   listAmenities: vi.fn(),
@@ -119,6 +122,7 @@ vi.mock('../../models', () => ({
     create: mocks.priceHistoryCreate,
     findOne: mocks.priceHistoryFindOne,
   },
+  User: { findByPk: mocks.userFindByPk, findAll: mocks.userFindAll },
   LandlordProfile: { findByPk: mocks.landlordProfileFindByPk },
 }));
 
@@ -143,6 +147,7 @@ vi.mock('../../repositories/property.repository', () => ({
   listRoomAmenities: mocks.listRoomAmenities,
   listRoomAssets: mocks.listRoomAssets,
   listRoomServices: mocks.listRoomServices,
+  updateRoomsPropertyTypeByHouse: mocks.updateRoomsPropertyTypeByHouse,
   updateRoomVersioned: mocks.updateRoomVersioned,
   updateRoomStatusIf: mocks.updateRoomStatusIf,
   listAmenities: mocks.listAmenities,
@@ -247,6 +252,7 @@ const makeHouse = (overrides: Record<string, unknown> = {}) => model({
   listingStatus: 'draft',
   description: 'Description',
   allowDirectPayment: true,
+  propertyType: 'phong_tro',
   ...overrides,
 });
 
@@ -290,6 +296,8 @@ beforeEach(() => {
   mocks.serviceCount.mockResolvedValue(0);
   mocks.priceHistoryCreate.mockResolvedValue(undefined);
   mocks.priceHistoryFindOne.mockResolvedValue(null);
+  mocks.userFindByPk.mockResolvedValue(null);
+  mocks.userFindAll.mockResolvedValue([]);
   mocks.mediaUpdate.mockResolvedValue([1]);
   mocks.contractCount.mockResolvedValue(0);
   mocks.depositCount.mockResolvedValue(0);
@@ -307,6 +315,7 @@ beforeEach(() => {
   mocks.listRoomAmenities.mockResolvedValue([]);
   mocks.listRoomAssets.mockResolvedValue([]);
   mocks.listRoomServices.mockResolvedValue([]);
+  mocks.updateRoomsPropertyTypeByHouse.mockResolvedValue(0);
   mocks.updateRoomVersioned.mockResolvedValue(1);
   mocks.updateRoomStatusIf.mockResolvedValue(1);
   mocks.deleteRoomServicesExcept.mockResolvedValue(0);
@@ -1356,5 +1365,50 @@ describe('property service room image transitions', () => {
     mocks.roomImageFindOne.mockResolvedValueOnce(null);
     await removeRoomImage(5, 41);
     expect(mocks.queueMediaDeletion).toHaveBeenCalledWith(32);
+  });
+});
+
+describe('property type inheritance', () => {
+  it('copies the house property type when creating a room', async () => {
+    mocks.getHouse.mockResolvedValueOnce(makeHouse({ propertyType: 'can_ho_chung_cu' }));
+
+    await createRoom(7, 3, { roomNumber: 'B-201', propertyType: 'o_ghep' } as never, context);
+
+    expect(mocks.roomCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        houseId: 3,
+        roomNumber: 'B-201',
+        propertyType: 'can_ho_chung_cu',
+      }),
+      { transaction: tx },
+    );
+  });
+
+  it('cascades a house property type change to rooms and logs the synced count', async () => {
+    const house = makeHouse({ propertyType: 'phong_tro' });
+    mocks.getHouseForUpdate.mockResolvedValueOnce(house);
+    mocks.updateRoomsPropertyTypeByHouse.mockResolvedValueOnce(2);
+
+    await updateHouse(7, 3, { propertyType: 'can_ho_mini' } as never, context);
+
+    expect(mocks.updateRoomsPropertyTypeByHouse).toHaveBeenCalledWith(3, 'can_ho_mini', tx);
+    expect(mocks.recordActivity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: 'house.update',
+        oldData: expect.objectContaining({ propertyType: 'phong_tro' }),
+        newData: expect.objectContaining({ propertyType: 'can_ho_mini', syncedRooms: 2 }),
+      }),
+      { transaction: tx },
+    );
+  });
+
+  it('does not update rooms when the property type is unchanged or omitted', async () => {
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ propertyType: 'can_ho_mini' }));
+    await updateHouse(7, 3, { propertyType: 'can_ho_mini' } as never, context);
+
+    mocks.getHouseForUpdate.mockResolvedValueOnce(makeHouse({ propertyType: 'phong_tro' }));
+    await updateHouse(7, 3, { name: 'Renamed' } as never, context);
+
+    expect(mocks.updateRoomsPropertyTypeByHouse).not.toHaveBeenCalled();
   });
 });

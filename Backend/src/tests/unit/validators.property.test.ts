@@ -39,6 +39,45 @@ describe('property validators', () => {
     expect(result.longitude).toBe('106.660172');
   });
 
+  it('defaults and validates the five house property types only', () => {
+    const base = {
+      name: 'Nhà A',
+      slug: 'nha-a',
+      address: '1 Đường A',
+      provinceName: 'TP. Hồ Chí Minh',
+    };
+
+    expect(createHouseSchema.parse(base).propertyType).toBe('phong_tro');
+    for (const propertyType of [
+      'phong_tro',
+      'nha_nguyen_can',
+      'can_ho_chung_cu',
+      'can_ho_mini',
+      'can_ho_dich_vu',
+    ]) {
+      expect(createHouseSchema.safeParse({ ...base, propertyType }).success).toBe(true);
+      expect(updateHouseSchema.safeParse({ propertyType }).success).toBe(true);
+    }
+    expect(createHouseSchema.safeParse({ ...base, propertyType: 'o_ghep' }).success).toBe(false);
+    expect(updateHouseSchema.safeParse({ propertyType: 'o_ghep' }).success).toBe(false);
+  });
+
+  it('never accepts propertyType on room create or update payloads', () => {
+    const created = createRoomSchema.parse({
+      roomNumber: 'P101',
+      priceRoom: '3500000.00',
+      propertyType: 'can_ho_mini',
+    });
+    const updated = updateRoomSchema.parse({
+      version: 2,
+      roomNumber: 'P102',
+      propertyType: 'can_ho_mini',
+    });
+
+    expect(created).not.toHaveProperty('propertyType');
+    expect(updated).not.toHaveProperty('propertyType');
+  });
+
   it('preserves explicitly null coordinates in house creation', () => {
     const result = createHouseSchema.parse({
       name: 'Nhà A',

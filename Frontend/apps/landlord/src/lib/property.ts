@@ -1,10 +1,11 @@
 import type {
   AssetConditionStatus,
-  RoomPropertyType,
   RoomStatus,
   ServiceCalcType,
   StatusVariant,
 } from "@repo/types";
+
+export { PROPERTY_TYPE_LABEL as ROOM_PROPERTY_TYPE_LABEL } from "@repo/formatters";
 
 const VIETNAMESE_MAP: Record<string, string> = {
   đ: "d",
@@ -124,15 +125,6 @@ export const ROOM_STATUS_META: Record<RoomStatus, StatusMetaView> = {
   partially_rented: { label: "Cho thuê một phần", variant: "indigo" },
   full: { label: "Đã kín phòng", variant: "gray" },
   maintenance: { label: "Đang sửa chữa", variant: "red" },
-};
-
-export const ROOM_PROPERTY_TYPE_LABEL: Record<RoomPropertyType, string> = {
-  phong_tro: "Phòng trọ",
-  o_ghep: "Ở ghép",
-  nha_nguyen_can: "Nhà nguyên căn",
-  can_ho_chung_cu: "Căn hộ chung cư",
-  can_ho_mini: "Căn hộ mini",
-  can_ho_dich_vu: "Căn hộ dịch vụ",
 };
 
 export const ASSET_CONDITION_LABEL: Record<AssetConditionStatus, string> = {

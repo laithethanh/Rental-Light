@@ -132,6 +132,13 @@ export const ensureLandlordProfile = async (
   );
 };
 
+export type PropertyTypeOverride =
+  | 'phong_tro'
+  | 'nha_nguyen_can'
+  | 'can_ho_chung_cu'
+  | 'can_ho_mini'
+  | 'can_ho_dich_vu';
+
 export interface HouseOverrides {
   name?: string;
   slug?: string;
@@ -140,6 +147,7 @@ export interface HouseOverrides {
   wardName?: string;
   listingStatus?: 'draft' | 'pending_review' | 'published' | 'hidden' | 'rejected';
   allowDirectPayment?: boolean;
+  propertyType?: PropertyTypeOverride;
 }
 
 export const createHouse = async (
@@ -160,6 +168,7 @@ export const createHouse = async (
     wardName: overrides.wardName ?? 'Bến Nghé',
     listingStatus: overrides.listingStatus ?? 'published',
     allowDirectPayment: overrides.allowDirectPayment ?? true,
+    propertyType: overrides.propertyType ?? 'phong_tro',
   });
 };
 
@@ -170,6 +179,7 @@ export interface RoomOverrides {
   maxPeople?: number;
   currentPeople?: number;
   status?: 'available' | 'reserved' | 'partially_rented' | 'full' | 'maintenance';
+  propertyType?: PropertyTypeOverride;
   /** When true (default) the room gets an active paid listing so it is publicly reachable. */
   paidListing?: boolean;
   /** Defaults to true in tests so rooms are publicly reachable as before. */
@@ -191,6 +201,7 @@ export const createRoom = async (
     maxPeople: overrides.maxPeople ?? 3,
     currentPeople: overrides.currentPeople ?? 0,
     status: overrides.status ?? 'available',
+    propertyType: overrides.propertyType ?? 'phong_tro',
     isListed: overrides.isListed ?? true,
   });
 

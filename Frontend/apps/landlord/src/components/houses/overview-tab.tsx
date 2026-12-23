@@ -1,3 +1,4 @@
+import { propertyTypeLabel } from "@repo/formatters";
 import type { LandlordSubscription, LandlordKycStatus } from "@repo/types";
 import type { House, HouseImage } from "@repo/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -502,6 +503,7 @@ export function OverviewTab({
           <section className="surface-panel p-4 sm:p-5">
             <h2 className="text-sm font-semibold text-foreground">Thông tin nhà</h2>
             <dl className="mt-2 space-y-2 text-xs">
+              <InfoRow label="Loại nhà" value={propertyTypeLabel(house.propertyType)} />
               <InfoRow label="Địa chỉ" value={formatHouseLocation(house)} />
               <InfoRow label="Mô tả" value={house.description ?? "Chưa cập nhật"} />
               <InfoRow label="Nội quy" value={house.rules ?? "Chưa cập nhật"} />

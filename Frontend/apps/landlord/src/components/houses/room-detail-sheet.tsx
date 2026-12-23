@@ -7,7 +7,7 @@ import type {
 } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ConfirmDialog, Sheet, TextField, toast } from "@repo/ui";
-import { formatMoney } from "@repo/formatters";
+import { formatMoney, propertyTypeLabel } from "@repo/formatters";
 import {
   Check,
   Image as ImageIcon,
@@ -172,6 +172,12 @@ export function RoomDetailSheet({
                 label="Số người"
                 value={`${room.currentPeople}/${room.maxPeople}`}
               />
+              <div className="col-span-2">
+                <DetailStat
+                  label="Loại phòng (theo loại nhà)"
+                  value={propertyTypeLabel(room.propertyType)}
+                />
+              </div>
             </div>
 
             {room.description !== null ? (

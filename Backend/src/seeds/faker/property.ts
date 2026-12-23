@@ -8,7 +8,7 @@ import {
   RoomAsset,
   RoomImage,
   RoomService,
-  ROOM_PROPERTY_TYPES,
+  PROPERTY_TYPES,
   Service,
   ServicePriceHistory,
   sequelize,
@@ -67,6 +67,7 @@ const buildHouseRows = (auth: AuthSeedResult) => {
     }
 
     const listingStatus = statusForHouse(index);
+    const propertyType = PROPERTY_TYPES[index % PROPERTY_TYPES.length] ?? 'phong_tro';
     const name = `Nhà trọ ${ward.name} ${index + 1}`;
     const bankAccountId = auth.bankAccountByUser.get(landlord.id) ?? null;
     const createdAt = dateAgo(faker.number.int({ min: 30, max: 900 }));
@@ -89,6 +90,7 @@ const buildHouseRows = (auth: AuthSeedResult) => {
       ]),
       parkingInfo: pick(['Có chỗ để xe miễn phí', 'Bãi xe ngoài trời', 'Hầm để xe']),
       curfewInfo: pick(['Không giới hạn giờ giấc', 'Đóng cổng lúc 23:30']),
+      propertyType,
       listingStatus,
       rejectReason: listingStatus === 'rejected' ? 'Hình ảnh chưa đạt yêu cầu' : null,
       hiddenByAdmin: listingStatus === 'hidden',
@@ -119,11 +121,12 @@ const seedHouses = async (auth: AuthSeedResult): Promise<HouseRef[]> => {
     id: number;
     landlordId: number;
     name: string;
+    propertyType: HouseRef['propertyType'];
     provinceName: string;
     wardName: string | null;
     defaultBankAccountId: number | null;
   }>(
-    `SELECT id, landlordId, name, provinceName, wardName, defaultBankAccountId
+    `SELECT id, landlordId, name, propertyType, provinceName, wardName, defaultBankAccountId
        FROM houses ORDER BY id ASC`,
     { type: QueryTypes.SELECT },
   );
@@ -132,6 +135,7 @@ const seedHouses = async (auth: AuthSeedResult): Promise<HouseRef[]> => {
     id: Number(row.id),
     landlordId: Number(row.landlordId),
     name: row.name,
+    propertyType: row.propertyType,
     provinceName: row.provinceName,
     wardName: row.wardName,
     defaultBankAccountId:
@@ -179,9 +183,7 @@ const buildRoomRows = (houses: HouseRef[]) => {
         houseId: house.id,
         roomNumber: `P${Math.floor(roomIndex / 4) + 1}${String(roomIndex + 1).padStart(2, '0')}`,
         floor: Math.floor(roomIndex / 4) + 1,
-        propertyType:
-          ROOM_PROPERTY_TYPES[(houseIndex + roomIndex) % ROOM_PROPERTY_TYPES.length] ??
-          'phong_tro',
+        propertyType: house.propertyType,
         priceRoom: price,
         depositAmount: price,
         area: faker.number.int({ min: 15, max: 40 }),

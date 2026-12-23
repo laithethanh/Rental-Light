@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { CreateHouseInput, UpdateHouseInput } from "@repo/api-client";
-import type { RegionCatalog } from "@repo/types";
+import { PROPERTY_TYPE_OPTIONS, PROPERTY_TYPE_LABEL } from "@repo/formatters";
+import { PROPERTY_TYPES, type RegionCatalog } from "@repo/types";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Modal, TextField, Textarea } from "@repo/ui";
 import { Select } from "../ui/select";
@@ -40,6 +41,7 @@ const coordinateSchema = (label: string, min: number, max: number) =>
 const formSchema = z
   .object({
     name: z.string().trim().min(1, "Vui lòng nhập tên nhà.").max(255),
+    propertyType: z.enum(PROPERTY_TYPES),
     slug: slugSchema,
     address: z.string().trim().min(1, "Vui lòng nhập địa chỉ.").max(255),
     provinceName: z.string().trim().min(1, "Vui lòng chọn tỉnh/thành.").max(100),
@@ -82,6 +84,7 @@ type FormValues = z.infer<typeof formSchema>;
 
 const EMPTY_VALUES: FormValues = {
   name: "",
+  propertyType: "phong_tro",
   slug: "",
   address: "",
   provinceName: "",
@@ -159,6 +162,7 @@ export function HouseFormModal({
     }
     form.reset({
       name: house.name,
+      propertyType: house.propertyType ?? "phong_tro",
       slug: house.slug,
       address: house.address,
       provinceName: house.provinceName,
@@ -204,6 +208,7 @@ export function HouseFormModal({
     }
     const payload: CreateHouseInput = {
       name: values.name.trim(),
+      propertyType: values.propertyType,
       slug: values.slug.trim(),
       address: values.address.trim(),
       provinceName: values.provinceName.trim(),
@@ -311,6 +316,37 @@ export function HouseFormModal({
             disabled={form.formState.isSubmitting}
             {...form.register("name")}
           />
+
+          <div>
+            <Select
+              label="Loại nhà"
+              required
+              hint="Loại nhà được áp dụng cho tất cả phòng thuộc nhà."
+              error={errors.propertyType?.message}
+              disabled={form.formState.isSubmitting}
+              value={form.watch("propertyType")}
+              onChange={(event) => {
+                const value = event.target.value;
+                if ((PROPERTY_TYPES as readonly string[]).includes(value)) {
+                  form.setValue("propertyType", value as FormValues["propertyType"], {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  });
+                }
+              }}
+            >
+              {PROPERTY_TYPE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {PROPERTY_TYPE_LABEL[option.value]}
+                </option>
+              ))}
+            </Select>
+            {isEdit && house !== null && house.propertyType !== form.watch("propertyType") ? (
+              <p className="mt-1.5 text-xs text-status-amber-fg">
+                Đổi loại nhà sẽ cập nhật loại cho toàn bộ phòng hiện có.
+              </p>
+            ) : null}
+          </div>
 
           <TextField
             label="Slug"

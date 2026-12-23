@@ -1,3 +1,4 @@
+import { propertyTypeLabel } from "@repo/formatters";
 import type { House } from "@repo/types";
 import { StatusBadge } from "@repo/ui";
 import { ArrowUpRight, Building2, DoorOpen, Eye } from "lucide-react";
@@ -63,9 +64,14 @@ export function HouseCard({ house }: HouseCardProps) {
       </div>
 
       <div className="flex flex-1 flex-col gap-3 p-4">
-        <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-          {formatHouseLocation(house)}
-        </p>
+        <div className="space-y-1.5">
+          <span className="inline-flex w-fit rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            {propertyTypeLabel(house.propertyType)}
+          </span>
+          <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+            {formatHouseLocation(house)}
+          </p>
+        </div>
 
         <dl className="grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs">
           <div>

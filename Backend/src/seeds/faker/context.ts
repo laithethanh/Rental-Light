@@ -1,7 +1,7 @@
 import { fakerVI as faker } from '@faker-js/faker';
 import { QueryTypes, type Model, type ModelStatic } from 'sequelize';
 import Decimal from 'decimal.js';
-import { sequelize } from '../../models';
+import { sequelize, type PropertyType } from '../../models';
 
 export { faker };
 
@@ -102,6 +102,7 @@ export interface HouseRef {
   id: number;
   landlordId: number;
   name: string;
+  propertyType: PropertyType;
   provinceName: string;
   wardName: string | null;
   defaultBankAccountId: number | null;

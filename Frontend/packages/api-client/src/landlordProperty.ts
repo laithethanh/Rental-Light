@@ -5,6 +5,7 @@ import type {
   HouseDetail,
   HouseImage,
   HouseListingStatus,
+  HousePropertyType,
   Room,
   RoomAsset,
   RoomDetail,
@@ -59,6 +60,7 @@ export interface CreateHouseInput {
   rules?: string | null;
   parkingInfo?: string | null;
   curfewInfo?: string | null;
+  propertyType?: HousePropertyType;
 }
 
 export type UpdateHouseInput = Partial<CreateHouseInput>;

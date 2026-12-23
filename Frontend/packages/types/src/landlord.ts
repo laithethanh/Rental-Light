@@ -2,6 +2,7 @@ import type {
   AssetConditionStatus,
   DepositStatus,
   HouseListingStatus,
+  HousePropertyType,
   RentalRequestStatus,
   RoomPropertyType,
   RoomStatus,
@@ -17,6 +18,7 @@ import type {
 export type {
   AssetConditionStatus,
   HouseListingStatus,
+  HousePropertyType,
   RoomPropertyType,
   RoomStatus,
   ServiceCalcType,
@@ -37,6 +39,7 @@ export interface House {
   rules: string | null;
   parkingInfo: string | null;
   curfewInfo: string | null;
+  propertyType: HousePropertyType;
   listingStatus: HouseListingStatus;
   rejectReason: string | null;
   hiddenByAdmin: boolean;

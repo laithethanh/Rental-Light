@@ -26,6 +26,15 @@ const listingStatusOf = async (houseId: number): Promise<string> => {
   return rows[0]?.listingStatus ?? '';
 };
 
+const propertyTypeOf = async (table: 'houses' | 'rooms', id: number): Promise<string> => {
+  const rows = await sequelize.query<{ propertyType: string }>(
+    `SELECT propertyType FROM ${table} WHERE id = ?`,
+    { replacements: [id], type: QueryTypes.SELECT },
+  );
+
+  return rows[0]?.propertyType ?? '';
+};
+
 beforeEach(async () => {
   await resetDatabase(sequelize);
 });
@@ -113,6 +122,56 @@ describe('property service against the database', () => {
 
     await expect(propertyService.deleteRoom(landlordId, roomId, context)).rejects.toMatchObject({
       code: 'ROOM_DELETE_BLOCKED',
+    });
+  });
+
+  it('inherits the house property type for new rooms and ignores caller-supplied types', async () => {
+    const landlordId = await createUser(sequelize);
+    const houseId = await createHouse(sequelize, landlordId, {
+      listingStatus: 'draft',
+      propertyType: 'can_ho_chung_cu',
+    });
+
+    const created = await propertyService.createRoom(landlordId, houseId, {
+      roomNumber: 'B-201',
+      priceRoom: '4000000.00',
+      propertyType: 'o_ghep',
+    } as never, context);
+
+    expect(created.propertyType).toBe('can_ho_chung_cu');
+    expect(await propertyTypeOf('rooms', Number(created.id))).toBe('can_ho_chung_cu');
+  });
+
+  it('cascades property type changes to active rooms only and logs the update', async () => {
+    const landlordId = await createUser(sequelize);
+    const houseId = await createHouse(sequelize, landlordId, {
+      listingStatus: 'draft',
+      propertyType: 'phong_tro',
+    });
+    const activeRoomId = await createRoom(sequelize, houseId, { paidListing: false });
+    const deletedRoomId = await createRoom(sequelize, houseId, { paidListing: false });
+    await sequelize.query('UPDATE rooms SET deletedAt = NOW() WHERE id = ?', {
+      replacements: [deletedRoomId],
+    });
+
+    await propertyService.updateHouse(landlordId, houseId, {
+      propertyType: 'can_ho_dich_vu',
+    } as never, context);
+
+    expect(await propertyTypeOf('houses', houseId)).toBe('can_ho_dich_vu');
+    expect(await propertyTypeOf('rooms', activeRoomId)).toBe('can_ho_dich_vu');
+    expect(await propertyTypeOf('rooms', deletedRoomId)).toBe('phong_tro');
+
+    const logs = await sequelize.query<{ newData: string | Record<string, unknown> }>(
+      "SELECT newData FROM activity_logs WHERE entityType = 'house' AND entityId = ? AND actionType = 'house.update'",
+      { replacements: [houseId], type: QueryTypes.SELECT },
+    );
+    const newData = typeof logs[0]?.newData === 'string'
+      ? JSON.parse(logs[0].newData) as Record<string, unknown>
+      : logs[0]?.newData;
+    expect(newData).toMatchObject({
+      propertyType: 'can_ho_dich_vu',
+      syncedRooms: 1,
     });
   });
 

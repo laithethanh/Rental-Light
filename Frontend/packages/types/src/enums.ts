@@ -16,15 +16,20 @@ export const ROOM_STATUSES = [
 ] as const;
 export type RoomStatus = (typeof ROOM_STATUSES)[number];
 
-export const ROOM_PROPERTY_TYPES = [
+export const PROPERTY_TYPES = [
   "phong_tro",
-  "o_ghep",
   "nha_nguyen_can",
   "can_ho_chung_cu",
   "can_ho_mini",
   "can_ho_dich_vu",
 ] as const;
-export type RoomPropertyType = (typeof ROOM_PROPERTY_TYPES)[number];
+export type PropertyType = (typeof PROPERTY_TYPES)[number];
+
+export const HOUSE_PROPERTY_TYPES = PROPERTY_TYPES;
+export type HousePropertyType = PropertyType;
+
+export const ROOM_PROPERTY_TYPES = PROPERTY_TYPES;
+export type RoomPropertyType = PropertyType;
 
 export const ASSET_CONDITION_STATUSES = [
   "good",

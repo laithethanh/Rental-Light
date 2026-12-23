@@ -3,6 +3,7 @@ import type {
   UpdateHouseInput,
   UpdateHousePaymentSettingsInput,
 } from "@repo/api-client";
+import { propertyTypeLabel } from "@repo/formatters";
 import type { House, LandlordSubscription } from "@repo/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@repo/ui/vite";
@@ -210,6 +211,7 @@ export function SettingsTab({
 
           <dl className="mt-4 space-y-2.5 text-sm">
             <Row label="Tên nhà" value={house.name} />
+            <Row label="Loại nhà" value={propertyTypeLabel(house.propertyType)} />
             <Row label="Địa chỉ" value={formatHouseLocation(house)} />
             <Row
               label="Mô tả"

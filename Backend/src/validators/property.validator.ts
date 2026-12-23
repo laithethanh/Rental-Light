@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { HOUSE_LISTING_STATUSES, ROOM_STATUSES, SERVICE_CALC_TYPES, ASSET_CONDITION_STATUSES } from '../models';
+import { HOUSE_LISTING_STATUSES, PROPERTY_TYPES, ROOM_STATUSES, SERVICE_CALC_TYPES, ASSET_CONDITION_STATUSES } from '../models';
 
 const positiveId = z.coerce.number().int().positive();
 const pageQuery = {
@@ -38,11 +38,15 @@ const houseFields = {
   rules: z.string().trim().max(10_000).nullable().optional(),
   parkingInfo: z.string().trim().max(255).nullable().optional(),
   curfewInfo: z.string().trim().max(255).nullable().optional(),
+  propertyType: z.enum(PROPERTY_TYPES),
   allowDirectPayment: z.boolean().optional(),
   defaultBankAccountId: positiveId.nullable().optional(),
 };
 
-export const createHouseSchema = z.object(houseFields).superRefine((value, context) => {
+export const createHouseSchema = z.object({
+  ...houseFields,
+  propertyType: houseFields.propertyType.default('phong_tro'),
+}).superRefine((value, context) => {
   if ((value.latitude === undefined) !== (value.longitude === undefined) ||
     (value.latitude === null) !== (value.longitude === null)) {
     context.addIssue({ code: 'custom', path: ['latitude'], message: 'Phải cung cấp đồng thời vĩ độ và kinh độ.' });
@@ -83,6 +87,7 @@ export const updateHouseSchema = z.object({
   rules: houseFields.rules,
   parkingInfo: houseFields.parkingInfo,
   curfewInfo: houseFields.curfewInfo,
+  propertyType: houseFields.propertyType.optional(),
   allowDirectPayment: houseFields.allowDirectPayment,
   defaultBankAccountId: houseFields.defaultBankAccountId,
 }).refine((value) => Object.keys(value).length > 0, 'Vui lòng cung cấp ít nhất một trường cần cập nhật.')

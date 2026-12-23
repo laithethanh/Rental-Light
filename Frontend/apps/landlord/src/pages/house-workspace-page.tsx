@@ -1,3 +1,4 @@
+import { propertyTypeLabel } from "@repo/formatters";
 import { useQuery } from "@tanstack/react-query";
 import { StatusBadge, Tabs } from "@repo/ui";
 import {
@@ -174,7 +175,7 @@ export function HouseWorkspacePage() {
             <StatusBadge domain="listing" status={house.listingStatus} />
           </span>
         }
-        description={formatHouseLocation(house)}
+        description={`${propertyTypeLabel(house.propertyType)} · ${formatHouseLocation(house)}`}
       />
 
       {subscription.subscription !== undefined &&

@@ -210,7 +210,7 @@ export const createHouse = async (userId: number, input: CreateHouseInput, conte
         entityType: 'house',
         entityId: created.id,
         description: `Tạo nhà ${created.name}.`,
-        newData: { name: created.name, slug: created.slug, address: created.address },
+        newData: { name: created.name, slug: created.slug, address: created.address, propertyType: created.propertyType },
         context,
       }, { transaction });
       return created;
@@ -283,17 +283,33 @@ export const updateHouse = async (
 
       await validateBankAccount(house.landlordId, input.defaultBankAccountId, transaction);
 
-      const oldData = { name: house.name, slug: house.slug, listingStatus: house.listingStatus };
+      const propertyTypeChanged =
+        input.propertyType !== undefined && input.propertyType !== house.propertyType;
+      const oldData = {
+        name: house.name,
+        slug: house.slug,
+        listingStatus: house.listingStatus,
+        propertyType: house.propertyType,
+      };
       const nextStatus = mutation.requiresReview ? 'draft' : house.listingStatus;
       await house.update({ ...input, listingStatus: nextStatus }, { transaction });
+      const syncedRooms = propertyTypeChanged && input.propertyType !== undefined
+        ? await repository.updateRoomsPropertyTypeByHouse(houseId, input.propertyType, transaction)
+        : 0;
       await recordActivity({
         userId: actorId,
         actionType: 'house.update',
         entityType: 'house',
         entityId: houseId,
-        description: `Cập nhật thông tin nhà ${house.name}.`,
+        description: `C?p nh?t th�ng tin nh� ${house.name}.`,
         oldData,
-        newData: { name: house.name, slug: house.slug, listingStatus: nextStatus },
+        newData: {
+          name: house.name,
+          slug: house.slug,
+          listingStatus: nextStatus,
+          propertyType: house.propertyType,
+          syncedRooms,
+        },
         context,
       }, { transaction });
       return house;
@@ -811,7 +827,7 @@ export const createRoom = async (actorId: number, houseId: number, input: Create
       if (house === null) throw appError('HOUSE_NOT_FOUND');
       const mutation = assertHouseContentEditable(house, actorId);
       await resetHouseForReviewIfNeeded(house, mutation, transaction);
-      const created = await Room.create({ ...input, houseId }, { transaction }) as unknown as ModelInstance<RoomAttributes, RoomCreationAttributes>;
+      const created = await Room.create({ ...input, houseId, propertyType: house.propertyType }, { transaction }) as unknown as ModelInstance<RoomAttributes, RoomCreationAttributes>;
       await recordActivity({ userId: actorId, actionType: 'room.create', entityType: 'room', entityId: created.id, description: `Tạo phòng ${created.roomNumber}.`, newData: { houseId, roomNumber: created.roomNumber }, context }, { transaction });
       return created;
     });

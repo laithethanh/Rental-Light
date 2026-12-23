@@ -1,4 +1,5 @@
 import { ApiError } from "@repo/api-client";
+import { propertyTypeLabel } from "@repo/formatters";
 import { PERMISSION_CODES } from "@repo/types";
 import {
   Button,
@@ -198,6 +199,7 @@ function HouseDetailContent({ houseId }: { houseId: number }) {
 
   const houseItems: KeyValueItem[] = [
     { label: "Tên", value: house.name },
+    { label: "Loại nhà", value: propertyTypeLabel(house.propertyType) },
     { label: "Slug", value: house.slug, mono: true },
     { label: "Số phòng", value: String(summary.roomsCount) },
     { label: "Dịch vụ", value: String(summary.servicesCount) },

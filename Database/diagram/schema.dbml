@@ -328,6 +328,7 @@ Table houses {
   rules text [note: 'Ná»™i quy']
   parkingInfo varchar(255)
   curfewInfo varchar(255) [note: 'Giờ giấc ra vào']
+  propertyType enum('phong_tro','nha_nguyen_can','can_ho_chung_cu','can_ho_mini','can_ho_dich_vu') [not null, default: 'phong_tro', note: 'Loại nhà; phòng thuộc nhà kế thừa loại này']
   listingStatus enum('draft','pending_review','published','hidden','rejected') [not null, default: 'draft']
   rejectReason varchar(500)
   hiddenByAdmin boolean [not null, default: false, note: 'Quản trị viên ẩn nhà; chủ trọ không được tự hiển thị lại']
@@ -397,7 +398,7 @@ Table rooms {
   maxPeople "tinyint unsigned" [not null, default: 1]
   currentPeople "tinyint unsigned" [not null, default: 0, note: 'Cập nhật trong transaction cùng contract_occupants']
   status enum('available','reserved','partially_rented','full','maintenance') [not null, default: 'available']
-  propertyType enum('phong_tro','o_ghep','nha_nguyen_can','can_ho_chung_cu','can_ho_mini','can_ho_dich_vu') [not null, default: 'phong_tro']
+  propertyType enum('phong_tro','nha_nguyen_can','can_ho_chung_cu','can_ho_mini','can_ho_dich_vu') [not null, default: 'phong_tro', note: 'Loại phòng kế thừa từ houses.propertyType']
   isListed boolean [not null, default: false]
   description text
   version "int unsigned" [not null, default: 0, note: 'Optimistic locking']

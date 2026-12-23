@@ -15,6 +15,7 @@ import type {
   HouseAttributes,
   HouseCreationAttributes,
   HouseListingStatus,
+  HousePropertyType,
   RoomAttributes,
   RoomCreationAttributes,
   ServiceAttributes,
@@ -200,6 +201,18 @@ export const getRoomForUpdate = async (
 
 export const insertRoom = async (input: CreateRoomInput & { houseId: number }, transaction?: Transaction): Promise<RoomInstance> =>
   (await Room.create(input, transaction === undefined ? {} : { transaction })) as unknown as RoomInstance;
+
+export const updateRoomsPropertyTypeByHouse = async (
+  houseId: number,
+  propertyType: HousePropertyType,
+  transaction?: Transaction,
+): Promise<number> => {
+  const [affected] = await Room.update(
+    { propertyType },
+    { where: { houseId }, ...(transaction === undefined ? {} : { transaction }) },
+  );
+  return affected;
+};
 
 export const updateRoomVersioned = async (
   roomId: number,

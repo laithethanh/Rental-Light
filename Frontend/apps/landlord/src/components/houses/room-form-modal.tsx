@@ -158,7 +158,7 @@ export function RoomFormModal({
       description={
         isEdit
           ? "Thay đổi giá, diện tích hoặc số người tối đa của phòng."
-          : "Phòng mới sẽ ở trạng thái còn trống và hiển thị theo lựa chọn bên dưới."
+          : "Phòng mới sẽ ở trạng thái còn trống, kế thừa loại nhà và hiển thị theo lựa chọn bên dưới."
       }
       footer={
         <>
