@@ -37,7 +37,7 @@ import { publicApi } from "../../lib/public-api";
 import { queryKeys } from "../../lib/query-keys";
 import { FileUploadField } from "../ui/file-upload-field";
 import { MoneyText } from "../ui/money-text";
-import { SelectMenu } from "../ui/select-menu";
+import { MultiSelectMenu } from "../ui/multi-select-menu";
 import { ErrorBlock, LoadingBlock } from "../ui/states";
 import { AssetFormModal } from "./asset-form-modal";
 
@@ -463,7 +463,7 @@ function ServicesSection({
     enabled: enabled && !disabled,
   });
 
-  const [selectedServiceId, setSelectedServiceId] = useState("");
+  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
 
   const available = (servicesQuery.data?.data ?? []).filter(
     (service) =>
@@ -472,11 +472,24 @@ function ServicesSection({
   );
 
   const assignMutation = useMutation({
-    mutationFn: (serviceId: number) =>
-      landlordPropertyApi.assignRoomService(roomId, { serviceId }),
-    onSuccess: async () => {
-      toast.success("Đã gán dịch vụ cho phòng.");
-      setSelectedServiceId("");
+    mutationFn: (serviceIds: number[]) =>
+      landlordPropertyApi.replaceRoomServices(roomId, {
+        services: [
+          ...assignments.map((assignment) => ({
+            serviceId: assignment.serviceId,
+            quantity: assignment.quantity,
+            customPrice: assignment.customPrice,
+          })),
+          ...serviceIds.map((serviceId) => ({ serviceId, quantity: "1" })),
+        ],
+      }),
+    onSuccess: async (_result, serviceIds) => {
+      toast.success(
+        serviceIds.length === 1
+          ? "Đã gán dịch vụ cho phòng."
+          : `Đã gán ${serviceIds.length} dịch vụ cho phòng.`,
+      );
+      setSelectedServiceIds([]);
       await onChanged();
     },
     onError: (error) => {
@@ -541,30 +554,30 @@ function ServicesSection({
             >
               Gán thêm dịch vụ
             </label>
-            <SelectMenu
+            <MultiSelectMenu
               id="room-service-add"
               ariaLabel="Chọn dịch vụ để gán"
               className="w-full"
-              value={selectedServiceId}
-              onChange={setSelectedServiceId}
-              options={[
-                { value: "", label: "Chọn dịch vụ" },
-                ...available.map((service) => ({
-                  value: String(service.id),
-                  label: `${service.name} · ${formatMoney(service.price)}`,
-                })),
-              ]}
+              values={selectedServiceIds}
+              onChange={setSelectedServiceIds}
+              placeholder="Chọn dịch vụ"
+              options={available.map((service) => ({
+                value: String(service.id),
+                label: `${service.name} · ${formatMoney(service.price)}`,
+              }))}
             />
           </div>
           <Button
             size="sm"
             leftIcon={<Plus className="size-3.5" strokeWidth={2} aria-hidden />}
             loading={assignMutation.isPending}
-            disabled={selectedServiceId === ""}
+            disabled={selectedServiceIds.length === 0}
             onClick={() => {
-              const value = Number(selectedServiceId);
-              if (Number.isInteger(value) && value > 0) {
-                assignMutation.mutate(value);
+              const values = selectedServiceIds
+                .map(Number)
+                .filter((value) => Number.isInteger(value) && value > 0);
+              if (values.length > 0) {
+                assignMutation.mutate(values);
               }
             }}
           >
@@ -663,14 +676,23 @@ function ServiceRow({
       </div>
 
       {!disabled ? (
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
-          <TextField
-            aria-label="Số lượng"
-            inputMode="decimal"
-            value={quantity}
-            onChange={(event) => setQuantity(event.target.value)}
-            className="h-8 text-xs"
-          />
+        <div
+          className={
+            service?.calcType === "per_quantity"
+              ? "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2"
+              : "grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2"
+          }
+        >
+          {service?.calcType === "per_quantity" ? (
+            <TextField
+              aria-label="Số lượng"
+              placeholder="Số lượng"
+              inputMode="decimal"
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
+              className="h-8 text-xs"
+            />
+          ) : null}
           <TextField
             aria-label="Đơn giá riêng"
             inputMode="decimal"
