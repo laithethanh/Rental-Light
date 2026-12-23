@@ -21,7 +21,7 @@ const TEST_ENV: Record<string, string> = {
   DB_PORT: '3306',
   DB_USER: 'rms_test',
   DB_PASSWORD: 'rms_test_password',
-  DB_NAME: 'rental_management_system_test',
+  DB_NAME: 'rental_light_test',
   DB_DIALECT: 'mysql',
   DB_LOGGING: 'false',
   DB_POOL_MAX: '5',

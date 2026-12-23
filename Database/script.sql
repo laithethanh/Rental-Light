@@ -1,4 +1,4 @@
--- Active: 1792554190256@@127.0.0.1@3306@rental_management_system
+-- Active: 1792554190256@@127.0.0.1@3306@rental_light
 SELECT * FROM users; WHERE email="tenant@demo.rental";
 
 SELECT * FROM landlord_profiles;

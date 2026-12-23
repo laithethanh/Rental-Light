@@ -1,7 +1,7 @@
 {
-  "name": "backend-rental-management-system",
+  "name": "backend-rental-light",
   "version": "1.0.0",
-  "description": "design api for retal management system",
+  "description": "Backend API for Rental Light",
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",

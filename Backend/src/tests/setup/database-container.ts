@@ -16,7 +16,7 @@ import {
 import { applySqlFile, createSqlConnection } from '../helpers/sql';
 
 const DEFAULT_MYSQL_IMAGE = 'mysql:8.0';
-const TEST_DATABASE = 'rental_management_system_test';
+const TEST_DATABASE = 'rental_light_test';
 const TEST_USER = 'rms_test';
 const TEST_PASSWORD = 'rms_test_password';
 const ROOT_PASSWORD = 'rms_root_password';

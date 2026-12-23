@@ -1,4 +1,4 @@
-# BÁO CÁO AUDIT HỆ THỐNG — RENTAL MANAGEMENT SYSTEM
+# BÁO CÁO AUDIT HỆ THỐNG — RENTAL LIGHT
 
 Ngày audit: 19/12/2026  
 Phạm vi: `Database/`, `Backend/src/`, `Frontend/apps/{admin,landlord,tenant}`, `Frontend/packages/`  

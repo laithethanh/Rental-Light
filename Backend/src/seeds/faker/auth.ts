@@ -429,7 +429,7 @@ const seedBankAccounts = async (
     bankBin: '970436',
     accountNumber: bankAccountCipher.encrypt(platformNumber),
     accountNumberHash: bankAccountCipher.blindIndex(platformNumber),
-    accountHolder: 'CONG TY RENTAL MANAGEMENT',
+    accountHolder: 'CONG TY RENTAL LIGHT',
     qrCodeMediaId: null,
     isDefault: true,
     isActive: true,

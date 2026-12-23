@@ -1,9 +1,9 @@
 SET NAMES utf8mb4;
+CREATE DATABASE IF NOT EXISTS rental_light
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
 
-CREATE DATABASE IF NOT EXISTS rental_management_system
-    CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE rental_management_system;
-
+USE rental_light;
 -- =====================================================================
 -- PHẦN 1: NGƯỜI DÙNG & XÁC THỰC
 -- =====================================================================

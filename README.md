@@ -1,6 +1,6 @@
-# 🏠 Rental-Management-System (RMS)
+# 🏠 Rental Light
 
-**Rental Management System** là ứng dụng web hỗ trợ chủ trọ quản lý toàn bộ hoạt động cho thuê phòng trọ, bao gồm phòng, người thuê, hợp đồng, chỉ số điện nước và hóa đơn. Hệ thống được thiết kế theo mô hình MVC + Service Layer, sử dụng Node.js – Express – Sequelize – MySQL, bám sát nghiệp vụ quản lý trọ ngoài đời thực.
+**Rental Light** là ứng dụng web hỗ trợ chủ trọ quản lý toàn bộ hoạt động cho thuê phòng trọ, bao gồm phòng, người thuê, hợp đồng, chỉ số điện nước và hóa đơn. Hệ thống được thiết kế theo mô hình MVC + Service Layer, sử dụng Node.js – Express – Sequelize – MySQL, bám sát nghiệp vụ quản lý trọ ngoài đời thực.
 
 ## 🎯 Mục tiêu dự án
 

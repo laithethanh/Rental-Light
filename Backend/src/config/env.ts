@@ -185,7 +185,7 @@ if (!/^[a-zA-Z0-9:_-]+$/.test(redisKeyPrefix)) {
   );
 }
 
-const appName = readString('APP_NAME', 'Rental Management System');
+const appName = readString('APP_NAME', 'Rental Light');
 const corsOriginList = readString('CORS_ORIGIN', '*')
   .split(',')
   .map((origin) => origin.trim())
@@ -503,7 +503,7 @@ export const env = {
       secret: jwtAccessSecret || 'development-only-access-token-secret',
       ttlMinutes: readInteger('JWT_ACCESS_TTL_MINUTES', 15, { min: 1, max: 1440 }),
       issuer: readString('JWT_ISSUER', appName),
-      audience: readString('JWT_AUDIENCE', 'rental-management-system'),
+      audience: readString('JWT_AUDIENCE', 'rental-light'),
     },
     refreshToken: {
       ttlDays: readInteger('REFRESH_TOKEN_TTL_DAYS', 7, { min: 1, max: 90 }),

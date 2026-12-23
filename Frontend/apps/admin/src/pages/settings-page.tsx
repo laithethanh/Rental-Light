@@ -520,7 +520,7 @@ function SettingsForm({ settings }: { settings: AppSettings }) {
                 required
                 type="text"
                 autoComplete="off"
-                placeholder="Rental Management System"
+                placeholder="Rental Light"
                 disabled={saving}
                 hint="Dùng cho tiêu đề, email và nội dung thông báo."
                 error={errors.appName?.message}

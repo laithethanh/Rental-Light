@@ -1,5 +1,5 @@
 // ERD derived from Database/schema/schema.sql. Keep this file in sync with that source schema.
-Project rental_management_system {
+Project rental_light {
   database_type: 'MySQL'
   Note: 'Generated from Database/schema/schema.sql. CHECK constraints use DBML checks; MySQL generated columns, ON UPDATE behavior and FULLTEXT indexes are retained as notes.'
 }

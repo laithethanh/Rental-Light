@@ -1,5 +1,5 @@
 -- =====================================================================
--- RENTAL MANAGEMENT SYSTEM - PRODUCTION SCHEMA (v3)
+-- RENTAL LIGHT - PRODUCTION SCHEMA (v3)
 -- Yêu cầu: MySQL 8.0.16+ (cần CHECK constraint thật sự). Engine InnoDB.
 --
 -- Mô hình nghiệp vụ:
