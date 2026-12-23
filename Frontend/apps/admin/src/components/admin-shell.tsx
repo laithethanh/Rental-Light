@@ -75,12 +75,15 @@ function SidebarContent({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2.5 px-4 py-4">
+      <div className="flex shrink-0 items-center gap-2.5 border-b border-sidebar-border px-4 py-4">
         <BrandEmblem logoUrl={logoUrl} className="size-9 shrink-0" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-white" aria-label={appName}>
+          <p
+            className="text-base font-bold tracking-tight text-sidebar-accent-foreground"
+            aria-label={appName}
+          >
             {lead !== "" && `${lead} `}
-            <span className="text-admin-accent">{accent}</span>
+            <span className="text-sidebar-primary">{accent}</span>
           </p>
           <p className="truncate text-[11px] text-sidebar-foreground">
             Trung tâm điều hành nền tảng
@@ -99,7 +102,7 @@ function SidebarContent({
 
       <nav
         aria-label="Điều hướng quản trị"
-        className="no-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-2"
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-2"
       >
         {groups.map((group) => (
           <div key={group.label}>
@@ -118,7 +121,7 @@ function SidebarContent({
                       "group relative flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-admin-accent/70",
                       isActive
                         ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                        : "text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                        : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                     )
                   }
                 >
@@ -151,10 +154,10 @@ function SidebarContent({
             src={userAvatar}
             name={userName}
             size="sm"
-            className="ring-2 ring-white/10"
+            className="ring-2 ring-sidebar-border"
           />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-white">
+            <p className="truncate text-sm font-medium text-sidebar-accent-foreground">
               {userName}
             </p>
             <p className="truncate text-[11px] text-sidebar-foreground">
@@ -204,15 +207,18 @@ function ShellSkeleton() {
     <div className="min-h-screen bg-background md:grid md:grid-cols-[264px_1fr]">
       <aside className="hidden h-screen flex-col gap-5 border-r border-sidebar-border bg-sidebar p-4 md:flex">
         <div className="flex items-center gap-3">
-          <Skeleton className="size-9 bg-white/10" />
+          <Skeleton className="size-9 bg-sidebar-foreground/15" />
           <div className="flex-1 space-y-1.5">
-            <Skeleton className="h-3.5 w-28 bg-white/10" />
-            <Skeleton className="h-2.5 w-36 bg-white/10" />
+            <Skeleton className="h-3.5 w-28 bg-sidebar-foreground/15" />
+            <Skeleton className="h-2.5 w-36 bg-sidebar-foreground/15" />
           </div>
         </div>
         <div className="space-y-2.5">
           {Array.from({ length: 6 }).map((_, index) => (
-            <Skeleton key={index} className="h-9 w-full bg-white/10" />
+            <Skeleton
+              key={index}
+              className="h-9 w-full bg-sidebar-foreground/15"
+            />
           ))}
         </div>
       </aside>
@@ -438,7 +444,7 @@ export function AdminShell() {
       </a>
 
       <div className="min-h-screen bg-background md:grid md:grid-cols-[264px_1fr]">
-        <aside className="sticky top-0 hidden h-screen flex-col overflow-hidden bg-sidebar text-sidebar-foreground md:flex">
+        <aside className="sticky top-0 hidden h-screen flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
           <SidebarContent
             groups={visibleGroups}
             userName={userName}
