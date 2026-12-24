@@ -1,4 +1,5 @@
 import type { ListingCategory, ListingOrderResult } from "@repo/types";
+import { saveListingOrder } from "@repo/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, EmptyState, Sheet, toast } from "@repo/ui";
 import { AlertTriangle, CreditCard, PackageOpen } from "lucide-react";
@@ -56,6 +57,7 @@ export function PackagePickerSheet({
     null,
   );
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
+  const redirectTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -63,7 +65,21 @@ export function PackagePickerSheet({
     setSubmitError(null);
     setRedirecting(false);
     setSubmittingPackageId(null);
+    if (redirectTimerRef.current !== null) {
+      window.clearTimeout(redirectTimerRef.current);
+      redirectTimerRef.current = null;
+    }
   }, [open, mode, listingId, category]);
+
+  useEffect(
+    () => () => {
+      if (redirectTimerRef.current !== null) {
+        window.clearTimeout(redirectTimerRef.current);
+        redirectTimerRef.current = null;
+      }
+    },
+    [],
+  );
 
   const catalogQuery = useQuery({
     queryKey: queryKeys.listingPackages(category),
@@ -104,15 +120,27 @@ export function PackagePickerSheet({
         { packageId, type: mode },
         idempotencyKey,
       ),
-    onSuccess: async (result) => {
+    onSuccess: async (result, variables) => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.listing(listingId),
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.listings() });
 
       if (result.paymentUrl !== null) {
+        saveListingOrder(listingId, {
+          packageId: variables.packageId,
+          idempotencyKey: variables.idempotencyKey,
+          type: mode,
+        });
         setRedirecting(true);
         window.location.assign(result.paymentUrl);
+        if (redirectTimerRef.current !== null) {
+          window.clearTimeout(redirectTimerRef.current);
+        }
+        redirectTimerRef.current = window.setTimeout(() => {
+          redirectTimerRef.current = null;
+          setRedirecting(false);
+        }, 3000);
         return;
       }
 

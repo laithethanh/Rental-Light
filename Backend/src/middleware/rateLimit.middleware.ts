@@ -233,6 +233,13 @@ export const adminWriteRateLimiter = createRateLimiter({
   keyScope: 'user-ip',
 });
 
+export const paymentCallbackRateLimiter = createRateLimiter({
+  prefix: 'public:payment-callback',
+  windowMinutes: 1,
+  maxRequests: 300,
+  keyScope: 'ip',
+});
+
 export const publicReadRateLimiter = createRateLimiter({
   prefix: 'public:read',
   windowMinutes: env.auth.rateLimit.publicReadWindowMinutes,

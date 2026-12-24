@@ -6,6 +6,10 @@ import type {
   MyListingListQuery,
 } from "@repo/types";
 import {
+  clearStoredListingOrder,
+  getStoredListingOrder,
+} from "@repo/api-client";
+import {
   Button,
   ConfirmDialog,
   EmptyState,
@@ -113,6 +117,7 @@ export function ListingsPage() {
     null,
   );
   const [orderResultOpen, setOrderResultOpen] = useState(false);
+  const [resumingId, setResumingId] = useState<number | null>(null);
   const orderCreatedFromSheetRef = useRef(false);
 
   const canView = permissions.has(PERMISSION_CODES.LISTING_VIEW);
@@ -203,6 +208,48 @@ export function ListingsPage() {
     void queryClient.invalidateQueries({
       queryKey: queryKeys.listing(listingId),
     });
+  };
+
+  const resumePayment = async (listing: MyListing) => {
+    const stored = getStoredListingOrder(listing.id);
+    if (stored === null) {
+      toast.info(
+        "Không tìm thấy phiên thanh toán trước đó. Đang kiểm tra lại trạng thái tin đăng.",
+      );
+      await listQuery.refetch();
+      return;
+    }
+
+    setResumingId(listing.id);
+    try {
+      const result = await listingApi.createListingOrder(
+        listing.id,
+        { packageId: stored.packageId, type: stored.type },
+        stored.idempotencyKey,
+      );
+
+      if (result.paymentUrl !== null) {
+        window.location.assign(result.paymentUrl);
+        return;
+      }
+
+      clearStoredListingOrder(listing.id);
+      toast.info(
+        "Đơn thanh toán đã hết hiệu lực hoặc đã được xử lý. Trạng thái tin đăng sẽ được cập nhật.",
+      );
+      invalidateListing(listing.id);
+    } catch (error) {
+      toast.error(
+        getActionErrorMessage(
+          error,
+          "Không thể tiếp tục thanh toán gói tin",
+          "tin đăng hoặc gói đăng tin",
+        ),
+      );
+      invalidateListing(listing.id);
+    } finally {
+      setResumingId(null);
+    }
   };
 
   const deleteMutation = useMutation({
@@ -563,6 +610,8 @@ export function ListingsPage() {
                   visibilityMutation.mutate({ listing, hidden })
                 }
                 onRefresh={() => void listQuery.refetch()}
+                onResume={() => void resumePayment(listing)}
+                resuming={resumingId === listing.id}
               />
             ))}
           </div>

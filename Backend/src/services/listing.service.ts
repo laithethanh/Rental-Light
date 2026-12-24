@@ -27,6 +27,7 @@ import type {
   PublicListingRow,
 } from '../repositories/listing.repository';
 import { appError } from '../utils/AppError';
+import { logger } from '../utils/logger';
 import { withTransactionRetry } from '../utils/transaction';
 import { recordActivity } from './activityLog.service';
 import { resolveMediaUrls } from './media/media.service';
@@ -250,6 +251,30 @@ const serializeListing = (listing: ListingInstance) => ({
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const ORDER_TTL_MS = env.payment.vnpay.expireMinutes * 60 * 1000;
+const RECONCILE_GRACE_MS = 10 * 60 * 1000;
+const RETURN_QUERY_THROTTLE_MS = 5000;
+const returnQueryAttempts = new Map<string, number>();
+
+const shouldThrottleReturnQuery = (code: string): boolean => {
+  const now = Date.now();
+
+  if (returnQueryAttempts.size > 1000) {
+    for (const [attemptCode, attemptedAt] of returnQueryAttempts) {
+      if (now - attemptedAt >= RETURN_QUERY_THROTTLE_MS) {
+        returnQueryAttempts.delete(attemptCode);
+      }
+    }
+  }
+
+  const previous = returnQueryAttempts.get(code);
+  if (previous !== undefined && now - previous < RETURN_QUERY_THROTTLE_MS) {
+    return true;
+  }
+
+  returnQueryAttempts.set(code, now);
+  return false;
+};
 
 const serializeOrder = (order: ListingOrderInstance) => ({
   id: order.id,
@@ -268,6 +293,8 @@ const serializeOrder = (order: ListingOrderInstance) => ({
   provider: order.provider,
   paidAt: order.paidAt,
   expiresAt: order.expiresAt,
+  overpaidAt: order.overpaidAt,
+  overpaidReason: order.overpaidReason,
   createdAt: order.createdAt,
 });
 
@@ -737,27 +764,49 @@ export const updatePackage = async (
   });
 };
 
-const buildOrderResponse = (order: ListingOrderInstance) => {
-  let paymentUrl: string | null = null;
+const resolveListingReturnUrl = (clientApp?: string | null): string | undefined =>
+  clientApp?.trim().toLowerCase() === 'landlord'
+    ? `${env.public.landlordWebBaseUrl}/listings/payment-result`
+    : undefined;
+
+const buildOrderPaymentUrl = (
+  order: ListingOrderInstance,
+  ipAddress: string,
+  clientApp?: string | null,
+): string | null => {
   const runtime = getRuntimeSettings();
 
   if (
-    order.status === 'pending' &&
-    order.provider === runtime.paymentProvider &&
-    runtime.currency === 'VND' &&
-    runtime.paymentProvider === 'vnpay' &&
-    isVnpayConfigured()
+    order.status !== 'pending' ||
+    order.expiresAt === null ||
+    new Date(order.expiresAt).getTime() <= Date.now() ||
+    order.provider !== runtime.paymentProvider ||
+    runtime.currency !== 'VND' ||
+    runtime.paymentProvider !== 'vnpay' ||
+    !isVnpayConfigured()
   ) {
-    paymentUrl = buildPaymentUrl({
-      orderCode: order.orderCode,
-      totalAmount: order.totalAmount,
-      orderInfo: `Thanh toan tin dang ${order.orderCode}`,
-      ipAddress: '127.0.0.1',
-    });
+    return null;
   }
 
-  return { order: serializeOrder(order), paymentUrl };
+  return buildPaymentUrl({
+    orderCode: order.orderCode,
+    totalAmount: order.totalAmount,
+    orderInfo: `Thanh toan tin dang ${order.orderCode}`,
+    ipAddress,
+    returnUrl: resolveListingReturnUrl(clientApp),
+    createDate: order.createdAt,
+    expireDate: new Date(order.expiresAt),
+  });
 };
+
+const buildOrderResponse = (
+  order: ListingOrderInstance,
+  ipAddress: string,
+  clientApp?: string | null,
+) => ({
+  order: serializeOrder(order),
+  paymentUrl: buildOrderPaymentUrl(order, ipAddress, clientApp),
+});
 
 export const createListingOrder = async (input: {
   userId: number;
@@ -766,8 +815,15 @@ export const createListingOrder = async (input: {
   type?: 'new' | 'renew' | 'boost';
   idempotencyKey: string;
   ipAddress: string;
+  clientApp?: string | null;
 }) => {
   const orderType = input.type ?? 'new';
+  const isAllowedListingStatus = (status: string): boolean => {
+    if (orderType === 'boost') return status === 'published';
+    if (status === 'pending_payment') return true;
+    if (orderType === 'renew' && status === 'published') return true;
+    return ACTIVE_LIKE_STATUSES.includes(status as (typeof ACTIVE_LIKE_STATUSES)[number]);
+  };
   const existing = await repository.getOrderByIdempotencyKey(input.idempotencyKey);
   if (existing !== null) {
     if (
@@ -777,16 +833,7 @@ export const createListingOrder = async (input: {
     ) {
       throw appError('IDEMPOTENCY_KEY_REUSED');
     }
-    const response = buildOrderResponse(existing);
-    if (response.paymentUrl !== null) {
-      response.paymentUrl = buildPaymentUrl({
-        orderCode: existing.orderCode,
-        totalAmount: existing.totalAmount,
-        orderInfo: `Thanh toan tin dang ${existing.orderCode}`,
-        ipAddress: input.ipAddress,
-      });
-    }
-    return response;
+    return buildOrderResponse(existing, input.ipAddress, input.clientApp);
   }
 
   const listing = await repository.getListing(input.listingId);
@@ -795,21 +842,7 @@ export const createListingOrder = async (input: {
   if (listing.hiddenByAdmin) {
     throw appError('FORBIDDEN', { details: { reason: 'listing_hidden_by_admin' } });
   }
-
-  if (orderType === 'boost') {
-    if (listing.status !== 'published') throw appError('LISTING_INVALID_STATE');
-  } else if (orderType === 'renew') {
-    if (
-      listing.status !== 'published' &&
-      !ACTIVE_LIKE_STATUSES.includes(listing.status as (typeof ACTIVE_LIKE_STATUSES)[number])
-    ) {
-      throw appError('LISTING_INVALID_STATE');
-    }
-  } else if (
-    !ACTIVE_LIKE_STATUSES.includes(listing.status as (typeof ACTIVE_LIKE_STATUSES)[number])
-  ) {
-    throw appError('LISTING_INVALID_STATE');
-  }
+  if (!isAllowedListingStatus(listing.status)) throw appError('LISTING_INVALID_STATE');
 
   const pkg = await repository.getPackage(input.packageId);
   if (pkg === null || !pkg.isActive) throw appError('LISTING_PACKAGE_NOT_FOUND');
@@ -875,22 +908,50 @@ export const createListingOrder = async (input: {
         throw appError('FORBIDDEN', { details: { reason: 'listing_hidden_by_admin' } });
       }
 
-      if (orderType === 'boost') {
-        if (lockedListing.status !== 'published') throw appError('LISTING_INVALID_STATE');
-      } else if (orderType === 'renew') {
-        if (
-          lockedListing.status !== 'published' &&
-          !ACTIVE_LIKE_STATUSES.includes(
-            lockedListing.status as (typeof ACTIVE_LIKE_STATUSES)[number],
-          )
-        ) {
+      const now = new Date();
+      const pending = await repository.getPendingOrderByListing(
+        lockedListing.id,
+        orderType,
+        transaction,
+        true,
+      );
+      const expectedTotal = toMoney(totalAmount.toFixed(2));
+      const reusable =
+        pending !== null &&
+        pending.expiresAt !== null &&
+        new Date(pending.expiresAt).getTime() > now.getTime() &&
+        pending.provider === runtime.paymentProvider &&
+        pending.packageId === pkg.id &&
+        pending.totalAmount === expectedTotal;
+
+      if (reusable) {
+        if (!isAllowedListingStatus(lockedListing.status)) {
           throw appError('LISTING_INVALID_STATE');
         }
-      } else if (
-        !ACTIVE_LIKE_STATUSES.includes(
-          lockedListing.status as (typeof ACTIVE_LIKE_STATUSES)[number],
-        )
-      ) {
+        return pending;
+      }
+
+      let effectiveStatus = lockedListing.status;
+
+      if (pending !== null) {
+        await pending.update({ status: 'failed' }, { transaction });
+        if (effectiveStatus === 'pending_payment') {
+          const stillExpired =
+            lockedListing.expiresAt !== null &&
+            new Date(lockedListing.expiresAt).getTime() <= now.getTime();
+          const restoredStatus = stillExpired ? 'expired' : 'draft';
+          await repository.updateListingStatusIf(
+            lockedListing.id,
+            ['pending_payment'],
+            restoredStatus,
+            { packageId: null, tier: 'normal' },
+            transaction,
+          );
+          effectiveStatus = restoredStatus;
+        }
+      }
+
+      if (!isAllowedListingStatus(effectiveStatus)) {
         throw appError('LISTING_INVALID_STATE');
       }
 
@@ -907,17 +968,17 @@ export const createListingOrder = async (input: {
           amount: toMoney(amount.toFixed(2)),
           vatPercent: toMoney(settings.vatPercent),
           vatAmount: toMoney(vatAmount.toFixed(2)),
-          totalAmount: toMoney(totalAmount.toFixed(2)),
+          totalAmount: expectedTotal,
           provider: runtime.paymentProvider,
           idempotencyKey: input.idempotencyKey,
-          expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+          expiresAt: new Date(now.getTime() + ORDER_TTL_MS),
         },
         transaction,
       );
 
       if (
         orderType !== 'boost' &&
-        !(orderType === 'renew' && lockedListing.status === 'published')
+        !(orderType === 'renew' && effectiveStatus === 'published')
       ) {
         await repository.saveListing(
           input.listingId,
@@ -937,38 +998,29 @@ export const createListingOrder = async (input: {
   } catch (error) {
     if (error instanceof UniqueConstraintError) {
       const raced = await repository.getOrderByIdempotencyKey(input.idempotencyKey);
-      if (raced === null) throw error;
-      if (
-        raced.listingId !== input.listingId ||
-        raced.userId !== input.userId ||
-        raced.orderType !== orderType
-      ) {
-        throw appError('IDEMPOTENCY_KEY_REUSED');
+      if (raced !== null) {
+        if (
+          raced.listingId !== input.listingId ||
+          raced.userId !== input.userId ||
+          raced.orderType !== orderType
+        ) {
+          throw appError('IDEMPOTENCY_KEY_REUSED');
+        }
+        return buildOrderResponse(raced, input.ipAddress, input.clientApp);
       }
-      const response = buildOrderResponse(raced);
-      if (response.paymentUrl !== null) {
-        response.paymentUrl = buildPaymentUrl({
-          orderCode: raced.orderCode,
-          totalAmount: raced.totalAmount,
-          orderInfo: `Thanh toan tin dang ${raced.orderCode}`,
-          ipAddress: input.ipAddress,
-        });
+
+      const pending = await repository.getPendingOrderByListing(input.listingId, orderType);
+      if (pending !== null) {
+        return buildOrderResponse(pending, input.ipAddress, input.clientApp);
       }
-      return response;
+
+      throw error;
     }
 
     throw error;
   }
 
-  return {
-    order: serializeOrder(created),
-    paymentUrl: buildPaymentUrl({
-      orderCode: created.orderCode,
-      totalAmount: created.totalAmount,
-      orderInfo: `Thanh toan tin dang ${created.orderCode}`,
-      ipAddress: input.ipAddress,
-    }),
-  };
+  return buildOrderResponse(created, input.ipAddress, input.clientApp);
 };
 
 export interface IpnResult {
@@ -1012,138 +1064,256 @@ const canAutoPublishVipListing = async (
   return true;
 };
 
+type OrderFailureOutcome = 'missing' | 'already' | 'pending_failed' | 'ignored';
+type OrderSuccessOutcome = 'missing' | 'already' | 'ignored' | 'overpaid' | 'success';
+
 const applyOrderFailure = async (
   orderCode: string,
   gatewayTxnId: string,
-): Promise<void> => {
-  await sequelize.transaction(async (transaction) => {
-    const locked = await repository.getOrderByCodeForUpdate(orderCode, transaction);
-    if (locked === null || locked.status !== 'pending') return;
+  reason = 'gateway_response',
+): Promise<OrderFailureOutcome> => {
+  const outcome = await withTransactionRetry(
+    async (transaction): Promise<OrderFailureOutcome> => {
+      const locked = await repository.getOrderByCodeForUpdate(orderCode, transaction);
+      if (locked === null) return 'missing';
+      if (locked.status === 'success') return 'already';
+      if (locked.status !== 'pending') return 'ignored';
 
-    await locked.update({ status: 'failed', gatewayTxnId }, { transaction });
+      await locked.update({ status: 'failed', gatewayTxnId }, { transaction });
 
-    if (locked.orderType !== 'boost') {
-      const listing = await repository.getListingForUpdate(locked.listingId, transaction);
-      if (listing === null || listing.status !== 'pending_payment') return;
+      if (locked.orderType !== 'boost') {
+        const listing = await repository.getListingForUpdate(locked.listingId, transaction);
+        if (listing !== null && listing.status === 'pending_payment') {
+          const stillExpired =
+            listing.expiresAt !== null &&
+            new Date(listing.expiresAt).getTime() <= Date.now();
+          await repository.updateListingStatusIf(
+            locked.listingId,
+            ['pending_payment'],
+            stillExpired ? 'expired' : 'draft',
+            { packageId: null, tier: 'normal' },
+            transaction,
+          );
+        }
+      }
 
-      const stillExpired =
-        listing.expiresAt !== null &&
-        new Date(listing.expiresAt).getTime() <= Date.now();
-      await repository.updateListingStatusIf(
-        locked.listingId,
-        ['pending_payment'],
-        stillExpired ? 'expired' : 'draft',
-        { packageId: null, tier: 'normal' },
-        transaction,
+      await recordActivity(
+        {
+          userId: null,
+          actionType: 'listing_order.payment_failed',
+          entityType: 'listing_order',
+          entityId: locked.id,
+          description: `Ghi nhận thanh toán đơn đăng tin ${locked.orderCode} thất bại.`,
+          oldData: { status: 'pending', listingId: locked.listingId },
+          newData: { status: 'failed', reason },
+        },
+        { transaction },
       );
-    }
-  });
-  void bumpPublicCatalogCache();
+
+      return 'pending_failed';
+    },
+  );
+
+  if (outcome === 'pending_failed') void bumpPublicCatalogCache();
+  return outcome;
 };
 
 const applyOrderSuccess = async (
   orderCode: string,
   gatewayTxnId: string,
-): Promise<boolean> => {
-  const applied = await sequelize.transaction(async (transaction) => {
-    const locked = await repository.getOrderByCodeForUpdate(orderCode, transaction);
-    if (locked === null || locked.status !== 'pending') return false;
-
-    await repository.markOrderSuccess(locked.id, gatewayTxnId, transaction);
-
-    const listing = await repository.getListingForUpdate(locked.listingId, transaction);
-    if (listing === null) return false;
-
-    const pkg = await repository.getPackage(locked.packageId, transaction);
-    const durationDays = pkg?.durationDays ?? locked.durationDays;
-    const now = new Date();
-
-    if (locked.orderType === 'boost') {
-      if (listing.hiddenByAdmin) return true;
-      const currentBoost =
-        listing.boostUntil !== null && new Date(listing.boostUntil).getTime() > now.getTime()
-          ? new Date(listing.boostUntil)
-          : now;
-      const boostDays = locked.boostDays ?? durationDays;
-      await repository.saveListing(
-        listing.id,
-        { boostUntil: new Date(currentBoost.getTime() + boostDays * DAY_MS) },
-        transaction,
-      );
-      return true;
-    }
-
-    const baseExpiry =
-      listing.expiresAt !== null && new Date(listing.expiresAt).getTime() > now.getTime()
-        ? new Date(listing.expiresAt)
-        : now;
-    const expiresAt = new Date(baseExpiry.getTime() + durationDays * DAY_MS);
-    const isRenewal = locked.orderType === 'renew';
-    const isPublishedRenewal = isRenewal && listing.status === 'published';
-    const publishVip =
-      isPublishedRenewal ||
-      (locked.tier === 'vip' && (await canAutoPublishVipListing(listing, transaction)));
-    const fromStatuses: ListingStatus[] = isRenewal
-      ? ['pending_payment', 'published']
-      : ['pending_payment'];
-    const nextStatus: ListingStatus = publishVip ? 'published' : 'pending_review';
-
-    const extra: Partial<
-      Pick<
-        ListingAttributes,
-        | 'tier'
-        | 'packageId'
-        | 'publishedAt'
-        | 'expiresAt'
-        | 'boostUntil'
-        | 'rejectReason'
-        | 'hiddenByAdmin'
-        | 'hiddenReason'
-      >
-    > = {
-      tier: locked.tier,
-      packageId: locked.packageId,
-      rejectReason: null,
-      hiddenByAdmin: false,
-      hiddenReason: null,
-    };
-
-    if (publishVip) {
-      extra.publishedAt = listing.publishedAt ?? now;
-      extra.expiresAt = expiresAt;
-      if (!isPublishedRenewal) {
-        extra.boostUntil = new Date(now.getTime() + 7 * DAY_MS);
+  operation: 'handle_ipn' | 'reconcile' | 'return_query',
+): Promise<OrderSuccessOutcome> => {
+  const outcome = await withTransactionRetry(
+    async (transaction): Promise<OrderSuccessOutcome> => {
+      const locked = await repository.getOrderByCodeForUpdate(orderCode, transaction);
+      if (locked === null) return 'missing';
+      if (locked.status === 'success') return 'already';
+      if (
+        locked.status !== 'pending' &&
+        locked.status !== 'failed' &&
+        locked.status !== 'canceled'
+      ) {
+        return 'ignored';
       }
-    }
 
-    const affected = await repository.updateListingStatusIf(
-      listing.id,
-      fromStatuses,
-      nextStatus,
-      extra,
-      transaction,
-    );
-
-    if (affected > 0 && publishVip && !isPublishedRenewal) {
-      await markRoomListed(listing.roomId, transaction);
-      await recordActivity(
-        {
-          userId: listing.userId,
-          actionType: 'listing.vip_auto_publish',
-          entityType: 'listing',
-          entityId: listing.id,
-          description: `Tự động xuất bản tin VIP ${listing.title}.`,
-          oldData: { status: listing.status, tier: listing.tier },
-          newData: { status: 'published', tier: locked.tier, expiresAt },
-        },
+      const previousStatus = locked.status;
+      const now = new Date();
+      await locked.update(
+        { status: 'success', gatewayTxnId, paidAt: now },
         { transaction },
       );
-    }
 
-    return true;
-  });
-  if (applied) void bumpPublicCatalogCache();
-  return applied;
+      const markOverpaid = async (reason: string): Promise<'overpaid'> => {
+        await locked.update(
+          { overpaidAt: now, overpaidReason: reason },
+          { transaction },
+        );
+        await recordActivity(
+          {
+            userId: null,
+            actionType: 'listing_order.payment_overpaid',
+            entityType: 'listing_order',
+            entityId: locked.id,
+            description: `Ghi nhận thanh toán thừa cho đơn đăng tin ${locked.orderCode}.`,
+            oldData: { status: previousStatus, listingId: locked.listingId },
+            newData: { status: 'success', overpaidReason: reason },
+          },
+          { transaction },
+        );
+        logger.warn('listing_order_overpaid', {
+          provider: 'vnpay',
+          operation,
+          reason,
+        });
+        return 'overpaid';
+      };
+
+      if (
+        await repository.hasNewerSuccessfulOrder(
+          locked.listingId,
+          locked.orderType,
+          locked.id,
+          transaction,
+        )
+      ) {
+        return markOverpaid('newer_order_succeeded');
+      }
+
+      const listing = await repository.getListingForUpdate(locked.listingId, transaction);
+      if (listing === null) return markOverpaid('listing_missing');
+      if (listing.hiddenByAdmin) return markOverpaid('listing_hidden_by_admin');
+
+      const finishSuccess = async (): Promise<'success'> => {
+        await repository.cancelOtherPendingOrders(
+          locked.listingId,
+          locked.orderType,
+          locked.id,
+          transaction,
+        );
+        await recordActivity(
+          {
+            userId: null,
+            actionType: 'listing_order.payment_confirmed',
+            entityType: 'listing_order',
+            entityId: locked.id,
+            description: `Xác nhận thanh toán đơn đăng tin ${locked.orderCode}.`,
+            oldData: {
+              status: previousStatus,
+              listingStatus: listing.status,
+            },
+            newData: {
+              status: 'success',
+              listingId: locked.listingId,
+              orderType: locked.orderType,
+              packageId: locked.packageId,
+            },
+          },
+          { transaction },
+        );
+        return 'success';
+      };
+
+      const pkg = await repository.getPackage(locked.packageId, transaction);
+      const durationDays = pkg?.durationDays ?? locked.durationDays;
+
+      if (locked.orderType === 'boost') {
+        if (listing.status !== 'published') {
+          return markOverpaid('listing_state_conflict');
+        }
+        const currentBoost =
+          listing.boostUntil !== null && new Date(listing.boostUntil).getTime() > now.getTime()
+            ? new Date(listing.boostUntil)
+            : now;
+        const boostDays = locked.boostDays ?? durationDays;
+        await repository.saveListing(
+          listing.id,
+          { boostUntil: new Date(currentBoost.getTime() + boostDays * DAY_MS) },
+          transaction,
+        );
+        return finishSuccess();
+      }
+
+      const baseExpiry =
+        listing.expiresAt !== null && new Date(listing.expiresAt).getTime() > now.getTime()
+          ? new Date(listing.expiresAt)
+          : now;
+      const expiresAt = new Date(baseExpiry.getTime() + durationDays * DAY_MS);
+      const isRenewal = locked.orderType === 'renew';
+      const isPublishedRenewal = isRenewal && listing.status === 'published';
+      const publishVip =
+        isPublishedRenewal ||
+        (locked.tier === 'vip' && (await canAutoPublishVipListing(listing, transaction)));
+      const fromStatuses: ListingStatus[] = isRenewal
+        ? ['pending_payment', 'published', ...ACTIVE_LIKE_STATUSES]
+        : ['pending_payment', ...ACTIVE_LIKE_STATUSES];
+
+      if (!fromStatuses.includes(listing.status as ListingStatus)) {
+        return markOverpaid('listing_state_conflict');
+      }
+
+      const nextStatus: ListingStatus = publishVip ? 'published' : 'pending_review';
+      const extra: Partial<
+        Pick<
+          ListingAttributes,
+          | 'tier'
+          | 'packageId'
+          | 'publishedAt'
+          | 'expiresAt'
+          | 'boostUntil'
+          | 'rejectReason'
+          | 'hiddenByAdmin'
+          | 'hiddenReason'
+        >
+      > = {
+        tier: locked.tier,
+        packageId: locked.packageId,
+        rejectReason: null,
+        hiddenByAdmin: false,
+        hiddenReason: null,
+      };
+
+      if (publishVip) {
+        extra.publishedAt = listing.publishedAt ?? now;
+        extra.expiresAt = expiresAt;
+        if (!isPublishedRenewal) {
+          extra.boostUntil = new Date(now.getTime() + 7 * DAY_MS);
+        }
+      }
+
+      const affected = await repository.updateListingStatusIf(
+        listing.id,
+        fromStatuses,
+        nextStatus,
+        extra,
+        transaction,
+      );
+
+      if (affected === 0) {
+        return markOverpaid('listing_state_conflict');
+      }
+
+      if (publishVip && !isPublishedRenewal) {
+        await markRoomListed(listing.roomId, transaction);
+        await recordActivity(
+          {
+            userId: listing.userId,
+            actionType: 'listing.vip_auto_publish',
+            entityType: 'listing',
+            entityId: listing.id,
+            description: `Tự động xuất bản tin VIP ${listing.title}.`,
+            oldData: { status: listing.status, tier: listing.tier },
+            newData: { status: 'published', tier: locked.tier, expiresAt },
+          },
+          { transaction },
+        );
+      }
+
+      return finishSuccess();
+    },
+  );
+
+  if (outcome === 'success' || outcome === 'overpaid') void bumpPublicCatalogCache();
+  return outcome;
 };
 
 export const handleVnpayIpn = async (
@@ -1155,11 +1325,16 @@ export const handleVnpayIpn = async (
 
   const orderCode = readQueryString(query, 'vnp_TxnRef');
   const responseCode = readQueryString(query, 'vnp_ResponseCode');
+  const transactionStatus = readQueryString(query, 'vnp_TransactionStatus');
   const transactionNo = readQueryString(query, 'vnp_TransactionNo') ?? '0';
   const vnpAmount = readQueryString(query, 'vnp_Amount');
 
   if (orderCode === null || responseCode === null) {
     return { RspCode: '99', Message: 'Missing parameters' };
+  }
+
+  if (responseCode === '00' && transactionStatus !== '00') {
+    return { RspCode: '99', Message: 'Invalid transaction status' };
   }
 
   const order = await repository.getOrderByCode(orderCode);
@@ -1175,9 +1350,15 @@ export const handleVnpayIpn = async (
   const existingEvent = await repository.findWebhookEvent('vnpay', eventId);
 
   if (existingEvent !== null && existingEvent.status === 'processed') {
-    return order.status === 'success'
-      ? { RspCode: '02', Message: 'Order already confirmed' }
-      : { RspCode: '00', Message: 'Confirm Success' };
+    if (responseCode !== '00') {
+      return order.status === 'success'
+        ? { RspCode: '02', Message: 'Order already confirmed' }
+        : { RspCode: '00', Message: 'Confirm Success' };
+    }
+
+    if (order.status === 'success') {
+      return { RspCode: '02', Message: 'Order already confirmed' };
+    }
   }
 
   if (existingEvent === null) {
@@ -1189,40 +1370,113 @@ export const handleVnpayIpn = async (
         payload: query,
       });
     } catch {
-      // Concurrent duplicate: fall through, the unique key already recorded it.
+      // Concurrent duplicate: the unique key already recorded it.
     }
   }
 
-  if (responseCode !== '00') {
-    await applyOrderFailure(orderCode, transactionNo);
+  const markProcessed = async (): Promise<void> => {
+    const currentEvent =
+      existingEvent ?? (await repository.findWebhookEvent('vnpay', eventId));
+    if (currentEvent !== null && currentEvent.status !== 'processed') {
+      await repository.markWebhookProcessed(currentEvent.id);
+    }
+  };
 
-    const currentEvent = existingEvent ?? (await repository.findWebhookEvent('vnpay', eventId));
-    if (currentEvent !== null) await repository.markWebhookProcessed(currentEvent.id);
+  if (responseCode !== '00') {
+    const outcome = await applyOrderFailure(
+      orderCode,
+      transactionNo,
+      'gateway_response',
+    );
+
+    await markProcessed();
+
+    if (outcome === 'already') {
+      return { RspCode: '02', Message: 'Order already confirmed' };
+    }
+
     return { RspCode: '00', Message: 'Confirm Success' };
   }
 
-  await applyOrderSuccess(orderCode, transactionNo);
+  const outcome = await applyOrderSuccess(orderCode, transactionNo, 'handle_ipn');
 
-  const currentEvent = existingEvent ?? (await repository.findWebhookEvent('vnpay', eventId));
-  if (currentEvent !== null) await repository.markWebhookProcessed(currentEvent.id);
+  await markProcessed();
+
+  if (outcome === 'missing') {
+    return { RspCode: '01', Message: 'Order not found' };
+  }
+  if (outcome === 'already' || outcome === 'overpaid') {
+    return { RspCode: '02', Message: 'Order already confirmed' };
+  }
+  if (outcome === 'ignored') {
+    return { RspCode: '99', Message: 'Invalid order state' };
+  }
 
   return { RspCode: '00', Message: 'Confirm Success' };
 };
 
-export const handleVnpayReturn = async (query: Record<string, unknown>) => {
+export const handleVnpayReturn = async (
+  query: Record<string, unknown>,
+  ipAddress = '127.0.0.1',
+) => {
   const valid = verifyReturnSignature(query);
+
+  if (!valid) {
+    return { valid: false, orderCode: null, status: null, success: false };
+  }
+
   const orderCode = readQueryString(query, 'vnp_TxnRef');
-  const order = orderCode === null ? null : await repository.getOrderByCode(orderCode);
+
+  if (orderCode === null) {
+    return { valid: true, orderCode: null, status: null, success: false };
+  }
+
+  const responseCode = readQueryString(query, 'vnp_ResponseCode');
+  const transactionNo = readQueryString(query, 'vnp_TransactionNo') ?? '0';
+  let order = await repository.getOrderByCode(orderCode);
+
+  if (order === null) {
+    return { valid: true, orderCode: null, status: null, success: false };
+  }
+
+  if (order.status === 'pending' && responseCode !== null && responseCode !== '00') {
+    await applyOrderFailure(order.orderCode, transactionNo, 'return_response_code');
+  } else if (
+    order.status === 'pending' &&
+    responseCode === '00' &&
+    isQueryConfigured() &&
+    !shouldThrottleReturnQuery(order.orderCode)
+  ) {
+    try {
+      const result = await queryTransaction({
+        txnRef: order.orderCode,
+        transactionDate: new Date(order.createdAt),
+        ipAddress,
+      });
+
+      if (
+        result.responseCode === '00' &&
+        result.transactionStatus === '00' &&
+        amountMatches(result.amount, order.totalAmount)
+      ) {
+        await applyOrderSuccess(
+          order.orderCode,
+          result.transactionNo ?? '0',
+          'return_query',
+        );
+      }
+    } catch {
+      // Keep pending for IPN/reconciler when the gateway query is unavailable.
+    }
+  }
+
+  const latest = (await repository.getOrderByCode(orderCode)) ?? order;
 
   return {
-    valid,
-    orderCode,
-    status: order?.status ?? null,
-    success:
-      valid &&
-      order !== null &&
-      order.status === 'success' &&
-      readQueryString(query, 'vnp_ResponseCode') === '00',
+    valid: true,
+    orderCode: latest.orderCode,
+    status: latest.status,
+    success: responseCode === '00' && latest.status === 'success',
   };
 };
 
@@ -1819,6 +2073,10 @@ export const listAdminOrders = async (query: ListAdminOrdersQuery) => {
   };
 };
 
+const isPastReconcileGrace = (order: ListingOrderInstance): boolean =>
+  order.expiresAt !== null &&
+  new Date(order.expiresAt).getTime() + RECONCILE_GRACE_MS <= Date.now();
+
 export const reconcilePendingOrders = async (): Promise<{
   confirmed: number;
   failed: number;
@@ -1832,10 +2090,17 @@ export const reconcilePendingOrders = async (): Promise<{
 
   for (const order of orders) {
     if (!isQueryConfigured()) {
-      await applyOrderFailure(order.orderCode, '0');
-      failed += 1;
+      const outcome = await applyOrderFailure(
+        order.orderCode,
+        '0',
+        'reconcile_unconfigured',
+      );
+      if (outcome === 'pending_failed') failed += 1;
+      else skipped += 1;
       continue;
     }
+
+    const pastGrace = isPastReconcileGrace(order);
 
     try {
       const result = await queryTransaction({
@@ -1844,23 +2109,75 @@ export const reconcilePendingOrders = async (): Promise<{
         ipAddress: '127.0.0.1',
       });
 
-      if (
-        result.responseCode === '00' &&
-        result.transactionStatus === '00' &&
-        amountMatches(result.amount, order.totalAmount)
-      ) {
-        const applied = await applyOrderSuccess(
+      if (result.responseCode === '00' && result.transactionStatus === '00') {
+        if (!amountMatches(result.amount, order.totalAmount)) {
+          logger.warn('listing_order_query_amount_mismatch', {
+            provider: 'vnpay',
+            operation: 'reconcile',
+            reason: 'amount_mismatch',
+          });
+          if (pastGrace) {
+            const outcome = await applyOrderFailure(
+              order.orderCode,
+              result.transactionNo ?? '0',
+              'reconcile_amount_mismatch',
+            );
+            if (outcome === 'pending_failed') failed += 1;
+            else skipped += 1;
+          } else {
+            skipped += 1;
+          }
+          continue;
+        }
+
+        const outcome = await applyOrderSuccess(
           order.orderCode,
           result.transactionNo ?? '0',
+          'reconcile',
         );
-        if (applied) confirmed += 1;
+        if (outcome === 'success') confirmed += 1;
+        else skipped += 1;
+        continue;
+      }
+
+      const definitiveFailure =
+        result.responseCode === '91' ||
+        (result.responseCode === '00' &&
+          result.transactionStatus !== null &&
+          result.transactionStatus !== '00' &&
+          result.transactionStatus !== '01');
+
+      if (definitiveFailure) {
+        const outcome = await applyOrderFailure(
+          order.orderCode,
+          result.transactionNo ?? '0',
+          'reconcile_gateway_failed',
+        );
+        if (outcome === 'pending_failed') failed += 1;
+        else skipped += 1;
+      } else if (pastGrace) {
+        const outcome = await applyOrderFailure(
+          order.orderCode,
+          '0',
+          'reconcile_expired',
+        );
+        if (outcome === 'pending_failed') failed += 1;
         else skipped += 1;
       } else {
-        await applyOrderFailure(order.orderCode, result.transactionNo ?? '0');
-        failed += 1;
+        skipped += 1;
       }
     } catch {
-      skipped += 1;
+      if (pastGrace) {
+        const outcome = await applyOrderFailure(
+          order.orderCode,
+          '0',
+          'reconcile_query_failed',
+        );
+        if (outcome === 'pending_failed') failed += 1;
+        else skipped += 1;
+      } else {
+        skipped += 1;
+      }
     }
   }
 

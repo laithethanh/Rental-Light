@@ -5,6 +5,7 @@ import { BankAccountsPage } from "./pages/bank-accounts-page";
 import { BillDetailPage } from "./pages/bill-detail-page";
 import { BillsPage } from "./pages/bills-page";
 import { ListingPackagesPage } from "./pages/listing-packages-page";
+import { ListingPaymentResultPage } from "./pages/listing-payment-result-page";
 import { ListingsPage } from "./pages/listings-page";
 import { ListingWizardPage } from "./pages/listing-wizard-page";
 import { ContractDetailPage } from "./pages/contract-detail-page";
@@ -58,6 +59,10 @@ export default function App() {
         <Route
           path="/subscription/payment-result"
           element={<SubscriptionPaymentResultPage />}
+        />
+        <Route
+          path="/listings/payment-result"
+          element={<ListingPaymentResultPage />}
         />
 
         <Route element={<LandlordLayout />}>

@@ -7,6 +7,7 @@ import { optionalAuthenticate } from '../middleware/optionalAuth.middleware';
 import {
   adminReadRateLimiter,
   adminWriteRateLimiter,
+  paymentCallbackRateLimiter,
   publicReadRateLimiter,
 } from '../middleware/rateLimit.middleware';
 import { requirePermission } from '../middleware/requirePermission';
@@ -113,9 +114,21 @@ router.get(
   validateQuery(listListingPackagesQuerySchema),
   controller.listPackages,
 );
-router.get('/public/payments/vnpay/ipn', controller.vnpayIpn);
-router.post('/public/payments/vnpay/ipn', controller.vnpayIpn);
-router.get('/public/payments/vnpay/return', controller.vnpayReturn);
+router.get(
+  '/public/payments/vnpay/ipn',
+  paymentCallbackRateLimiter,
+  controller.vnpayIpn,
+);
+router.post(
+  '/public/payments/vnpay/ipn',
+  paymentCallbackRateLimiter,
+  controller.vnpayIpn,
+);
+router.get(
+  '/public/payments/vnpay/return',
+  paymentCallbackRateLimiter,
+  controller.vnpayReturn,
+);
 
 router.get(
   '/me/listing-favorites',

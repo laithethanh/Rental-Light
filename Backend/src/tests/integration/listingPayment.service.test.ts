@@ -2,8 +2,9 @@ import { createHmac } from 'node:crypto';
 
 import Decimal from 'decimal.js';
 import { QueryTypes } from 'sequelize';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { env } from '../../config/env';
 import { sequelize } from '../../config/database';
 import {
   createListingOrder,
@@ -39,6 +40,7 @@ interface OrderRow {
   status: string;
   gatewayTxnId: string | null;
   paidAt: Date | null;
+  overpaidReason: string | null;
 }
 
 const getListing = async (listingId: number): Promise<ListingRow> => {
@@ -61,7 +63,7 @@ const roomIsListed = async (roomId: number): Promise<boolean> => {
 
 const getOrder = async (orderCode: string): Promise<OrderRow> => {
   const rows = await sequelize.query<OrderRow>(
-    'SELECT id, status, gatewayTxnId, paidAt FROM listing_orders WHERE orderCode = ?',
+    'SELECT id, status, gatewayTxnId, paidAt, overpaidReason FROM listing_orders WHERE orderCode = ?',
     { replacements: [orderCode], type: QueryTypes.SELECT },
   );
   const row = rows[0];
@@ -95,19 +97,30 @@ const buildIpnQuery = (input: {
   orderCode: string;
   totalAmount: string;
   responseCode?: string;
+  transactionStatus?: string;
   transactionNo?: string;
   amountOverride?: string;
 }): Record<string, string> => {
   const amount =
-    input.amountOverride ?? new Decimal(input.totalAmount).times(100).toFixed(0);
+    input.amountOverride ??
+    new Decimal(input.totalAmount)
+      .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+      .times(100)
+      .toFixed(0);
 
   return signQuery({
+    vnp_TmnCode: 'TESTTMN',
     vnp_TxnRef: input.orderCode,
     vnp_ResponseCode: input.responseCode ?? '00',
+    vnp_TransactionStatus: input.transactionStatus ?? '00',
     vnp_TransactionNo: input.transactionNo ?? 'TXN123456',
     vnp_Amount: amount,
     vnp_OrderInfo: `Thanh toan tin dang ${input.orderCode}`,
   });
+};
+
+const setQueryUrl = (value: string): void => {
+  (env.payment.vnpay as unknown as { queryUrl: string }).queryUrl = value;
 };
 
 const createOwnedListing = async (overrides: {
@@ -174,6 +187,161 @@ describe('listing order payment flow', () => {
       await countRows('SELECT COUNT(*) AS total FROM listing_orders', []),
     ).toBe(1);
     expect((await getListing(listingId)).status).toBe('pending_payment');
+  });
+
+  it('reuses the existing pending order for another idempotency key on the same package', async () => {
+    const { userId, packageId, listingId } = await createOwnedListing({
+      tier: 'normal',
+      price: '50000.00',
+    });
+
+    const first = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-reuse-1',
+      ipAddress: '127.0.0.1',
+    });
+    const second = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-reuse-2',
+      ipAddress: '127.0.0.1',
+    });
+
+    expect(second.order.id).toBe(first.order.id);
+    expect(second.order.orderCode).toBe(first.order.orderCode);
+    expect(
+      await countRows('SELECT COUNT(*) AS total FROM listing_orders', []),
+    ).toBe(1);
+    expect((await getListing(listingId)).status).toBe('pending_payment');
+  });
+
+  it('replaces an expired pending order when a new attempt starts', async () => {
+    const { userId, packageId, listingId } = await createOwnedListing({
+      tier: 'normal',
+      price: '50000.00',
+    });
+    const first = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-expired-1',
+      ipAddress: '127.0.0.1',
+    });
+    await updateRow(sequelize, 'listing_orders', first.order.id, {
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+
+    const second = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-expired-2',
+      ipAddress: '127.0.0.1',
+    });
+
+    expect(second.order.id).not.toBe(first.order.id);
+    expect((await getOrder(first.order.orderCode)).status).toBe('failed');
+    expect((await getOrder(second.order.orderCode)).status).toBe('pending');
+    expect(
+      await countRows(
+        "SELECT COUNT(*) AS total FROM listing_orders WHERE status = 'pending'",
+        [],
+      ),
+    ).toBe(1);
+    expect((await getListing(listingId)).status).toBe('pending_payment');
+  });
+
+  it('revives a failed order when a late successful IPN arrives', async () => {
+    const { userId, packageId, listingId } = await createOwnedListing({
+      tier: 'normal',
+      price: '50000.00',
+    });
+    const { order } = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-late-revive',
+      ipAddress: '127.0.0.1',
+    });
+
+    await handleVnpayIpn(
+      buildIpnQuery({
+        orderCode: order.orderCode,
+        totalAmount: order.totalAmount,
+        responseCode: '24',
+        transactionNo: 'TXN-LATE-FAILED',
+      }),
+    );
+    expect((await getOrder(order.orderCode)).status).toBe('failed');
+    expect((await getListing(listingId)).status).toBe('draft');
+
+    const revived = await handleVnpayIpn(
+      buildIpnQuery({
+        orderCode: order.orderCode,
+        totalAmount: order.totalAmount,
+        transactionNo: 'TXN-LATE-REVIVED',
+      }),
+    );
+
+    expect(revived).toEqual({ RspCode: '00', Message: 'Confirm Success' });
+    expect((await getOrder(order.orderCode)).status).toBe('success');
+    const listing = await getListing(listingId);
+    expect(listing.status).toBe('pending_review');
+    expect(listing.tier).toBe('normal');
+  });
+
+  it('flags an older late payment as overpaid after a newer order succeeded', async () => {
+    const { userId, packageId, listingId } = await createOwnedListing({
+      tier: 'normal',
+      price: '50000.00',
+    });
+    const first = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-older-1',
+      ipAddress: '127.0.0.1',
+    });
+    await updateRow(sequelize, 'listing_orders', first.order.id, {
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+    const newer = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-older-2',
+      ipAddress: '127.0.0.1',
+    });
+
+    await handleVnpayIpn(
+      buildIpnQuery({
+        orderCode: newer.order.orderCode,
+        totalAmount: newer.order.totalAmount,
+        transactionNo: 'TXN-NEWER',
+      }),
+    );
+    expect((await getOrder(newer.order.orderCode)).status).toBe('success');
+    expect((await getListing(listingId)).status).toBe('pending_review');
+
+    const late = await handleVnpayIpn(
+      buildIpnQuery({
+        orderCode: first.order.orderCode,
+        totalAmount: first.order.totalAmount,
+        transactionNo: 'TXN-OLDER-LATE',
+      }),
+    );
+
+    expect(late).toEqual({
+      RspCode: '02',
+      Message: 'Order already confirmed',
+    });
+    const oldOrder = await getOrder(first.order.orderCode);
+    expect(oldOrder.status).toBe('success');
+    expect(oldOrder.overpaidReason).toBe('newer_order_succeeded');
+    expect((await getListing(listingId)).status).toBe('pending_review');
   });
 
   it('publishes a VIP listing and records the IPN exactly once', async () => {
@@ -305,6 +473,30 @@ describe('listing order payment flow', () => {
 
     expect(result.RspCode).toBe('04');
     expect((await getOrder(order.orderCode)).status).toBe('pending');
+  });
+
+  it('rejects an IPN whose response code is successful but transaction status failed', async () => {
+    const { userId, packageId, listingId } = await createOwnedListing({});
+
+    const { order } = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-bad-transaction-status',
+      ipAddress: '127.0.0.1',
+    });
+
+    const result = await handleVnpayIpn(
+      buildIpnQuery({
+        orderCode: order.orderCode,
+        totalAmount: order.totalAmount,
+        transactionStatus: '01',
+      }),
+    );
+
+    expect(result.RspCode).toBe('99');
+    expect((await getOrder(order.orderCode)).status).toBe('pending');
+    expect((await getListing(listingId)).status).toBe('pending_payment');
   });
 
   it('marks the order failed and returns the listing to draft on a failed payment', async () => {
@@ -577,6 +769,34 @@ describe('listing order payment flow', () => {
     });
   });
 
+  it('does not issue a fresh payment URL for an expired pending order on idempotent replay', async () => {
+    const { userId, packageId, listingId } = await createOwnedListing({});
+
+    const first = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-expired-replay',
+      ipAddress: '127.0.0.1',
+    });
+    expect(first.paymentUrl).toBeTruthy();
+
+    await updateRow(sequelize, 'listing_orders', first.order.id, {
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+
+    const replay = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-expired-replay',
+      ipAddress: '127.0.0.1',
+    });
+
+    expect(replay.order.id).toBe(first.order.id);
+    expect(replay.paymentUrl).toBeNull();
+  });
+
   it('expires published listings whose expiry has passed', async () => {
     const userId = await createUser(sequelize);
     const listingId = await createListing(sequelize, userId, {
@@ -612,5 +832,71 @@ describe('listing order payment flow', () => {
 
     expect((await getOrder(order.orderCode)).status).toBe('failed');
     expect((await getListing(listingId)).status).toBe('draft');
+  });
+
+  it('fails a pending order past the reconcile grace period when VNPay query is unreachable', async () => {
+    const { userId, packageId, listingId } = await createOwnedListing({});
+    const { order } = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-reconcile-grace',
+      ipAddress: '127.0.0.1',
+    });
+
+    await updateRow(sequelize, 'listing_orders', order.id, {
+      expiresAt: new Date(Date.now() - 20 * 60 * 1000),
+    });
+
+    const previousQueryUrl = env.payment.vnpay.queryUrl;
+    setQueryUrl('https://sandbox.vnpayment.vn/merchant_webapi/api/transaction');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('query unavailable')));
+
+    try {
+      await expect(reconcilePendingOrders()).resolves.toEqual({
+        confirmed: 0,
+        failed: 1,
+        skipped: 0,
+      });
+    } finally {
+      setQueryUrl(previousQueryUrl);
+      vi.unstubAllGlobals();
+    }
+
+    expect((await getOrder(order.orderCode)).status).toBe('failed');
+    expect((await getListing(listingId)).status).toBe('draft');
+  });
+
+  it('keeps a just-expired pending order while inside the reconcile grace period', async () => {
+    const { userId, packageId, listingId } = await createOwnedListing({});
+    const { order } = await createListingOrder({
+      userId,
+      listingId,
+      packageId,
+      idempotencyKey: 'idem-reconcile-grace-window',
+      ipAddress: '127.0.0.1',
+    });
+
+    await updateRow(sequelize, 'listing_orders', order.id, {
+      expiresAt: new Date(Date.now() - 60 * 1000),
+    });
+
+    const previousQueryUrl = env.payment.vnpay.queryUrl;
+    setQueryUrl('https://sandbox.vnpayment.vn/merchant_webapi/api/transaction');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('query unavailable')));
+
+    try {
+      await expect(reconcilePendingOrders()).resolves.toEqual({
+        confirmed: 0,
+        failed: 0,
+        skipped: 1,
+      });
+    } finally {
+      setQueryUrl(previousQueryUrl);
+      vi.unstubAllGlobals();
+    }
+
+    expect((await getOrder(order.orderCode)).status).toBe('pending');
+    expect((await getListing(listingId)).status).toBe('pending_payment');
   });
 });

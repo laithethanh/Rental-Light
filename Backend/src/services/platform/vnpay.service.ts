@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import Decimal from 'decimal.js';
 import { env } from '../../config/env';
 import { appError } from '../../utils/AppError';
@@ -9,6 +9,8 @@ const VNPAY_COMMAND = 'pay';
 const VNPAY_CURRENCY = 'VND';
 const VNPAY_LOCALE = 'vn';
 const VNPAY_ORDER_TYPE = 'other';
+const VNPAY_QUERY_TIMEOUT_MS = 10_000;
+const VNP_AMOUNT_PATTERN = /^\d+$/;
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 
@@ -23,6 +25,9 @@ const formatVnpayTime = (date: Date): string => {
     pad(shifted.getUTCSeconds()),
   ].join('');
 };
+
+const roundVnd = (totalAmount: string): Decimal =>
+  new Decimal(totalAmount).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
 
 const encodeValue = (value: string): string =>
   encodeURIComponent(value).replace(/%20/g, '+');
@@ -62,6 +67,8 @@ export interface BuildPaymentUrlInput {
   orderInfo: string;
   ipAddress: string;
   returnUrl?: string;
+  createDate?: Date;
+  expireDate?: Date;
 }
 
 export const buildPaymentUrl = (input: BuildPaymentUrlInput): string => {
@@ -77,8 +84,11 @@ export const buildPaymentUrl = (input: BuildPaymentUrlInput): string => {
     });
   }
 
-  const now = new Date();
-  const amount = new Decimal(input.totalAmount).times(100);
+  const createDate = input.createDate ?? new Date();
+  const expireDate =
+    input.expireDate ??
+    new Date(createDate.getTime() + env.payment.vnpay.expireMinutes * 60 * 1000);
+  const amount = roundVnd(input.totalAmount).times(100);
 
   if (!amount.isInteger() || amount.lte(0)) {
     throw appError('AMOUNT_INVALID');
@@ -96,15 +106,9 @@ export const buildPaymentUrl = (input: BuildPaymentUrlInput): string => {
     vnp_Amount: amount.toFixed(0),
     vnp_ReturnUrl: input.returnUrl ?? env.payment.vnpay.returnUrl,
     vnp_IpAddr: normalizeIp(input.ipAddress),
-    vnp_CreateDate: formatVnpayTime(now),
-    vnp_ExpireDate: formatVnpayTime(
-      new Date(now.getTime() + env.payment.vnpay.expireMinutes * 60 * 1000),
-    ),
+    vnp_CreateDate: formatVnpayTime(createDate),
+    vnp_ExpireDate: formatVnpayTime(expireDate),
   };
-
-  if (env.payment.vnpay.ipnUrl !== '') {
-    params.vnp_IpnUrl = env.payment.vnpay.ipnUrl;
-  }
 
   const hashData = buildHashData(params);
   const secureHash = sign(hashData);
@@ -115,22 +119,35 @@ export const buildPaymentUrl = (input: BuildPaymentUrlInput): string => {
   return `${env.payment.vnpay.paymentUrl}?${query}&vnp_SecureHash=${secureHash}`;
 };
 
+const secureEqualsHex = (expected: string, received: string): boolean => {
+  const left = Buffer.from(expected.toLowerCase(), 'utf8');
+  const right = Buffer.from(received.toLowerCase(), 'utf8');
+  return left.length === right.length && timingSafeEqual(left, right);
+};
+
 export const verifyReturnSignature = (query: Record<string, unknown>): boolean => {
+  if (env.payment.vnpay.hashSecret === '') return false;
+
+  const tmnCode = readQueryString(query, 'vnp_TmnCode');
+  if (tmnCode === null || tmnCode !== env.payment.vnpay.tmnCode) return false;
+
   const params: Record<string, string> = {};
 
   for (const [key, value] of Object.entries(query)) {
+    if (!key.startsWith('vnp_')) continue;
     if (key === 'vnp_SecureHash' || key === 'vnp_SecureHashType') continue;
     if (value === undefined || value === null) continue;
-    params[key] = Array.isArray(value) ? String(value[0]) : String(value);
+    const raw = Array.isArray(value) ? value[0] : value;
+    if (raw === undefined || raw === null) continue;
+    const stringValue = String(raw);
+    if (stringValue === '') continue;
+    params[key] = stringValue;
   }
 
   const received = typeof query.vnp_SecureHash === 'string' ? query.vnp_SecureHash : '';
-  if (received === '' || env.payment.vnpay.hashSecret === '') {
-    return false;
-  }
+  if (received === '') return false;
 
-  const expected = sign(buildHashData(params));
-  return expected.length === received.length && expected === received;
+  return secureEqualsHex(sign(buildHashData(params)), received);
 };
 
 export const readQueryString = (query: Record<string, unknown>, key: string): string | null => {
@@ -143,9 +160,14 @@ export const readQueryString = (query: Record<string, unknown>, key: string): st
 };
 
 export const amountMatches = (vnpAmount: string | null, totalAmount: string): boolean => {
-  if (vnpAmount === null) return false;
-  const cents = new Decimal(vnpAmount);
-  return cents.isInteger() && cents.div(100).equals(new Decimal(totalAmount));
+  if (vnpAmount === null || !VNP_AMOUNT_PATTERN.test(vnpAmount)) return false;
+
+  try {
+    const cents = new Decimal(vnpAmount);
+    return cents.isInteger() && cents.div(100).equals(roundVnd(totalAmount));
+  } catch {
+    return false;
+  }
 };
 
 const formatVnpayDate = (date: Date): string => formatVnpayTime(date).slice(0, 14);
@@ -157,6 +179,37 @@ const randomRequestId = (): string =>
 
 export const isQueryConfigured = (): boolean =>
   isVnpayConfigured() && env.payment.vnpay.queryUrl !== '';
+
+const QUERY_RESPONSE_SIGNED_FIELDS = [
+  'vnp_ResponseId',
+  'vnp_Command',
+  'vnp_ResponseCode',
+  'vnp_Message',
+  'vnp_TmnCode',
+  'vnp_TxnRef',
+  'vnp_Amount',
+  'vnp_BankCode',
+  'vnp_PayDate',
+  'vnp_TransactionNo',
+  'vnp_TransactionType',
+  'vnp_TransactionStatus',
+  'vnp_OrderInfo',
+  'vnp_PromotionCode',
+  'vnp_PromotionAmount',
+] as const;
+
+const asString = (value: unknown): string | null =>
+  typeof value === 'string' ? value : typeof value === 'number' ? String(value) : null;
+
+const verifyQueryResponseSignature = (body: Record<string, unknown>): boolean => {
+  if (env.payment.vnpay.hashSecret === '') return false;
+
+  const received = typeof body.vnp_SecureHash === 'string' ? body.vnp_SecureHash : '';
+  if (received === '') return false;
+
+  const signData = QUERY_RESPONSE_SIGNED_FIELDS.map((key) => asString(body[key]) ?? '').join('|');
+  return secureEqualsHex(sign(signData), received);
+};
 
 export interface QueryTransactionResult {
   responseCode: string;
@@ -208,6 +261,7 @@ export const queryTransaction = async (input: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
+    signal: AbortSignal.timeout(VNPAY_QUERY_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -217,8 +271,21 @@ export const queryTransaction = async (input: {
   }
 
   const body = (await response.json()) as Record<string, unknown>;
-  const asString = (value: unknown): string | null =>
-    typeof value === 'string' ? value : typeof value === 'number' ? String(value) : null;
+
+  if (!verifyQueryResponseSignature(body)) {
+    throw appError('PAYMENT_SIGNATURE_INVALID', {
+      message: 'Chữ ký phản hồi truy vấn VNPay không hợp lệ.',
+    });
+  }
+
+  if (
+    asString(body.vnp_TmnCode) !== env.payment.vnpay.tmnCode ||
+    asString(body.vnp_TxnRef) !== input.txnRef
+  ) {
+    throw appError('PAYMENT_SIGNATURE_INVALID', {
+      message: 'Phản hồi truy vấn VNPay không khớp giao dịch.',
+    });
+  }
 
   return {
     responseCode: asString(body.vnp_ResponseCode) ?? '99',

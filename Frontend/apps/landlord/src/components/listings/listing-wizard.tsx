@@ -617,9 +617,9 @@ export function ListingWizard({ listingId }: ListingWizardProps) {
       setActiveListingId(saved.id);
       setInitialStatus(saved.status);
       await invalidateListingQueries(saved.id);
+      setDirty(false);
 
       if (!submit) {
-        setDirty(false);
         toast.success(isCreating ? "Đã lưu tin nháp." : "Đã lưu thay đổi tin đăng.");
         navigate("/listings");
         return;

@@ -33,9 +33,17 @@ const runReconcile = async (): Promise<void> => {
   reconcileBusy = true;
 
   try {
-    await listingService.reconcilePendingOrders();
-  } catch (error) {
-    console.error('[platform-jobs] reconcile job failed', error);
+    try {
+      await listingService.reconcilePendingOrders();
+    } catch (error) {
+      console.error('[platform-jobs] listing reconcile job failed', error);
+    }
+
+    try {
+      await subscriptionPaymentService.reconcilePendingPayments();
+    } catch (error) {
+      console.error('[platform-jobs] subscription reconcile job failed', error);
+    }
   } finally {
     reconcileBusy = false;
   }

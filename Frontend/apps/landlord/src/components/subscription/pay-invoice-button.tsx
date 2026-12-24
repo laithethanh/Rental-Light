@@ -83,6 +83,7 @@ export function PayInvoiceButton({
   const handlePay = () => {
     if (busy) return;
     setError(null);
+    idempotencyKeyRef.current = createIdempotencyKey();
     pay.mutate();
   };
 

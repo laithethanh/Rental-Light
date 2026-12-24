@@ -20,7 +20,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { getApiErrorMessage } from "@repo/api-client";
+import { getApiErrorMessage, saveListingOrder } from "@repo/api-client";
 import { useImageCrop } from "@repo/ui";
 import { createListingFormSchema } from "@repo/contracts";
 import type { CreateListingFormValues } from "@repo/contracts";
@@ -39,7 +39,6 @@ import { loginHref } from "@/lib/auth-redirect";
 import { getActionErrorMessage } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
 import { LISTING_CATEGORY_META } from "@/lib/listing-categories";
-import { saveListingOrder } from "@/lib/listing-order-storage";
 import { cn } from "@/lib/utils";
 
 const MAX_IMAGES = 12;

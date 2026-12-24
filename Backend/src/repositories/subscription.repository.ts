@@ -186,6 +186,25 @@ export const cancelPendingPayments = async (
   return affected;
 };
 
+export const cancelOtherPendingPaymentsByInvoice = async (
+  invoiceId: number,
+  exceptPaymentId: number,
+  transaction: Transaction,
+): Promise<number> => {
+  const [affected] = await SubscriptionPayment.update(
+    { status: 'canceled' },
+    {
+      where: {
+        invoiceId,
+        status: 'pending',
+        id: { [Op.ne]: exceptPaymentId },
+      },
+      transaction,
+    },
+  );
+  return affected;
+};
+
 export const createSubscription = async (
   values: LandlordSubscriptionCreationAttributes,
   transaction?: Transaction,
@@ -453,6 +472,21 @@ export const expirePendingPayments = async (
 
   return affected;
 };
+
+export const listPendingPaymentsPastExpiry = async (
+  limit = 50,
+): Promise<SubscriptionPaymentInstance[]> =>
+  (await SubscriptionPayment.findAll({
+    where: {
+      status: 'pending',
+      expiresAt: { [Op.lt]: new Date() },
+    },
+    order: [
+      ['expiresAt', 'ASC'],
+      ['id', 'ASC'],
+    ],
+    limit,
+  })) as SubscriptionPaymentInstance[];
 
 export const insertPayment = async (
   values: SubscriptionPaymentCreationAttributes,

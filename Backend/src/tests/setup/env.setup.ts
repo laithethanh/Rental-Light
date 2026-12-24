@@ -38,6 +38,7 @@ const TEST_ENV: Record<string, string> = {
   VNPAY_TMN_CODE: 'TESTTMN',
   VNPAY_HASH_SECRET: 'integration-test-vnpay-secret',
   VNPAY_RETURN_URL: 'https://example.test/vnpay/return',
+  VNPAY_QUERY_URL: '',
 };
 
 for (const [key, value] of Object.entries(TEST_ENV)) {

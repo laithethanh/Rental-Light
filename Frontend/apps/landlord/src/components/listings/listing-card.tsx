@@ -4,6 +4,7 @@ import { Button, IconButton, StatusBadge } from "@repo/ui";
 import {
   AlertTriangle,
   Clock3,
+  CreditCard,
   Eye,
   EyeOff,
   Maximize2,
@@ -36,6 +37,8 @@ export interface ListingCardProps {
   onRenew: () => void;
   onToggleVisibility: (hidden: boolean) => void;
   onRefresh: () => void;
+  onResume: () => void;
+  resuming: boolean;
 }
 
 export function ListingCard({
@@ -49,6 +52,8 @@ export function ListingCard({
   onRenew,
   onToggleVisibility,
   onRefresh,
+  onResume,
+  resuming,
 }: ListingCardProps) {
   const Icon = categoryIcon(listing.category);
   const statusMeta = getStatusMeta("listing", listing.status);
@@ -177,8 +182,9 @@ export function ListingCard({
               aria-hidden
             />
             <p>
-              Tin đang chờ xác nhận thanh toán. Sau khi VNPay xác nhận, bấm
-              &quot;Kiểm tra lại&quot; để cập nhật trạng thái.
+              Tin đang chờ xác nhận thanh toán. Nhấn &quot;Thanh toán lại&quot;
+              để tiếp tục giao dịch VNPay hoặc &quot;Kiểm tra lại&quot; nếu bạn
+              đã thanh toán xong.
             </p>
           </div>
         ) : null}
@@ -188,12 +194,14 @@ export function ListingCard({
             status={listing.status}
             canUpdate={canUpdate}
             busy={busy}
+            resuming={resuming}
             onEdit={onEdit}
             onSubmit={onSubmit}
             onBoost={onBoost}
             onRenew={onRenew}
             onToggleVisibility={onToggleVisibility}
             onRefresh={onRefresh}
+            onResume={onResume}
           />
 
           {showEdit ? (
@@ -292,40 +300,62 @@ interface ListingPrimaryActionProps {
   status: MyListing["status"];
   canUpdate: boolean;
   busy: boolean;
+  resuming: boolean;
   onEdit: () => void;
   onSubmit: () => void;
   onBoost: () => void;
   onRenew: () => void;
   onToggleVisibility: (hidden: boolean) => void;
   onRefresh: () => void;
+  onResume: () => void;
 }
 
 function ListingPrimaryAction({
   status,
   canUpdate,
   busy,
+  resuming,
   onEdit,
   onSubmit,
   onBoost,
   onRenew,
   onToggleVisibility,
   onRefresh,
+  onResume,
 }: ListingPrimaryActionProps) {
   if (status === "pending_payment") {
     return (
-      <Button
-        type="button"
-        size="sm"
-        loading={busy}
-        onClick={onRefresh}
-        leftIcon={
-          busy ? undefined : (
-            <RefreshCw className="size-3.5" strokeWidth={1.9} aria-hidden />
-          )
-        }
-      >
-        Kiểm tra lại
-      </Button>
+      <>
+        <Button
+          type="button"
+          size="sm"
+          loading={resuming}
+          disabled={busy || resuming}
+          onClick={onResume}
+          leftIcon={
+            resuming ? undefined : (
+              <CreditCard className="size-3.5" strokeWidth={1.9} aria-hidden />
+            )
+          }
+        >
+          Thanh toán lại
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          loading={busy}
+          disabled={busy || resuming}
+          onClick={onRefresh}
+          leftIcon={
+            busy ? undefined : (
+              <RefreshCw className="size-3.5" strokeWidth={1.9} aria-hidden />
+            )
+          }
+        >
+          Kiểm tra lại
+        </Button>
+      </>
     );
   }
 

@@ -325,6 +325,8 @@ export interface ListingOrderAttributes extends Timestamps {
   gatewayTxnId: string | null;
   paidAt: Date | null;
   expiresAt: Date | null;
+  overpaidAt: Date | null;
+  overpaidReason: string | null;
 }
 
 export type ListingOrderCreationAttributes = CreationOf<
@@ -337,6 +339,8 @@ export type ListingOrderCreationAttributes = CreationOf<
   | 'gatewayTxnId'
   | 'paidAt'
   | 'expiresAt'
+  | 'overpaidAt'
+  | 'overpaidReason'
   | 'createdAt'
   | 'updatedAt'
 >;
@@ -376,6 +380,8 @@ export const ListingOrder = defineModel<ListingOrderAttributes, ListingOrderCrea
     gatewayTxnId: { type: DataTypes.STRING(100), allowNull: true },
     paidAt: { type: DataTypes.DATE, allowNull: true },
     expiresAt: { type: DataTypes.DATE, allowNull: true },
+    overpaidAt: { type: DataTypes.DATE, allowNull: true },
+    overpaidReason: { type: DataTypes.STRING(100), allowNull: true },
     createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
     updatedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },
@@ -580,6 +586,8 @@ export interface SubscriptionPaymentAttributes extends Timestamps {
   gatewayTxnId: string | null;
   paidAt: Date | null;
   expiresAt: Date | null;
+  overpaidAt: Date | null;
+  overpaidReason: string | null;
 }
 
 export type SubscriptionPaymentCreationAttributes = CreationOf<
@@ -590,6 +598,8 @@ export type SubscriptionPaymentCreationAttributes = CreationOf<
   | 'gatewayTxnId'
   | 'paidAt'
   | 'expiresAt'
+  | 'overpaidAt'
+  | 'overpaidReason'
   | 'createdAt'
   | 'updatedAt'
 >;
@@ -618,6 +628,8 @@ export const SubscriptionPayment = defineModel<
   gatewayTxnId: { type: DataTypes.STRING(100), allowNull: true },
   paidAt: { type: DataTypes.DATE, allowNull: true },
   expiresAt: { type: DataTypes.DATE, allowNull: true },
+  overpaidAt: { type: DataTypes.DATE, allowNull: true },
+  overpaidReason: { type: DataTypes.STRING(100), allowNull: true },
   createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   updatedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
 });

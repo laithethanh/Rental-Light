@@ -809,7 +809,6 @@ export const env = {
         'VNPAY_RETURN_URL',
         `${readString('PUBLIC_WEB_BASE_URL', 'http://localhost:3000').replace(/\/+$/, '')}/thanh-toan/ket-qua`,
       ),
-      ipnUrl: readString('VNPAY_IPN_URL', ''),
       queryUrl: readString('VNPAY_QUERY_URL', ''),
       expireMinutes: readInteger('VNPAY_EXPIRE_MINUTES', 15, { min: 5, max: 1440 }),
     },

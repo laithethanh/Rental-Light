@@ -391,6 +391,61 @@ export const getOrderByCodeForUpdate = async (
     lock: transaction.LOCK.UPDATE,
   })) as unknown as ListingOrderInstance | null;
 
+export const getPendingOrderByListing = async (
+  listingId: number,
+  orderType: ListingOrderAttributes['orderType'],
+  transaction?: Transaction,
+  lock = false,
+): Promise<ListingOrderInstance | null> =>
+  (await ListingOrder.findOne({
+    where: { listingId, orderType, status: 'pending' },
+    order: [['id', 'DESC']],
+    ...(transaction === undefined ? {} : { transaction }),
+    ...(lock && transaction !== undefined ? { lock: transaction.LOCK.UPDATE } : {}),
+  })) as unknown as ListingOrderInstance | null;
+
+export const cancelOtherPendingOrders = async (
+  listingId: number,
+  orderType: ListingOrderAttributes['orderType'],
+  exceptOrderId: number,
+  transaction: Transaction,
+): Promise<number> => {
+  const [affected] = await ListingOrder.update(
+    { status: 'canceled' },
+    {
+      where: {
+        listingId,
+        orderType,
+        status: 'pending',
+        id: { [Op.ne]: exceptOrderId },
+      },
+      transaction,
+    },
+  );
+  return affected;
+};
+
+export const hasNewerSuccessfulOrder = async (
+  listingId: number,
+  orderType: ListingOrderAttributes['orderType'],
+  orderId: number,
+  transaction: Transaction,
+): Promise<boolean> => {
+  const count = await ListingOrder.count({
+    where: {
+      listingId,
+      id: { [Op.gt]: orderId },
+      status: 'success',
+      orderType:
+        orderType === 'boost'
+          ? 'boost'
+          : { [Op.in]: ['new', 'renew'] },
+    },
+    transaction,
+  });
+  return count > 0;
+};
+
 export const insertOrder = async (
   input: ListingOrderCreationAttributes,
   transaction?: Transaction,

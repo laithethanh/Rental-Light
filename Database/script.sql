@@ -7,6 +7,8 @@ SELECT * FROM listings;
 
 SELECT * FROM landlord_subscriptions;
 
+SELECT * FROM subscription_payments;
+
 SELECT * FROM notifications WHERE `userId`=33;
 
 SELECT * FROM media_assets WHERE id = 2721;

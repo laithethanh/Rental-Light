@@ -20,6 +20,7 @@ export const createApp = (): Application => {
   );
   app.use(cookieParser());
   app.use(express.json({ limit: appConfig.jsonLimit }));
+  app.use(express.urlencoded({ extended: false, limit: appConfig.jsonLimit }));
 
   app.use('/api', routes);
 

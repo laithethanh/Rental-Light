@@ -100,10 +100,13 @@ export function SubscriptionPaymentResultPage() {
   const { refetch: refetchResult } = resultQuery;
   const success = result?.valid === true && result.success === true;
   const responseCode = vnpayQuery.vnp_ResponseCode;
+  const gatewayReportedFailure =
+    responseCode !== undefined && responseCode !== "00";
   const canPoll =
     hasQuery &&
     result?.valid === true &&
     isPendingStatus(result.status) &&
+    !gatewayReportedFailure &&
     pollAttempt < MAX_POLL_ATTEMPTS;
 
   useEffect(() => {
@@ -132,6 +135,8 @@ export function SubscriptionPaymentResultPage() {
   if (result?.valid === true) {
     if (result.success) {
       tone = "success";
+    } else if (gatewayReportedFailure) {
+      tone = "failed";
     } else if (isPendingStatus(result.status)) {
       tone = "pending";
     } else if (!hasFinalStatus(result.status) && responseCode === "00") {

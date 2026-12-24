@@ -19,6 +19,10 @@ import type {
   ListingStatus,
   MyListing,
 } from "@repo/types";
+import {
+  clearStoredListingOrder,
+  getStoredListingOrder,
+} from "@repo/api-client";
 import { useApiQuery } from "@/hooks/use-api-query";
 import { Alert } from "@/components/feedback/alert";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
@@ -30,10 +34,6 @@ import {
   categoryLabel,
   LISTING_CATEGORY_META,
 } from "@/lib/listing-categories";
-import {
-  clearStoredListingOrder,
-  getStoredListingOrder,
-} from "@/lib/listing-order-storage";
 import { formatDate, formatMoney } from "@/lib/format";
 import { getActionErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";

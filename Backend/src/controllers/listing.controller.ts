@@ -137,6 +137,7 @@ export const createOrder = async (req: Request, res: Response): Promise<void> =>
     type,
     idempotencyKey: idempotencyKeyOf(req),
     ipAddress: req.ip ?? '127.0.0.1',
+    clientApp: req.get('x-client-app'),
   });
   ApiResponse.success(res, result, 'Tạo đơn thanh toán thành công.', 201);
 };
@@ -296,7 +297,12 @@ export const updateBoostPrice = async (req: Request, res: Response): Promise<voi
 };
 
 export const vnpayIpn = async (req: Request, res: Response): Promise<void> => {
-  const payload = (req.method === 'POST' ? req.body : req.query) as Record<string, unknown>;
+  const hasBody =
+    req.method === 'POST' &&
+    typeof req.body === 'object' &&
+    req.body !== null &&
+    Object.keys(req.body as Record<string, unknown>).length > 0;
+  const payload = (hasBody ? req.body : req.query) as Record<string, unknown>;
   const txnRef = typeof payload.vnp_TxnRef === 'string' ? payload.vnp_TxnRef : '';
   const result = txnRef.startsWith('SUB')
     ? await subscriptionPaymentService.handleVnpayIpn(payload)
@@ -307,8 +313,9 @@ export const vnpayIpn = async (req: Request, res: Response): Promise<void> => {
 export const vnpayReturn = async (req: Request, res: Response): Promise<void> => {
   const query = req.query as Record<string, unknown>;
   const txnRef = typeof query.vnp_TxnRef === 'string' ? query.vnp_TxnRef : '';
+  const ipAddress = req.ip ?? '127.0.0.1';
   const result = txnRef.startsWith('SUB')
-    ? await subscriptionPaymentService.handleVnpayReturn(query)
-    : await listingService.handleVnpayReturn(query);
+    ? await subscriptionPaymentService.handleVnpayReturn(query, ipAddress)
+    : await listingService.handleVnpayReturn(query, ipAddress);
   ApiResponse.success(res, result, 'Đã xử lý kết quả thanh toán.', 200);
 };
