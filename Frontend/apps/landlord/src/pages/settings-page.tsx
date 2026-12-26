@@ -44,6 +44,7 @@ import { getErrorMessage } from "../lib/errors";
 import { formatDateTimeValue, formatRelative, getInitials } from "../lib/format";
 import { parseUserAgent } from "../lib/user-agent";
 import { queryKeys } from "../lib/query-keys";
+import { isSmsOtpEnabled } from "../lib/sms-otp";
 
 const TAB_VALUES = ["account", "security", "sessions", "danger"] as const;
 type TabValue = (typeof TAB_VALUES)[number];
@@ -373,7 +374,7 @@ function AccountTab() {
             label="Số điện thoại"
             value={user.phone}
             verified={user.phoneVerifiedAt !== null}
-            onAction={() => setContactDialog("sms")}
+            {...(isSmsOtpEnabled ? { onAction: () => setContactDialog("sms") } : {})}
           />
           <ContactRow
             icon={<Mail className="size-4" strokeWidth={1.8} aria-hidden />}
@@ -455,7 +456,7 @@ function ContactRow({
   label: string;
   value: string | null;
   verified: boolean;
-  onAction: () => void;
+  onAction?: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
@@ -482,9 +483,11 @@ function ContactRow({
             Chưa xác minh
           </span>
         )}
-        <Button variant="outline" size="sm" onClick={onAction}>
-          {verified ? "Thay đổi" : "Xác minh"}
-        </Button>
+        {onAction !== undefined ? (
+          <Button variant="outline" size="sm" onClick={onAction}>
+            {verified ? "Thay đổi" : "Xác minh"}
+          </Button>
+        ) : null}
       </div>
     </div>
   );

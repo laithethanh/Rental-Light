@@ -52,6 +52,7 @@ import {
   writeOtpCooldown,
 } from "@/lib/auth-api";
 import { forgotPasswordHref, loginHref } from "@/lib/auth-redirect";
+import { isSmsOtpEnabled } from "@/lib/sms-otp";
 
 interface ResetPasswordFormProps {
   identifier: string;
@@ -149,6 +150,10 @@ export function ResetPasswordForm({
 
   const handleResend = async () => {
     if (secondsLeft > 0 || resendingRef.current) return;
+    if (channel === "sms" && !isSmsOtpEnabled) {
+      setResendError("Kênh SMS đã tắt, vui lòng dùng email để nhận mã xác thực.");
+      return;
+    }
     resendingRef.current = true;
 
     try {

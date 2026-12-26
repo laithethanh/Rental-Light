@@ -158,7 +158,7 @@ const readTrustProxy = (key: string): boolean | number | string => {
 };
 
 export type DatabaseDialect = 'mysql';
-export type SmsProviderName = 'console' | 'speedsms';
+export type SmsProviderName = 'console' | 'speedsms' | 'disabled';
 export type EmailProviderName = 'console' | 'resend' | 'smtp';
 
 const readDialect = (key: string, fallback: DatabaseDialect): DatabaseDialect => {
@@ -317,7 +317,10 @@ const bankAccountHmacKey = readSecretKey('BANK_ACCOUNT_HMAC_KEY', DEV_BANK_ACCOU
 
 const turnstileEnabled = readBoolean('TURNSTILE_ENABLED', isProduction);
 const turnstileSecretKey = readString('TURNSTILE_SECRET_KEY', '');
-const turnstileExpectedHostname = readString('TURNSTILE_EXPECTED_HOSTNAME', '');
+const turnstileExpectedHostnames = readString('TURNSTILE_EXPECTED_HOSTNAME', '')
+  .split(',')
+  .map((hostname) => hostname.trim().toLowerCase())
+  .filter((hostname) => hostname !== '');
 
 if (turnstileEnabled && turnstileSecretKey === '') {
   throw new Error('Missing required environment variable: TURNSTILE_SECRET_KEY');
@@ -327,13 +330,13 @@ if (isProduction && !turnstileEnabled) {
   throw new Error('TURNSTILE_ENABLED must be true in production');
 }
 
-if (isProduction && turnstileExpectedHostname === '') {
+if (isProduction && turnstileExpectedHostnames.length === 0) {
   throw new Error('TURNSTILE_EXPECTED_HOSTNAME is required in production');
 }
 
 const smsProvider = readEnum<SmsProviderName>(
   'SMS_PROVIDER',
-  ['console', 'speedsms'],
+  ['console', 'speedsms', 'disabled'],
   isProduction ? 'speedsms' : 'console',
 );
 const speedsmsAccessToken = readString('SPEEDSMS_ACCESS_TOKEN', '');
@@ -695,7 +698,7 @@ export const env = {
     enabled: turnstileEnabled,
     siteKey: readString('TURNSTILE_SITE_KEY', ''),
     secretKey: turnstileSecretKey,
-    expectedHostname: turnstileExpectedHostname,
+    expectedHostnames: turnstileExpectedHostnames,
   },
   sms: {
     provider: smsProvider,

@@ -19,6 +19,7 @@ export const sequelize = new Sequelize(env.db.name, env.db.user, env.db.password
   dialectOptions: {
     charset: 'utf8mb4',
     supportBigNumbers: true,
+    allowPublicKeyRetrieval: true,
   },
   pool: {
     max: env.db.pool.max,

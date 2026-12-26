@@ -94,11 +94,12 @@ export const verifyTurnstileToken = async (
     throw appError('CAPTCHA_FAILED');
   }
 
-  if (
-    env.turnstile.expectedHostname !== '' &&
-    payload.hostname !== env.turnstile.expectedHostname
-  ) {
-    logTurnstileFailure('hostname_mismatch', undefined, 'warn');
-    throw appError('CAPTCHA_FAILED');
+  if (env.turnstile.expectedHostnames.length > 0) {
+    const hostname = payload.hostname?.toLowerCase();
+
+    if (hostname === undefined || !env.turnstile.expectedHostnames.includes(hostname)) {
+      logTurnstileFailure('hostname_mismatch', undefined, 'warn');
+      throw appError('CAPTCHA_FAILED');
+    }
   }
 };

@@ -103,23 +103,6 @@ const buildUserRows = (password: string) => {
     void index;
   };
 
-  pushUser(
-    'admin',
-    0,
-    'Quản trị viên Demo',
-    '+84900000001',
-    'admin@demo.rental',
-    'active',
-  );
-  pushUser(
-    'admin',
-    1,
-    'Quản trị viên dự phòng',
-    '+84900000011',
-    'admin2@demo.rental',
-    'locked',
-  );
-
   for (let index = 0; index < LANDLORD_COUNT; index += 1) {
     const demo = index === 0;
     const status = index === 2 ? 'locked' : 'active';
@@ -148,26 +131,70 @@ const buildUserRows = (password: string) => {
   return { rows, specs };
 };
 
+interface ExistingAdminRow {
+  id: number;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  status: string;
+}
+
+const loadExistingAdmin = async (): Promise<SeedUser> => {
+  const admins = await sequelize.query<ExistingAdminRow>(
+    `SELECT u.id, u.fullName, u.phone, u.email, u.status
+       FROM users u
+       JOIN user_roles ur ON ur.userId = u.id
+       JOIN roles r ON r.id = ur.roleId
+      WHERE r.name = 'admin' AND ur.revokedAt IS NULL AND (ur.expiresAt IS NULL OR ur.expiresAt > NOW())
+      ORDER BY u.id ASC
+      LIMIT 1`,
+    { type: QueryTypes.SELECT },
+  );
+  const admin = admins[0];
+
+  if (admin === undefined) {
+    throw new Error('Admin account was not found. Run seed:reset before seed:fake.');
+  }
+
+  return {
+    id: Number(admin.id),
+    fullName: admin.fullName,
+    phone: admin.phone,
+    email: admin.email,
+    status: admin.status,
+    kind: 'admin',
+  };
+};
+
 const seedUsers = async (): Promise<SeedUser[]> => {
+  const admin = await loadExistingAdmin();
   const password = await hashPassword(DEMO_PASSWORD);
   const { rows, specs } = buildUserRows(password);
   await insertRows(User, rows);
 
-  const ids = await sequelize.query<{ id: number }>(
-    'SELECT id FROM users ORDER BY id ASC',
+  const dbRows = await sequelize.query<{ id: number; phone: string }>(
+    'SELECT id, phone FROM users ORDER BY id ASC',
     { type: QueryTypes.SELECT },
   );
+  const idByPhone = new Map(dbRows.map((row) => [row.phone, Number(row.id)]));
+  const users = specs.map((spec) => {
+    const id = idByPhone.get(spec.phone);
+    if (id === undefined) {
+      throw new Error(`Seeded user ${spec.phone} was not found after insert`);
+    }
+    return { ...spec, id };
+  });
 
-  if (ids.length !== specs.length) {
-    throw new Error(`Seeded ${ids.length} users but expected ${specs.length}`);
+  if (users.length !== specs.length) {
+    throw new Error(`Seeded ${users.length} users but expected ${specs.length}`);
   }
 
-  return specs.map((spec, index) => ({ ...spec, id: Number(ids[index]?.id) }));
+  return [admin, ...users];
 };
 
 const seedMedia = async (users: SeedUser[]): Promise<MediaPools> => {
   const uploaders = users.filter(
-    (user) => user.kind === 'admin' || user.kind === 'landlord' || user.kind === 'tenant',
+    (user) => user.kind === 'landlord' || user.kind === 'tenant',
   );
   const rows: Array<Record<string, unknown>> = [];
   const pool = {
@@ -360,6 +387,9 @@ const seedIdentities = async (
   const rows: Array<Record<string, unknown>> = [];
 
   users.forEach((user, index) => {
+    if (user.kind === 'admin') {
+      return;
+    }
     const plainIdCard = idCardFor(index);
     const kycFront = media.kyc[index % Math.max(1, media.kyc.length)];
     const kycBack = media.kyc[(index + 1) % Math.max(1, media.kyc.length)];
@@ -500,18 +530,6 @@ const seedPrimaryRoles = async (
   const roleIds = Object.fromEntries(roles.map((role) => [role.name, Number(role.id)]));
   const grantedBy = admins[0]?.id ?? null;
   const rows: Array<Record<string, unknown>> = [];
-
-  for (const admin of users.filter((user) => user.kind === 'admin')) {
-    rows.push({
-      userId: admin.id,
-      roleId: roleIds.admin,
-      scopeType: 'platform',
-      grantedBy,
-      grantedAt: dateAgo(500),
-      expiresAt: null,
-      revokedAt: null,
-    });
-  }
 
   for (const landlord of users.filter((user) => user.kind === 'landlord')) {
     rows.push({

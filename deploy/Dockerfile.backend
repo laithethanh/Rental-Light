@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1
+
+FROM node:24-bookworm-slim AS base
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+RUN npm install -g pnpm@12.26.0
+WORKDIR /app
+
+FROM base AS deps
+COPY Backend/package.json Backend/pnpm-lock.yaml Backend/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+
+FROM deps AS build
+COPY Backend/tsconfig.json ./
+COPY Backend/src ./src
+RUN pnpm build
+
+FROM build AS seed
+CMD ["node", "dist/seeds/seed.js"]
+
+FROM base AS prod-deps
+ENV NODE_ENV=production
+COPY Backend/package.json Backend/pnpm-lock.yaml Backend/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile --prod
+
+FROM node:24-bookworm-slim AS runtime
+ENV NODE_ENV=production
+ENV TZ=Asia/Ho_Chi_Minh
+WORKDIR /app
+RUN mkdir -p /app/storage/tmp/uploads && chown -R node:node /app/storage
+COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/dist ./dist
+COPY --from=build --chown=node:node /app/package.json ./package.json
+USER node
+EXPOSE 8000
+CMD ["node", "dist/server.js"]

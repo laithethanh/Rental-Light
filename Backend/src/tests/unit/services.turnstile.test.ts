@@ -134,6 +134,18 @@ describe('Turnstile service', () => {
     });
   });
 
+  it('chấp nhận hostname nằm trong danh sách được cấu hình', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ success: true, hostname: 'admin.example.com' }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { verifyTurnstileToken } = await loadTurnstile({
+      TURNSTILE_EXPECTED_HOSTNAME: 'app.example.com, admin.example.com',
+    });
+
+    await expect(verifyTurnstileToken('captcha-token')).resolves.toBeUndefined();
+  });
+
   it('bỏ qua kiểm tra hostname khi không cấu hình', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({ success: true, hostname: 'anything.example.com' }),

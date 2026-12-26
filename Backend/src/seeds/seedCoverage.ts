@@ -30,6 +30,11 @@ const parseEnumValues = (columnType: string): string[] => {
     .map((value) => value.replace(/''/g, "'"));
 };
 
+const OPTIONAL_ENUM_COLUMNS = new Set([
+  // NULL nghĩa là gói áp dụng cho mọi loại tin, không cần phủ hết từng category.
+  'listing_packages.category',
+]);
+
 export const verifyEnumCoverage = async (): Promise<CoverageGap[]> => {
   const columns = await sequelize.query<EnumColumnRow>(
     `SELECT TABLE_NAME AS tableName, COLUMN_NAME AS columnName, COLUMN_TYPE AS columnType
@@ -42,6 +47,10 @@ export const verifyEnumCoverage = async (): Promise<CoverageGap[]> => {
   const gaps: CoverageGap[] = [];
 
   for (const column of columns) {
+    if (OPTIONAL_ENUM_COLUMNS.has(`${column.tableName}.${column.columnName}`)) {
+      continue;
+    }
+
     const expected = parseEnumValues(column.columnType);
 
     if (expected.length === 0) {

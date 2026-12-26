@@ -1,5 +1,6 @@
 import { seedAuth } from './faker/auth';
 import { seedBilling } from './faker/billing';
+import { seedFinance } from './faker/finance';
 import { seedListingData } from './faker/listing';
 import { seedProperty } from './faker/property';
 import { seedSupport } from './faker/support';
@@ -32,6 +33,7 @@ export const seedFakerData = async (): Promise<SeedFakerSummary> => {
   const property = await seedProperty(auth);
   const tenancy = await seedTenancy(auth, property);
   const billing = await seedBilling(auth, property, tenancy);
+  await seedFinance(auth, billing.payments);
   const support = await seedSupport(auth, property, tenancy, billing.bills);
   const listing = await seedListingData(auth, property);
 

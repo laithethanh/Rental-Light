@@ -1,0 +1,163 @@
+name: rental-light
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  PORT: 8000
+  TZ: Asia/Ho_Chi_Minh
+  DB_HOST: mysql
+  DB_PORT: 3306
+  DB_NAME: ${DB_NAME:-rental_light}
+  DB_USER: ${DB_USER:?set DB_USER in deploy/.env}
+  DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in deploy/.env}
+  DB_DIALECT: mysql
+  REDIS_URL: redis://redis:6379
+  TRUST_PROXY: 1
+  CORS_ORIGIN: https://${TENANT_DOMAIN},https://${ADMIN_DOMAIN},https://${LANDLORD_DOMAIN}
+  REFRESH_COOKIE_SECURE: "true"
+  REFRESH_COOKIE_SAME_SITE: strict
+  REFRESH_REQUIRE_ATTEMPT_ID: "true"
+  UPLOAD_DIRECT_ENABLED: "false"
+  TURNSTILE_EXPECTED_HOSTNAME: ${TENANT_DOMAIN},${ADMIN_DOMAIN},${LANDLORD_DOMAIN}
+  TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?set TURNSTILE_SITE_KEY in deploy/.env}
+  TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?set TURNSTILE_SECRET_KEY in deploy/.env}
+  SMS_PROVIDER: disabled
+  PUBLIC_WEB_BASE_URL: https://${TENANT_DOMAIN}
+  LANDLORD_WEB_BASE_URL: https://${LANDLORD_DOMAIN}
+  VNPAY_RETURN_URL: https://${TENANT_DOMAIN}/thanh-toan/ket-qua
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in deploy/.env}
+      MYSQL_DATABASE: ${DB_NAME:-rental_light}
+      MYSQL_USER: ${DB_USER:?set DB_USER in deploy/.env}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in deploy/.env}
+      TZ: Asia/Ho_Chi_Minh
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ../Database/schema/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ../Database/seed/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ../Database/trigger/trigger.sql:/docker-entrypoint-initdb.d/03-trigger.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+      target: runtime
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment: *backend-env
+    expose:
+      - "8000"
+    volumes:
+      - backend_storage:/app/storage
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  seed:
+    profiles: ["tools"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+      target: seed
+    env_file:
+      - .env
+    environment: *backend-env
+    restart: "no"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  tenant:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.tenant
+      args:
+        NEXT_PUBLIC_API_URL: https://${API_DOMAIN}/api
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?set TURNSTILE_SITE_KEY in deploy/.env}
+        NEXT_PUBLIC_SMS_OTP_ENABLED: ${SMS_OTP_ENABLED:-false}
+    restart: unless-stopped
+    expose:
+      - "3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  caddy:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+      target: runtime
+      args:
+        VITE_API_URL: https://${API_DOMAIN}/api
+        VITE_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?set TURNSTILE_SITE_KEY in deploy/.env}
+        VITE_TENANT_URL: https://${TENANT_DOMAIN}
+        VITE_LANDLORD_URL: https://${LANDLORD_DOMAIN}
+        VITE_ADMIN_URL: https://${ADMIN_DOMAIN}
+        VITE_SMS_OTP_ENABLED: ${SMS_OTP_ENABLED:-false}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/.env}
+      TENANT_DOMAIN: ${TENANT_DOMAIN}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+      LANDLORD_DOMAIN: ${LANDLORD_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      tenant:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
+  redis_data:
+  backend_storage:
+  caddy_data:
+  caddy_config:

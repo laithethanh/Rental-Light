@@ -53,6 +53,7 @@ export const ERROR_CODES = {
   OTP_RESEND_TOO_SOON: { http: 429, message: "Vui lòng đợi trước khi gửi lại mã." },
   OTP_SEND_LIMIT_EXCEEDED: { http: 429, message: "Đã vượt giới hạn gửi mã." },
   OTP_DELIVERY_FAILED: { http: 502, message: "Không gửi được mã OTP, vui lòng thử lại sau." },
+  OTP_CHANNEL_UNAVAILABLE: { http: 422, message: "Kênh nhận mã OTP này chưa được bật. Vui lòng dùng email." },
   OTP_PURPOSE_NOT_SUPPORTED: { http: 422, message: "Mục đích OTP không được hỗ trợ." },
   CAPTCHA_REQUIRED: { http: 400, message: "Vui lòng xác thực captcha." },
   CAPTCHA_FAILED: { http: 400, message: "Xác thực captcha không hợp lệ hoặc đã hết hạn." },

@@ -61,9 +61,28 @@ describe('Env config - production guards', () => {
     expect(env.auth.refreshToken.cookieSecure).toBe(true);
     expect(env.auth.refreshToken.requireAttemptId).toBe(true);
     expect(env.turnstile.enabled).toBe(true);
+    expect(env.turnstile.expectedHostnames).toEqual(['app.example.com']);
     expect(env.sms.provider).toBe('speedsms');
     expect(env.email.provider).toBe('resend');
     expect(env.upload.directEnabled).toBe(false);
+  });
+
+  it('nhận nhiều hostname Turnstile phân tách bằng dấu phẩy', async () => {
+    const { env } = await loadEnv({
+      TURNSTILE_EXPECTED_HOSTNAME: ' App.Example.com , admin.example.com,tenant.example.com ',
+    });
+
+    expect(env.turnstile.expectedHostnames).toEqual([
+      'app.example.com',
+      'admin.example.com',
+      'tenant.example.com',
+    ]);
+  });
+
+  it('cho phép tắt SMS OTP ở production', async () => {
+    const { env } = await loadEnv({ SMS_PROVIDER: 'disabled', SPEEDSMS_ACCESS_TOKEN: '' });
+
+    expect(env.sms.provider).toBe('disabled');
   });
 
   it('từ chối bật direct upload ở production', async () => {

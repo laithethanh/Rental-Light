@@ -20,6 +20,7 @@ import { useSession } from "@/hooks/use-session";
 import { GalleryLightbox } from "@/components/property/detail/gallery-lightbox";
 import { updateMeSchema } from "@/lib/validation";
 import { formatPhone } from "@/lib/format";
+import { isSmsOtpEnabled } from "@/lib/sms-otp";
 import { cn } from "@/lib/utils";
 import {
   useDeleteAvatar,
@@ -95,7 +96,7 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
   const hasEmail = user.email !== null && user.email !== "";
   const emailVerified = user.emailVerifiedAt !== null;
   const unverifiedLabels = [
-    phoneVerified ? null : "số điện thoại",
+    phoneVerified || !isSmsOtpEnabled ? null : "số điện thoại",
     hasEmail && !emailVerified ? "email" : null,
   ].filter((label): label is string => label !== null);
 
@@ -339,23 +340,25 @@ export function ProfileSection({ onContactAction }: ProfileSectionProps) {
               {formatPhone(user.phone)}
               <VerifiedBadge verified={phoneVerified} />
             </p>
-            {!phoneVerified && (
+            {!phoneVerified && isSmsOtpEnabled && (
               <p className="mt-1 text-xs text-status-yellow-fg">
                 Xác minh số điện thoại để có thể thay đổi.
               </p>
             )}
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className="h-9"
-            onClick={() =>
-              onContactAction("sms", phoneVerified ? "change" : "verify")
-            }
-          >
-            {phoneVerified ? "Đổi SĐT" : "Xác minh SĐT"}
-          </Button>
+          {isSmsOtpEnabled ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="h-9"
+              onClick={() =>
+                onContactAction("sms", phoneVerified ? "change" : "verify")
+              }
+            >
+              {phoneVerified ? "Đổi SĐT" : "Xác minh SĐT"}
+            </Button>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3">

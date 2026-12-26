@@ -132,6 +132,10 @@ const deliverOtp = async (
 };
 
 export const sendOtp = async (input: SendOtpInput): Promise<SendOtpResult> => {
+  if (input.channel === 'sms' && env.sms.provider === 'disabled') {
+    throw appError('OTP_CHANNEL_UNAVAILABLE');
+  }
+
   const now = new Date();
   const code = generateOtpCode();
   const otpRecord: OtpCodeInstance = {

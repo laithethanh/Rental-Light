@@ -1,102 +1,111 @@
-# 🏠 Rental Light
+# Rental Light
 
-**Rental Light** là ứng dụng web hỗ trợ chủ trọ quản lý toàn bộ hoạt động cho thuê phòng trọ, bao gồm phòng, người thuê, hợp đồng, chỉ số điện nước và hóa đơn. Hệ thống được thiết kế theo mô hình MVC + Service Layer, sử dụng Node.js – Express – Sequelize – MySQL, bám sát nghiệp vụ quản lý trọ ngoài đời thực.
+Nền tảng quản lý cho thuê phòng trọ gồm 3 ứng dụng web (tenant, landlord, admin) và backend API, hỗ trợ quản lý nhà/phòng, hợp đồng, cọc, điện nước, hóa đơn, thanh toán, sự cố, quyết toán và vận hành nền tảng.
 
-## 🎯 Mục tiêu dự án
+## Thành phần
 
-* Số hóa quy trình quản lý phòng trọ (không còn sổ giấy, excel).
-* Giảm sai sót trong tính tiền điện – nước và tạo hóa đơn.
-* Hỗ trợ chủ trọ vận hành chuyên nghiệp, dễ dàng.
-* Hỗ trợ người thuê xem phòng, gửi yêu cầu thuê và xem hóa đơn online.
-* Tạo nền tảng có thể mở rộng thành sản phẩm thực tế.
+| Thư mục | Mô tả | Công nghệ |
+|---|---|---|
+| `Backend/` | REST API, nghiệp vụ, job nền, seed | Node.js 24, Express 5, Sequelize, MySQL, Redis, TypeScript |
+| `Frontend/apps/tenant/` | Cổng người thuê | Next.js (App Router), React, Tailwind |
+| `Frontend/apps/landlord/` | Cổng chủ trọ | React, Vite, Tailwind |
+| `Frontend/apps/admin/` | Cổng quản trị | React, Vite, Tailwind |
+| `Frontend/packages/` | Thư viện dùng chung UI/API/types | TypeScript workspace |
+| `Database/` | Schema, trigger, seed SQL | MySQL 8 |
+| `deploy/` | Dockerfile, Caddyfile, Docker Compose production | Docker, Caddy |
 
-## 🚀 Tính năng nổi bật
+## Tính năng chính
 
-### 🔐 1. Hệ thống đăng nhập – phân quyền
+- Xác thực JWT, refresh token, phân quyền theo role/scope, Turnstile, OTP email (SMS có thể tắt).
+- Quản lý nhà trọ, phòng, dịch vụ, tin đăng, gói tin và subscription.
+- Yêu cầu thuê, cọc, hợp đồng, bàn giao, trả phòng, quyết toán.
+- Ghi điện nước, tạo hóa đơn, thanh toán, hoàn tiền, chi trả chủ trọ, đối soát.
+- Bảo trì, thông báo, nhật ký hoạt động, báo cáo/kiểm duyệt.
+- Upload media qua Cloudinary; file nhạy cảm truy cập bằng URL ký có hạn.
+- Thanh toán VNPay tùy chọn (mặc định tắt).
+- Job nền dọn dữ liệu, nhắc hạn, hết hạn cọc/hợp đồng, hóa đơn quá hạn, đối soát.
 
-* Admin: quản lý toàn bộ user và hệ thống.
-* Landlord (chủ trọ): quản lý dãy trọ, phòng, người thuê, hợp đồng, hóa đơn.
-* Tenant (người thuê): xem phòng, gửi yêu cầu thuê, xem hóa đơn, gửi yêu cầu sửa chữa.
+## Chạy local
 
-### 🏠 2. Quản lý phòng trọ
+### 1. Backend
 
-* CRUD phòng: thêm, sửa, xóa.
-* Trạng thái phòng: available, pending, reserved, rented.
-* Quản lý thông tin phòng, hình ảnh, giá thuê, diện tích.
-* Quản lý phòng theo từng dãy trọ (house).
+```bash
+cd Backend
+cp .env.example .env
+# Điền DB_HOST, DB_USER, DB_PASSWORD, DB_NAME, REDIS_URL...
+pnpm install
+pnpm dev
+```
 
-### 👤 3. Quản lý người thuê
+Khởi tạo database từ `Database/schema/schema.sql`, `Database/trigger/trigger.sql`, `Database/seed/seed.sql` (hoặc dùng MySQL/Docker tương ứng).
 
-* Thêm người thuê vào phòng sau khi ký hợp đồng.
-* Quản lý thông tin cá nhân, lịch sử thuê.
-* Chuyển phòng hoặc trả phòng.
+Seed dữ liệu demo/local:
 
-### 📄 4. Yêu cầu thuê phòng (Rental Requests)
+```bash
+pnpm seed:fake
+```
 
-* Tenant gửi yêu cầu xem/thuê phòng online.
-* Landlord xem danh sách yêu cầu và xác nhận lịch hẹn.
-* Nhiều người có thể gửi yêu cầu cùng một phòng.
-* Không khoá phòng khi có yêu cầu (tránh tình trạng "bom lịch").
+> `seed:fake` reset các bảng nghiệp vụ và tạo dữ liệu mẫu; chỉ dùng cho môi trường dev/demo.
 
-### 📝 5. Quản lý hợp đồng thuê
+### 2. Frontend
 
-* Tạo hợp đồng sau khi cọc hoặc sau khi tenant đồng ý thuê.
-* Theo dõi thời gian bắt đầu – kết thúc hợp đồng.
-* Quản lý tình trạng hợp đồng: active, finished, canceled.
+Từ thư mục gốc repo:
 
-### ⚡ 6. Quản lý chỉ số điện – nước
+```bash
+pnpm install
 
-* Landlord nhập chỉ số điện nước hàng tháng.
-* Hệ thống tự động tính:
-* Điện tiêu thụ
-* Nước tiêu thụ
-* Chi phí theo bảng giá mới nhất
-* Lưu lịch sử từng tháng.
+# Chạy từng app
+pnpm --filter @repo/tenant dev
+pnpm --filter @repo/landlord dev
+pnpm --filter @repo/admin dev
+```
 
-### 💵 7. Tạo hóa đơn tự động
+Cấu hình FE lấy từ `.env.example` trong từng app (API URL, Turnstile site key, cờ SMS).
 
-* Tự động tạo hóa đơn dựa trên:
-* Tiền phòng
-* Tiền điện – nước
-* Phụ phí khác (nếu có)
-* Trạng thái hóa đơn: unpaid, paid.
-* Người thuê xem hóa đơn trên trang cá nhân.
+### 3. Kiểm tra chất lượng
 
-### 🔔 8. Notifications – Thông báo
+```bash
+# Backend
+cd Backend
+pnpm typecheck
+pnpm test:unit
+pnpm build
 
-* Gửi thông báo khi có hóa đơn mới.
-* Thông báo lịch hẹn xem phòng.
-* Thông báo cập nhật hợp đồng hoặc yêu cầu thuê.
+# Toàn bộ frontend (từ root)
+pnpm typecheck
+pnpm build
+```
 
-### 📝 9. Activity Logs – Nhật ký hoạt động
+## Tài khoản seed
 
-* Ghi lại mọi thao tác quan trọng trong hệ thống.
-* Hỗ trợ việc theo dõi, kiểm tra và tăng tính bảo mật.
+Seed giữ/khởi tạo duy nhất một admin từ `Backend/src/seeds/seedReset.ts`:
 
-## 🛠 Công nghệ sử dụng
+- Admin: `0912345678` / `rental.system.admin@gmail.com` (mật khẩu là hash cố định trong seed; đặt lại qua quên mật khẩu hoặc cập nhật seed khi triển khai thật).
+- Landlord demo: `landlord@demo.rental` / `+84900000002` / `Demo@12345`.
+- Tenant demo: `tenant@demo.rental` / `+84900000003` / `Demo@12345`.
 
-* **React.JS**
-* **Node.js, ExpressJS**
-* **Sequelize ORM**
-* **MySQL**
-* **JWT Authentication**
-* **MVC + Service Layer Architecture**
-* **Multer (upload image)**
-* **Cloudinary (optional)**
+Đổi hoặc xóa tài khoản demo trước khi đưa lên môi trường thật.
 
-## 📈 Giá trị của dự án
+## Triển khai production
 
-* Phù hợp làm dự án thực tập / portfolio cá nhân.
-* Giúp thể hiện khả năng:
-* Thiết kế hệ thống thực tế
-* Thiết kế database chuẩn
-* Xây dựng API chuẩn RESTful
-* Áp dụng phân quyền và bảo mật
-* Xử lý logic nghiệp vụ thực tế
-* Làm việc với ORM (Sequelize)
-* Có thể mở rộng thành sản phẩm thực tế cho các dãy trọ nhỏ.
+Xem hướng dẫn chi tiết tại [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
-## 📌 Ghi chú
+Tóm tắt:
 
-Dự án được xây dựng theo nhu cầu thực tế của nhiều khu trọ tại Việt Nam, mô phỏng đúng quy trình:
-**xem phòng → yêu cầu thuê → xem trực tiếp → cọc → ký hợp đồng → ghi điện nước → tạo hóa đơn → thanh toán.**
+```bash
+cp deploy/.env.example deploy/.env
+# Điền domain, secrets, MySQL, Gmail SMTP, Turnstile, Cloudinary...
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env build backend tenant caddy
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d mysql redis
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile tools run --rm seed
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
+```
+
+Production hiện tắt SMS (`SMS_PROVIDER=disabled`, `SMS_OTP_ENABLED=false`) và dùng OTP email qua Gmail SMTP. Backend chỉ nên chạy 1 replica do job nền nằm trong process API.
+
+## Lưu ý bảo mật
+
+- Không commit `Backend/.env`, `deploy/.env` hoặc khóa mã hóa.
+- Dùng mật khẩu mạnh, khóa riêng cho từng môi trường; xoay khóa theo hướng dẫn trong `deploy/.env.example`.
+- Không mở MySQL/Redis/backend trực tiếp ra Internet; chỉ mở 80/443 qua Caddy.
+- Seed dùng publicId Cloudinary giả nên ảnh seed có thể không hiển thị cho tới khi upload ảnh thật.

@@ -1,0 +1,41 @@
+# syntax=docker/dockerfile:1
+
+FROM node:24-bookworm-slim AS base
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+RUN npm install -g pnpm@12.26.0
+WORKDIR /app
+
+FROM base AS deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY Frontend/apps/admin/package.json Frontend/apps/admin/package.json
+COPY Frontend/apps/landlord/package.json Frontend/apps/landlord/package.json
+COPY Frontend/apps/tenant/package.json Frontend/apps/tenant/package.json
+COPY Frontend/packages/api-client/package.json Frontend/packages/api-client/package.json
+COPY Frontend/packages/config/package.json Frontend/packages/config/package.json
+COPY Frontend/packages/contracts/package.json Frontend/packages/contracts/package.json
+COPY Frontend/packages/formatters/package.json Frontend/packages/formatters/package.json
+COPY Frontend/packages/types/package.json Frontend/packages/types/package.json
+COPY Frontend/packages/ui/package.json Frontend/packages/ui/package.json
+RUN pnpm install --frozen-lockfile
+
+FROM deps AS build
+COPY Frontend ./Frontend
+ARG VITE_API_URL
+ARG VITE_TURNSTILE_SITE_KEY
+ARG VITE_TENANT_URL
+ARG VITE_LANDLORD_URL
+ARG VITE_ADMIN_URL
+ARG VITE_SMS_OTP_ENABLED=true
+ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY
+ENV VITE_TENANT_URL=$VITE_TENANT_URL
+ENV VITE_LANDLORD_URL=$VITE_LANDLORD_URL
+ENV VITE_ADMIN_URL=$VITE_ADMIN_URL
+ENV VITE_SMS_OTP_ENABLED=$VITE_SMS_OTP_ENABLED
+RUN pnpm --filter @repo/admin build && pnpm --filter @repo/landlord build
+
+FROM caddy:2.10-alpine AS runtime
+COPY --from=build /app/Frontend/apps/admin/dist /srv/admin
+COPY --from=build /app/Frontend/apps/landlord/dist /srv/landlord
+EXPOSE 80 443 443/udp

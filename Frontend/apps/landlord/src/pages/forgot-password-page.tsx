@@ -21,6 +21,7 @@ import {
 import { TextField } from "../components/auth/field";
 import { loginHref, resetPasswordHref, safeInternalPath } from "../lib/auth-redirect";
 import { requestPasswordReset } from "../lib/auth-api";
+import { isSmsOtpEnabled } from "../lib/sms-otp";
 import {
   isTurnstileEnabled,
   TURNSTILE_LOAD_ERROR_MESSAGE,
@@ -65,6 +66,13 @@ export function ForgotPasswordPage() {
     if (submittingRef.current) return;
 
     setError(null);
+
+    if (!isSmsOtpEnabled && !values.identifier.includes("@")) {
+      requestForm.setError("identifier", {
+        message: "Vui lòng nhập email để nhận mã xác thực.",
+      });
+      return;
+    }
 
     const token = ensureTurnstile();
     if (token === null) return;
@@ -128,8 +136,9 @@ export function ForgotPasswordPage() {
               Quên mật khẩu
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Nhập số điện thoại hoặc email đã đăng ký. Chúng tôi sẽ gửi mã xác
-              thực để đặt lại mật khẩu.
+              {isSmsOtpEnabled
+                ? "Nhập số điện thoại hoặc email đã đăng ký. Chúng tôi sẽ gửi mã xác thực để đặt lại mật khẩu."
+                : "Nhập email đã đăng ký. Chúng tôi sẽ gửi mã xác thực để đặt lại mật khẩu."}
             </p>
           </header>
 
@@ -138,9 +147,9 @@ export function ForgotPasswordPage() {
 
             <TextField
               id="identifier"
-              label="Số điện thoại hoặc email"
+              label={isSmsOtpEnabled ? "Số điện thoại hoặc email" : "Email"}
               icon={KeyRound}
-              placeholder="0912 345 678 hoặc ban@email.com"
+              placeholder={isSmsOtpEnabled ? "0912 345 678 hoặc ban@email.com" : "ban@email.com"}
               autoComplete="username"
               error={requestForm.formState.errors.identifier?.message}
               {...requestForm.register("identifier")}

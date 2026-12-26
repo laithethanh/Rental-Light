@@ -1,0 +1,16 @@
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/*.tsbuildinfo
+**/coverage
+Backend/storage
+Backend/.tmp-query.ts
+.git
+.codegraph
+.opencode
+.github
+**/.env
+**/.env.*
+!**/.env.example
+*.log

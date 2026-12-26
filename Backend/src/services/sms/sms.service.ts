@@ -1,5 +1,6 @@
 import { env } from '../../config/env';
 import { ConsoleSmsProvider } from './console-sms.provider';
+import { DisabledSmsProvider } from './disabled-sms.provider';
 import { SpeedSmsProvider } from './speedsms.provider';
 import type { SmsProvider } from './sms.types';
 import type { OtpPurpose } from '../../models/auth.models';
@@ -11,6 +12,8 @@ const createSmsProvider = (): SmsProvider => {
   switch (env.sms.provider) {
     case 'console':
       return new ConsoleSmsProvider();
+    case 'disabled':
+      return new DisabledSmsProvider();
     case 'speedsms':
       return new SpeedSmsProvider({
         apiUrl: env.sms.speedsms.apiUrl,

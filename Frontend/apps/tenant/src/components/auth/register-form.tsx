@@ -26,7 +26,16 @@ import {
   requestRegistrationOtp,
 } from "@/lib/auth-api";
 import { loginHref, registerVerifyHref, safeInternalPath } from "@/lib/auth-redirect";
+import { isSmsOtpEnabled } from "@/lib/sms-otp";
 import { useRegisterFlow } from "./register-flow-context";
+
+const DEFAULT_OTP_CHANNEL = isSmsOtpEnabled ? "sms" : "email";
+const OTP_CHANNEL_OPTIONS = [
+  ...(isSmsOtpEnabled
+    ? ([{ value: "sms", label: "SMS", icon: MessageSquare }] as const)
+    : []),
+  { value: "email", label: "Email", icon: Mail },
+] as const;
 
 const registerFormSchema = tenantRegisterSchema.and(
   z.object({
@@ -66,6 +75,11 @@ export function RegisterForm({ next }: RegisterFormProps) {
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const submittingRef = useRef(false);
 
+  const initialOtpChannel =
+    pending?.otpChannel === "sms" && !isSmsOtpEnabled
+      ? "email"
+      : (pending?.otpChannel ?? DEFAULT_OTP_CHANNEL);
+
   const form = useForm<RegisterValues>({
     resolver: zodResolver(registerFormSchema),
     defaultValues: {
@@ -74,7 +88,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
       email: pending?.email ?? "",
       password: pending?.password ?? "",
       confirmPassword: pending?.password ?? "",
-      otpChannel: pending?.otpChannel ?? "sms",
+      otpChannel: initialOtpChannel,
       acceptTerms: pending !== null,
     },
     mode: "onTouched",
@@ -82,7 +96,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
   const { errors } = form.formState;
 
   const password = useWatch({ control: form.control, name: "password" }) ?? "";
-  const channel = useWatch({ control: form.control, name: "otpChannel" }) ?? "sms";
+  const channel = useWatch({ control: form.control, name: "otpChannel" }) ?? DEFAULT_OTP_CHANNEL;
   const score = passwordScore(password);
   const scoreMeta = passwordScoreMeta[score];
 
@@ -322,13 +336,8 @@ export function RegisterForm({ next }: RegisterFormProps) {
               Nhận mã xác thực qua
               <span aria-hidden className="ml-0.5 text-destructive">*</span>
             </p>
-            <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted p-1">
-              {(
-                [
-                  { value: "sms", label: "SMS", icon: MessageSquare },
-                  { value: "email", label: "Email", icon: Mail },
-                ] as const
-              ).map((option) => {
+            <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl border border-border bg-muted p-1">
+              {OTP_CHANNEL_OPTIONS.map((option) => {
                 const selected = channel === option.value;
                 return (
                   <button

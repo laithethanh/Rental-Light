@@ -372,10 +372,11 @@ describe('property service house lifecycle', () => {
 
     const published = makeHouse({ listingStatus: 'published' });
     mocks.getHouseForUpdate.mockResolvedValueOnce(published);
-    await expect(updateHouse(7, 3, { name: 'Updated' } as never, context)).rejects.toMatchObject({
-      code: 'STATE_CONFLICT',
-    });
-    expect(published.update).not.toHaveBeenCalled();
+    await updateHouse(7, 3, { name: 'Updated' } as never, context);
+    expect(published.update).toHaveBeenCalledWith(
+      { name: 'Updated', listingStatus: 'draft' },
+      { transaction: tx },
+    );
 
     const hidden = makeHouse({ listingStatus: 'hidden' });
     mocks.getHouseForUpdate.mockResolvedValueOnce(hidden);

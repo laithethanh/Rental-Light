@@ -194,7 +194,15 @@ const seedPackages = async (): Promise<PackageRef[]> => {
     },
   ];
 
-  await insertRows(ListingPackage, rows);
+  const existingPackageRows = await sequelize.query<{ code: string }>(
+    'SELECT code FROM listing_packages',
+    { type: QueryTypes.SELECT },
+  );
+  const existingCodes = new Set(existingPackageRows.map((row) => row.code));
+  const missingRows = rows.filter((row) => !existingCodes.has(String(row.code)));
+  if (missingRows.length > 0) {
+    await insertRows(ListingPackage, missingRows);
+  }
 
   const packages = await sequelize.query<{
     id: number;
@@ -219,16 +227,23 @@ const seedPackages = async (): Promise<PackageRef[]> => {
   const vipBoost = [byCode.get('vip_7'), byCode.get('vip_30')].filter(
     (value): value is number => value !== undefined,
   );
-  await insertRows(
-    ListingBoostPrice,
-    vipBoost.map((packageId, index) => ({
+  const existingBoostRows = await sequelize.query<{ packageId: number }>(
+    'SELECT packageId FROM listing_boost_prices',
+    { type: QueryTypes.SELECT },
+  );
+  const existingBoostIds = new Set(existingBoostRows.map((row) => Number(row.packageId)));
+  const boostRows = vipBoost
+    .map((packageId, index) => ({
       packageId,
       price: index === 0 ? '30000.00' : '50000.00',
       durationDays: 7,
       isActive: true,
       updatedAt: dateAgo(1),
-    })),
-  );
+    }))
+    .filter((row) => !existingBoostIds.has(row.packageId));
+  if (boostRows.length > 0) {
+    await insertRows(ListingBoostPrice, boostRows);
+  }
 
   return packages.map((row) => ({
     id: Number(row.id),
@@ -700,6 +715,26 @@ const seedSubscriptions = async (
         createdAt: start,
         updatedAt: dateAgo(1),
       });
+
+      if (subIndex === 0 && offset === 1) {
+        invoiceRows.push({
+          subscriptionId: Number(sub.id),
+          kind: 'adjustment',
+          periodStart: dateOnly(start),
+          periodEnd: dateOnly(end),
+          roomCount: Number(sub.roomCount),
+          pricePerRoom: new Decimal(sub.monthlyAmount).div(Number(sub.roomCount) || 1).toFixed(2),
+          amount: amount.toFixed(2),
+          vatPercent: vatPercent.toFixed(2),
+          vatAmount: vatAmount.toFixed(2),
+          totalAmount: totalAmount.toFixed(2),
+          status: 'paid',
+          dueDate: dateOnly(new Date(start.getTime() + 10 * 24 * 60 * 60 * 1000)),
+          paidAt: dateAgo(faker.number.int({ min: 1, max: 30 })),
+          createdAt: start,
+          updatedAt: dateAgo(1),
+        });
+      }
     }
   }
 

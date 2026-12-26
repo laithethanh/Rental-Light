@@ -31,6 +31,7 @@ import { useRegisterFlow } from "../components/auth/register-flow-context";
 import { cn } from "../lib/cn";
 import { loginHref, registerVerifyHref, safeInternalPath, safeNextPath } from "../lib/auth-redirect";
 import { requestRegistrationOtp } from "../lib/auth-api";
+import { isSmsOtpEnabled } from "../lib/sms-otp";
 import {
   isTurnstileEnabled,
   TURNSTILE_LOAD_ERROR_MESSAGE,
@@ -39,6 +40,14 @@ import {
 } from "../lib/turnstile";
 
 type RegisterValues = z.infer<typeof landlordRegisterSchema>;
+
+const DEFAULT_OTP_CHANNEL = isSmsOtpEnabled ? "sms" : "email";
+const OTP_CHANNEL_OPTIONS = [
+  ...(isSmsOtpEnabled
+    ? ([{ value: "sms", label: "Tin nhắn SMS", icon: Smartphone }] as const)
+    : []),
+  { value: "email", label: "Email", icon: Mail },
+] as const;
 
 const FIELD_NAMES = [
   "fullName",
@@ -66,6 +75,11 @@ export function RegisterPage() {
   const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const submittingRef = useRef(false);
 
+  const initialOtpChannel =
+    pending?.otpChannel === "sms" && !isSmsOtpEnabled
+      ? "email"
+      : (pending?.otpChannel ?? DEFAULT_OTP_CHANNEL);
+
   const form = useForm<RegisterValues>({
     resolver: zodResolver(landlordRegisterSchema),
     defaultValues: {
@@ -74,7 +88,7 @@ export function RegisterPage() {
       email: pending?.email ?? "",
       password: pending?.password ?? "",
       confirmPassword: pending?.password ?? "",
-      otpChannel: pending?.otpChannel ?? "sms",
+      otpChannel: initialOtpChannel,
     },
     mode: "onTouched",
   });
@@ -316,14 +330,9 @@ export function RegisterPage() {
               <div
                 role="radiogroup"
                 aria-label="Kênh nhận mã xác thực"
-                className="grid grid-cols-2 gap-2 rounded-xl border border-border/70 bg-muted/40 p-1"
+                className="grid auto-cols-fr grid-flow-col gap-2 rounded-xl border border-border/70 bg-muted/40 p-1"
               >
-                {(
-                  [
-                    { value: "sms", label: "Tin nhắn SMS", icon: Smartphone },
-                    { value: "email", label: "Email", icon: Mail },
-                  ] as const
-                ).map((option) => {
+                {OTP_CHANNEL_OPTIONS.map((option) => {
                   const selected = otpChannel === option.value;
 
                   return (
