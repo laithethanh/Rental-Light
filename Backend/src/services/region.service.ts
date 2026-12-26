@@ -1,5 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import regionCatalog from '../data/administrative-divisions.json';
 
 export interface RegionWard {
   name: string;
@@ -18,32 +17,9 @@ export interface RegionCatalog {
   provinces: RegionProvince[];
 }
 
-const CANDIDATE_PATHS = [
-  path.resolve(__dirname, '../data/administrative-divisions.json'),
-  path.resolve(process.cwd(), 'src/data/administrative-divisions.json'),
-  path.resolve(process.cwd(), 'Backend/src/data/administrative-divisions.json'),
-];
+const catalog = regionCatalog as RegionCatalog;
 
-let cachedCatalog: RegionCatalog | null = null;
-
-const loadCatalog = (): RegionCatalog => {
-  const filePath = CANDIDATE_PATHS.find((candidate) => fs.existsSync(candidate));
-
-  if (filePath === undefined) {
-    throw new Error('Không tìm thấy dữ liệu danh mục địa bàn.');
-  }
-
-  const raw = fs.readFileSync(filePath, 'utf8');
-  return JSON.parse(raw) as RegionCatalog;
-};
-
-export const getRegionCatalog = (): RegionCatalog => {
-  if (cachedCatalog === null) {
-    cachedCatalog = loadCatalog();
-  }
-
-  return cachedCatalog;
-};
+export const getRegionCatalog = (): RegionCatalog => catalog;
 
 export const findProvinceByName = (provinceName: string): RegionProvince | null =>
   getRegionCatalog().provinces.find((province) => province.name === provinceName) ?? null;

@@ -1,13 +1,13 @@
 -- Active: 1792554190256@@127.0.0.1@3306@rental_light
-SELECT * FROM users; WHERE email="tenant@demo.rental";
+SELECT * FROM users WHERE email="landlord@demo.rental";
 
 SELECT * FROM landlord_profiles;
 
 SELECT * FROM listings;
 
-SELECT * FROM landlord_subscriptions;
+SELECT * FROM landlord_subscriptions WHERE `landlordId` = 2;
 
-SELECT * FROM subscription_payments;
+SELECT * FROM subscription_payments WHERE `landlordId` = 2 ORDER BY id;
 
 SELECT * FROM notifications WHERE `userId`=33;
 
