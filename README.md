@@ -73,8 +73,16 @@ pnpm build
 
 # Toàn bộ frontend (từ root)
 pnpm typecheck
+pnpm lint
 pnpm build
 ```
+
+### 4. CI
+
+GitHub Actions tự chạy khi push lên `main`, mở pull request hoặc chạy thủ công (`.github/workflows/ci.yml`):
+
+- Backend: typecheck, unit tests, build, integration tests, API tests.
+- Frontend: typecheck, lint, build.
 
 ## Tài khoản seed
 

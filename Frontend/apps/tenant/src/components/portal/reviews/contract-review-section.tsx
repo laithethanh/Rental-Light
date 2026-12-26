@@ -16,6 +16,9 @@ const REVIEWABLE_STATUSES: readonly ContractStatus[] = [
 
 const EDIT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+const isWithinEditWindow = (createdAt: string): boolean =>
+  Date.now() - new Date(createdAt).getTime() <= EDIT_WINDOW_MS;
+
 export interface ContractReviewSectionProps {
   contractId: number;
   contractStatus: ContractStatus;
@@ -61,8 +64,7 @@ export function ContractReviewSection({
   }
 
   const canEdit =
-    review !== undefined &&
-    Date.now() - new Date(review.createdAt).getTime() <= EDIT_WINDOW_MS;
+    review !== undefined && isWithinEditWindow(review.createdAt);
 
   return (
     <section
