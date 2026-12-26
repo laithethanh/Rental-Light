@@ -35,6 +35,11 @@ vi.mock('../../services/media/cloudinary.client', async (importOriginal) => {
 const PASSWORD = 'correct-horse-battery';
 let passwordHash: string;
 
+const vnDate = (offsetDays: number): string => {
+  const ms = Date.now() + offsetDays * 86_400_000 + 7 * 3_600_000;
+  return new Date(ms).toISOString().slice(0, 10);
+};
+
 type AccountRole = 'landlord' | 'admin' | 'tenant';
 
 interface ApiAccount {
@@ -1023,7 +1028,7 @@ describe('Service API', () => {
   it('creates, lists, gets, updates and deactivates services while maintaining price history', async () => {
     const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'draft' });
-    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const yesterday = vnDate(-1);
     const created = await landlord.agent
       .post(`/api/landlord/houses/${houseId}/services`)
       .set('Authorization', bearer(landlord.accessToken))
@@ -1045,7 +1050,7 @@ describe('Service API', () => {
       .expect(200);
     expect(detail.body.data.service.id).toBe(serviceId);
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = vnDate(0);
     const updated = await landlord.agent
       .patch(`/api/landlord/services/${serviceId}`)
       .set('Authorization', bearer(landlord.accessToken))
@@ -1089,7 +1094,7 @@ describe('Service API', () => {
       .expect(409);
     expectError(duplicate, 'SERVICE_NAME_TAKEN');
 
-    const future = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const future = vnDate(1);
     const futureInitial = await landlord.agent
       .post(`/api/landlord/houses/${houseId}/services`)
       .set('Authorization', bearer(landlord.accessToken))
@@ -1105,7 +1110,7 @@ describe('Service API', () => {
     expectError(invalid, 'VALIDATION_ERROR');
 
     const serviceId = await createService(sequelize, houseId, { name: 'Internet' });
-    const today = new Date().toISOString().slice(0, 10);
+    const today = vnDate(0);
     const existingDate = await landlord.agent
       .post(`/api/landlord/services/${serviceId}/price-history`)
       .set('Authorization', bearer(landlord.accessToken))
@@ -1125,7 +1130,7 @@ describe('Service API', () => {
     const landlord = await makeAccount('landlord');
     const houseId = await createHouse(sequelize, landlord.userId, { listingStatus: 'draft' });
     const serviceId = await createService(sequelize, houseId, { name: 'Giữ xe', price: '100000' });
-    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const tomorrow = vnDate(1);
 
     const futurePrice = await landlord.agent
       .post(`/api/landlord/services/${serviceId}/price-history`)
