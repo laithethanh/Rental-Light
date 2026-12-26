@@ -1,12 +1,15 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { LogIn, UserPlus, UserRound, X } from "lucide-react";
+import { ChevronDown, LogIn, UserPlus, UserRound, X } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useSession } from "@/hooks/use-session";
 import { loginHref, registerHref } from "@/lib/auth-redirect";
+import { getCategoryIcon } from "@/lib/listing-category-icons";
+import { LISTING_CATEGORY_META } from "@/lib/listing-categories";
 import { cn } from "@/lib/utils";
 
 export interface NavItem {
@@ -28,9 +31,17 @@ export function SiteHeaderSheet({
   pathname,
 }: SiteHeaderSheetProps) {
   const { status } = useSession();
+  const [findRoomOpen, setFindRoomOpen] = useState(false);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setFindRoomOpen(false);
+    }
+    onOpenChange(nextOpen);
+  };
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-sheet bg-surface-overlay backdrop-blur-sm data-[starting-style]:opacity-0 data-[ending-style]:opacity-0" />
         <Dialog.Popup className="fixed inset-y-0 right-0 z-sheet flex w-full max-w-xs flex-col border-l border-border bg-surface-raised p-4 shadow-pop outline-none data-[starting-style]:translate-x-full data-[ending-style]:translate-x-full data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-[transform,opacity] duration-300 ease-out-expo">
@@ -49,11 +60,77 @@ export function SiteHeaderSheet({
               const active =
                 pathname === item.href || pathname.startsWith(`${item.href}/`);
 
+              if (item.href === "/tin-dang") {
+                return (
+                  <div key={item.href}>
+                    <div className="flex items-center gap-1">
+                      <Link
+                        href={item.href}
+                        onClick={() => handleOpenChange(false)}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "flex-1 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                          active
+                            ? "bg-secondary text-secondary-foreground"
+                            : "text-foreground hover:bg-muted",
+                        )}
+                      >
+                        {item.label}
+                      </Link>
+                      <button
+                        type="button"
+                        aria-label={
+                          findRoomOpen
+                            ? "Thu gọn danh mục tìm phòng"
+                            : "Mở danh mục tìm phòng"
+                        }
+                        aria-expanded={findRoomOpen}
+                        aria-controls="site-header-sheet-find-room"
+                        onClick={() => setFindRoomOpen((value) => !value)}
+                        className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <ChevronDown
+                          className={cn(
+                            "size-4 transition-transform duration-200",
+                            findRoomOpen && "rotate-180",
+                          )}
+                          aria-hidden
+                        />
+                      </button>
+                    </div>
+
+                    {findRoomOpen && (
+                      <ul
+                        id="site-header-sheet-find-room"
+                        className="mt-1 ml-3 flex flex-col gap-0.5 border-l border-border pl-2"
+                      >
+                        {LISTING_CATEGORY_META.map((category) => {
+                          const Icon = getCategoryIcon(category.value);
+
+                          return (
+                            <li key={category.value}>
+                              <Link
+                                href={`${item.href}?category=${category.value}`}
+                                onClick={() => handleOpenChange(false)}
+                                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                              >
+                                <Icon className="size-4" aria-hidden />
+                                {category.label}
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                );
+              }
+
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => onOpenChange(false)}
+                  onClick={() => handleOpenChange(false)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
@@ -77,7 +154,7 @@ export function SiteHeaderSheet({
               <Button
                 variant="default"
                 nativeButton={false}
-                onClick={() => onOpenChange(false)}
+                onClick={() => handleOpenChange(false)}
                 render={<Link href="/tai-khoan" />}
                 className="w-full"
               >
@@ -89,7 +166,7 @@ export function SiteHeaderSheet({
                 <Button
                   variant="default"
                   nativeButton={false}
-                  onClick={() => onOpenChange(false)}
+                  onClick={() => handleOpenChange(false)}
                   render={<Link href={loginHref(pathname)} />}
                   className="w-full"
                 >
@@ -99,7 +176,7 @@ export function SiteHeaderSheet({
                 <Button
                   variant="outline"
                   nativeButton={false}
-                  onClick={() => onOpenChange(false)}
+                  onClick={() => handleOpenChange(false)}
                   render={<Link href={registerHref(pathname)} />}
                   className="w-full"
                 >
