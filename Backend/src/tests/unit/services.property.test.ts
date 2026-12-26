@@ -225,6 +225,7 @@ import {
   updateRoomImage,
   updateRoomStatus,
 } from '../../services/property.service';
+import { addDaysToVietnamDate, toVietnamDateOnly } from '../../utils/dateTime';
 
 const tx = mocks.transaction as unknown as Transaction;
 const context = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
@@ -627,7 +628,7 @@ describe('property service images, rooms and amenities', () => {
 
 describe('property service pricing and room-service rules', () => {
   it('rejects a future initial price and maps service creation unique-key failures', async () => {
-    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const tomorrow = addDaysToVietnamDate(toVietnamDateOnly(new Date()), 1);
     await expect(createHouseService(7, 3, {
       name: 'Water', unit: 'm3', price: '100', effectiveFrom: tomorrow,
     } as never, context)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -660,17 +661,17 @@ describe('property service pricing and room-service rules', () => {
     expect(mocks.priceHistoryCreate).not.toHaveBeenCalled();
     expect(service.update).toHaveBeenCalledWith({ name: 'Renamed' }, { transaction: tx });
 
-    const oldDate = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const oldDate = addDaysToVietnamDate(toVietnamDateOnly(new Date()), -1);
     const olderPriceService = makeService();
     mocks.getService.mockResolvedValueOnce(olderPriceService);
-    mocks.priceHistoryFindOne.mockResolvedValueOnce({ effectiveFrom: new Date().toISOString().slice(0, 10) });
+    mocks.priceHistoryFindOne.mockResolvedValueOnce({ effectiveFrom: toVietnamDateOnly(new Date()) });
     await updateHouseService(7, 9, { price: '125.00', effectiveFrom: oldDate } as never, context);
     expect(olderPriceService.update).toHaveBeenCalledWith({}, { transaction: tx });
 
-    const futureDate = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const futureDate = addDaysToVietnamDate(toVietnamDateOnly(new Date()), 1);
     const futurePriceService = makeService();
     mocks.getService.mockResolvedValueOnce(futurePriceService);
-    mocks.priceHistoryFindOne.mockResolvedValueOnce({ effectiveFrom: new Date().toISOString().slice(0, 10) });
+    mocks.priceHistoryFindOne.mockResolvedValueOnce({ effectiveFrom: toVietnamDateOnly(new Date()) });
     await updateHouseService(7, 9, { price: '150.00', effectiveFrom: futureDate } as never, context);
     expect(futurePriceService.update).toHaveBeenCalledWith({}, { transaction: tx });
 
@@ -701,10 +702,10 @@ describe('property service pricing and room-service rules', () => {
   });
 
   it('keeps the current service price when a newly added historical price is older than the latest entry', async () => {
-    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const yesterday = addDaysToVietnamDate(toVietnamDateOnly(new Date()), -1);
     const service = makeService();
     mocks.getService.mockResolvedValueOnce(service);
-    mocks.priceHistoryFindOne.mockResolvedValueOnce({ effectiveFrom: new Date().toISOString().slice(0, 10) });
+    mocks.priceHistoryFindOne.mockResolvedValueOnce({ effectiveFrom: toVietnamDateOnly(new Date()) });
     await addServicePrice(7, 9, { price: '80.00', effectiveFrom: yesterday } as never, context);
     expect(service.update).not.toHaveBeenCalled();
   });
