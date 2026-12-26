@@ -13,11 +13,6 @@ import { processImage } from '../media/image.processor';
 import { IMAGE_UPLOAD_TARGETS } from '../media/media.constants';
 import { uploadPendingMedia } from '../media/media.service';
 import { isPdfHead, readHead } from './mediaSignatures';
-import {
-  MalwareDetectedError,
-  MalwareScannerUnavailableError,
-  scanFile,
-} from './malwareScanner';
 import { buildObjectKey, buildObjectKeyFromPublicId, splitObjectKey } from './objectKey';
 import {
   assertMimeAllowed,
@@ -104,24 +99,6 @@ export const uploadMediaThroughServer = async (
 
       const fileStat = await stat(inputPath);
       assertSizeAllowed(policy, fileStat.size);
-
-      if (policy.scan) {
-        try {
-          await scanFile(inputPath);
-        } catch (error: unknown) {
-          if (error instanceof MalwareDetectedError) {
-            throw appError('UPLOAD_REJECTED_MALWARE');
-          }
-
-          if (error instanceof MalwareScannerUnavailableError) {
-            throw appError('DEPENDENCY_FAILED', {
-              message: 'Không thể kiểm tra an toàn tệp.',
-            });
-          }
-
-          throw error;
-        }
-      }
 
       const pdfPath = `${inputPath}.pdf`;
       await rename(inputPath, pdfPath);

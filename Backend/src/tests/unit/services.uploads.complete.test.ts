@@ -6,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   resource: vi.fn(),
   download: vi.fn(),
-  scan: vi.fn(),
   queueDeletion: vi.fn(),
   buildUrl: vi.fn(),
   fetchHead: vi.fn(),
@@ -51,21 +50,7 @@ vi.mock('../../services/media/media.service', () => ({
   toPlainMedia: (media: unknown) => media,
 }));
 
-vi.mock('../../services/uploads/malwareScanner', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('../../services/uploads/malwareScanner')>();
-
-  return {
-    ...actual,
-    scanFile: mocks.scan,
-  };
-});
-
 import { completeUpload } from '../../services/uploads/complete.service';
-import {
-  MalwareDetectedError,
-  MalwareScannerUnavailableError,
-} from '../../services/uploads/malwareScanner';
 
 const createdAt = new Date();
 
@@ -106,7 +91,6 @@ beforeEach(() => {
   mocks.update.mockReset();
   mocks.resource.mockReset();
   mocks.download.mockReset();
-  mocks.scan.mockReset();
   mocks.queueDeletion.mockReset();
   mocks.buildUrl.mockReset();
   mocks.fetchHead.mockReset();
@@ -122,7 +106,6 @@ beforeEach(() => {
     bytes: 2048,
     sha256: 'a'.repeat(64),
   });
-  mocks.scan.mockResolvedValue('clean');
   mocks.unlinkFile.mockResolvedValue(undefined);
   mocks.openFile.mockResolvedValue({
     read: async (buffer: Buffer) => {
@@ -134,7 +117,7 @@ beforeEach(() => {
 });
 
 describe('completeUpload', () => {
-  it('verifies an image-hosted PDF, scans it and marks the row uploaded', async () => {
+  it('verifies an image-hosted PDF and marks the row uploaded', async () => {
     mocks.findByPk.mockResolvedValue(media());
     mocks.resource.mockResolvedValue(resource);
 
@@ -151,7 +134,6 @@ describe('completeUpload', () => {
       { status: 'verifying', errorMessage: null },
       { where: { id: 9, status: 'pending' } },
     );
-    expect(mocks.scan).toHaveBeenCalledWith('C:/tmp/scan.pdf');
     expect(mocks.update).toHaveBeenLastCalledWith(
       expect.objectContaining({
         status: 'uploaded',
@@ -245,17 +227,6 @@ describe('completeUpload', () => {
     );
   });
 
-  it('rejects malware and queues deletion', async () => {
-    mocks.findByPk.mockResolvedValue(media());
-    mocks.resource.mockResolvedValue(resource);
-    mocks.scan.mockRejectedValue(new MalwareDetectedError());
-
-    await expect(completeUpload(7, { mediaId: 9 })).rejects.toMatchObject({
-      code: 'UPLOAD_REJECTED_MALWARE',
-    });
-    expect(mocks.queueDeletion).toHaveBeenCalledWith(9);
-  });
-
   it('enforces the purpose limit, not just the global stored limit', async () => {
     mocks.findByPk.mockResolvedValue(media());
     mocks.resource.mockResolvedValue({ ...resource, bytes: 20_971_521 });
@@ -326,20 +297,6 @@ describe('completeUpload', () => {
       code: 'UPLOAD_CONTENT_MISMATCH',
     });
     expect(mocks.queueDeletion).toHaveBeenCalledWith(9);
-  });
-
-  it('fails closed when the malware scanner is unavailable', async () => {
-    mocks.findByPk.mockResolvedValue(media());
-    mocks.resource.mockResolvedValue(resource);
-    mocks.scan.mockRejectedValue(new MalwareScannerUnavailableError());
-
-    await expect(completeUpload(7, { mediaId: 9 })).rejects.toMatchObject({
-      code: 'DEPENDENCY_FAILED',
-    });
-    expect(mocks.update).toHaveBeenLastCalledWith(
-      expect.objectContaining({ status: 'pending' }),
-      { where: { id: 9, status: 'verifying' } },
-    );
   });
 
   it('maps oversized downloads to the upload size error', async () => {

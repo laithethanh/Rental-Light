@@ -31,7 +31,6 @@ const TEST_ENV: Record<string, string> = {
   CLOUDINARY_API_KEY: '',
   CLOUDINARY_API_SECRET: '',
   CLOUDINARY_FOLDER_PREFIX: 'rms/test',
-  CLAMAV_ENABLED: 'false',
   MEDIA_CLEANUP_ENABLED: 'false',
   UPLOAD_DIRECT_ENABLED: 'true',
   VNPAY_ENABLED: 'true',

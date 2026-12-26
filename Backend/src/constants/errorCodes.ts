@@ -83,13 +83,12 @@ export const ERROR_CODES = {
   ROLE_NAME_INVALID: { http: 422, message: "Tên vai trò không hợp lệ." },
   ROLE_NAME_TAKEN: { http: 409, message: "Tên vai trò đã tồn tại." },
   PERMISSION_CODE_TAKEN: { http: 409, message: "Mã quyền đã tồn tại." },
-    // Nhóm D. Upload file: 8 mã
+    // Nhóm D. Upload file: 7 mã
   UPLOAD_PURPOSE_INVALID: { http: 400, message: "Mục đích tải lên không hợp lệ." },
   UPLOAD_TYPE_NOT_ALLOWED: { http: 415, message: "Loại tệp không được phép." },
   UPLOAD_TOO_LARGE: { http: 413, message: "Tệp quá lớn." },
   UPLOAD_CONTENT_MISMATCH: { http: 422, message: "Nội dung tệp không khớp với loại tệp." },
   UPLOAD_NOT_FOUND: { http: 422, message: "Chưa tìm thấy tệp đã tải lên." },
-  UPLOAD_REJECTED_MALWARE: { http: 422, message: "Tệp bị từ chối vì không an toàn." },
   UPLOAD_LIMIT_REACHED: { http: 422, message: "Đã đạt số lượng tệp tối đa." },
   FILE_NOT_FOUND: { http: 404, message: "Không tìm thấy tệp." },
     // Nhóm E. Hồ sơ chủ trọ, KYC, ngân hàng: 12 mã

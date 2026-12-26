@@ -20,11 +20,6 @@ import { queueMediaDeletion, toPlainMedia } from '../media/media.service';
 import { buildObjectKeyFromPublicId, normalizePublicId } from './objectKey';
 import { getUploadPolicy, normalizeMimeType } from './upload.policy';
 import { isPdfHead, readHead } from './mediaSignatures';
-import {
-  MalwareDetectedError,
-  MalwareScannerUnavailableError,
-  scanFile,
-} from './malwareScanner';
 
 export interface CompleteInput {
   mediaId: number;
@@ -176,7 +171,6 @@ const verifyPdfContent = async (
   publicId: string,
   format: string,
   policyMaxBytes: number,
-  shouldScan: boolean,
 ): Promise<string | null> => {
   const downloaded = await downloadCloudinaryAssetToTemp(
     { ...media, publicId, format },
@@ -190,10 +184,6 @@ const verifyPdfContent = async (
       throw appError('UPLOAD_CONTENT_MISMATCH', {
         message: 'Tệp không phải PDF hợp lệ.',
       });
-    }
-
-    if (shouldScan) {
-      await scanFile(downloaded.path);
     }
 
     return downloaded.sha256;
@@ -338,7 +328,6 @@ export const completeUpload = async (
         validated.publicId,
         validated.format,
         storedMaxBytes,
-        policy.scan,
       );
     } else {
       await verifyImageContent(media, validated.publicId, validated.format);
@@ -390,18 +379,6 @@ export const completeUpload = async (
       await resetToPending(media.id, 'Cloudinary asset conflict');
       throw appError('STATE_CONFLICT', {
         message: 'Tệp đã được đăng ký bởi bản ghi khác.',
-      });
-    }
-
-    if (error instanceof MalwareDetectedError) {
-      await rejectAndDelete(media.id, 'Malware detected');
-      throw appError('UPLOAD_REJECTED_MALWARE');
-    }
-
-    if (error instanceof MalwareScannerUnavailableError) {
-      await resetToPending(media.id, error.message);
-      throw appError('DEPENDENCY_FAILED', {
-        message: 'Không thể quét tệp lúc này, vui lòng thử lại.',
       });
     }
 

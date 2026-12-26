@@ -433,18 +433,6 @@ if (uploadMaxDocumentBytes > uploadMaxStoredBytes) {
   );
 }
 
-const clamavEnabled = readBoolean('CLAMAV_ENABLED', isProduction);
-const clamavHost = readString('CLAMAV_HOST', '127.0.0.1');
-const clamavPort = readInteger('CLAMAV_PORT', 3310, { min: 1, max: 65_535 });
-const clamavTimeoutMs = readInteger('CLAMAV_TIMEOUT_MS', 30_000, {
-  min: 1_000,
-  max: 120_000,
-});
-
-if (isProduction && !clamavEnabled) {
-  throw new Error('CLAMAV_ENABLED must be true in production');
-}
-
 const directUploadEnabled = readBoolean('UPLOAD_DIRECT_ENABLED', !isProduction);
 
 if (isProduction && directUploadEnabled) {
@@ -739,12 +727,6 @@ export const env = {
     apiKey: cloudinaryApiKey,
     apiSecret: cloudinaryApiSecret,
     folderPrefix: cloudinaryFolderPrefix,
-  },
-  clamav: {
-    enabled: clamavEnabled,
-    host: clamavHost,
-    port: clamavPort,
-    timeoutMs: clamavTimeoutMs,
   },
   upload: {
     directEnabled: directUploadEnabled,

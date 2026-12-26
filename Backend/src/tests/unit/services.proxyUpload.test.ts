@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   processImage: vi.fn(),
   uploadPending: vi.fn(),
-  scan: vi.fn(),
   buildUrl: vi.fn(),
 }));
 
@@ -42,21 +41,7 @@ vi.mock('../../services/media/media.service', () => ({
   uploadPendingMedia: mocks.uploadPending,
 }));
 
-vi.mock('../../services/uploads/malwareScanner', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('../../services/uploads/malwareScanner')>();
-
-  return {
-    ...actual,
-    scanFile: mocks.scan,
-  };
-});
-
 import { uploadMediaThroughServer } from '../../services/uploads/proxyUpload.service';
-import {
-  MalwareDetectedError,
-  MalwareScannerUnavailableError,
-} from '../../services/uploads/malwareScanner';
 
 const createdAt = new Date('2026-01-01T00:00:00.000Z');
 const updatedAt = new Date('2026-01-02T00:00:00.000Z');
@@ -100,13 +85,11 @@ beforeEach(async () => {
   mocks.create.mockReset();
   mocks.processImage.mockReset();
   mocks.uploadPending.mockReset();
-  mocks.scan.mockReset();
   mocks.buildUrl.mockReset();
   mocks.buildUrl.mockReturnValue({
     url: 'https://api.cloudinary.com/download?signature=x',
     expiresAt: '2026-01-01T00:10:00.000Z',
   });
-  mocks.scan.mockResolvedValue('clean');
   mocks.create.mockImplementation(async (input: Record<string, unknown>) => ({
     ...pendingMedia(input),
     id: 9,
@@ -123,13 +106,12 @@ afterEach(async () => {
 });
 
 describe('uploadMediaThroughServer', () => {
-  it('scans PDFs before uploading them as Cloudinary images', async () => {
+  it('xác minh PDF trước khi tải lên Cloudinary dưới dạng tài liệu private', async () => {
     const inputPath = join(workDir, 'input');
     await writeFile(inputPath, Buffer.from('%PDF-1.7\ncontract'));
 
     const result = await uploadMediaThroughServer(7, 'contract_pdf', multerFile(inputPath, 'application/pdf', 20));
 
-    expect(mocks.scan).toHaveBeenCalledWith(inputPath);
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
         resourceType: 'image',
@@ -206,20 +188,6 @@ describe('uploadMediaThroughServer', () => {
     expect(existsSync(inputPath)).toBe(false);
   });
 
-  it('rejects malware without creating a media row', async () => {
-    const inputPath = join(workDir, 'input');
-    await writeFile(inputPath, Buffer.from('%PDF-1.7\nmalware'));
-    mocks.scan.mockRejectedValue(new MalwareDetectedError());
-
-    await expect(
-      uploadMediaThroughServer(7, 'contract_pdf', multerFile(inputPath, 'application/pdf', 17)),
-    ).rejects.toMatchObject({ code: 'UPLOAD_REJECTED_MALWARE' });
-
-    expect(mocks.create).not.toHaveBeenCalled();
-    expect(mocks.uploadPending).not.toHaveBeenCalled();
-    expect(existsSync(inputPath)).toBe(false);
-  });
-
   it('returns attachment state when the media row is already attached', async () => {
     const inputPath = join(workDir, 'input');
     await writeFile(inputPath, Buffer.from('%PDF-1.7\ncontract'));
@@ -265,17 +233,5 @@ describe('uploadMediaThroughServer', () => {
 
     expect(mocks.create).not.toHaveBeenCalled();
     expect(existsSync(inputPath)).toBe(false);
-  });
-
-  it('fails closed when the malware scanner is unavailable', async () => {
-    const inputPath = join(workDir, 'input');
-    await writeFile(inputPath, Buffer.from('%PDF-1.7\ncontract'));
-    mocks.scan.mockRejectedValue(new MalwareScannerUnavailableError());
-
-    await expect(
-      uploadMediaThroughServer(7, 'contract_pdf', multerFile(inputPath, 'application/pdf', 20)),
-    ).rejects.toMatchObject({ code: 'DEPENDENCY_FAILED' });
-
-    expect(mocks.create).not.toHaveBeenCalled();
   });
 });

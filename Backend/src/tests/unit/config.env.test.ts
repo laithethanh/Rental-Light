@@ -24,7 +24,6 @@ const PRODUCTION_ENV: Record<string, string> = {
   CLOUDINARY_CLOUD_NAME: 'rms-cloud',
   CLOUDINARY_API_KEY: 'cloudinary-key',
   CLOUDINARY_API_SECRET: 'cloudinary-secret',
-  CLAMAV_ENABLED: 'true',
   UPLOAD_DIRECT_ENABLED: 'false',
   DB_HOST: '127.0.0.1',
   DB_PORT: '3306',
@@ -64,7 +63,6 @@ describe('Env config - production guards', () => {
     expect(env.turnstile.enabled).toBe(true);
     expect(env.sms.provider).toBe('speedsms');
     expect(env.email.provider).toBe('resend');
-    expect(env.clamav.enabled).toBe(true);
     expect(env.upload.directEnabled).toBe(false);
   });
 
@@ -205,12 +203,6 @@ describe('Env config - production guards', () => {
     );
     await expect(loadEnv({ ID_CARD_ENCRYPTION_KEYS: undefined })).rejects.toThrow(
       /Missing required environment variable: ID_CARD_ENCRYPTION_KEYS/,
-    );
-  });
-
-  it('bắt buộc bật ClamAV ở production', async () => {
-    await expect(loadEnv({ CLAMAV_ENABLED: 'false' })).rejects.toThrow(
-      /CLAMAV_ENABLED must be true/,
     );
   });
 });

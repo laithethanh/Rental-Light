@@ -13,7 +13,6 @@ export interface UploadPolicy {
   allowedMimes: readonly string[];
   allowedFormats: readonly string[];
   transformation: string | null;
-  scan: boolean;
 }
 
 const IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'] as const;
@@ -39,7 +38,6 @@ const imagePolicy = (
   allowedMimes: IMAGE_MIMES,
   allowedFormats: imageFormats,
   transformation,
-  scan: false,
 });
 
 const documentPolicy = (
@@ -52,7 +50,6 @@ const documentPolicy = (
   allowedMimes: DOCUMENT_MIMES,
   allowedFormats: documentFormats,
   transformation,
-  scan: true,
 });
 
 export const UPLOAD_POLICIES: Record<MediaPurpose, UploadPolicy> = {
@@ -73,7 +70,6 @@ export const UPLOAD_POLICIES: Record<MediaPurpose, UploadPolicy> = {
     allowedMimes: PNG_MIMES,
     allowedFormats: ['png'],
     transformation: settingTransformation,
-    scan: false,
   },
   bank_qr: {
     purpose: 'bank_qr',
@@ -82,7 +78,6 @@ export const UPLOAD_POLICIES: Record<MediaPurpose, UploadPolicy> = {
     allowedMimes: PNG_MIMES,
     allowedFormats: ['png'],
     transformation: settingTransformation,
-    scan: false,
   },
   listing: imagePolicy('listing', 'upload'),
 };
