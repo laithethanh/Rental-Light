@@ -40,6 +40,7 @@ services:
       - --collation-server=utf8mb4_unicode_ci
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./mysql-charset.cnf:/etc/mysql/conf.d/zz-charset.cnf:ro
       - ../Database/schema/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ../Database/seed/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
       - ../Database/trigger/trigger.sql:/docker-entrypoint-initdb.d/03-trigger.sql:ro

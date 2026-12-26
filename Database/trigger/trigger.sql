@@ -1,5 +1,7 @@
+SET NAMES utf8mb4;
+
 -- =====================================================================
--- TRIGGER: deposit_refund_transfers â€” rÃ ng buá»™c tá»•ng hoÃ n cá»c vÃ  Ä‘á»“ng bá»™ refundAmount
+-- TRIGGER: deposit_refund_transfers — ràng buộc tổng hoàn cọc và đồng bộ refundAmount
 -- =====================================================================
 DELIMITER $$
 CREATE TRIGGER trg_deposit_refund_before_insert BEFORE INSERT ON deposit_refund_transfers
@@ -11,7 +13,7 @@ FOR EACH ROW BEGIN
     INTO v_total FROM deposit_refund_transfers WHERE depositId = NEW.depositId AND id <> NEW.id;
   SELECT amount, forfeitedAmount INTO v_deposit_amount, v_forfeited FROM deposits WHERE id = NEW.depositId;
   IF NEW.status IN ('pending','success') AND (COALESCE(v_total,0) + NEW.amount + COALESCE(v_forfeited,0) > v_deposit_amount) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tá»•ng hoÃ n cá»c + bá»‹ giá»¯ vÆ°á»£t quÃ¡ sá»‘ tiá»n cá»c';
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng hoàn cọc + bị giữ vượt quá số tiền cọc';
   END IF;
 END$$
 
@@ -24,7 +26,7 @@ FOR EACH ROW BEGIN
     INTO v_total FROM deposit_refund_transfers WHERE depositId = NEW.depositId AND id <> NEW.id;
   SELECT amount, forfeitedAmount INTO v_deposit_amount, v_forfeited FROM deposits WHERE id = NEW.depositId;
   IF NEW.status IN ('pending','success') AND (COALESCE(v_total,0) + NEW.amount + COALESCE(v_forfeited,0) > v_deposit_amount) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tá»•ng hoÃ n cá»c + bá»‹ giá»¯ vÆ°á»£t quÃ¡ sá»‘ tiá»n cá»c';
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tổng hoàn cọc + bị giữ vượt quá số tiền cọc';
   END IF;
 END$$
 

@@ -136,6 +136,15 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
 ```
 
 Lưu ý về seed:
+- Init SQL trong `/docker-entrypoint-initdb.d` **chỉ chạy khi volume `mysql_data` còn rỗng**. Nếu đổi file trong `Database/` và muốn nạp lại schema/seed, phải xóa volume rồi khởi động lại MySQL:
+  ```bash
+  docker compose -f deploy/docker-compose.yml --env-file deploy/.env down
+  docker volume rm rental-light_mysql_data
+  docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d mysql redis
+  docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile tools run --rm seed
+  docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
+  ```
+- Các file `Database/{schema,seed,trigger}/*.sql` phải giữ `SET NAMES utf8mb4;` ở đầu; `deploy/mysql-charset.cnf` ép client `mysql` mặc định utf8mb4 để tránh lỗi font khi import/restore.
 - `seed` **xóa toàn bộ bảng nghiệp vụ** (trừ các bảng cấu hình/danh mục được giữ) rồi tạo dữ liệu demo và coverage enum. **Không chạy lại trên dữ liệu thật.**
 - Seed giữ/khởi tạo duy nhất một tài khoản admin từ `Backend/src/seeds/seedReset.ts` (`0912345678` / `rental.system.admin@gmail.com`), không tạo admin giả.
 - Seed tạo landlord/tenant demo; đổi mật khẩu hoặc xóa tài khoản demo trước khi dùng thật.
@@ -186,7 +195,7 @@ Sao lưu MySQL:
 
 ```bash
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T mysql \
-  sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction --routines --triggers rental_light' \
+  sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --default-character-set=utf8mb4 --single-transaction --routines --triggers rental_light' \
   > backup-$(date +%F-%H%M).sql
 ```
 
@@ -194,7 +203,7 @@ Khôi phục:
 
 ```bash
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T mysql \
-  sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot rental_light' < backup.sql
+  sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot --default-character-set=utf8mb4 rental_light' < backup.sql
 ```
 
 ## 8. Xử lý sự cố thường gặp
@@ -207,6 +216,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T mysql
 | FE gọi API lỗi CORS/Turnstile | Domain trong `deploy/.env` khác hostname trình duyệt hoặc chưa thêm hostname vào widget Turnstile | Sửa domain trong `deploy/.env`, thêm đủ 3 hostname Turnstile, build lại FE |
 | OTP không gửi được | Sai Gmail App Password, From khác SMTP_USER, chưa bật `EMAIL_PROVIDER=smtp` | Kiểm tra `deploy/.env`, log backend; đăng nhập Gmail kiểm tra hộp thư/spam |
 | Ảnh seed bị 404 | Seed dùng publicId Cloudinary giả | Upload ảnh thật qua giao diện; đây là giới hạn dữ liệu demo |
+| Chữ tiếng Việt từ API bị lỗi font kiểu `Quáº£n trá»‹ há»‡ thá»‘ng` | Dữ liệu MySQL bị double-encode do import seed bằng client charset `latin1` | Xóa volume `rental-light_mysql_data`, init lại MySQL từ các file SQL đã có `SET NAMES utf8mb4;`, rồi chạy lại `seed` |
 | `seed` fail vì coverage | Dữ liệu enum chưa phủ đủ | Xem log `seed`; chạy lại sau khi bổ sung fixture, không bỏ qua kiểm tra coverage |
 | Tên miền phụ không vào được | Chưa cấu hình wildcard/subdomain | Kiểm tra bản ghi DNS của từng subdomain |
 
