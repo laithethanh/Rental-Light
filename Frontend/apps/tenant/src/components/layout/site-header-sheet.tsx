@@ -1,9 +1,10 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { ChevronDown, LogIn, UserPlus, UserRound, X } from "lucide-react";
+import { ChevronDown, LogIn, LogOut, UserPlus, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useSession } from "@/hooks/use-session";
@@ -30,8 +31,9 @@ export function SiteHeaderSheet({
   items,
   pathname,
 }: SiteHeaderSheetProps) {
-  const { status } = useSession();
+  const { status, logout } = useSession();
   const [findRoomOpen, setFindRoomOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
@@ -41,7 +43,8 @@ export function SiteHeaderSheet({
   };
 
   return (
-    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
+    <>
+      <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-sheet bg-surface-overlay backdrop-blur-sm data-[starting-style]:opacity-0 data-[ending-style]:opacity-0" />
         <Dialog.Popup className="fixed inset-y-0 right-0 z-sheet flex w-full max-w-xs flex-col border-l border-border bg-surface-raised p-4 shadow-pop outline-none data-[starting-style]:translate-x-full data-[ending-style]:translate-x-full data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-[transform,opacity] duration-300 ease-out-expo">
@@ -151,16 +154,26 @@ export function SiteHeaderSheet({
               <ThemeToggle />
             </div>
             {status === "authenticated" ? (
-              <Button
-                variant="default"
-                nativeButton={false}
-                onClick={() => handleOpenChange(false)}
-                render={<Link href="/tai-khoan" />}
-                className="w-full"
-              >
-                <UserRound className="size-4" aria-hidden />
-                Vào tài khoản
-              </Button>
+              <>
+                <Button
+                  variant="default"
+                  nativeButton={false}
+                  onClick={() => handleOpenChange(false)}
+                  render={<Link href="/tai-khoan" />}
+                  className="w-full"
+                >
+                  <UserRound className="size-4" aria-hidden />
+                  Vào tài khoản
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setConfirmLogout(true)}
+                  className="w-full"
+                >
+                  <LogOut className="size-4" aria-hidden />
+                  Đăng xuất
+                </Button>
+              </>
             ) : (
               <>
                 <Button
@@ -187,7 +200,22 @@ export function SiteHeaderSheet({
             )}
           </div>
         </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <ConfirmDialog
+        open={confirmLogout}
+        onOpenChange={setConfirmLogout}
+        title="Đăng xuất"
+        description="Bạn có chắc muốn đăng xuất khỏi tài khoản?"
+        confirmLabel="Đăng xuất"
+        cancelLabel="Huỷ"
+        destructive
+        onConfirm={() => {
+          setConfirmLogout(false);
+          handleOpenChange(false);
+          void logout();
+        }}
+      />
+    </>
   );
 }

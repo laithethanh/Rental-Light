@@ -59,7 +59,7 @@ export function UserMenu({ className }: { className?: string }) {
             initialsOf(user.fullName)
           )}
         </span>
-        <span className="hidden max-w-32 truncate sm:inline">{user.fullName}</span>
+        <span className="hidden max-w-32 truncate xl:inline">{user.fullName}</span>
         <ChevronDown className="size-3.5 opacity-70" aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>

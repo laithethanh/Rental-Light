@@ -115,7 +115,7 @@ export function SiteHeader() {
     <>
       <header className="sticky top-0 z-header border-b border-border/70 bg-surface/85 shadow-header backdrop-blur supports-[backdrop-filter]:bg-surface/70">
         <Container className="flex h-16 items-center gap-4 lg:h-[72px]">
-          <Brand showTagline className="shrink-0" />
+          <Brand showTagline className="min-w-0" />
 
           <nav aria-label="Chính" className="ml-4 hidden items-center gap-1 lg:flex">
             {NAV_ITEMS.map((item) => {
@@ -145,12 +145,16 @@ export function SiteHeader() {
             })}
           </nav>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             <ListingCtaLinks />
             {status === "authenticated" && <NotificationBell />}
-            <ThemeToggle />
+            <div className="hidden sm:flex">
+              <ThemeToggle />
+            </div>
             {status === "authenticated" ? (
-              <UserMenu />
+              <div className="hidden sm:flex">
+                <UserMenu />
+              </div>
             ) : (
               <div className="hidden items-center gap-2 sm:flex">
                 <Button

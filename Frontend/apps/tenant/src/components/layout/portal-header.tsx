@@ -33,10 +33,12 @@ export function PortalHeader() {
             </Link>
           </p>
         )}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <ListingCtaLinks />
           <NotificationBell />
-          <ThemeToggle />
+          <div className="hidden sm:flex">
+            <ThemeToggle />
+          </div>
           <UserMenu />
         </div>
       </Container>

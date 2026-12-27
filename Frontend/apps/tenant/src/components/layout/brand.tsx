@@ -30,7 +30,7 @@ export function Brand({
       href={href}
       aria-label={`${settings.appName} — về trang chủ`}
       className={cn(
-        "group inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "group inline-flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className,
       )}
     >
@@ -41,10 +41,10 @@ export function Brand({
           size === "compact" ? "size-9" : "size-10",
         )}
       />
-      <span className="flex flex-col leading-none">
+      <span className="flex min-w-0 flex-col leading-none">
         <span
           className={cn(
-            "font-extrabold tracking-tight text-foreground",
+            "truncate font-extrabold tracking-tight text-foreground",
             size === "compact" ? "text-base" : "text-lg",
           )}
         >
@@ -52,7 +52,7 @@ export function Brand({
           <span className="text-primary">{accent}</span>
         </span>
         {showTagline && (
-          <span className="mt-1 text-[11px] font-medium text-muted-foreground">
+          <span className="mt-1 truncate text-[11px] font-medium text-muted-foreground">
             {BRAND_TAGLINE}
           </span>
         )}
