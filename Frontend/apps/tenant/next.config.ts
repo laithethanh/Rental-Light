@@ -7,6 +7,19 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname, "../../.."),
   cacheComponents: true,
   partialPrefetching: true,
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow, noarchive, nosnippet, noimageindex",
+          },
+        ],
+      },
+    ];
+  },
   async redirects() {
     return [
       { source: "/tim-phong", destination: "/tin-dang", permanent: true },

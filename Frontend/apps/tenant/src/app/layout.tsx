@@ -18,6 +18,13 @@ const beVietnamPro = Be_Vietnam_Pro({
 export const metadata: Metadata = {
   title: "Rental Light — Thuê nhà nhẹ nhàng",
   description: "Nền tảng thuê nhà dành cho người thuê: tìm phòng, hợp đồng và thanh toán minh bạch.",
+  robots: {
+    index: false,
+    follow: false,
+    noarchive: true,
+    nosnippet: true,
+    noimageindex: true,
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description:
     "Đăng tin phòng trọ, ở ghép, nhà nguyên căn, căn hộ. Chọn gói tin thường hoặc VIP và thanh toán qua VNPay.",
   alternates: { canonical: `${SITE_URL}/dang-tin` },
-  robots: { index: false, follow: true },
+  robots: { index: false, follow: false, noarchive: true, nosnippet: true, noimageindex: true },
 };
 
 type PageProps = {
